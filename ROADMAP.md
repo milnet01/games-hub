@@ -8732,11 +8732,16 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0267] **Score book: harden how shared-room data is read (input validation).**
+- ✅ [GHUB-0267] **Score book: harden how shared-room data is read (input validation).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: scorepad/index.html.
   Details, remedy and test: the local review ledger, row scorepad-04,
   kept off this public repository.
+  Fixed 2026-12-04: sanitise() reads every list through asList(), which
+  turns any value into a list of objects (an index-keyed object in number
+  order), and the room listener catches a throw and shows the error line.
+  New ctest case scorepad_sanitise (tests/scorepad-sanitise-test.mjs) runs
+  the page's own functions under node; 13 checks red first.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.

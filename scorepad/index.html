@@ -263,6 +263,18 @@ async function connect() {
   } catch (e) { sync = "error"; db = null; fb = null; return false; }
 }
 
+/* A list as the database hands it back: a real list, or the object it sends
+   for a list with gaps, in index order. Anything else -- a number, a string --
+   is no list, and only objects survive as entries. Anybody who guesses a room
+   code can write a room, so this must turn ANY value into a list (GHUB-0267). */
+function asList(x) {
+  const items = Array.isArray(x) ? x
+    : (x && typeof x === "object")
+      ? Object.keys(x).sort((p, q) => Number(p) - Number(q)).map((k) => x[k])
+      : [];
+  return items.filter((v) => v && typeof v === "object" && !Array.isArray(v));
+}
+
 /* Firebase drops nulls and stores an empty list as nothing at all, so what
    comes back is not shaped quite like what went in. Put it back together
    rather than letting undefined leak into the arithmetic. */
@@ -273,7 +285,7 @@ function sanitise(book) {
   // calls .trim() -- a TypeError inside render(), which freezes the phone of
   // anyone watching. Reachable by anybody who guesses a four-letter code.
   b.players = [0, 1, 2, 3].map((i) => String((b.players && b.players[i]) || ""));
-  b.hands = (b.hands || []).filter(Boolean).map((h) => ({
+  b.hands = asList(b.hands).map((h) => ({
     a: Number(h.a || 0), b: Number(h.b || 0),
     outSeat: (h.outSeat === undefined || h.outSeat === null) ? null : Number(h.outSeat),
     outBonus: Number(h.outBonus || 0),
@@ -282,11 +294,11 @@ function sanitise(book) {
   b.firstDealer = Number(b.firstDealer || 0);
   b.target = Number(b.target || DEFAULT_TARGET);
   b.started = !!b.started;
-  b.history = (b.history || []).filter(Boolean).map((g) => ({
+  b.history = asList(b.history).map((g) => ({
     finishedAt: Number(g.finishedAt || 0),
     players: [0, 1, 2, 3].map((i) => String((g.players && g.players[i]) || "?")),
     target: Number(g.target || DEFAULT_TARGET),
-    hands: (g.hands || []).filter(Boolean).map((h) => ({
+    hands: asList(g.hands).map((h) => ({
       a: Number(h.a || 0), b: Number(h.b || 0),
       outSeat: (h.outSeat === undefined || h.outSeat === null) ? null : Number(h.outSeat),
       outBonus: Number(h.outBonus || 0),
@@ -300,25 +312,29 @@ function listen() {
   if (!db || !room) return;
   if (unlisten) { unlisten(); unlisten = null; }
   unlisten = fb.onValue(fb.ref(db, "rooms/" + room.code), (snap) => {
-    const v = snap.val();
-    sync = "live";
-    if (!v) { if (room.scorer) pushBook(); else render(); return; }
-    scorerHere = String(v.scorerName || "");
-
-    // Somebody else has taken over scoring. scorerId was written on every push
-    // and read nowhere, so "take over" made a SECOND scorer without demoting
-    // the first: both then wrote, and the book flipped between two phones.
-    // Reading it is what makes the hand-over real.
-    if (room.scorer && v.scorerId && v.scorerId !== myId()) {
-      room.scorer = false;
-      save();
-    }
-
-    // The scorer is the source of truth; it must never be overwritten by the
-    // echo of its own write, which would fight whatever is being typed.
-    if (!room.scorer) { S = sanitise(v.book); gotBook = true; saveLocal(); }
-    render();
+    // A throw in here would leave the phone on a stale screen for good.
+    try { onRoom(snap.val()); } catch (e) { sync = "error"; render(); }
   }, () => { sync = "error"; render(); });
+}
+
+function onRoom(v) {
+  sync = "live";
+  if (!v) { if (room.scorer) pushBook(); else render(); return; }
+  scorerHere = String(v.scorerName || "");
+
+  // Somebody else has taken over scoring. scorerId was written on every push
+  // and read nowhere, so "take over" made a SECOND scorer without demoting
+  // the first: both then wrote, and the book flipped between two phones.
+  // Reading it is what makes the hand-over real.
+  if (room.scorer && v.scorerId && v.scorerId !== myId()) {
+    room.scorer = false;
+    save();
+  }
+
+  // The scorer is the source of truth; it must never be overwritten by the
+  // echo of its own write, which would fight whatever is being typed.
+  if (!room.scorer) { S = sanitise(v.book); gotBook = true; saveLocal(); }
+  render();
 }
 
 let pushTimer = 0;

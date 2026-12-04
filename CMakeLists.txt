@@ -466,6 +466,23 @@ else()
             "tests than CI")
 endif()
 
+# GHUB-0267: the score book's sanitise() must turn ANY value a shared room
+# holds into a book, because anybody who guesses a room code can write one.
+# The test runs the page's own functions under node, so it holds no copy.
+# Both GitHub runners carry node; a missing one follows the rule above.
+find_program(NODE_PROGRAM node)
+if(NODE_PROGRAM)
+    add_test(NAME scorepad_sanitise
+             COMMAND ${NODE_PROGRAM}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/scorepad-sanitise-test.mjs)
+elseif(UNIX)
+    add_test(NAME scorepad_sanitise_needs_node COMMAND ${CMAKE_COMMAND} -E false)
+else()
+    message(STATUS
+            "gameshub: no node -- the scorepad sanitise check is NOT registered; "
+            "ctest here runs fewer tests than CI")
+endif()
+
 # ---------------------------------------------------------------------------
 # Desktop integration. `cmake --install build` puts the hub in the application
 # menu; the .desktop file needs the absolute Exec path because ~/.local/bin is

@@ -34,6 +34,7 @@ QT_QPA_PLATFORM=offscreen ./build/gameshub_uitest --bench   # frame cost alone
 QT_QPA_PLATFORM=offscreen ./build/gameshub_uitest --write-saves  # see .claude/rules/tests.md
 tests/pre-push-test.sh                                # which arm the hook takes
 python3 scripts/scorepad-check.py                     # score book vs the game
+node tests/scorepad-sanitise-test.mjs                 # score book vs bad room data
 python3 scripts/legibility-check.py --thresholds      # kFaceMinWidth is unique
 python3 scripts/translatable-check.py                 # every word is tr()'d
 ```

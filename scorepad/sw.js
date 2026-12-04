@@ -7,7 +7,7 @@
  *
  * Bump CACHE when any file below changes, or the old copy is served forever.
  */
-const CACHE = "canasta-scorebook-v3";
+const CACHE = "canasta-scorebook-v4";
 const SHELL = [
   "./",
   "./index.html",
