@@ -126,9 +126,10 @@ top-level `QT_VERSION` names, with `qtmultimedia`; **on the Windows leg only,
 `scripts/install-qt.py` replaced `jurplel/install-qt-action` in GHUB-0196.
 That action was pinned by SHA, but its `action.yml` runs
 `jurplel/install-qt-action/action@v4`, a movable tag. The script installs
-aqtinstall from the commit the top-level `AQT_SRC` names, holds its
-dependencies to exact versions, and puts Qt's `bin` on `PATH`, which is how
-CMake finds Qt.
+aqtinstall from the commit the top-level `AQT_SRC` names, holds every
+other package it installs to the versions and file hashes in
+`scripts/install-qt-requirements.txt`, and puts Qt's `bin` on `PATH`,
+which is how CMake finds Qt.
 
 The MSVC setup step is not optional and is the whole reason Ninja can be
 used on both legs: outside a developer command prompt CMake cannot find

@@ -10,9 +10,11 @@ code that installed Qt in the job building the downloads was whatever that
 tag pointed at on the day. Everything this script runs is fixed:
 
 - aqtinstall comes from AQT_SRC, a git URL pinned to one commit;
-- its dependencies are held to the exact versions in CONSTRAINTS. PyPI never
-  lets a published version's files be replaced, so an exact version cannot
-  change under us. A constraints entry a platform does not need is ignored.
+- every other package, the tools that build aqtinstall included, is held
+  to one version and the hashes of its files in install-qt-requirements.txt
+  and installed with --require-hashes. aqtinstall is then installed with
+  --no-deps and --no-build-isolation, so nothing outside that file is
+  fetched for it.
 
 Reads QT_VERSION and AQT_SRC from the environment, which each workflow sets
 once at the top. Installs to $RUNNER_TEMP/Qt, where ci.yml's cache step
@@ -28,31 +30,8 @@ import os
 import subprocess
 import sys
 
-CONSTRAINTS = """\
-backports.zstd==1.7.0
-beautifulsoup4==4.15.0
-brotli==1.2.0
-bs4==0.0.2
-certifi==2026.7.22
-charset-normalizer==3.5.1
-defusedxml==0.7.1
-humanize==4.16.0
-idna==3.20
-inflate64==1.0.4
-multivolumefile==0.2.3
-patch-ng==1.19.1
-psutil==7.2.2
-py7zr==1.1.3
-pybcj==1.0.8
-pycryptodomex==3.23.0
-pyppmd==1.3.1
-requests==2.34.2
-semantic-version==2.10.0
-soupsieve==2.10
-texttable==1.7.0
-typing_extensions==4.16.0
-urllib3==2.8.0
-"""
+REQUIREMENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                            'install-qt-requirements.txt')
 
 
 def run(*cmd):
@@ -85,10 +64,9 @@ def main():
         run(sys.executable, '-m', 'venv', venv)
         bindir = 'Scripts' if os.name == 'nt' else 'bin'
         py = os.path.join(venv, bindir, 'python')
-        cfile = os.path.join(tmp, 'aqt-constraints.txt')
-        with open(cfile, 'w', encoding='utf-8') as f:
-            f.write(CONSTRAINTS)
-        run(py, '-m', 'pip', 'install', '--quiet', '-c', cfile, source)
+        run(py, '-m', 'pip', 'install', '--quiet', '--require-hashes', '-r', REQUIREMENTS)
+        run(py, '-m', 'pip', 'install', '--quiet', '--no-deps', '--no-build-isolation', source)
+        run(py, '-m', 'pip', 'check')
         run(py, '-m', 'aqt', 'install-qt', host, 'desktop', version, arch,
             '-m', 'qtmultimedia', '--outputdir', out)
 

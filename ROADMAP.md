@@ -8704,7 +8704,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 1 — security
 
-- 📋 [GHUB-0265] **Build: bump brotli, certifi and soupsieve in the Qt installer pins, which carry published advisories.**
+- ✅ [GHUB-0265] **Build: bump brotli, certifi and soupsieve in the Qt installer pins, which carry published advisories.**
   Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
   update-build-54.
   Where: scripts/install-qt.py:34, scripts/install-qt.py:36,
@@ -8715,6 +8715,10 @@ type. The review reports stay on the reviewing machine.
   not wait for it. Then run the release workflow by hand.
   Test: OSV query over CONSTRAINTS returns these advisories today and
   none after.
+  Fixed 2026-12-04 with GHUB-0269: brotli 1.2.1, certifi 2026.11.20,
+  soupsieve 4.1.4, now in scripts/install-qt-requirements.txt. OSV over the
+  old pins returned these advisories; over the new 28, none. Still owed:
+  run the release workflow by hand before the next tag.
   **Layman:** Three Python packages pinned for the Qt installer have published advisories (brotli CRITICAL, certifi CRITICAL, soupsieve HIGH), and they run in the jobs that build the signed downloads.
   Kind: security.
   Source: full-review-2026-12-04.
@@ -8752,11 +8756,17 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0269] **Build: pin every package the Qt installer runs (supply chain).**
+- ✅ [GHUB-0269] **Build: pin every package the Qt installer runs (supply chain).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: scripts/install-qt.py.
   Details, remedy and test: the local review ledger, row
   update-build-21, kept off this public repository.
+  Fixed 2026-12-04 with GHUB-0265: every package install-qt.py installs,
+  setuptools, setuptools-scm and wheel included, is pinned by version and
+  hash in scripts/install-qt-requirements.txt and installed with
+  --require-hashes; aqtinstall follows with --no-deps and
+  --no-build-isolation. The real script was run in a scratch directory and
+  pip freeze showed nothing outside the hashed file.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
