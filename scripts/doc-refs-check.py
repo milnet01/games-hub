@@ -113,9 +113,11 @@ def anchors(path: Path) -> set[str]:
     if path not in _anchor_cache:
         found: set[str] = set()
         seen: dict[str, int] = {}
-        for _, line, _ in prose_lines(path.read_text(encoding="utf-8")):
-            found.update(HTML_ANCHOR.findall(line))
-            m = HEADING.match(line)
+        for _, line, raw in prose_lines(path.read_text(encoding="utf-8")):
+            # Compared against a lowercased fragment, so stored lowercased.
+            found.update(a.lower() for a in HTML_ANCHOR.findall(line))
+            # The raw line: a heading's code span is part of its anchor.
+            m = HEADING.match(raw)
             if not m:
                 continue
             base = slug(m.group(2))
@@ -127,7 +129,7 @@ def anchors(path: Path) -> set[str]:
     return _anchor_cache[path]
 
 
-def check_link(md: Path, target: str) -> str | None:
+def check_link(md: Path, target: str, tree: Tree) -> str | None:
     if SCHEME.match(target):
         return None  # http:, https:, mailto: -- not fetched, see above
     path_part, _, fragment = target.partition("#")
@@ -135,11 +137,13 @@ def check_link(md: Path, target: str) -> str | None:
         return "names a path outside the checkout"
     dest = (md.parent / path_part).resolve() if path_part else md
     try:
-        dest.relative_to(ROOT)
+        rel = dest.relative_to(ROOT).as_posix()
     except ValueError:
         return "leaves the checkout"
-    if not dest.exists():
-        return "no such file"
+    # Against the commit, as paths are: an untracked file passes here and
+    # fails on CI.
+    if not tree.has(rel):
+        return "no such tracked file"
     if fragment and dest.suffix == ".md" \
             and fragment.lower() not in anchors(dest):
         return "no heading with that anchor"
@@ -185,12 +189,13 @@ def check(md: Path, rel: str, tree: Tree) -> tuple[list[str], int]:
         m = None if in_paragraph else REF_DEF.match(line)
         if m:
             targets.append(m.group(1))
-        in_paragraph = bool(line.strip()) and not m
+        # The raw line: one holding only a code span is text, not a blank.
+        in_paragraph = bool(raw.strip()) and not m
         prev_n = n
 
         for target in targets:
             count += 1
-            why = check_link(md, target)
+            why = check_link(md, target, tree)
             if why:
                 problems.append(f"{rel}:{n}: link {target} -- {why}")
         if is_record:
