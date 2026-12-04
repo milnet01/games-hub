@@ -9013,6 +9013,8 @@ type. The review reports stay on the reviewing machine.
   owner to install Qt 6.11.3 on the box first.
   Test: no red run: needs the box. After the change, a run with only
   6.8.3 installed must refuse.
+  2026-12-04: the downloads now pin Qt 6.12.1 (GHUB-0213), so the box
+  needs 6.12.1, not 6.11.3.
   **Layman:** The Windows test box builds against Qt 6.8.3 while CI and the releases use 6.11.3, and the workflow pin check does not look at this script.
   Kind: fix.
   Source: full-review-2026-12-04.
