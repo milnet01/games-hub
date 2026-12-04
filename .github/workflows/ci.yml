@@ -187,7 +187,7 @@ jobs:
 
       # The Qt that lands here links these and finds nothing bundled beside
       # it. ninja-build is not guaranteed on the image either. libpulse0:
-      # Qt 6.11's Multimedia links PulseAudio directly, and the link fails
+      # Qt Multimedia links PulseAudio directly (seen from 6.11), and the link fails
       # without it. jurplel/install-qt-action installed it unasked, which is
       # why nothing named it until GHUB-0196 replaced that action.
       - name: Install Linux build and runtime dependencies
