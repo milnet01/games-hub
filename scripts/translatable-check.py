@@ -175,7 +175,14 @@ class Scanner:
                 end = text.find("\n", i)
                 end = n if end < 0 else end
                 directive = text[i:end]
-                if re.match(r"#\s*include\b", directive):
+                # Their text is not C++, so an apostrophe in `#error can't`
+                # must not open a character literal. A directive continued
+                # with a backslash runs on to the next line.
+                if re.match(r"#\s*(include|error|warning|pragma)\b", directive):
+                    while end < n and end > i and text[end - 1] == "\\":
+                        nxt = text.find("\n", end + 1)
+                        end = n if nxt < 0 else nxt
+                        line += 1
                     i = end
                     continue
                 i += 1                     # other directives: scan the rest as code
@@ -203,6 +210,7 @@ class Scanner:
                 j = i + 1
                 while j < n and text[j] != "'":
                     j += 2 if text[j] == "\\" else 1
+                line += text.count("\n", i, j)  # a line splice inside it
                 i = j + 1
                 self.prev = ("literal", "")
                 self.closed_translation = False
@@ -271,6 +279,7 @@ class Scanner:
             while j < n and text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
             body = text[i + 1:j]
+            line += body.count("\n")  # a line splice inside it
             j += 1
         while j < n and (text[j].isalnum() or text[j] == "_"):   # _s, _L1
             j += 1
