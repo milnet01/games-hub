@@ -41,6 +41,12 @@ if ! printf '%s' "$DEST" | grep -qE '^[A-Za-z]:/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+
     echo "WINTEST_DIR must look like C:/some/directory, and never a drive root: '$DEST'" >&2
     exit 2
 fi
+# The shape above accepts '.' and '..' as names, and C:/.. IS the drive root.
+case "/$DEST/" in
+  */./*|*/../*)
+      echo "WINTEST_DIR must not contain . or .. segments: '$DEST'" >&2
+      exit 2 ;;
+esac
 REF=${1:-HEAD}
 
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
