@@ -219,8 +219,9 @@ costs a deleted tag and nothing else.
 # qt finds the second by name on PATH. Neither ships with the runner.
 #
 # Pinned to dated release tags and checksummed, not fetched from `continuous`:
-# that tag is force-moved on every upstream commit, and these two binaries
-# assemble the AppImage strangers download, which is the same argument §4.3
+# that tag is force-moved on every upstream commit, and these two binaries and
+# the AppImage runtime appimagetool puts at its head (GHUB-0270) assemble the
+# AppImage strangers download, which is the same argument §4.3
 # makes for pinning every `uses:` to a SHA. The workflow holds the current tags
 # and sums; they are not restated here, because a second copy of a pin is a
 # copy that goes stale.
@@ -232,6 +233,10 @@ curl -fsSLO "$base/$plugin/releases/download/$PLUGIN_TAG/$plugin-x86_64.AppImage
 echo "$LINUXDEPLOY_SHA  $main" | sha256sum -c -
 echo "$PLUGIN_SHA  $plugin-x86_64.AppImage" | sha256sum -c -
 chmod +x linuxdeploy*.AppImage
+runtime=https://github.com/AppImage/type2-runtime/releases/download
+curl -fsSLO "$runtime/$RUNTIME_TAG/runtime-x86_64"
+echo "$RUNTIME_SHA  runtime-x86_64" | sha256sum -c -
+export LDAI_RUNTIME_FILE="$PWD/runtime-x86_64"   # else appimagetool fetches `continuous`
 export PATH="$PWD:$PATH"
 export APPIMAGE_EXTRACT_AND_RUN=1   # the runner has no FUSE 2
 export EXTRA_PLATFORM_PLUGINS=libqoffscreen.so   # for §4.6's running check

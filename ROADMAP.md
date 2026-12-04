@@ -8771,11 +8771,17 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0270] **Release: pin the AppImage packaging inputs (supply chain).**
+- 🚧 [GHUB-0270] **Release: pin the AppImage packaging inputs (supply chain).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: .github/workflows/release.yml.
   Details, remedy and test: the local review ledger, row
   update-build-22, kept off this public repository.
+  Fix committed 2026-12-04, not yet verified: release.yml fetches the
+  type2-runtime 20251108 asset against GitHub's digest and passes it as
+  LDAI_RUNTIME_FILE; the Package step now fails if its log shows a runtime
+  download. Running linuxdeploy locally was not permitted this session, so
+  the first proof is the hand-run release workflow. Flip to shipped once its
+  Package step passes.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
