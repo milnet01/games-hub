@@ -62,8 +62,16 @@ COMPONENT = r"(0x[0-9A-Fa-f]{1,2}|\d{1,3})"
 COLOUR = rf"[({{]\s*{COMPONENT}\s*,\s*{COMPONENT}\s*,\s*{COMPONENT}\s*[)}}]"
 
 
+def _number(text: str, where: str) -> int:
+    """One colour component; a malformed one is a MISSING row, not a traceback."""
+    try:
+        return int(text, 0)
+    except ValueError:
+        raise NotFound(f"{where} has a component that is not a number: {text!r}") from None
+
+
 def _triple(match: re.Match[str]) -> tuple[int, int, int]:
-    return tuple(int(match.group(i), 0) for i in (1, 2, 3))  # type: ignore[return-value]
+    return tuple(_number(match.group(i), match.group(0)) for i in (1, 2, 3))  # type: ignore[return-value]
 
 
 def read_source(relative: str) -> str:
@@ -89,7 +97,10 @@ def array_colour(relative: str, name: str, index: int) -> tuple[int, int, int]:
     if not opening:
         raise NotFound(f"no definition of {name}[] in src/{relative}")
     body = text[opening.end():]
-    body = body[:body.index("};")]
+    end = body.find("};")
+    if end < 0:
+        raise NotFound(f"{name}[] in src/{relative} has no closing '}};'")
+    body = body[:end]
     # Every element, including the four-argument ones AND the brace-initialised
     # ones. Matching only the three-argument call form silently SKIPS them and
     # shifts every later index by one — kNumberColours[0] is `QColor(0, 0, 0,
@@ -102,7 +113,8 @@ def array_colour(relative: str, name: str, index: int) -> tuple[int, int, int]:
     parts = [p.strip() for p in elements[index].split(",")]
     if len(parts) not in (3, 4):
         raise NotFound(f"{name}[{index}] in src/{relative} is not an r,g,b colour")
-    return tuple(int(c, 0) for c in parts[:3])  # type: ignore[return-value]
+    return tuple(_number(c, f"{name}[{index}] in src/{relative}")  # type: ignore[return-value]
+                 for c in parts[:3])
 
 
 TWENTY48 = "twenty48/twenty48view.cpp"
