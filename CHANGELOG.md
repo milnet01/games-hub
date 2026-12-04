@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Score book: a shared game holding damaged data no longer freezes the phones following it** (GHUB-0267)
+  A room whose data had the wrong shape stopped every watching phone on
+  its last screen. The phone now reads what it can and shows the error
+  line otherwise.
+
 - **Ruin Runner Lanes no longer freezes on a computer with few cores** (GHUB-0264)
   Getting the next season's scenery ready could stop the game for good on
   a computer with four processor cores. The work no longer waits on
@@ -245,6 +250,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   In pencil mode, a square that holds a digit now takes no notes. Before,
   notes typed there were hidden under the digit and came back when it
   was cleared.
+
+### Security
+
+- **Downloads: the tools that install Qt for the builds are updated and locked** (GHUB-0265)
+  Three of the Python packages used to install Qt while building the
+  downloads had published security advisories, and are updated. Every
+  package that step installs is now locked to exact files by checksum
+  (GHUB-0269).
 
 ## [1.3.0] - 2026-11-04
 

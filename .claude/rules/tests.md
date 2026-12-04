@@ -16,7 +16,9 @@ Python cases and the hook test separate the extremes** — the Python cases need
 an interpreter CMake will use, and the hook test is bash and Unix-only. Linux
 registers all of them; a Windows runner registers every one but the hook test;
 a Windows box whose only `python.exe` is the Store stub registers no Python case
-either. The configure step says when it drops the Python cases.
+either. The configure step says when it drops the Python cases. The node
+cases, `scorepad_sanitise` and `scorepad_rules`, follow the same rule with
+node in Python's place.
 
 **An absent checker registers a FAILING case rather than none at all, and that
 is the rule a new tool-gated case has to follow.** A configure with no bash or
