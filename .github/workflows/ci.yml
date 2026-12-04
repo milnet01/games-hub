@@ -91,12 +91,18 @@ jobs:
       # test legs and miss the legs that build the downloads, green throughout.
       # The same for AQT_SRC, the installer those legs run (GHUB-0196).
       # scripts/install-qt.py reads both from the environment and takes no
-      # version argument, so a step cannot name a different one.
+      # version argument. A job or step env, or an inline assignment on the
+      # command line, would override the top-level pin unseen, so any of those
+      # fails here too.
       - name: Check every workflow pins the same Qt
         run: |
           qt='' aqt=''
           for f in .github/workflows/*.yml; do
             grep -q 'scripts/install-qt.py' "$f" || continue
+            if grep -nE '^ {3,}(QT_VERSION|AQT_SRC):|(QT_VERSION|AQT_SRC)=' "$f"; then
+              echo "$f sets QT_VERSION or AQT_SRC below its top-level env" >&2
+              exit 1
+            fi
             v=$(sed -n "s/^  QT_VERSION: '\([0-9][0-9.]*\)'$/\1/p" "$f")
             a=$(sed -n 's/^  AQT_SRC: \(.*\)$/\1/p' "$f")
             if [ -z "$v" ] || [ -z "$a" ]; then
