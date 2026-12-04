@@ -143,7 +143,9 @@ def main():
         right = max(right, end)
     width = round(right + 4)
 
-    icon = ICON.read_text()
+    # UTF-8 and \n on every machine, so the output is byte-identical wherever
+    # it is made, as the file it writes declares UTF-8.
+    icon = ICON.read_text(encoding="utf-8")
     inner = re.search(r"<svg[^>]*>(.*)</svg>", icon, re.S).group(1)
 
     OUT.write_text(
@@ -154,7 +156,9 @@ def main():
         # A group, not a nested <svg>: SVG Tiny readers such as Qt's skip those.
         f'  <g transform="scale({ICON_SIZE / 128:g})">{inner}</g>\n'
         + "\n".join(groups)
-        + "\n</svg>\n"
+        + "\n</svg>\n",
+        encoding="utf-8",
+        newline="\n",
     )
     print(f"{OUT} {width}x{HEIGHT}")
 
