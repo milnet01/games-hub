@@ -253,6 +253,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Security
 
+- **Downloads: the bundled Qt moves to 6.12.1** (GHUB-0213)
+  The Linux and Windows downloads now carry Qt 6.12.1 instead of 6.11.3.
+  6.11.3 had a published flaw in its networking code, which the update
+  check uses: a hostile server could make the app run out of memory.
+  6.12.1 fixes it.
+
 - **Downloads: the tools that install Qt for the builds are updated and locked** (GHUB-0265)
   Three of the Python packages used to install Qt while building the
   downloads had published security advisories, and are updated. Every
