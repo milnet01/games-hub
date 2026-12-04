@@ -191,23 +191,28 @@ std::span<const unsigned char> bytesOf(const QByteArray& a)
              static_cast<std::size_t>(a.size()) };
 }
 
-} // namespace
-
-bool signatureMatches(QIODevice& device, const QByteArray& signature,
-                      std::span<const unsigned char> key)
+// Feeds the rest of `device` into `check`. False on a read error.
+bool addDevice(Ed25519Check& check, QIODevice& device)
 {
-    Ed25519Check check(key, bytesOf(signature));
     QByteArray chunk(qsizetype(64) * 1024, Qt::Uninitialized);
     for (;;) {
         const qint64 got = device.read(chunk.data(), chunk.size());
         if (got < 0)
             return false;
         if (got == 0)
-            break;
+            return true;
         check.addData(reinterpret_cast<const unsigned char*>(chunk.constData()),
                       static_cast<std::size_t>(got));
     }
-    return check.verified();
+}
+
+} // namespace
+
+bool signatureMatches(QIODevice& device, const QByteArray& signature,
+                      std::span<const unsigned char> key)
+{
+    Ed25519Check check(key, bytesOf(signature));
+    return addDevice(check, device) && check.verified();
 }
 
 bool signatureMatches(const QByteArray& bytes, const QByteArray& signature,
@@ -217,6 +222,26 @@ bool signatureMatches(const QByteArray& bytes, const QByteArray& signature,
     check.addData(reinterpret_cast<const unsigned char*>(bytes.constData()),
                   static_cast<std::size_t>(bytes.size()));
     return check.verified();
+}
+
+bool releaseSignatureMatches(QIODevice& device, const QString& assetName,
+                             const QByteArray& signature, std::span<const unsigned char> key)
+{
+    Ed25519Check check(key, bytesOf(signature));
+    const QByteArray name = assetName.toUtf8() + '\n';
+    check.addData(reinterpret_cast<const unsigned char*>(name.constData()),
+                  static_cast<std::size_t>(name.size()));
+    return addDevice(check, device) && check.verified();
+}
+
+bool looksLikeAppImage(QIODevice& device)
+{
+    if (!device.seek(0))
+        return false;
+    const QByteArray head = device.read(11);
+    const bool yes = device.seek(0) && head.size() == 11 && head.startsWith("\x7f" "ELF")
+        && head.mid(8, 3) == QByteArray("AI\x02", 3);
+    return yes;
 }
 
 bool isGitHubPage(const QUrl& url)

@@ -109,6 +109,16 @@ bool signatureMatches(QIODevice& device, const QByteArray& signature,
 bool signatureMatches(const QByteArray& bytes, const QByteArray& signature,
                       std::span<const unsigned char> key);
 
+// INV-4: a release file's signature covers the file's expected NAME, which
+// carries its version, then a newline, then its bytes. So neither an older
+// signed release nor the signed Windows zip passes as the file asked for.
+bool releaseSignatureMatches(QIODevice& device, const QString& assetName,
+                             const QByteArray& signature, std::span<const unsigned char> key);
+
+// True when the device starts as a type-2 AppImage does: the ELF magic, then
+// "AI" and 2 at offset 8. Reads from the start and leaves the device there.
+bool looksLikeAppImage(QIODevice& device);
+
 // The download page may be opened only when it is GitHub's (§ 4.7).
 bool isGitHubPage(const QUrl& url);
 

@@ -29,7 +29,8 @@ claims below as the whole repository's will get the score book wrong.
   - **How a download is checked:** the release workflow signs each download
     with an Ed25519 key whose public half is compiled into the app. The app
     replaces itself only with a file whose signature verifies against that
-    key, and deletes one that does not. Until the project's key exists the
+    key for the file name, and so the version, it asked for, and deletes one
+    that does not. Until the project's key exists the
     updater makes no request at all.
   - There is no telemetry.
 - **No accounts, no passwords, no personal data.** There is nothing to log

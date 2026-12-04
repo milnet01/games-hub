@@ -9587,6 +9587,49 @@ void updateSignaturesAreChecked()
           "update: an empty key verifies nothing");
 }
 
+// INV-4's binding half (GHUB-0268). Signed with RFC 8032 § 7.1's second
+// key, whose secret is published, over the asset name, a newline, then the
+// bytes. Before the binding, the zip's own signature passed under any name.
+void updateSignaturesNameTheirFile()
+{
+    const QByteArray key = QByteArray::fromHex(
+        "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c");
+    const auto matches = [&](QByteArray bytes, const char* name, const char* sigHex) {
+        QBuffer device(&bytes);
+        device.open(QIODevice::ReadOnly);
+        return update::releaseSignatureMatches(device, QString::fromLatin1(name),
+                                               QByteArray::fromHex(sigHex), keyOf(key));
+    };
+    const QByteArray zip = QByteArray::fromHex("504b03042061207369676e65642057696e646f7773207a6970");
+    const QByteArray image = QByteArray::fromHex("7f454c46020101004149020000000000002061207369676e656420417070496d616765");
+    const char* zipName = "GamesHub-9.9.9-windows-x64.zip";
+    const char* imageName = "GamesHub-9.9.9-x86_64.AppImage";
+
+    check(matches(zip, zipName, "edf7af60c6ff2c33b562d1bf1fe738df16d0bdfbf5089f880d549a9c43fc910f9b57e2f0ca8808803762d57cc569d6101665453a068c54e40e49f740cd7fb20c"),
+          "update: a file signed under its own name verifies");
+    check(matches(image, imageName, "2c2a469250b25e5a8989aac9b023cd7107732df5ee97d70a38947ec7f594209b9c7af85e3b04482f6de8cae6e48246eaa1a4ac8a8143963152609a3ed686ce0b"),
+          "update: so does the AppImage under its own name");
+    check(!matches(zip, imageName, "edf7af60c6ff2c33b562d1bf1fe738df16d0bdfbf5089f880d549a9c43fc910f9b57e2f0ca8808803762d57cc569d6101665453a068c54e40e49f740cd7fb20c"),
+          "update: the signed zip does not pass as the AppImage");
+    check(!matches(image, imageName, "548e70852ed661016f78605ce50302951ea860269ac916140864eaa68d5f1e24db41c892fe31fd4fe8161461b82eb61b4686ef08e026be98548d2ab8c7460501"),
+          "update: an older signed release does not pass as the newest");
+    check(!matches(zip, imageName, "53d483b135dfc293634e0ad31396b5d492895e8214a36b1d2d7d6fa505704cd720c332ef8b78d5f76e190a0c81b6eb162bada396b5943fd6111c3f4759d4ed0b"),
+          "update: a signature over the bytes alone is not enough");
+
+    const auto isImage = [](QByteArray bytes) {
+        QBuffer device(&bytes);
+        device.open(QIODevice::ReadOnly);
+        const bool yes = update::looksLikeAppImage(device);
+        return yes && device.pos() == 0;
+    };
+    QByteArray plainElf = image;
+    plainElf[8] = 'X';
+    check(isImage(image), "update: a type-2 AppImage is recognised, device left at its start");
+    check(!isImage(zip), "update: a zip is not an AppImage");
+    check(!isImage(plainElf), "update: nor is an ELF without the AppImage mark");
+    check(!isImage(image.left(10)), "update: nor is a file shorter than the mark");
+}
+
 // INV-3's version half: a tag is "v" and three numbers, and they compare as
 // numbers.
 void updateVersionsAreStrict()
@@ -10843,6 +10886,7 @@ int main()
 
     section("Self-update");
     updateSignaturesAreChecked();
+    updateSignaturesNameTheirFile();
     updateVersionsAreStrict();
     updateOffersOnlyANewerSignedRelease();
     updateOnlyRealDownloadsUpdate();

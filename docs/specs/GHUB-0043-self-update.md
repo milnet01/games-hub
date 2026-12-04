@@ -115,17 +115,20 @@ named after it:
 
 ```
 GamesHub-<version>-x86_64.AppImage       the download
-GamesHub-<version>-x86_64.AppImage.sig   64 raw bytes: Ed25519 over the file's exact bytes
+GamesHub-<version>-x86_64.AppImage.sig   64 raw bytes: Ed25519 over the file's name, a newline, then its exact bytes
 GamesHub-<version>-windows-x64.zip
 GamesHub-<version>-windows-x64.zip.sig
 ```
 
-The signature is the raw 64-byte RFC 8032 signature over the whole file — no
-hashing step first, no armour, no header. The publish job makes it with
+The signature is the raw 64-byte RFC 8032 signature over the file's own name,
+one newline, then the whole file — no hashing step first, no armour, no
+header. The name carries the version, so a signature cannot be carried to an
+older release or to the other platform's file. The publish job makes it with
 OpenSSL, which the runner already has:
 
 ```bash
-openssl pkeyutl -sign -rawin -inkey key.pem -in "$f" -out "$f.sig"
+{ printf '%s\n' "$(basename "$f")"; cat "$f"; } > msg
+openssl pkeyutl -sign -rawin -inkey key.pem -in msg -out "$f.sig"
 ```
 
 The private key comes from a repository secret, `UPDATE_SIGNING_KEY`, holding
@@ -253,8 +256,10 @@ In this order, and stopping at the first failure:
    under a temporary name. Same directory, so the final rename is atomic.
    The download is capped at 200 MiB, and a progress bar shows it with a
    Cancel button.
-2. Verify the signature over the downloaded bytes against the compiled-in
-   key. **On failure, delete the file and stop.** Nothing is installed.
+2. Verify the signature against the compiled-in key, over the file name
+   this install asked for, a newline, then the downloaded bytes, and check
+   the file starts as a type-2 AppImage does. **On failure, delete the file
+   and stop.** Nothing is installed.
 3. Mark the file executable and rename it over `$APPIMAGE`.
 4. Start a detached waiter, then quit through the normal exit path. The
    waiter is `/bin/sh` in its own session. It waits until this process's
@@ -311,12 +316,15 @@ download page instead.
   `$APPIMAGE` byte-for-byte as it was, and the temporary files are deleted.
   *Test:* `tests/selftest.cpp` runs the verifier on the RFC 8032 § 7.1 test
   vectors, then flips one byte of the message and one of the signature and
-  expects both to fail. `tests/uitest.cpp` drives an install against a
-  throwaway key into a scratch directory standing in for `$APPIMAGE`: a
-  tampered download leaves the original unchanged and no temporary file
-  behind.
+  expects both to fail; it also refuses a signature made under another
+  file's name, and a file without the AppImage mark. `tests/uitest.cpp`
+  drives an install against a throwaway key into a scratch directory
+  standing in for `$APPIMAGE`: a tampered download, or a validly signed file
+  that is not an AppImage, leaves the original unchanged and no temporary
+  file behind.
   *Breaks when:* the verifier checks a hash of the file instead of its exact
-  bytes, or the rename happens before verification.
+  bytes, the signed message leaves out the file name, or the rename happens
+  before verification.
 
 - **INV-5** — **The relaunch waits for the old process, and the game in
   progress is saved first.** The new image starts only after the old PID has

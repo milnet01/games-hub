@@ -443,7 +443,8 @@ jobs:
           umask 077
           key="$RUNNER_TEMP/update-key.pem"
           pub="$RUNNER_TEMP/update-pub.pem"
-          trap 'rm -f "$key" "$pub"' EXIT
+          msg="$RUNNER_TEMP/update-message"
+          trap 'rm -f "$key" "$pub" "$msg"' EXIT
           printf '%s\n' "$UPDATE_SIGNING_KEY" > "$key"
           openssl pkey -in "$key" -pubout -out "$pub"
 
@@ -462,9 +463,14 @@ jobs:
             exit 1
           fi
 
+          # What is signed is the file's name, a newline, then its bytes, so a
+          # signature cannot be carried to another file or version (GHUB-0268).
+          # releaseSignatureMatches() in src/update/updatelogic.cpp checks the
+          # same message.
           for f in artifacts/GamesHub-*.AppImage artifacts/GamesHub-*.zip; do
-            openssl pkeyutl -sign -rawin -inkey "$key" -in "$f" -out "$f.sig"
-            openssl pkeyutl -verify -rawin -pubin -inkey "$pub" -in "$f" -sigfile "$f.sig"
+            { printf '%s\n' "$(basename "$f")"; cat "$f"; } > "$msg"
+            openssl pkeyutl -sign -rawin -inkey "$key" -in "$msg" -out "$f.sig"
+            openssl pkeyutl -verify -rawin -pubin -inkey "$pub" -in "$msg" -sigfile "$f.sig"
             [ "$(stat -c %s "$f.sig")" -eq 64 ] || { echo "$f.sig is not 64 bytes" >&2; exit 1; }
           done
 

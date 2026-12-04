@@ -4160,9 +4160,12 @@ void updaterInstallsOnlyWhatVerifies()
                          R"("assets":[{"name":"%2","browser_download_url":"%3%2"},)"
                          R"({"name":"%2.sig","browser_download_url":"%3%2.sig"}]}])")
               .arg(version, file, base);
-    const QByteArray signature = QByteArray::fromHex(
-        "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da"
-        "085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00");
+    // The test key's signature over "<file>\n" then `image`, a type-2
+    // AppImage header (GHUB-0268); `notImage` is signed the same way.
+    const QByteArray image = QByteArray::fromHex("7f454c46020101004149020000000000002061207369676e656420417070496d616765");
+    const QByteArray notImage = QByteArray::fromHex("504b03042061207369676e65642057696e646f7773207a6970");
+    const QByteArray signature = QByteArray::fromHex("2c2a469250b25e5a8989aac9b023cd7107732df5ee97d70a38947ec7f594209b9c7af85e3b04482f6de8cae6e48246eaa1a4ac8a8143963152609a3ed686ce0b");
+    const QByteArray notImageSignature = QByteArray::fromHex("82a549024787740ba4bc4cf44f7d9c685edb7d7169568e3dc46432f413947a2c26c60373e8105308c62c46f6881b339e3879d7eaa843b9ed6e942b9c563abd0e");
     const QByteArray oldImage("the image already installed");
 
     struct Outcome {
@@ -4175,7 +4178,7 @@ void updaterInstallsOnlyWhatVerifies()
     // Serves the releases list, the .sig, and `payload` as the download
     // (or no download at all), then runs Help -> Check for updates and
     // answers Update now.
-    auto run = [&](const std::optional<QByteArray>& payload) {
+    auto run = [&](const std::optional<QByteArray>& payload, const QByteArray& sig) {
         Outcome out;
         QWidget window;
         QTemporaryDir dir;
@@ -4188,7 +4191,7 @@ void updaterInstallsOnlyWhatVerifies()
         FakeNetwork net;
         net.bodies.insert(QStringLiteral("https://api.github.com/repos/milnet01/games-hub/releases"),
                           releases.toUtf8());
-        net.bodies.insert(base + file + QStringLiteral(".sig"), signature);
+        net.bodies.insert(base + file + QStringLiteral(".sig"), sig);
         if (payload)
             net.bodies.insert(base + file, *payload);
 
@@ -4210,15 +4213,17 @@ void updaterInstallsOnlyWhatVerifies()
         return out;
     };
 
-    const Outcome good = run(QByteArray::fromHex("72"));
-    check(good.image == QByteArray::fromHex("72") && good.executable,
+    const Outcome good = run(image, signature);
+    check(good.image == image && good.executable,
           "update: a download that verifies replaces the AppImage, executable");
     check(good.entries == QStringList { QStringLiteral("GamesHub.AppImage") },
           "update: and leaves no temporary file beside it");
     check(good.relaunched.endsWith(QStringLiteral("/GamesHub.AppImage")),
           "update: then hands over to the relaunch");
 
-    const Outcome tampered = run(QByteArray::fromHex("73"));
+    QByteArray changed = image;
+    changed[changed.size() - 1] = char(changed.back() ^ 0x01);
+    const Outcome tampered = run(changed, signature);
     check(tampered.image == oldImage,
           "update: a download that does not verify leaves the AppImage byte for byte");
     check(tampered.entries == QStringList { QStringLiteral("GamesHub.AppImage") },
@@ -4228,11 +4233,16 @@ void updaterInstallsOnlyWhatVerifies()
               && tampered.told.first().contains(QStringLiteral("could not be verified")),
           "update: and the player is told that nothing changed");
 
-    const Outcome cut = run(std::nullopt);
+    const Outcome cut = run(std::nullopt, signature);
     check(cut.image == oldImage
               && cut.entries == QStringList { QStringLiteral("GamesHub.AppImage") }
               && cut.relaunched.isEmpty(),
           "update: a download cut short changes nothing and leaves nothing");
+
+    const Outcome wrongKind = run(notImage, notImageSignature);
+    check(wrongKind.image == oldImage && wrongKind.relaunched.isEmpty()
+              && wrongKind.entries == QStringList { QStringLiteral("GamesHub.AppImage") },
+          "update: a validly signed file that is not an AppImage is refused");
 
     clearUpdateSettings();
 #endif

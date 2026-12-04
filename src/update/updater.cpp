@@ -347,7 +347,11 @@ void Updater::onDownloaded(const Network::Reply& reply, const Offer& offer)
         failInstall(tr("The update could not be downloaded, so nothing was changed."), offer);
         return;
     }
-    if (!signatureMatches(*m_download, m_signature, m_key)) {
+    // Bound to the name this install asked for, which carries the version:
+    // an older signed release or the signed zip cannot stand in (GHUB-0268).
+    if (!releaseSignatureMatches(*m_download, assetNameFor(m_install, offer.newest.version),
+                                 m_signature, m_key)
+        || !looksLikeAppImage(*m_download)) {
         m_download.reset();
         failInstall(tr("The download could not be verified as this project's own, so it was "
                        "deleted and nothing was changed."),
