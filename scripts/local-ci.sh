@@ -291,9 +291,10 @@ while IFS= read -r -d '' REC; do
     # pre-push hook. The body is what decides here, and a rename cannot change
     # a body.
     # pipx, pip, curl and wget are in the list for the lint job's installer,
-    # which provisions without a system package manager.
+    # which provisions without a system package manager; install-qt for the
+    # Qt installer, which downloads a whole Qt.
     if [ "$RULE_KIND" != "provision" ] \
-       && printf '%s' "$BODY" | grep -qE '(^|[^[:alnum:]_])(sudo|apt-get|apt|dnf|zypper|pacman|pipx|pip|curl|wget)([^[:alnum:]_]|$)'; then
+       && printf '%s' "$BODY" | grep -qE '(^|[^[:alnum:]_])(sudo|apt-get|apt|dnf|zypper|pacman|pipx|pip|curl|wget|install-qt)([^[:alnum:]_]|$)'; then
         bad "step '$NAME' installs packages and carries no 'provision' rule — the step was probably renamed in $WORKFLOW; update STEP_RULES in $0"
         continue
     fi
