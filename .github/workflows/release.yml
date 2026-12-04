@@ -441,18 +441,24 @@ jobs:
 
       # GHUB-0043 § 4.2. The app installs a download only when this signature
       # verifies against the public key compiled into it (src/update/
-      # updatekey.h). Raw Ed25519 over each file's exact bytes, 64 bytes, no
-      # header. Before anything is uploaded the job proves the round trip:
-      # each .sig verifies, and the secret's public key is the one the app
-      # carries -- a release signed with any other key could never be
-      # installed (INV-6). With no secret set it signs nothing and says so;
-      # the app then offers nothing, which is the state until the owner has
-      # made the key.
+      # updatekey.h). Ed25519 over the file's name, a newline and its bytes;
+      # 64 bytes, no header. Before anything is uploaded the job proves the
+      # round trip: each .sig verifies, and the secret's public key is the one
+      # the app carries -- a release signed with any other key could never be
+      # installed (INV-6). With no secret AND no key in the app it signs
+      # nothing and says so, which is the state until the owner has made the
+      # key. A key in the app with no secret fails the job: that release
+      # would publish green and silently stop every installed copy updating.
       - name: Sign the downloads for the self-updater
         env:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           if [ -z "$UPDATE_SIGNING_KEY" ]; then
+            if grep 'kUpdatePublicKey' src/update/updatekey.h | grep -q '0x'; then
+              echo "src/update/updatekey.h carries a key, but UPDATE_SIGNING_KEY is not set:" >&2
+              echo "refusing to publish a release no installed copy would accept." >&2
+              exit 1
+            fi
             echo "UPDATE_SIGNING_KEY is not set: publishing unsigned."
             echo "No installed copy will offer this release as an update."
             exit 0

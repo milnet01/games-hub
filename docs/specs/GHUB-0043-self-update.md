@@ -141,8 +141,11 @@ key with the one compiled into the app (§ 4.3). A mismatch fails the publish:
 a release signed with a key the app does not carry could never be installed.
 
 **With no secret set, the job signs nothing, says so in the log, and
-publishes as today.** The app then finds no `.sig` and offers nothing (INV-3).
-This is the state until the owner answers § 3's open question.
+publishes as today**, but only while `updatekey.h` carries no key. The app
+then finds no `.sig` and offers nothing (INV-3). This is the state until the
+owner answers § 3's open question. **Once the app carries a key, a missing
+secret fails the publish**, because every installed copy would otherwise stop
+being offered updates, silently.
 
 ### 4.3 The public key
 
