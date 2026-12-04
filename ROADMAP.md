@@ -8770,11 +8770,14 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0271] **Updater: restrict what the release-notes view may load (untrusted content).**
+- ✅ [GHUB-0271] **Updater: restrict what the release-notes view may load (untrusted content).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: src/update/updatedialog.cpp.
   Details, remedy and test: the local review ledger, row
   update-build-11, kept off this public repository.
+  Fixed 2026-12-04: the notes box now uses a document that loads no
+  resource at all, and its Markdown is read with HTML off. A UI test seen
+  red first; removing the document override alone turns it red again.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.

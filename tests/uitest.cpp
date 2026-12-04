@@ -93,6 +93,7 @@
 #include <string>
 
 #ifdef GAMESHUB_UPDATER
+#include "update/updatedialog.h"
 #include "update/updater.h"
 
 #include <QAction>
@@ -4246,6 +4247,35 @@ void updaterInstallsOnlyWhatVerifies()
 
     clearUpdateSettings();
 #endif
+}
+
+// The release notes come from the network, so the box showing them reads no
+// file and runs no HTML, whatever a release body asks for (GHUB-0271).
+void updateNotesLoadNothing()
+{
+    QTemporaryDir dir;
+    const QString secret = dir.path() + QStringLiteral("/secret.txt");
+    {
+        QFile f(secret);
+        if (f.open(QIODevice::WriteOnly))
+            f.write("not for the notes");
+    }
+    const QUrl local = QUrl::fromLocalFile(secret);
+    update::Offer offer;
+    offer.newest.version = { 9, 9, 9 };
+    offer.newest.notes = QStringLiteral("![x](%1)\n\n<b>raw</b>").arg(local.toString());
+    offer.missed = { offer.newest };
+    update::UpdateDialog dialog(offer, update::Install::AppImage);
+    auto* notes = dialog.findChild<QTextBrowser*>(QStringLiteral("updateNotes"));
+    check(notes != nullptr, "update: (setup) the notes box exists");
+    if (notes == nullptr)
+        return;
+    dialog.resize(600, 500);
+    dialog.grab();
+    check(notes->document()->resource(QTextDocument::ImageResource, local).isNull(),
+          "update: an image link in the notes reads no local file");
+    check(notes->toPlainText().contains(QStringLiteral("<b>raw</b>")),
+          "update: HTML in the notes is shown as text, not run");
 }
 #endif // GAMESHUB_UPDATER
 
@@ -10046,6 +10076,7 @@ int main(int argc, char* argv[])
 #ifdef GAMESHUB_UPDATER
     updaterAsksBeforeItChecks();
     updaterInstallsOnlyWhatVerifies();
+    updateNotesLoadNothing();
 #endif
 
     pinDealSeed(20260929);

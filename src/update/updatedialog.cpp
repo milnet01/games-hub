@@ -9,6 +9,7 @@
 #include <QMessageBox>
 #include <QPushButton>
 #include <QTextBrowser>
+#include <QTextDocument>
 #include <QVBoxLayout>
 
 namespace update {
@@ -25,6 +26,18 @@ void growForLargePlay(QWidget* w)
     growByPoints(f, 3.0);
     w->setFont(f);
 }
+
+// The notes come from the network. QTextDocument::loadResource reads a local
+// file or a data: URL named by any image link, even plain Markdown with no
+// HTML in it, so this document loads nothing at all (GHUB-0271).
+class NotesDocument : public QTextDocument
+{
+public:
+    using QTextDocument::QTextDocument;
+
+protected:
+    QVariant loadResource(int, const QUrl&) override { return {}; }
+};
 
 } // namespace
 
@@ -56,13 +69,18 @@ UpdateDialog::UpdateDialog(const Offer& offer, Install install, QWidget* parent)
                              this);
     outer->addWidget(intro);
 
-    // Read-only and with links inert: the notes are the project's own
-    // changelog, but nothing in them should navigate anywhere from here.
+    // Read-only, links inert, no HTML and no resources: the notes are the
+    // project's own changelog, but they arrive over the network, so nothing
+    // in them may navigate, run markup or read a file from here.
     auto* notes = new QTextBrowser(this);
     notes->setObjectName(QStringLiteral("updateNotes"));
     notes->setOpenLinks(false);
     notes->setOpenExternalLinks(false);
-    notes->setMarkdown(notesMarkdown(offer.missed));
+    notes->setDocument(new NotesDocument(notes));
+    notes->document()->setMarkdown(notesMarkdown(offer.missed),
+                                   QTextDocument::MarkdownFeatures(
+                                       QTextDocument::MarkdownDialectGitHub)
+                                       | QTextDocument::MarkdownNoHTML);
     notes->setMinimumHeight(fontMetrics().height() * 14);
     outer->addWidget(notes, 1);
 
