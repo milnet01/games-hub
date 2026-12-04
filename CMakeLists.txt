@@ -442,6 +442,13 @@ if(Python3_Interpreter_FOUND)
              COMMAND ${Python3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/scripts/legibility-check.py --thresholds)
 
+    # The same script with no flag measures every ink-on-background pair it
+    # lists against its threshold. Source comments name it as their colours'
+    # guard, so it runs here rather than only by hand (GHUB-0278).
+    add_test(NAME legibility_contrast
+             COMMAND ${Python3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/scripts/legibility-check.py)
+
     # GHUB-0161: every word a player reads goes through Qt's translation lookup,
     # and a new bare label fails the build rather than shipping untranslatable.
     add_test(NAME translatable
@@ -455,6 +462,7 @@ elseif(UNIX)
     # check the Linux leg already ran would be an alarm with nothing behind it.
     add_test(NAME scorepad_needs_python COMMAND ${CMAKE_COMMAND} -E false)
     add_test(NAME legibility_needs_python COMMAND ${CMAKE_COMMAND} -E false)
+    add_test(NAME legibility_contrast_needs_python COMMAND ${CMAKE_COMMAND} -E false)
     add_test(NAME translatable_needs_python COMMAND ${CMAKE_COMMAND} -E false)
 else()
     # Windows with no interpreter CMake will use. Said out loud, because the

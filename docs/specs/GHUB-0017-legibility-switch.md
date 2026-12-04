@@ -741,7 +741,7 @@ view.
 | INV-5 | `tests/uitest.cpp`, block `legibilityDefaultsOff` |
 | INV-6 | *withdrawn to the per-game passes (§9)* — **nothing**, same reason |
 | INV-7 | `tests/uitest.cpp`, block `twenty48InkIsReadable` |
-| §2.3's ratio table is reproducible | `scripts/legibility-check.py` — but **only after it is written**; the table's numbers come from a prototype until then (§2.3) |
+| §2.3's ratio table is reproducible | `scripts/legibility-check.py`, run by the ctest case `legibility_contrast` |
 | §4.3 the action sits after the spacer and survives `setGameActions()` | **nothing** — no test inspects toolbar order; a game's actions displacing it would be visible only by eye |
 | §4.3 the label matches the state rather than the action | **nothing** — no test reads the action's text |
 | §6 an override that forgets to repaint | **nothing** — and INV-6, which would have caught the restore half, is withdrawn |

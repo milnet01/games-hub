@@ -26,7 +26,7 @@ no python used to drop the test silently, and ctest then reported everything
 passing over a shorter suite — the same silent skip `scripts/local-ci.sh`
 refuses by name. So the `else()` branch is not optional: `prepush_needs_bash`,
 `scorepad_needs_python`, `legibility_needs_python`,
-`translatable_needs_python` and `scorepad_sanitise_needs_node` exist to be
+`legibility_contrast_needs_python`, `translatable_needs_python` and `scorepad_sanitise_needs_node` exist to be
 red.
 
 **A case is genuinely dropped only where the platform is exempted on purpose,
