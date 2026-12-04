@@ -109,8 +109,11 @@ if(NOT GAMESHUB_SANITIZE)
         # when it is redefined, so it is set only where the first holds and the
         # -U clears whatever the toolchain arrived with.
         add_compile_options(-fstack-protector-strong)
-        add_compile_options($<$<NOT:$<CONFIG:Debug>>:-U_FORTIFY_SOURCE>)
-        add_compile_options($<$<NOT:$<CONFIG:Debug>>:-D_FORTIFY_SOURCE=3>)
+        # Named configurations, not "not Debug": with no build type at all
+        # there is no -O, and FORTIFY's warning is then an error under
+        # GAMESHUB_WERROR.
+        add_compile_options($<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-U_FORTIFY_SOURCE>)
+        add_compile_options($<$<CONFIG:Release,RelWithDebInfo,MinSizeRel>:-D_FORTIFY_SOURCE=3>)
         add_link_options(-Wl,-z,relro -Wl,-z,now -Wl,-z,noexecstack)
     endif()
 endif()
