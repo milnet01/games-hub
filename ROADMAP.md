@@ -8723,11 +8723,18 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0266] **Score book: tighten the shared-room database rules (input validation).**
+- 🚧 [GHUB-0266] **Score book: tighten the shared-room database rules (input validation).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: scorepad/README.md.
   Details, remedy and test: the local review ledger, row scorepad-03,
   kept off this public repository.
+  Rules tightened in scorepad/README.md 2026-12-04: every field the app
+  writes is typed and size-limited, unknown fields are refused, and hand
+  and game indexes stop at three digits. tests/scorepad-rules-test.mjs
+  (ctest scorepad_rules) models the database and was red first. Owed by
+  the owner: paste the new rules into the Firebase console (Realtime
+  Database, Rules) and try one write in the Rules Playground; then flip
+  this to shipped.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.

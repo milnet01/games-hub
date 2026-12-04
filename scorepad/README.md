@@ -84,7 +84,54 @@ signal, or the SDK unreachable, the book still works on one phone and says so.
     "rooms": {
       "$code": {
         ".read": "$code.length == 4",
-        ".write": "$code.length == 4 && newData.hasChildren(['book'])"
+        ".write": "$code.length == 4 && newData.hasChildren(['book'])",
+        "scorerId": { ".validate": "newData.isString() && newData.val().length <= 64" },
+        "scorerName": { ".validate": "newData.isString() && newData.val().length <= 16" },
+        "updatedAt": { ".validate": "newData.isNumber()" },
+        "book": {
+          ".validate": "newData.hasChildren()",
+          "players": {
+            "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length <= 4" }
+          },
+          "firstDealer": { ".validate": "newData.isNumber()" },
+          "target": { ".validate": "newData.isNumber()" },
+          "started": { ".validate": "newData.isBoolean()" },
+          "hands": {
+            "$h": {
+              ".validate": "$h.matches(/^[0-9][0-9]?[0-9]?$/) && newData.hasChildren()",
+              "a": { ".validate": "newData.isNumber()" },
+              "b": { ".validate": "newData.isNumber()" },
+              "outSeat": { ".validate": "newData.isNumber()" },
+              "outBonus": { ".validate": "newData.isNumber()" },
+              "cutTeam": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            }
+          },
+          "history": {
+            "$g": {
+              ".validate": "$g.matches(/^[0-9][0-9]?[0-9]?$/) && newData.hasChildren()",
+              "finishedAt": { ".validate": "newData.isNumber()" },
+              "target": { ".validate": "newData.isNumber()" },
+              "players": {
+                "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length <= 4" }
+              },
+              "hands": {
+                "$h": {
+                  ".validate": "$h.matches(/^[0-9][0-9]?[0-9]?$/) && newData.hasChildren()",
+                  "a": { ".validate": "newData.isNumber()" },
+                  "b": { ".validate": "newData.isNumber()" },
+                  "outSeat": { ".validate": "newData.isNumber()" },
+                  "outBonus": { ".validate": "newData.isNumber()" },
+                  "cutTeam": { ".validate": "newData.isNumber()" },
+                  "$other": { ".validate": false }
+                }
+              },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
+        },
+        "$other": { ".validate": false }
       }
     }
   }
@@ -96,7 +143,9 @@ It identifies the project; it authorises nothing. These rules are what protect
 the data, which is why they live here rather than in a screenshot.
 
 What they buy, stated honestly: nobody can read the whole database or write
-anywhere outside a room, and a room must carry a real book. What they do
+anywhere outside a room, and a room holds only a book's own fields, each of
+the right type and size, with at most a thousand hands and past games.
+Anything else is refused. What they do
 **not** buy is privacy between rooms — anyone who knows or guesses a
 four-letter code can read and write that room. For a family's Canasta scores
 that is the proportionate trade; do not reuse this shape for anything that
@@ -105,7 +154,12 @@ matters.
 ## Checks
 
 `scripts/scorepad-check.py`, wired into `ctest`, so it runs locally, on the
-pre-push hook and on both CI legs.
+pre-push hook and on both CI legs. So are two tests run with node:
+`tests/scorepad-sanitise-test.mjs` feeds the page's own `sanitise()` rooms
+holding the wrong shapes, and `tests/scorepad-rules-test.mjs` applies the
+rules above to what the app writes and to junk. That second one models the
+database rather than running it, so a rules change still wants a try in the
+console's Rules Playground.
 
 The opening bands, the target and the going-out default exist here **and** in
 `src/canasta/canastaengine.{h,cpp}`. The script holds no copy of its own: it

@@ -475,6 +475,11 @@ if(NODE_PROGRAM)
     add_test(NAME scorepad_sanitise
              COMMAND ${NODE_PROGRAM}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/scorepad-sanitise-test.mjs)
+    # GHUB-0266: the database rules in scorepad/README.md accept what the app
+    # writes and refuse junk. A model of the database, not the database.
+    add_test(NAME scorepad_rules
+             COMMAND ${NODE_PROGRAM}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/scorepad-rules-test.mjs)
 elseif(UNIX)
     add_test(NAME scorepad_sanitise_needs_node COMMAND ${CMAKE_COMMAND} -E false)
 else()
