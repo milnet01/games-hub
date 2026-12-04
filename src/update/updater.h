@@ -20,6 +20,7 @@
 #include <span>
 
 class QAction;
+class QFileDevice;
 class QIODevice;
 class QProgressDialog;
 class QTemporaryFile;
@@ -108,6 +109,8 @@ private:
     void onSignature(const Network::Reply& reply, const Offer& offer);
     void onDownloaded(const Network::Reply& reply, const Offer& offer);
     void failInstall(const QString& text, const Offer& offer);
+    static bool syncToDisk(QFileDevice& file);
+    static void syncFolder(const QString& dir);
     bool defaultRelaunch(const QString& appImage);
 
     Install m_install;

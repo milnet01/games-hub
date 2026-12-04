@@ -20,6 +20,11 @@
 #include <filesystem>
 #include <system_error>
 
+#ifdef Q_OS_UNIX
+#include <fcntl.h>
+#include <unistd.h>
+#endif
+
 namespace update {
 
 namespace {
@@ -342,7 +347,7 @@ void Updater::onDownloaded(const Network::Reply& reply, const Offer& offer)
         m_progress->deleteLater();
         m_progress = nullptr;
     }
-    if (!reply.ok || !m_download->flush() || !m_download->seek(0)) {
+    if (!reply.ok || !m_download->flush() || !syncToDisk(*m_download) || !m_download->seek(0)) {
         m_download.reset(); // removes the partial file
         failInstall(tr("The update could not be downloaded, so nothing was changed."), offer);
         return;
@@ -378,6 +383,7 @@ void Updater::onDownloaded(const Network::Reply& reply, const Offer& offer)
     }
     m_download->setAutoRemove(false); // it is $APPIMAGE now
     m_download.reset();
+    syncFolder(QFileInfo(m_appImage).absolutePath());
 
     m_busy = false;
     emit finished();
@@ -390,6 +396,34 @@ void Updater::failInstall(const QString& text, const Offer& offer)
     m_busy = false;
     tell(text, offer.newest.page);
     emit finished();
+}
+
+// flush() hands Qt's buffer to the kernel; fsync puts it on the disk, so a
+// power cut after the rename cannot leave $APPIMAGE empty or cut short.
+bool Updater::syncToDisk(QFileDevice& file)
+{
+#ifdef Q_OS_UNIX
+    return ::fsync(file.handle()) == 0;
+#else
+    Q_UNUSED(file);
+    return true;
+#endif
+}
+
+// The rename lives in the folder's entry, which needs its own fsync to
+// survive a power cut. The swap has already happened, so a failure here
+// changes nothing the player could act on and is not reported.
+void Updater::syncFolder(const QString& dir)
+{
+#ifdef Q_OS_UNIX
+    const int fd = ::open(QFile::encodeName(dir).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd >= 0) {
+        ::fsync(fd);
+        ::close(fd);
+    }
+#else
+    Q_UNUSED(dir);
+#endif
 }
 
 // § 4.8 step 4. Not a re-exec: the running image stays mounted until this
