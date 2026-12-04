@@ -517,13 +517,15 @@ holds the only other copy, in Python.
 
 - **INV-4** — The 46-pixel threshold has exactly one definition, in
   `cardart.h`; no other source states it as a literal.
-  *Test:* `scripts/legibility-check.py --thresholds`, whose grep is
-  `grep -rnE '(^|[^0-9A-Fa-fx.])46(\.0)?([^0-9A-Fa-f]|$)' src --include=*.cpp --include=*.h | grep -v kFaceMinWidth | grep -vE '^[^:]+:[0-9]+: *//'`
-  → no output. The three exclusions each earn their place: the leading class
-  rejects hex digits and a decimal point so `0x46` and `h * 0.46` do not match
-  (there are five of the latter in `src/`), `kFaceMinWidth` drops the
-  definition line itself, and the last drops comment lines, two of which
-  legitimately discuss the number in `canastaview.cpp`.
+  *Test:* `scripts/legibility-check.py --thresholds`. It reads the value from
+  the one `kFaceMinWidth` definition in `cardart.h`, failing when there is not
+  exactly one, then scans `src` for that number in the form
+  `(^|[^0-9A-Fa-fx.])46(\.0)?([^0-9A-Fa-f]|$)` → no hits. The exclusions each
+  earn their place: the leading class rejects hex digits and a decimal point
+  so `0x46` and `h * 0.46` do not match; only the definition itself, on its
+  own line in `cardart.h`, is exempt, and the rest of that line is still
+  scanned; and comment lines are dropped, some of which legitimately discuss
+  the number in `canastaview.cpp`.
   **An earlier form of this clause filtered with `grep -v "0x"`, which drops
   the WHOLE line** — so `if (w < 46.0 && c == 0xff)` was invisible to it. A
   test that a violation can hide from is not a test; verified by running both

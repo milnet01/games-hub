@@ -238,16 +238,17 @@ def check_contrast() -> int:
 
 # INV-4: the 46-pixel threshold has exactly one definition, in cardart.h.
 #
+# The value is READ from that definition, so the scan follows it if it moves.
 # The three exclusions each earn their place. The leading character class
-# rejects hex digits and a decimal point, so `0x46` and `h * 0.46` do not match
-# (there are five of the latter in src/); the second drops the DEFINITION
-# itself; the last drops comment lines, two of which legitimately discuss the
-# number in canastaview.cpp.
+# rejects hex digits and a decimal point, so `0x46` and `h * 0.46` do not match;
+# the second drops the DEFINITION itself, on its own line in cardart.h only, and
+# the rest of that line is still scanned; the last drops comment lines, some of
+# which legitimately discuss the number in canastaview.cpp.
 #
 # The definition filter matches the assignment and not the name, for the reason
 # stated below about `0x`: excusing a whole line because it mentions
 # kFaceMinWidth anywhere gives a violation somewhere to hide, and a test a
-# violation can hide from is not a test.
+# violation can hide from is not a test. A definition anywhere else is a hit.
 #
 # It deliberately does NOT drop a line merely for containing `0x`, which would
 # hide `if (w < 46.0 && c == 0xff)`.
@@ -257,12 +258,32 @@ def check_contrast() -> int:
 # the pattern's `$)` read as a command. The guard below caught that and failed
 # rather than reporting an unearned pass, which is what it is for -- but the
 # check had never once run on that platform.
-THRESHOLD_RE = re.compile(r"(^|[^0-9A-Fa-fx.])46(\.0)?([^0-9A-Fa-f]|$)")
-DEFINITION_RE = re.compile(r"kFaceMinWidth\s*=\s*46(\.0)?\b")
+CARDART = "cards/cardart.h"
+DEFINITION_RE = re.compile(r"kFaceMinWidth\s*=\s*(\d+)(\.0)?\b")
 COMMENT_RE = re.compile(r"\s*//")
 
 
+def threshold_pattern(value: str) -> re.Pattern[str]:
+    return re.compile(rf"(^|[^0-9A-Fa-fx.]){re.escape(value)}(\.0)?([^0-9A-Fa-f]|$)")
+
+
 def check_thresholds() -> int:
+    try:
+        lines = read_source(CARDART).splitlines()
+    except NotFound as missing:
+        print(f"FAIL  {missing}")
+        return 1
+    definitions = [(n, m) for n, line in enumerate(lines, 1)
+                   if (m := DEFINITION_RE.search(line))]
+    if len(definitions) != 1:
+        print(f"FAIL  src/{CARDART} should define kFaceMinWidth once, "
+              f"and defines it {len(definitions)} times")
+        return 1
+    home_line, home = definitions[0]
+    value = home.group(1)
+    threshold_re = threshold_pattern(value)
+    home_rel = (SRC / CARDART).relative_to(ROOT).as_posix()
+
     hits = []
     scanned = 0
     for path in sorted(SRC.rglob("*")):
@@ -272,9 +293,11 @@ def check_thresholds() -> int:
         rel = path.relative_to(ROOT).as_posix()
         for number, line in enumerate(path.read_text(encoding="utf-8",
                                                      errors="replace").splitlines(), 1):
-            if not THRESHOLD_RE.search(line):
+            if rel == home_rel and number == home_line:
+                line = line[home.end():]  # the definition is allowed; the rest is not
+            if not threshold_re.search(line):
                 continue
-            if DEFINITION_RE.search(line) or COMMENT_RE.match(line):
+            if COMMENT_RE.match(line):
                 continue
             hits.append(f"{rel}:{number}: {line.strip()}")
     # INV-4 is the only thing that catches a second hardcoded 46, so a pass it
@@ -284,12 +307,12 @@ def check_thresholds() -> int:
         print("FAIL  the threshold scan found no sources under src/")
         return 1
     if hits:
-        print("FAIL  the 46-pixel threshold is stated outside cardart.h:")
+        print(f"FAIL  the {value}-pixel threshold is stated outside its definition:")
         for line in hits:
             print(f"      {line}")
         return 1
-    print(f"pass  kFaceMinWidth in src/cards/cardart.h is the only "
-          f"statement of the 46-pixel threshold ({scanned} sources scanned)")
+    print(f"pass  kFaceMinWidth in src/{CARDART} is the only "
+          f"statement of the {value}-pixel threshold ({scanned} sources scanned)")
     return 0
 
 
