@@ -10,3 +10,7 @@ compile_commands.json
 # Untracked scratch kept from earlier sessions (moved in 2026-10-15 from
 # the parent folder): the GHUB-0081 eyeball harness and an old scratchpad.
 .archive/
+
+# Review reports stay on this machine (owner, 2026-12-04). The tracked logs
+# beside this folder predate that decision.
+docs/reviews/local/

@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=264 -->
+<!-- ants-roadmap-id-high-water: GHUB=398 -->
 
 # Games Hub — Roadmap
 
@@ -8695,6 +8695,2667 @@ writer it waits for.
   Kind: ux.
   Source: user-request-2026-10-21.
 
+## Full review 2026-12-04 — fixes
+
+Every confirmed finding of the full-codebase review of 2026-12-04 (tag
+review-full-2026-12-04), worked before any other roadmap work: security first,
+then bugs, then the rest, one batch per session. Each item names its review
+type. The review reports stay on the reviewing machine.
+
+### Fixes 1 — security
+
+- 📋 [GHUB-0265] **Build: bump brotli, certifi and soupsieve in the Qt installer pins, which carry published advisories.**
+  Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
+  update-build-54.
+  Where: scripts/install-qt.py:34, scripts/install-qt.py:36,
+  scripts/install-qt.py:51.
+  Fix: brotli==1.2.1, certifi==2026.11.20, soupsieve==4.1.4 (PyPI
+  latest; beautifulsoup4 4.15.0 requires soupsieve>=1.6.1, so 4.x fits).
+  Can ride with GHUB-0213, as the dependency report suggests, but need
+  not wait for it. Then run the release workflow by hand.
+  Test: OSV query over CONSTRAINTS returns these advisories today and
+  none after.
+  **Layman:** Three Python packages pinned for the Qt installer have published advisories (brotli CRITICAL, certifi CRITICAL, soupsieve HIGH), and they run in the jobs that build the signed downloads.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0266] **Score book: tighten the shared-room database rules (input validation).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  Files: scorepad/README.md.
+  Details, remedy and test: the local review ledger, row scorepad-03,
+  kept off this public repository.
+  **Layman:** A security fix found by the December review; details are kept private until it is fixed.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0267] **Score book: harden how shared-room data is read (input validation).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  Files: scorepad/index.html.
+  Details, remedy and test: the local review ledger, row scorepad-04,
+  kept off this public repository.
+  **Layman:** A security fix found by the December review; details are kept private until it is fixed.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0268] **Updater: bind the signature check more tightly (integrity), before the update key ships.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  Files: src/update/updater.cpp, src/update/updatelogic.cpp,
+  .github/workflows/release.yml.
+  Details, remedy and test: the local review ledger, row
+  update-build-01, kept off this public repository.
+  **Layman:** A security fix found by the December review; details are kept private until it is fixed.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0269] **Build: pin every package the Qt installer runs (supply chain).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  Files: scripts/install-qt.py.
+  Details, remedy and test: the local review ledger, row
+  update-build-21, kept off this public repository.
+  **Layman:** A security fix found by the December review; details are kept private until it is fixed.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0270] **Release: pin the AppImage packaging inputs (supply chain).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  Files: .github/workflows/release.yml.
+  Details, remedy and test: the local review ledger, row
+  update-build-22, kept off this public repository.
+  **Layman:** A security fix found by the December review; details are kept private until it is fixed.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0271] **Updater: restrict what the release-notes view may load (untrusted content).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  Files: src/update/updatedialog.cpp.
+  Details, remedy and test: the local review ledger, row
+  update-build-11, kept off this public repository.
+  **Layman:** A security fix found by the December review; details are kept private until it is fixed.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0272] **Score book: check the integrity of the third-party code it loads (supply chain).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  Files: scorepad/index.html, scorepad/sw.js.
+  Details, remedy and test: the local review ledger, row scorepad-12,
+  kept off this public repository.
+  **Layman:** A security fix found by the December review; details are kept private until it is fixed.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0273] **Score book: limit how long shared rooms keep their data (data retention).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  Files: scorepad/index.html, scorepad/README.md.
+  Details, remedy and test: the local review ledger, row scorepad-13,
+  kept off this public repository.
+  **Layman:** A security fix found by the December review; details are kept private until it is fixed.
+  Kind: security.
+  Source: full-review-2026-12-04.
+
+### Fixes 2 — updater, build and release
+
+- 📋 [GHUB-0274] **Updater and build: The new AppImage is never synced to disk before it replaces the old one, so a power cut just after an update can leave the program empty or cut short.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  update-build-02.
+  Where: src/update/updater.cpp:345, src/update/updater.cpp:367.
+  Fix: On Unix, after flush() and before close():
+  `::fsync(m_download->handle())`, failing the install if it fails.
+  After the rename, open the directory (O_RDONLY|O_DIRECTORY) and fsync
+  it. Before the key ships.
+  Test: no red run: crash consistency after power loss cannot be
+  reproduced in a test; review the call order instead.
+  **Layman:** The new AppImage is never synced to disk before it replaces the old one, so a power cut just after an update can leave the program empty or cut short.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0275] **Updater and build: Once the app carries a real update key, a missing signing secret still publishes an unsigned release with a green run, and every installed copy silently stops being offered updates**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  update-build-20.
+  Where: .github/workflows/release.yml:438.
+  Fix: Before the early exit, count the `0x` bytes on the
+  kUpdatePublicKey line of src/update/updatekey.h; if there are any and
+  the secret is empty, fail the job.
+  Test: no red run in ctest: workflow step. Dry run: the step body with
+  a 32-byte updatekey.h and the secret unset exits 0 today and must exit
+  1.
+  **Layman:** Once the app carries a real update key, a missing signing secret still publishes an unsigned release with a green run, and every installed copy silently stops being offered updates.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0276] **Updater and build: The 'never a drive root' guard in wintest-ci.sh accepts '..', so WINTEST_DIR=C:/.. reaches the recursive delete at the root of the Windows drive.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  update-build-23.
+  Where: scripts/wintest-ci.sh:40, scripts/wintest-ci.sh:131.
+  Fix: After the shape check: `case "/$DEST/" in */./*|*/../*) echo
+  'WINTEST_DIR must not contain . or .. segments' >&2; exit 2;; esac`.
+  Test: `WINTEST_DIR=C:/.. scripts/wintest-ci.sh` passes the guard today
+  (reaches ssh) and must exit 2 after.
+  **Layman:** The 'never a drive root' guard in wintest-ci.sh accepts '..', so WINTEST_DIR=C:/.. reaches the recursive delete at the root of the Windows drive.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0277] **Updater and build: The 46-pixel check excuses a 'kFaceMinWidth = 46' line in any file, hard-codes 46 instead of reading it, and never checks the definition is in cardart.h, though its pass message sa**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  update-build-41.
+  Where: scripts/legibility-check.py:277,
+  scripts/legibility-check.py:260, scripts/legibility-check.py:291.
+  Fix: Read the value from src/cards/cardart.h, require exactly one
+  definition there, exempt only that file and line, and rescan the rest
+  of that line after the match.
+  Test: Add `constexpr double kFaceMinWidth = 46.0;` to another src file
+  in a scratch copy: passes today, must fail.
+  **Layman:** The 46-pixel check excuses a 'kFaceMinWidth = 46' line in any file, hard-codes 46 instead of reading it, and never checks the definition is in cardart.h, though its pass message says so.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0278] **Updater and build: The colour-contrast half of legibility-check.py runs nowhere automatically, though code comments say it guards their colours.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  update-build-42.
+  Where: CMakeLists.txt:441, scripts/legibility-check.py:302,
+  src/theme.h:105.
+  Fix: Register a second ctest case `legibility_contrast` running the
+  script with no arguments, with its own `_needs_python` failing stub
+  per .claude/rules/tests.md.
+  Test: Lower kCaptionInk's contrast in a scratch tree: ctest is green
+  today; red after.
+  **Layman:** The colour-contrast half of legibility-check.py runs nowhere automatically, though code comments say it guards their colours.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0279] **Updater and build: 12 small bugs from the December review (part 1 of 2).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - update-build-03 (LOW) A download interrupted by a crash or kill
+  leaves a hidden file of up to 200 MiB beside the AppImage that nothing
+  ever removes — src/update/updater.cpp:301
+  - update-build-04 (LOW) Setting the new file's permissions is not
+  checked, and the mode is fixed rather than copied from the old
+  AppImage, so a failed chmod installs a program that cannot start —
+  src/update/updater.cpp:358
+  - update-build-06 (LOW) On Qt 6.5, which the build allows, the
+  relaunch waiter is not put in its own session, and the comment does
+  not say so — src/update/updater.cpp:414
+  - update-build-07 (LOW) Help, Check for updates says 'You have the
+  newest version' when a newer release exists but cannot be offered (no
+  file or .sig), or when the build's own version does not parse —
+  src/update/updater.cpp:247
+  - update-build-08 (LOW) Help, Check for updates does nothing,
+  silently, while the automatic check is still running —
+  src/update/updater.cpp:213
+  - update-build-09 (LOW) The 30-second limit only fires when no data
+  arrives, so a server that trickles bytes holds a check open
+  indefinitely, and the header comment promises 'no answer within 30
+  seconds' — src/update/updater.cpp:59
+  - update-build-10 (LOW) Qt adds an Accept-Language header from the
+  player's system language to every update request, so SECURITY.md's
+  'names the app and its version, and nothing else' is false —
+  src/update/updater.cpp:55
+  - update-build-12 (LOW) On a first run that also owes the donate
+  prompt, the donate dialog opens on top of the 'Check for new
+  versions?' question, inside its nested event loop — src/main.cpp:325
+  - update-build-13 (LOW) If a network reply ever arrives before get()
+  returns, the updater overwrites the new request's cancel handle with
+  the old one, so Cancel would abort the wrong request —
+  src/update/updater.h:46
+  - update-build-27 (LOW) local-ci.sh's guard against running install
+  steps locally misses install-qt.py, so renaming the 'Install Qt' step
+  would make the pre-push hook download a whole Qt —
+  scripts/local-ci.sh:296
+  - update-build-31 (LOW) The CI check that every workflow pins the same
+  Qt reads only the top-level env, so a job-level or inline QT_VERSION
+  slips past it — .github/workflows/ci.yml:100
+  - update-build-32 (LOW) Configuring with no build type turns on
+  FORTIFY without optimisation, which is a build error under
+  GAMESHUB_WERROR — CMakeLists.txt:113
+  **Layman:** 12 small bugs from the December review (part 1 of 2).
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0280] **Updater and build: 8 small bugs from the December review (part 2 of 2).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - update-build-38 (LOW) doc-refs-check builds heading anchors after
+  deleting inline code, so a correct link to a heading containing `code`
+  fails the push gate; HTML anchors are also compared case-sensitively
+  against a lowercased fragment — scripts/doc-refs-check.py:116
+  - update-build-39 (LOW) doc-refs-check treats a line holding only
+  inline code as a blank line, ending the paragraph, so a following
+  '[x]: …' line is read as a link definition —
+  scripts/doc-refs-check.py:188
+  - update-build-40 (LOW) doc-refs-check checks links against the
+  working tree but paths against the commit, so an untracked file
+  satisfies a link locally and fails on CI —
+  scripts/doc-refs-check.py:141
+  - update-build-43 (LOW) A malformed colour array makes
+  legibility-check crash with a traceback instead of reporting the pair
+  and carrying on — scripts/legibility-check.py:92
+  - update-build-45 (LOW) scorepad-check can miss an opening band that
+  returns a number, and reads defaults from the first match in the whole
+  header rather than the Rules struct — scripts/scorepad-check.py:62
+  - update-build-46 (LOW) translatable-check reports wrong line numbers
+  after a line splice inside a string or character literal, and an
+  apostrophe in #error text swallows code —
+  scripts/translatable-check.py:272
+  - update-build-50 (LOW) make_wordmark reads and writes with the
+  locale's encoding, so its 'byte-identical' output holds only on a
+  UTF-8 Unix machine — tools/make_wordmark.py:146
+  - update-build-55 (LOW) Qt 6.12.1 is out, so GHUB-0213's trigger has
+  fired, and SECURITY.md still says the move waits 'once Qt publishes
+  it' (last checked 2026-11-04) — .github/workflows/ci.yml:43
+  **Layman:** 8 small bugs from the December review (part 2 of 2).
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0281] **Updater and build: The Windows test box builds against Qt 6.8.3 while CI and the releases use 6.11.3, and the workflow pin check does not look at this script.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  update-build-24.
+  Where: scripts/wintest-build.ps1:48, scripts/wintest-build.ps1:15.
+  Fix: wintest-ci.sh reads QT_VERSION from ci.yml at $REF (as it already
+  does for the -D flags) and passes it; wintest-build.ps1 builds the
+  path from it and refuses when that Qt is not installed. Needs the
+  owner to install Qt 6.11.3 on the box first.
+  Test: no red run: needs the box. After the change, a run with only
+  6.8.3 installed must refuse.
+  **Layman:** The Windows test box builds against Qt 6.8.3 while CI and the releases use 6.11.3, and the workflow pin check does not look at this script.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0282] **Updater and build: 1 possible small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - update-build-56 (LOW) Several pinned build tools are behind with no
+  automation watching them — .github/workflows/ci.yml:69
+  **Layman:** 1 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0213] **Move the downloads' bundled Qt from 6.11.3 to 6.12.1, once Qt publishes it.**
+  CVE-2026-15037, XML injection in QDom, is listed as affecting Qt
+  "before Qt 6.12.0", which covers the 6.11.3 that ci.yml and
+  release.yml pin (QT_VERSION). QDom is in Qt XML, which this app does
+  not link, so the flaw is unreachable and the bump is not urgent.
+  .claude/rules/release.md asks for an item whenever an advisory names
+  the pinned Qt. The list's own impact text says "through 6.11", which
+  conflicts with its range; confirm before treating 6.11.3 as affected.
+  The Qt installer pins (AQT_SRC, scripts/install-qt.py) move with it.
+  2026-11-04: retargeted to 6.12.1. Qt's list now names 6.12.0 under two
+  advisories 6.11.3 is clear of (CVE-2026-100140, Qt5Compat XML;
+  CVE-2026-105924, CBOR to JSON), both fixed in 6.12.1, so 6.12.0 would
+  trade one unreachable advisory for two. None of the three is
+  reachable: no Qt XML, Qt5Compat or CBOR use in src/. 6.12.1 was not on
+  download.qt.io for linux_x64 or windows_x86 that day (404). When it
+  is: QT_VERSION in ci.yml and release.yml; the Windows folder layout
+  matched 6.11.3's for 6.12.0, and aqtinstall had no release newer than
+  3.3.0, so AQT_SRC stays. Local Qt here is already 6.12.0 and builds
+  clean. SECURITY.md § Bundled Qt updated the same day.
+  Full review 2026-12-04 found more under this item: update-build-55 (Qt
+  6.12.1 is out, so GHUB-0213's trigger has fired, and SECURITY.md still
+  says the move waits 'once Qt publishes it' (last checked 2026-11-04)),
+  filed inside GHUB-0280; docs-03 (SECURITY.md and GHUB-0213 still wait
+  for Qt 6.12.1, which was published 2026-11-23), filed inside
+  GHUB-0390. Work them together.
+  **Layman:** The downloads carry a Qt version a published flaw covers, though the flaw sits in a part of Qt this app never uses.
+  Kind: security.
+  Source: release-check-2026-10-20.
+
+### Fixes 3 — the hub, saves and screenshots
+
+- 📋 [GHUB-0283] **Loading a saved game checks how many pieces there are, not what they are, in several games.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - boards-08 (LOW) Restore accepts boards the game cannot reach
+  (Reversi empty centre, Draughts man on its crowning row, Chess level
+  clamped) — src/reversi/board.h:73
+  - canasta-core-hearts-02 (MEDIUM) Hearts restore: load() counts short
+  seats but not WHICH seats, and does not check current/leader against
+  the trick, so a crafted save restores a seat with no card to play
+  (timer then loops forever); tricksPlayed==13 in the Playing phase is
+  also accepted with every hand empty — src/hearts/heartsengine.cpp:539
+  - canasta-core-hearts-03 (LOW) Hearts restore accepts a complete trick
+  with awaitingCollect 0; if seat 0 played the fourth card the table
+  sticks on 'Wait for your turn' — src/hearts/heartsview.cpp:1127
+  - canasta-core-hearts-05 (LOW) Hearts: a restored pass selection with
+  a repeated card ({A, A, B}) passes the checks and duplicates a card in
+  executePass (engine load has the same gap for stored passes) —
+  src/hearts/heartsview.cpp:1119
+  - canasta-core-hearts-16 (MEDIUM) Canasta load: the pack is checked by
+  card count only, so duplicate cards, melds whose rank does not match
+  their cards, and red threes in a hand are restored (a hand of red
+  threes has no legal move) — src/canasta/canastaengine.cpp:690
+  - canasta-core-hearts-17 (MEDIUM) Canasta load: only decks, jokers and
+  handSize are range-checked; the other rule numbers and both team
+  scores come straight off the stream and reach signed-int sums
+  (undefined behaviour from untrusted input, same class as GHUB-0052) —
+  src/canasta/canastaengine.cpp:501
+  - canasta-core-hearts-18 (LOW) Canasta load: readTeam reads at most 32
+  melds but leaves any further ones in the stream (stream misaligned)
+  and accepts a negative count — src/canasta/canastaengine.cpp:527
+  - canasta-view-01 (HIGH) One save version counts both engine tails and
+  view fields, so the next Canasta house rule misreads every existing
+  save — src/canasta/canastaview.cpp:42-59
+  - canasta-view-13 (MEDIUM) The save format is written and read three
+  times (saveState, trial read, real read) —
+  src/canasta/canastaview.cpp:1040
+  - puzzles-arcade-04 (LOW) 2048: a restored board with no move left
+  never ends (no game-over box) — src/twenty48/twenty48board.cpp:130
+  - puzzles-arcade-08 (LOW) Sudoku: load() accepts pencil marks on a
+  non-clue cell that holds a digit — src/sudoku/sudokugrid.cpp:268
+  - puzzles-arcade-09 (LOW) Sudoku: load() does not check the puzzle has
+  exactly one solution — src/sudoku/sudokugrid.cpp:261
+  - solitaire-04 (MEDIUM) Klondike restore does not check foundation
+  order/suit or face-up tableau runs —
+  src/klondike/klondiketable.cpp:270-323
+  - solitaire-05 (LOW) Spider restore accepts a stock that is not a
+  multiple of ten — src/spider/spidertable.cpp:219
+  **Layman:** Loading a saved game checks how many pieces there are, not what they are, in several games.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0284] **Hub: A player who muted sound starts with an unchecked button that still reads "Sound".**
+  Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
+  hub-01.
+  Where: src/hubwindow.cpp:1165, src/hubwindow.cpp:1168,
+  src/hubwindow.cpp:1181-1183, src/sound.cpp:34.
+  Fix: Connect first, then setChecked (as the legibility switch does),
+  or set the starting text from muted(); then rewrite the 1181-1183
+  comment. Keep the "restoring must not click" intent: toggled fires
+  play(kClick) only if on, and play is silent while muted, but on an
+  unmuted launch setChecked(true) is a no-op so no click.
+  Test: uitest: set audio/muted=true, build HubWindow, find action
+  soundAction, assert text is "🔇 Muted" and unchecked. Fails before,
+  passes after.
+  **Layman:** A player who muted sound starts with an unchecked button that still reads "Sound".
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0285] **Hub: A saved game this build refuses to load is deleted or overwritten when the player leaves it without a move.**
+  Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
+  hub-02.
+  Where: src/hubwindow.cpp:1690, src/hubwindow.cpp:1550-1560,
+  src/hubwindow.cpp:1761-1763.
+  Fix: After restoreState returns (true or false) record what the store
+  holds: on refusal m_written.insert(key, fresh saveState()) so
+  storeSave skips until the player moves; on refusal also consider
+  moving the unreadable blob to saved-unreadable/<id>. Do not seed with
+  the blob bytes: a differing re-serialisation would be rewritten.
+  Shares its seed line with hub-03.
+  Test: uitest: store a garbage blob under saved/<id> for a game whose
+  restoreState rejects it, open the game, return to menu, assert the key
+  still holds the blob. Fails before (key removed or replaced).
+  **Layman:** A saved game this build refuses to load is deleted or overwritten when the player leaves it without a move.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0286] **Undo after a finished game lets the same win be counted again, in Chess, Draughts and Twisty Cube.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - boards-01 (MEDIUM) Undo after a finished game lets the same win be
+  counted again (Chess, Draughts) — src/chess/chessview.cpp:620
+  - puzzles-arcade-05 (MEDIUM) Twisty: Undo pressed during the solving
+  turn leaves a scrambled puzzle locked as solved and records a best
+  time — src/twisty/twistyview.cpp:429
+  **Layman:** Undo after a finished game lets the same win be counted again, in Chess, Draughts and Twisty Cube.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0287] **Taking a screenshot can still write to your settings and best scores.**
+  Review: Document / Codebase. Full review 2026-12-04 (tag
+  review-full-2026-12-04). One line per finding: ledger row, severity,
+  problem, where.
+  - docs-05 (MEDIUM) CHANGELOG 0.6.0 GHUB-0136 "It now stores nothing"
+  is false: a Hold the Line shot with --turns writes a best score —
+  CHANGELOG.md:882
+  - runners-holdline-01 (MEDIUM) Hold the Line --shot --turns writes a
+  computer-played score into the real five-best table (CHANGELOG 0.6.0
+  "stores nothing" is not true) — src/holdline/holdlineview.cpp:210
+  **Layman:** Taking a screenshot can still write to your settings and best scores.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0288] **Hub: Just opening a game rewrites its save within a second, so a second copy's newer position is lost.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  hub-03.
+  Where: src/hubwindow.cpp:1761, src/hubwindow.cpp:1577-1579.
+  Fix: m_written.insert(saveKey(e.name), e.view->saveState()) straight
+  after the restore attempt (same line as hub-02, covering both
+  outcomes). Caveat: for a clock game saveState differs by the running
+  clock at the first tick, so the first tick still writes; seeding stops
+  the write only for static states.
+  Test: uitest: store blob, open the game, run autosaveTick, assert the
+  stored bytes are unchanged (for a game without a clock) or still equal
+  after a second copy writes a newer blob in between.
+  **Layman:** Just opening a game rewrites its save within a second, so a second copy's newer position is lost.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0289] **Hub: The "Settings cannot be saved" warning shows only in the status bar, which a running game overwrites at once.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  hub-04.
+  Where: src/hubwindow.cpp:1542, src/hubwindow.cpp:1752-1754.
+  Fix: Show it on the play surface in a banner like m_resumeNotice that
+  stays until dismissed (and hidden notice must not be cleared by
+  openGame's m_resumeNotice->hide() at 1773); keep the flag so it is
+  said once.
+  Test: uitest: make the store read-only (unwritable XDG_CONFIG_HOME),
+  trigger a write, open a game, emit statusChanged, assert a visible
+  banner contains the warning text.
+  **Layman:** The "Settings cannot be saved" warning shows only in the status bar, which a running game overwrites at once.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0290] **Hub: 4 small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - hub-05 (LOW) Best-score, favourites and filter writes never check
+  whether the settings store accepted them — src/scores.cpp:88
+  - hub-06 (LOW) announceLater fires after the player leaves and returns
+  within the delay, contrary to its header — src/gameview.cpp:37
+  - hub-07 (LOW) A non-numeric stored volume reads as 0 and silences
+  every sound while the switch says on — src/sound.cpp:36
+  - hub-08 (LOW) The tile description joins pieces with English
+  punctuation instead of one translatable sentence —
+  src/hubwindow.cpp:262-270
+  **Layman:** 4 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0291] **Hub: 1 possible small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - hub-17 (LOW) Score table is read-modify-write on a cached QSettings
+  with no refresh, so a second copy can lose a best score; views also
+  keep a stale table after Scores::clear — src/scores.cpp:84-100
+  **Layman:** 1 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+### Fixes 4 — card games
+
+- 📋 [GHUB-0292] **Canasta and Hearts: Hearts: on a Hold hand (every fourth hand) a computer seat holding the two of clubs never plays, because step() returns while the deal is still in the air and the single-shot time**
+  Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
+  canasta-core-hearts-01.
+  Where: src/hearts/heartsview.cpp:284, src/hearts/heartsview.cpp:84,
+  src/hearts/heartsview.cpp:245.
+  Fix: In step(): `if (!m_flights.empty()) { m_timer->start(kAiDelayMs);
+  return; }`. Checked: no other path restarts the timer, and the flight
+  timer's finish does not touch m_timer.
+  Test: uitest: pin the deal seed so hand 4 is a Hold hand where a
+  computer seat has the two of clubs, play three hands, pump events past
+  the deal (about 3.5 s), assert the trick is non-empty / current seat
+  advanced. Fails before (stays on the computer's turn), passes after.
+  Selftest cannot reach it (view-only).
+  **Layman:** Hearts: on a Hold hand (every fourth hand) a computer seat holding the two of clubs never plays, because step() returns while the deal is still in the air and the single-shot timer is never restarted.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0293] **Solitaire games: Klondike: dragging a foundation card and dropping it back on the same foundation scores +10 again, endlessly.**
+  Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
+  solitaire-01.
+  Where: src/klondike/klondiketable.cpp:154-163,
+  src/klondike/klondikeview.cpp:746-749.
+  Fix: In KlondikeTable::dropOnFoundation refuse when m_heldFrom ==
+  PileKind::Foundation (a foundation card has no legal other foundation
+  except an Ace onto an empty one, which is a non-move), so the view
+  takes its putBack() path which also drops the lift snapshot.
+  Test: selftest: lift a foundation top, call dropOnFoundation on the
+  same foundation; before the fix it returns true and score rises by
+  kScoreToFoundation, after it returns false (then putBack leaves score
+  and undo depth unchanged).
+  **Layman:** Klondike: dragging a foundation card and dropping it back on the same foundation scores +10 again, endlessly.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0294] **Solitaire games: Spider: Deal Row while a run is held deals under the held cards; Undo then loses them and the save refuses itself.**
+  Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
+  solitaire-02.
+  Where: src/spider/spiderview.cpp:53,
+  src/spider/spiderview.cpp:384-418, src/spider/spidertable.cpp:171-189.
+  Fix: Two parts. Core: SpiderTable::dealRow/canDealRow refuse while
+  holding(). View: at the top of SpiderView::dealRow put a hold back
+  (m_table.putBack(), clear m_drag/m_keyHolding/m_dragging) after
+  landDealtCards(). Correction to the lane: do not call
+  settleForChange(), it also clears the flights that landDealtCards()
+  has just landed and discards pending launches the deal relies on; a
+  targeted put-back is enough.
+  Test: selftest: SpiderTable lift(), then dealRow() must return false
+  (before the fix it returns true and the held cards are in no pile);
+  plus a uitest that lifts by click, triggers Deal Row, then undo, and
+  checks saveState/restoreState round-trips.
+  **Layman:** Spider: Deal Row while a run is held deals under the held cards; Undo then loses them and the save refuses itself.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0295] **Canasta and Hearts: Canasta AI: the canasta-finishing pass sizes the gap from the meld as it stood before the turn, so it spends wild cards on a meld the extend pass has already completed with natura**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  canasta-core-hearts-15.
+  Where: src/canasta/canastaai.cpp:828, src/canasta/canastaai.cpp:747.
+  Fix: Keep a per-rank count of naturals planned in the extend pass and
+  subtract it from short_ (skip the meld once planned size reaches
+  canastaSize). Note the caughtAMinus ordering (:819-823) deliberately
+  closes cheapest first; do not touch it.
+  Test: selftest: team with six natural sevens down, hand with a seventh
+  natural and a wild; Ai(Hard).chooseMelds must not include a wild for
+  rank 7. Fails today (a wild is added).
+  **Layman:** Canasta AI: the canasta-finishing pass sizes the gap from the meld as it stood before the turn, so it spends wild cards on a meld the extend pass has already completed with naturals (500-point natural canasta becomes a 300-point mixed one).
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0296] **Canasta: Phase refusals (stock after drawing, melding before drawing) return silently with no sentence on the table.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  canasta-view-03.
+  Where: src/canasta/canastaview.cpp:2011,
+  src/canasta/canastaview.cpp:2080, src/canasta/canastaview.cpp:2043.
+  Fix: For seat 0 only (not for a computer turn), announce() 'Draw first
+  - melding comes after the draw' / 'You have already drawn this turn'.
+  Keep silent when it is not the human's turn or cards are flying (a
+  stray click mid-animation).
+  Test: uitest: on the Draw phase press Enter with cards picked and
+  check m_message/announce text is set; red before.
+  **Layman:** Phase refusals (stock after drawing, melding before drawing) return silently with no sentence on the table.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0297] **Solitaire games: Spider: every flying card is drawn face up, so the opening deal reveals the hidden cards.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  solitaire-03.
+  Where: src/spider/spiderview.cpp:512-517,
+  src/spider/spiderview.cpp:993-995.
+  Fix: Branch on f.card.faceUp: paintFace if up, else
+  CardArt::paintBack, as KlondikeView does.
+  Test: uitest render during launchDeal: sample a flight card region and
+  compare against paintBack output (red now: the face is drawn).
+  **Layman:** Spider: every flying card is drawn face up, so the opening deal reveals the hidden cards.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0298] **Solitaire games: FreeCell: dropping a dragged card back on its own cell or foundation counts a move and keeps a useless undo step.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  solitaire-08.
+  Where: src/freecell/freecelltable.cpp:165-195,
+  src/freecell/freecellview.cpp:604-636,
+  src/freecell/freecellview.cpp:927-936.
+  Fix: In the core record the lifted pile (kind and index, not only the
+  column) in lift() and refuse a drop on that same pile in
+  dropOnCell/dropOnFoundation/dropOnColumn; the view then putBack()s and
+  drops the snapshot. Then dropAtCursor's own check can go.
+  Test: selftest: lift a cell card, dropOnCell on that cell, expect
+  false and moves() unchanged (red now: true, moves+1); same for a
+  foundation top.
+  **Layman:** FreeCell: dropping a dragged card back on its own cell or foundation counts a move and keeps a useless undo step.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0299] **Canasta and Hearts: 2 small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - canasta-core-hearts-04 (LOW) Hearts: a win is only recorded in the
+  delayed 'game over' announcement, so a game that ends while the hub is
+  on another page and the app then quits loses the best score, and the
+  saved game is already deleted — src/hearts/heartsview.cpp:370
+  - canasta-core-hearts-25 (LOW) Canasta AI: Ai::draw returns true
+  ('took the pile') when the take failed or nothing happened, and the
+  header does not say so; the view animates from the pile on that result
+  — src/canasta/canastaai.cpp:546
+  **Layman:** 2 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0300] **Canasta: 1 small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - canasta-view-04 (LOW) Restored target score is not validated, unlike
+  loadTarget — src/canasta/canastaview.cpp:1073-1078
+  **Layman:** 1 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0301] **Canasta: 1 tool-found defects from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - canasta-view-27 (LOW) clazy and semgrep analysed this file only
+  partly (error limit and parse errors) — src/canasta/canastaview.cpp:1
+  **Layman:** 1 tool-found defects from the December review.
+  Kind: audit-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0302] **Solitaire games: 5 small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - solitaire-06 (LOW) Card flights are not landed when the window
+  resizes (Klondike, Spider, FreeCell, Pyramid), so cards fly to stale
+  positions and snap — src/klondike/klondikeview.cpp:843
+  - solitaire-09 (LOW) FreeCell restoreState leaves flights running;
+  Spider, Klondike and Pyramid clear them —
+  src/freecell/freecellview.cpp:241-250
+  - solitaire-10 (LOW) FreeCell: at the 300-step history cap every
+  pick-up-and-put-back permanently loses the oldest undo step —
+  src/freecell/freecelltable.cpp:122-133
+  - solitaire-11 (LOW) FreeCell: cursor not clamped after a double-click
+  send to foundation; next Space is swallowed —
+  src/freecell/freecellview.cpp:712-719
+  - solitaire-30 (LOW) Klondike: clicking an exhausted stock over an
+  empty waste still plays the deal sound and launches no card —
+  src/klondike/klondikeview.cpp:462-475
+  **Layman:** 5 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0303] **Solitaire games: 1 tool-found defects from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - solitaire-34 (LOW) std::hypot used without <cmath> in
+  klondikeview.cpp — src/klondike/klondikeview.cpp:705
+  **Layman:** 1 tool-found defects from the December review.
+  Kind: audit-fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0304] **Canasta: Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  canasta-view-02.
+  Where: src/canasta/canastaview.cpp:2597,
+  src/canasta/canastaview.cpp:890-934.
+  Fix: Owner decision: either call forgetUndo() in continueAfterHand()
+  (cheap, makes the undo stop at the hand boundary), or keep the rewind
+  and say so in rulesText. Recommend forgetUndo() once the next hand is
+  dealt.
+  Test: uitest: human discard, force computer to end hand,
+  continueAfterHand, assert Undo action disabled. Red before the fix.
+  **Layman:** Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0305] **Canasta and Hearts: 3 possible small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - canasta-core-hearts-26 (LOW) Canasta Medium: the opening trim is
+  undone by the extend pass on an unfrozen pile, so it changes nothing
+  (the same gap GHUB-0129 closed for Hard) —
+  src/canasta/canastaai.cpp:632
+  - canasta-core-hearts-27 (LOW) Canasta AI: the freeze budget resets
+  only when the stock grows, so a hand that ends before the stock drops
+  below the next deal's stock carries a spent budget over —
+  src/canasta/canastaai.cpp:297
+  - canasta-core-hearts-28 (LOW) Canasta: validateGroups does not refuse
+  a wild-only meld (targetRank = kJoker) when wildCardMeldsAllowed is
+  off; only group()'s automatic path checks it —
+  src/canasta/canastaengine.cpp:1136
+  **Layman:** 3 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0108] **How dangerous a throw is does not scale with how big the pack has grown.**
+  Suggested to the owner on 2026-08-24; the owner chose on
+  2026-10-20 to plan it, in the Poker and Bridge release.
+
+  chooseDiscard weighs a card's danger as a fixed judgement.
+  But the stake is the pack, and the pack grows all hand: the
+  same throw that is nearly free on turn two can hand over
+  fifteen cards on turn twenty.
+
+  So the bar a throw has to clear should tighten with the size
+  of the pack rather than being one number. Early in a hand
+  almost anything is safe, which is also why the first-round
+  rule the owner plays (noMeldingFirstRound) costs so little.
+
+  Note the interaction with GHUB-0104 and Expert's existing
+  +50 x countRank(pile, rank) term, which is already a
+  pack-aware safety term -- this generalises it rather than
+  adding a second one beside it.
+  Promoted (2026-08-24): owner ruled on it — into the Canasta AI pass with 0101..0104, 0113 and 0114.
+  Attempted 2026-08-24 and NOT shipped. The bullet's own instruction --
+  "this generalises it rather than adding a second one beside it" -- was
+  implemented literally: the per-term (1 + 0.12 * pileSize) came off the
+  unseen reading in chooseDiscard and became one weight over the whole
+  `safety` accumulator.
+
+  It measured worse, and unlike GHUB-0101 and GHUB-0104 the loss is on the
+  rung that can actually see it. Bisected against a measured baseline of
+  hard v easy 23/24 +3489, hard v medium 70/120, expert v hard 129/240:
+
+    - with GHUB-0121 only:  23/24 +3594, 67/120, 118/240
+    - with this half added: 20/24 +2959, 67/120, 113/240
+
+  hard v easy wins by thousands of points a game, so three games and a
+  sixth of the margin there carries far more information than the same
+  swing on expert v hard, which GHUB-0110 showed cannot separate anything.
+
+  The cause is understood rather than guessed, which is why this is a
+  finding and not just a failed try. discardRisk ALREADY scales with pack
+  size -- `25.0 + 0.4 * pileSize` -- so weighting the accumulator scaled
+  that term a second time and made feeding a near-canasta grow roughly
+  quadratically with the pack, drowning the hand-value terms that decide
+  an ordinary throw.
+
+  So the bullet's premise is right and its prescription is wrong: the
+  accumulator is not one thing that can take one weight, because one of
+  its terms already carries the reading. A future attempt has to either
+  take discardRisk's own pileSize term out first (it is checked directly
+  by canastaDiscardRisk, so that is a visible change, not a quiet one), or
+  weight only the terms that lack one -- Hard's -2.5 * shown and Expert's
+  +50 * countRank -- and leave discardRisk alone.
+
+  The single pack-size weight that DOES ship is the one that was always
+  there, on the unseen term, and it now carries a comment pointing here.
+  **Layman:** Handing over three cards is a nuisance; handing over fifteen can lose the hand -- so a throw should have to be safer as the pack grows.
+  Kind: feature.
+  Source: claude-suggestion-2026-08-24.
+
+### Fixes 5 — board, puzzle and arcade games
+
+- 📋 [GHUB-0306] **Puzzle and arcade games: Pinball: a flipper stays up after Play Again if its key was released during the game-over box.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  puzzles-arcade-01.
+  Where: src/pinball/pinballview.cpp:77.
+  Fix: In newGame() zero both hold masks and call
+  m_table.setFlipper(true/false,false); same body as deactivate().
+  Test: uitest: press Z, end game (or call newGame while held), send no
+  release, assert flipper down after newGame; fails now.
+  **Layman:** Pinball: a flipper stays up after Play Again if its key was released during the game-over box.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0307] **Puzzle and arcade games: Sudoku: the status clock keeps counting after the puzzle is solved.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  puzzles-arcade-06.
+  Where: src/sudoku/sudokuview.cpp:275, src/sudoku/sudokuview.cpp:494.
+  Fix: In checkSolved() bank m_elapsedMs = elapsedMs() before
+  m_solved=true and make elapsedMs() return m_elapsedMs when m_solved.
+  Do it once in the shared clock (see clock row).
+  Test: uitest: solve, pump 1.2 s, refresh, assert displayed time
+  unchanged. Fails now.
+  **Layman:** Sudoku: the status clock keeps counting after the puzzle is solved.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0308] **Board games: 7 small bugs from the December review.**
+  Review: Codebase / Debt. Full review 2026-12-04 (tag
+  review-full-2026-12-04). One line per finding: ledger row, severity,
+  problem, where.
+  - boards-02 (LOW) Delayed engine/pass timer carries no generation
+  stamp, so a stale timer starts a duplicate search (Chess, Reversi,
+  Draughts) — src/chess/chessview.cpp:442
+  - boards-03 (LOW) Computer tie-break seed is drawn on the worker
+  thread, so --seed replays can differ when searches overlap —
+  src/chess/chessai.cpp:395
+  - boards-04 (LOW) Chess restore refuses a saved game longer than 1024
+  plies that save writes without limit — src/chess/chessview.cpp:344
+  - boards-05 (LOW) Reversi draw plays the losing jingle; Chess and
+  Draughts play none — src/reversi/reversiview.cpp:452
+  - boards-06 (LOW) Chess FEN reader accepts input its header says it
+  refuses (any side token, en passant on any rank) —
+  src/chess/chessboard.cpp:165
+  - boards-07 (LOW) En passant square enters the repetition key when the
+  capture is illegal (pinned pawn), so a threefold can be missed —
+  src/chess/chessboard.cpp:529
+  - boards-17 (LOW) Chess click outside the board does not put a lifted
+  piece back down, though the rules text says "click anywhere else" —
+  src/chess/chessview.cpp:888
+  **Layman:** 7 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0309] **Puzzle and arcade games: 2 small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - puzzles-arcade-02 (LOW) Pinball: deactivate() leaves the plunger key
+  held, so the plunger auto-charges on return —
+  src/pinball/pinballview.cpp:97
+  - puzzles-arcade-07 (LOW) Minesweeper: the clock keeps counting after
+  a win or loss — src/minesweeper/minesweeperview.cpp:190
+  **Layman:** 2 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0310] **Puzzle and arcade games: 1 tool-found defects from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - puzzles-arcade-35 (LOW) Snake: missing <cmath> and <cstdlib>
+  includes — src/snake/snakeview.cpp:164
+  **Layman:** 1 tool-found defects from the December review.
+  Kind: audit-fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0311] **Puzzle and arcade games: 5 possible small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - puzzles-arcade-03 (LOW) Snake: full-board comment is false and play
+  continues then dies on the stale food square —
+  src/snake/snakeboard.cpp:103
+  - puzzles-arcade-10 (LOW) Minesweeper: a version 1 save keeps the
+  cursor already on screen, unclamped —
+  src/minesweeper/minesweeperview.cpp:636
+  - puzzles-arcade-11 (LOW) Twisty save format depends on the order of
+  the Shape enum and build() layers, and nothing pins it —
+  src/twisty/twistypuzzle.h:53
+  - puzzles-arcade-12 (LOW, measure) Sudoku Hard generation may finish
+  with more than 26 clues — src/sudoku/sudokugrid.cpp:92
+  - puzzles-arcade-13 (LOW, measure) 2048: a 5-6 digit tile (up to
+  131072) may not fit its tile in normal mode —
+  src/twenty48/twenty48view.cpp:253
+  **Layman:** 5 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+### Fixes 6 — Mahjong
+
+- 📋 [GHUB-0312] **Mahjong: Score sheet's running totals start at 0 and omit end-of-game riichi sticks, so they disagree with the plates under Riichi.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  mahjong-02.
+  Where: src/mahjong/mahjongtableview.cpp:1316.
+  Fix: Seed running from m_game.ruleSet startingPoints (view already
+  reads table.startingPoints at line 655); add a final row from
+  m_game.totals() when over so sticks show.
+  Test: uitest/selftest: Riichi game after one hand, assert the sheet
+  last row equals m_game.totals() (fails before: shows 0-based).
+  **Layman:** Score sheet's running totals start at 0 and omit end-of-game riichi sticks, so they disagree with the plates under Riichi.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0313] **Mahjong: After a kong, the picked tile index silently points at a different tile.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  mahjong-03.
+  Where: src/mahjong/mahjongtableview.cpp:778,
+  src/mahjong/mahjongtableview.cpp:822.
+  Fix: Reset m_picked = -1 for every seat-0 move in apply() so line 778
+  re-lands on the drawn tile.
+  Test: uitest: pick tile, press Kong, assert picked tile equals the
+  drawn replacement not the old index.
+  **Layman:** After a kong, the picked tile index silently points at a different tile.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0314] **Mahjong: 3 small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - mahjong-04 (LOW) A game longer than 512 hands is saved but refused
+  on load — src/mahjong/mahjongtableview.cpp:46
+  - mahjong-05 (LOW) Mahjong Solitaire's restore accepts trailing bytes;
+  the table's refuses them — src/mahjong/mahjongview.cpp:692
+  - mahjong-06 (LOW) If the rules also refuse the fallback move, the
+  table stalls with only a log line —
+  src/mahjong/mahjongtableview.cpp:815
+  **Layman:** 3 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0315] **Mahjong: A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  mahjong-01.
+  Where: src/mahjong/mahjongtable.cpp:912,
+  src/mahjong/mahjongtableview.cpp:2329.
+  Fix: Owner decision: store a rules revision in the blob (bump
+  kBlobVersion deliberately per tests.md rule on corpus) and refuse with
+  a message, or replay leniently. Do not change silently; hub must not
+  overwrite a refused save (b03 covers that).
+  Test: Selftest: build a save, change a table value via a test-only
+  rule hook, expect replay refusal path handled; or a corpus file in
+  tests/saves.
+  **Layman:** A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0316] **Mahjong: 4 possible small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - mahjong-36 (LOW, measure) Pool width allows 1 extra slot for a
+  riichi seat but the pool draws reserve 2, so a pool judged to fit can
+  still show +N — src/mahjong/mahjongtableview.cpp:1628
+  - mahjong-37 (LOW, measure) Keys 1-9 only press buttons; a tenth
+  button cannot be pressed from the keyboard —
+  src/mahjong/mahjongtableview.cpp:2219
+  - mahjong-38 (LOW, measure) bestDiscard with an empty allowed list
+  returns tile 0, which play() refuses —
+  src/mahjong/mahjongplayer.cpp:244
+  - mahjong-39 (LOW, measure) Riichi is offered with one wall tile left
+  — src/mahjong/mahjongtable.cpp:358
+  **Layman:** 4 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0257] **Mahjong: Concealed hand's sentence says "no set laid down", but a concealed kong is laid down.**
+  `ConcealedHand`'s sentence in `src/mahjong/mahjongtablewords.cpp` reads
+  "No set laid down, and won on a tile another player threw." A hand
+  holding a concealed kong still scores it, and that kong is laid down.
+  GHUB-0244's review fixed the same wording in `FullyConcealed`'s
+  sentence ("No set claimed"). This is the matching fix, here and in
+  GHUB-0243 § 4.4.
+  **Layman:** The rules screen's description of a concealed hand is slightly wrong; it should say no set was claimed from another player.
+  Kind: review-fix.
+  Source: review-contract-GHUB-0244-2026-11-18.
+
+### Fixes 7 — Ruin Runner and Hold the Line
+
+- 📋 [GHUB-0317] **Ruin Runner and Hold the Line: Ruin Runner Lanes start card covers the second line of the score plate ("0 m 0 coins").**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  runners-holdline-02.
+  Where: src/runner/laneview.cpp:1564, src/runner/laneview.cpp:1468,
+  src/runner/laneview.cpp:1473.
+  Fix: Do not draw the metres/coins line (and use the plain plaque
+  height) while the phase is Ready, and also clamp the Ready panel top
+  to the plaque bottom. Check with a --legible shot, where the taller
+  panel reaches the Score line itself; the panel may need a smaller row
+  height there.
+  Test: No red run as a unit test today: needs a small accessor for the
+  panel and plaque rectangles. With it, a uitest at 1400x800, normal and
+  legible, asserts they do not intersect; fails now.
+  **Layman:** Ruin Runner Lanes start card covers the second line of the score plate ("0 m 0 coins").
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0318] **Ruin Runner and Hold the Line: Falling into a pit costs a heart even during the safe moment after a hit.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  runners-holdline-03.
+  Where: src/runner/lanecourse.cpp:226, src/runner/lanecourse.h:56,
+  src/runner/laneview.cpp:1724.
+  Fix: In the pit branch, when m_hurtLeft > 0 mark the pit spent and
+  still do the hop out, without calling takeHit. Checked: the hop and
+  the spent flag are independent of takeHit. If the owner wants pits to
+  always hurt, change the header and rulesText instead.
+  Test: selftest: LaneCourse with a block hit, then a pit in the runner
+  lane within kHurtSeconds; assert hearts() drops once, not twice. Needs
+  a seam to lay a chosen obstacle row (none today), so state "no red run
+  until the seam exists".
+  **Layman:** Falling into a pit costs a heart even during the safe moment after a hit.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0319] **Ruin Runner and Hold the Line: Coin pop-ups ("+5") are painted into the capped scene picture, not at the window's own sharpness.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  runners-holdline-04.
+  Where: src/runner/laneview.cpp:1366, src/runner/laneview.cpp:683.
+  Fix: Draw the pop-ups in the QPainter p(this) pass after the scene is
+  drawn, mapping each canvas point through `corner` and `s` (as the
+  Runner does). Particles stay in the scene.
+  Test: No red run: sharpness is visual. A shot at 3840x2160 compared
+  before and after shows the glyph edges.
+  **Layman:** Coin pop-ups ("+5") are painted into the capped scene picture, not at the window's own sharpness.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0320] **Ruin Runner and Hold the Line: 6 small bugs from the December review.**
+  Review: Codebase / Debt. Full review 2026-12-04 (tag
+  review-full-2026-12-04). One line per finding: ledger row, severity,
+  problem, where.
+  - runners-holdline-06 (LOW) Ruin Runner and Ruin Runner Lanes keep a
+  stale "Best" after the other game sets a new best —
+  src/runner/runnerview.cpp:98
+  - runners-holdline-08 (LOW) Wave banner still draws while the game is
+  paused, partly under the pause panel —
+  src/holdline/holdlineview.cpp:1025
+  - runners-holdline-09 (LOW) Own shot can step over a one-block-thick
+  strip of shelter — src/holdline/holdlinefield.cpp:9
+  - runners-holdline-10 (LOW) FramePacer stops for good if the hub
+  window's QWindow is destroyed and recreated —
+  src/runner/framepacer.cpp:54
+  - runners-holdline-18 (LOW) Pit rock edges and roots re-randomise as
+  the pit scrolls (hash keyed on a moving x) —
+  src/runner/runnerview.cpp:625
+  - runners-holdline-20 (LOW) QImage::scanLine called from several
+  threads runs QImage::detach() concurrently (detach_no race) in
+  Biomes::colour — src/runner/biomes.cpp:216
+  **Layman:** 6 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0321] **Ruin Runner and Hold the Line: 1 tool-found defects from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - runners-holdline-12 (LOW) FramePacer derives QObject without
+  Q_OBJECT (clazy missing-qobject-macro) — src/runner/framepacer.h:22
+  **Layman:** 1 tool-found defects from the December review.
+  Kind: audit-fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0322] **Ruin Runner and Hold the Line: Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  runners-holdline-21.
+  Where: src/runner/biomes.cpp:43, src/runner/biomes.cpp:47,
+  src/runner/biomes.cpp:228, src/runner/runnerart.cpp:25.
+  Fix: b10's "stay 15 degrees from kRoot/kGold" cannot work for autumn
+  (target hue 28 sits on kRoot 24 and gold 47 is 19 away); instead apply
+  the grade only to Part::Scenery above path level (leave the ground
+  strip and near-jungle grass at the jungle hue, changing only value),
+  or move autumn to reds (centre ~0 deg, spread <=10) and dry to olive
+  (centre ~70 deg). Or change the design sentence if the owner accepts
+  the look.
+  Test: selftest: for each Look, grade the jungle ground-strip palette
+  colours and assert hue distance from kRoot, kGold, kStone, kWall >= 15
+  degrees; fails today for autumn and dry.
+  **Layman:** Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0323] **Ruin Runner and Hold the Line: 6 possible small bugs from the December review.**
+  Review: Codebase / Debt. Full review 2026-12-04 (tag
+  review-full-2026-12-04); each to be measured or decided before fixing.
+  One line per finding: ledger row, severity, problem, where.
+  - runners-holdline-05 (LOW, measure) Lane signs (down arrow, red
+  cross) are also painted into the capped scene, so they are soft at 4K
+  — src/runner/laneview.cpp:689
+  - runners-holdline-07 (LOW) Best-score table is read, changed and
+  written back without a lock, so two running copies can lose a score —
+  src/runner/runnerview.cpp:204
+  - runners-holdline-11 (LOW) advance() is not fixed-step: each call
+  ends with a short leftover step, against the header's "small fixed
+  steps" — src/runner/runnercourse.cpp:81
+  - runners-holdline-49 (LOW) Hold the Line bombs burst about 12 units
+  below the drawn ground line — src/holdline/holdlinefield.cpp:327
+  - runners-holdline-50 (LOW, measure) Possibly two leaf layers in Lanes
+  in autumn — src/runner/laneview.cpp:1317
+  - runners-holdline-51 (LOW, measure) Lanes obstacle kinds first appear
+  up to ~80 m later than lanecourse.h says —
+  src/runner/lanecourse.cpp:346
+  **Layman:** 6 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+### Fixes 8 — the score book
+
+- 📋 [GHUB-0324] **Score book: Joining a shared game replaces this phone's whole book, wiping its own past games and the game just filed.**
+  Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
+  scorepad-01.
+  Where: scorepad/index.html:319, scorepad/index.html:379,
+  scorepad/index.html:374.
+  Fix: Before joining, copy the phone's own book (after fileCurrentGame)
+  to its own key, e.g. localStorage KEY+'-own'; a watcher keeps the
+  incoming book in S as now, and Stop sharing on a watcher offers to
+  restore the kept book (or merges its history entries not already
+  present by finishedAt). Rewrite the 374-378 comment to state the rule.
+  Test: no red run: scorepad has no JS test harness. Manual: phone B
+  files one game, joins phone A's room holding a different history, then
+  Past games on B; before: B's game is gone; after: it is back after
+  Stop sharing.
+  **Layman:** Joining a shared game replaces this phone's whole book, wiping its own past games and the game just filed.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0325] **Score book: A scorer that is replaced (stale take-over or a stranger's write) loses its own book, the only full copy.**
+  Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
+  scorepad-02.
+  Where: scorepad/index.html:312, scorepad/index.html:319,
+  scorepad/index.html:389.
+  Fix: On demotion, before adopting v.book, store the scorer's current S
+  under a local backup key (or file its hands into history when they
+  differ from the incoming book) and say so on screen; have
+  takeOverScoring ask for confirmation when the phone's last sync is old
+  (compare v.updatedAt).
+  Test: no red run: no JS test harness. Manual: two browsers on one
+  room; scorer records 3 hands while the watcher is offline, watcher
+  reconnects and taps Take over; before: the 3 hands vanish from both;
+  after: the old scorer's phone still holds them.
+  **Layman:** A scorer that is replaced (stale take-over or a stranger's write) loses its own book, the only full copy.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0326] **Score book: When the scorer opens Players & settings, watchers are shown an editable setup screen.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  scorepad-05.
+  Where: scorepad/index.html:784, scorepad/index.html:523,
+  scorepad/index.html:749.
+  Fix: In render, take the setup branch only when canEdit(); a watcher
+  with started:false sees the board plus a line 'The scorer is changing
+  the players'.
+  Test: no red run: no JS test harness. Manual: scorer taps Players &
+  settings and types a letter; before: the watcher shows Seat 1-4 inputs
+  and Start; after: it shows the board and the note.
+  **Layman:** When the scorer opens Players & settings, watchers are shown an editable setup screen.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0327] **Score book: After a reload the scorer never re-sends its book, so edits made just before closing the page never reach the table.**
+  Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
+  scorepad-06.
+  Where: scorepad/index.html:305, scorepad/index.html:927,
+  scorepad/index.html:328.
+  Fix: In listen's callback, on the first value after listen() for a
+  scorer whose v.scorerId === myId(), call pushBook() when
+  JSON.stringify(sanitise(v.book)) differs from JSON.stringify(S).
+  Test: no red run: no JS test harness. Manual: scorer goes offline in
+  DevTools, records a hand, reloads, goes online; before: the watcher
+  never gets the hand until the next edit; after: it arrives within a
+  second.
+  **Layman:** After a reload the scorer never re-sends its book, so edits made just before closing the page never reach the table.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0328] **Score book: Initials are not trimmed when typed, so 'A ' and 'A' count as two people in the Players record.**
+  Review: Debt. Severity MEDIUM. Full review 2026-12-04, ledger row
+  scorepad-22.
+  Where: scorepad/index.html:752, scorepad/index.html:437,
+  scorepad/index.html:454, scorepad/index.html:400.
+  Fix: Trim in readNames, and one cleanName(s) (trim, upper-case, blank
+  -> '?') used by nameOf, sideOf and theRecord so already-filed games
+  merge too.
+  Test: no red run: no JS test harness. Manual: file one game with 'A '
+  and one with 'A'; Players shows two A rows before, one after.
+  **Layman:** Initials are not trimmed when typed, so 'A ' and 'A' count as two people in the Players record.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0329] **Score book: 5 small bugs from the December review.**
+  Review: Codebase / Debt. Full review 2026-12-04 (tag
+  review-full-2026-12-04). One line per finding: ledger row, severity,
+  problem, where.
+  - scorepad-08 (LOW) A past game put back in play deals from the wrong
+  player, because filed games do not keep the first dealer —
+  scorepad/index.html:489
+  - scorepad-09 (LOW) The service worker deletes every cache on its web
+  origin, including other sites' caches on the same GitHub Pages host —
+  scorepad/sw.js:27
+  - scorepad-10 (LOW) Phones with blocked storage all share the device
+  id 'this-device', so a take-over cannot tell them apart —
+  scorepad/index.html:217
+  - scorepad-11 (LOW) When phone storage is full or blocked the book
+  silently stops being saved and is lost on reload —
+  scorepad/index.html:227
+  - scorepad-28 (LOW) Cancelling 'Start a new game' on Past games still
+  switches the view, so the next sync update jumps off the screen —
+  scorepad/index.html:806
+  **Layman:** 5 small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0330] **Score book: A game filed before anyone reached the target is counted as a win for whoever was ahead.**
+  Review: Debt. Severity MEDIUM. Full review 2026-12-04, ledger row
+  scorepad-21.
+  Where: scorepad/index.html:439, scorepad/index.html:420.
+  Fix: Owner decision. Either keep 'leader wins a game ended early' and
+  say so in a comment on winnerOfGame, or require g.target to be reached
+  (stored per filed game, 491) and show such games as unfinished.
+  Test: no red run: no JS test harness. Manual: record one hand 100-50,
+  New game; Past games shows a tick for the 100 side before; after, per
+  the chosen rule.
+  **Layman:** A game filed before anyone reached the target is counted as a win for whoever was ahead.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0331] **Score book: 2 possible small bugs from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - scorepad-07 (LOW) Watchers read 'ABCD is keeping score': the
+  scorer's name field holds all four initials run together —
+  scorepad/index.html:331
+  - scorepad-30 (LOW, measure) Share may hang on 'Connecting…' with no
+  way out when the phone is offline — scorepad/index.html:349
+  **Layman:** 2 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0332] **Score book: 2 possible tool-found defects from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - scorepad-32 (LOW) The Firebase SDK is pinned one major version
+  behind — scorepad/index.html:200
+  - scorepad-33 (LOW) No JavaScript analyser ran over the score book —
+  scorepad/index.html:155
+  **Layman:** 2 possible tool-found defects from the December review.
+  Kind: audit-fix.
+  Source: full-review-2026-12-04.
+
+### Fixes 9 — the test suite
+
+- 📋 [GHUB-0333] **Tests: Chess back-rank check asserts the wrong square (h6 is the good defence; the losing move is Kh8).**
+  Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
+  tests-01.
+  Where: tests/selftest.cpp:1076.
+  Fix: assert destination != "h8", or that White has no mate in one
+  after the engine move
+  Test: Make the engine play Kh8 (stub the search): old check passes,
+  fixed check fails.
+  **Layman:** Chess back-rank check asserts the wrong square (h6 is the good defence; the losing move is Kh8).
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0334] **Tests: Chess "checked king may not castle" compares move counts, so a bug that castles in check still passes.**
+  Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
+  tests-02.
+  Where: tests/selftest.cpp:941.
+  Fix: count m.castle moves in the checked position and assert zero
+  Test: Let the generator offer castling in check: old passes, new
+  fails.
+  **Layman:** Chess "checked king may not castle" compares move counts, so a bug that castles in check still passes.
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0335] **Tests: FreeCell "run within the limit is never refused" check is tautological.**
+  Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
+  tests-13.
+  Where: tests/selftest.cpp:5568, tests/selftest.cpp:5588.
+  Fix: compare refusal against a limit the test computes from cells()
+  and columns()
+  Test: Make maxMoveSize read one too low (GHUB-0200 shape): old passes,
+  new fails.
+  **Layman:** FreeCell "run within the limit is never refused" check is tautological.
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0336] **Tests: Canasta play loop costs 18.6 s of the suite and counts turns whether or not the throw was accepted.**
+  Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
+  tests-34.
+  Where: tests/uitest.cpp:7590, tests/uitest.cpp:7612,
+  tests/uitest.cpp:7617.
+  Fix: one or two rounds, count a round only when the seat leaves 0
+  after the throw; optionally a test-only pacing hook
+  Test: Make the throw refuse: old passes with yourTurns==3, new fails.
+  **Layman:** Canasta play loop costs 18.6 s of the suite and counts turns whether or not the throw was accepted.
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0337] **Tests: Chess "the move it was working out is actually played" passes at once: the hand-written blob is version 1, saveState() is version 2.**
+  Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
+  tests-38.
+  Where: tests/uitest.cpp:9713, tests/uitest.cpp:9756,
+  tests/uitest.cpp:9760.
+  Fix: compare ply count after restore with ply count after the wait, or
+  write blob as version 2 with cursor bytes
+  Test: Make the search never reply: old passes, new fails.
+  **Layman:** Chess "the move it was working out is actually played" passes at once: the hand-written blob is version 1, saveState() is version 2.
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0338] **Tests: The four --shot ctest cases run the real gameshub on the player's own settings store (GamesHub/Games) and a refused shot writes to it.**
+  Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
+  tests-48.
+  Where: CMakeLists.txt:393, src/main.cpp:145, src/main.cpp:158.
+  Fix: add XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/shot-config to
+  the four cases' ENVIRONMENT (Linux); also find which code path writes
+  [sudoku]/level on a refused shot (probably game construction) and stop
+  it under --shot. Windows uses the registry, so ctest there would need
+  a distinct organisation name for shots.
+  Test: ctest -R shot with XDG_CONFIG_HOME on an empty dir; old:
+  Games.conf appears in the real path; new: stays empty/absent.
+  **Layman:** The four --shot ctest cases run the real gameshub on the player's own settings store (GamesHub/Games) and a refused shot writes to it.
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0339] **Tests: Unguarded meldOfRank(...)-> dereferences crash the binary instead of printing a FAIL.**
+  Review: Test. Severity MEDIUM. Full review 2026-12-04, ledger row
+  tests-19.
+  Where: tests/selftest.cpp:7385, tests/selftest.cpp:7389,
+  tests/selftest.cpp:7394, tests/selftest.cpp:8830,
+  tests/selftest.cpp:8920, tests/selftest.cpp:8943.
+  Fix: guard with a built flag as canastaMeldOrder does (:7832)
+  Test: Force meldCards to fail: old crashes, new prints one FAIL.
+  **Layman:** Unguarded meldOfRank(...)-> dereferences crash the binary instead of printing a FAIL.
+  Kind: audit-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0340] **Mahjong: 5 test-suite fixes from the December review.**
+  Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - mahjong-41 (MEDIUM) Three "near miss" fixtures are not complete
+  hands, so the "not scored" half proves little —
+  tests/selftest.cpp:3041
+  - mahjong-42 (MEDIUM) Two draw tests pass on a hand that never ended;
+  full-game test adds two games together — tests/selftest.cpp:4608
+  - mahjong-44 (MEDIUM) Solitaire 'held tile cannot be taken' check may
+  pass for a mismatch — tests/selftest.cpp:1996
+  - mahjong-43 (LOW) Weak assertions in Mahjong table tests: 9 points
+  not asserted, yaku count vs set, unguarded optional reads, missing
+  alsoWon and moves() checks — tests/selftest.cpp:3502
+  - mahjong-45 (LOW) UI test waits a fixed 2.5 s for the computer-reply
+  timer — tests/uitest.cpp
+  **Layman:** 5 test-suite fixes from the December review.
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0341] **Tests: 12 test-suite fixes from the December review (part 1 of 4).**
+  Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - tests-03 (MEDIUM) Hearts moon-shot check is check(true): passes with
+  no moon, and never checks the other three gain 26 —
+  tests/selftest.cpp:573
+  - tests-04 (MEDIUM) Mahjong Solitaire "held tile cannot be taken" does
+  not prove the tile matches, so the mismatch alone refuses it —
+  tests/selftest.cpp:1996
+  - tests-05 (MEDIUM) AI-strength and full-game tests run on unpinned
+  deals and AI tie-breaks; a rare FAIL prints no seed and cannot be
+  replayed — tests/selftest.cpp:124
+  - tests-06 (MEDIUM) Engine-strength run plays 20 games for ~2 s with a
+  2-game margin — tests/selftest.cpp:130
+  - tests-09 (MEDIUM) Mahjong table: "none or all ready" riichi payment
+  check passes on a hand that never ended — tests/selftest.cpp:4608
+  - tests-10 (MEDIUM) Full-game length check sums two games, so one
+  short game is masked by a long one — tests/selftest.cpp:2365
+  - tests-11 (MEDIUM) Chinese Official/Riichi "near miss" fixtures are
+  not complete hands, so the "not on the near miss" half proves nothing
+  — tests/selftest.cpp:3041
+  - tests-14 (MEDIUM) Pyramid "covered King refused" passes on the rank
+  test about 12 runs in 13 (deal unpinned) — tests/selftest.cpp:4880
+  - tests-15 (MEDIUM) klondikeTurningUncoversTheCardBelow never tests
+  uncover-and-score; its body only abandons a lift —
+  tests/selftest.cpp:5892
+  - tests-18 (MEDIUM) Canasta "red three never discardable" cannot reach
+  its rule: canDiscard fails first because the card is not in hand —
+  tests/selftest.cpp:7427
+  - tests-20 (MEDIUM) Canasta resume checks are weak: "plays on" only
+  checks 108 cards, pile compared by size, melds-on-table never asserted
+  — tests/selftest.cpp:9293
+  - tests-21 (MEDIUM) Pyramid redeal-cue checks measure a test literal,
+  not what the view draws; second check cannot fail —
+  tests/uitest.cpp:936
+  **Layman:** 12 test-suite fixes from the December review (part 1 of 4).
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0342] **Tests: 12 test-suite fixes from the December review (part 2 of 4).**
+  Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - tests-22 (MEDIUM) Save fuzz passes if even one game could be nudged
+  into a save; the not-started list is printed, never asserted —
+  tests/uitest.cpp:1472
+  - tests-25 (MEDIUM) Hold the Line score checks pass when the pilot
+  scores 0 (unseeded) — tests/uitest.cpp:3414
+  - tests-26 (MEDIUM) Turn-light legibility-switch check never asserts
+  the light was part-way (before.level < 1) and drops tickTurnLight
+  result — tests/uitest.cpp:3973
+  - tests-27 (MEDIUM) frameCost renders ~60 frames of ~13 subjects (two
+  at 4K) in the default run, asserting only the paint counter —
+  tests/uitest.cpp:447
+  - tests-28 (MEDIUM) Fixed long pumps buy no assertion: mahjong table
+  2500 ms, canasta deal 2500 ms, every-tile 150 ms, pyramid draw settle
+  loop, spider settles — tests/uitest.cpp:2821
+  - tests-30 (MEDIUM) Snake start-into-neck check has 60 ms of margin
+  and passes if no step ever ran — tests/uitest.cpp:5419
+  - tests-31 (MEDIUM) Legibility restore loop gives up silently after 4
+  s and then compares an unsettled board — tests/uitest.cpp:5126
+  - tests-32 (MEDIUM) uitest uses one fixed on-disk QSettings store
+  shared by concurrent runs (build/ and build-asan/) and left between
+  runs — tests/uitest.cpp:4473
+  - tests-33 (MEDIUM) Per-game legibility and timer loops pay ~3.6 s and
+  ~1.3 s of fixed pump(n) sleeps — tests/uitest.cpp:5094
+  - tests-35 (MEDIUM) Canasta draw-response check is always true; draw
+  may be a second draw in the same turn — tests/uitest.cpp:7538
+  - tests-36 (MEDIUM) Minesweeper flag-bleed check has no lower bound:
+  misplaced flag clicks leave red==0 and pass — tests/uitest.cpp:6489
+  - tests-39 (MEDIUM) Spider "cards leave in order" check passes if all
+  13 are unstaggered (one flight takes ~455 ms, pump is 200 ms) —
+  tests/uitest.cpp:9592
+  **Layman:** 12 test-suite fixes from the December review (part 2 of 4).
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0343] **Tests: 12 test-suite fixes from the December review (part 3 of 4).**
+  Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - tests-40 (MEDIUM) Card-art "pip same whatever font" check has no
+  control that the two fonts differ (windows-2022 offscreen has no
+  fonts) — tests/uitest.cpp:8768
+  - tests-41 (MEDIUM) Chess stall-bar check: idle reading is best of
+  three, busy reading is one reading, so bar of ~76 ms can fail a
+  correct build — tests/uitest.cpp:9726
+  - tests-43 (MEDIUM) pre-push test: LINT/FULL/NONE cases pass if the
+  other arm also ran — tests/pre-push-test.sh:82
+  - tests-44 (MEDIUM) pre-push SECRET case accepts any refused push,
+  with output thrown away — tests/pre-push-test.sh:184
+  - tests-45 (MEDIUM) prepush skips exit 0, so ctest reports a partial
+  run as Passed (CMake gives no SKIP_RETURN_CODE) —
+  tests/pre-push-test.sh:108
+  - tests-46 (MEDIUM) shot refusal cases use bare WILL_FAIL: any
+  non-zero exit passes, including "No such game" — CMakeLists.txt:396
+  - tests-47 (MEDIUM) shot / shot_plays_forward check only exit 0, not
+  the size or turns printed — CMakeLists.txt:376
+  - tests-49 (MEDIUM) legibility-check hard-codes 46 and exempts a
+  kFaceMinWidth = 46 line in any file — scripts/legibility-check.py:260
+  - tests-07 (LOW) Noughts line test ignores restore()'s return and
+  builds an unreachable 3-cross board — tests/selftest.cpp:1801
+  - tests-08 (LOW) Hearts first-hand pass direction, even-suit split and
+  Minesweeper seed-pin leak: weak assertions — tests/selftest.cpp:443
+  - tests-12 (LOW) Chinese Official 9-point claim only checks >= 8;
+  riichi yaku fixture check compares counts not sets; unguarded optional
+  reads crash instead of FAIL — tests/selftest.cpp:3502
+  - tests-16 (LOW) Saved-board contradiction check marks square 0
+  not-a-mine; refused for the mine count in ~1 run in 8 —
+  tests/selftest.cpp:9390
+  **Layman:** 12 test-suite fixes from the December review (part 3 of 4).
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0344] **Tests: 7 test-suite fixes from the December review (part 4 of 4).**
+  Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - tests-17 (LOW) Pyramid take-sweep does not run the pack-whole check
+  after draws/redeals; updater parseTag/parseVersion results
+  dereferenced unchecked — tests/selftest.cpp:5100
+  - tests-23 (LOW) Fixed pump waits for autosave and updater chain, a
+  race under load — tests/uitest.cpp:596
+  - tests-24 (LOW) Keyboard-cursor check ignores settle() result, so an
+  animation frame can pass it — tests/uitest.cpp:1574
+  - tests-29 (LOW) Canasta escape check does not prove the click changed
+  lastStatus first — tests/uitest.cpp:4322
+  - tests-37 (LOW) Several uitest checks cannot fail for the stated
+  claim — tests/uitest.cpp:7725
+  - tests-42 (LOW) lockStaleTimer waits ~90 s per game after INV-2 has
+  already failed — tests/uitest.cpp:9872
+  - tests-50 (LOW) translatable-check and legibility-check have no
+  known-bad fixture, so a scanner regression reads as green —
+  scripts/translatable-check.py:298
+  **Layman:** 7 test-suite fixes from the December review (part 4 of 4).
+  Kind: review-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0212] **Canasta's "turn comes back to you, round after round" check flaked under ctest.**
+  Seen 2026-10-20 during the Chess slice of GHUB-0065, on a load
+  average near 2.2. Under ctest the check counted 2 of 3 turns and
+  printed "stock went 58 -> 50 over 2 of your turns": the third
+  pumpUntil (turn light back on seat 0) or settle() ran past its 20 s
+  budget. gameshub_uitest run directly passed it twice straight after.
+  Not yet known whether the hand ended, a click missed, or the
+  computer's seats ran long. Find which before touching a budget.
+  Second sighting, same day: failed again in a full serial ctest run
+  (load near 6), then passed twice under `ctest -R '^uitest$'` and
+  three times run directly. The deal is unseeded, so each run plays a
+  different hand (stock started at 58, 56 and 58). Leading guess,
+  unproven: some deals end the hand before your third turn. Seeding
+  the deal would make a failure reproducible.
+  Third sighting, 2026-10-20: failed in a direct gameshub_uitest run
+  ("stock went 59 -> 50 over 2 of your turns"), load near 6.
+  2026-10-21: made reproducible and self-reporting; cause still
+  unknown, so left open. The block now pins its deal (seed 20261021)
+  and releases it with the new unpinDealSeed() at the end of the
+  block, so later checks still get fresh deals; two runs and a full
+  ctest run all read "stock went 56 -> 45 over 3 of your turns". A
+  wait that runs out now prints the turn, which wait, the elapsed
+  time, the seat to play and the status line, proven by one run with
+  the wait cut to 1 ms. Measured first: 20 pinned deals (seeds 1-20)
+  all passed at load 6-12 on 12 cores, and one round took 5.3-7.2 s
+  against the 20 s budget, so neither a deal-specific stall nor plain
+  slowness is shown. Next sighting: read the printed line before
+  touching the budget.
+  2026-11-10: ten direct gameshub_uitest runs back to back, load 11
+  rising to 37 on 12 cores: all ten read "stock went 56 -> 45 over 3 of
+  your turns". No sighting. Left open, waiting for the printed line.
+  **Layman:** One Canasta test failed once while the whole suite ran, then passed twice when run alone.
+  Kind: test.
+  Source: in-session-2026-10-20.
+
+- 📋 [GHUB-0252] **The updater's install check failed once, probably because it waits a fixed 200 ms.**
+  One sighting, 2026-11-15, on this machine, the run straight after a
+  build: "update: a download that verifies replaces the AppImage,
+  executable" and "update: then hands over to the relaunch" both FAILED.
+  The rerun was fully green. The test in tests/uitest.cpp runs
+  checkNow() then pump(200) and reads the result, so a slow download,
+  verify or file swap misses the window. Likely fix: pump until
+  `relaunched` is set or a generous timeout passes. Not yet proven red.
+  Full review 2026-12-04 found more under this item: tests-23 (Fixed
+  pump waits for autosave and updater chain, a race under load), filed
+  inside GHUB-0344. Work them together.
+  **Layman:** A test of the self-updater failed once and passed on the rerun; it likely gives the work too little time when the machine is busy.
+  Kind: test.
+  Source: in-session-2026-11-15.
+
+### Fixes 10 — speed and memory, measured first
+
+- 📋 [GHUB-0345] **Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - boards-21 (MEDIUM, measure) Every 16 ms animation tick repaints the
+  whole window at 4K (Chess slide, Reversi flip, Draughts flight,
+  Noughts step; turn-light ticks) — src/chess/chessview.cpp:553
+  - canasta-core-hearts-06 (MEDIUM, measure) Hearts (and every felt
+  game): each animation or drag frame repaints the whole window, felt
+  gradients included, at 3840x2160 — src/hearts/heartsview.cpp:760
+  - canasta-view-05 (HIGH, measure) Felt, wood frame and vignette
+  gradients are repainted over the whole window every animated frame (4K
+  cost unmeasured) — src/canasta/canastaview.cpp:2752
+  - canasta-view-06 (MEDIUM, measure) tick() repaints the whole widget
+  for a few card-sized changes — src/canasta/canastaview.cpp:1312
+  - hub-12 (HIGH, measure) The felt is three full-surface gradient
+  passes on every paint, at 4K on every card and board table —
+  src/theme.cpp:33
+  - hub-15 (LOW, measure) Wood frame builds and subtracts a path, and
+  the turn light draws a full radial gradient, on every paint —
+  src/theme.cpp:62
+  - mahjong-12 (HIGH, measure) Solitaire fade and hint glow repaint the
+  whole heap every 16 ms for two tiles — src/mahjong/mahjongview.cpp:366
+  - mahjong-13 (MEDIUM, measure) Turn-light fade repaints the whole 4K
+  table every tick for two seats — src/mahjong/mahjongtableview.cpp:1308
+  - puzzles-arcade-14 (HIGH, measure) Pinball repaints the whole static
+  cabinet every 16 ms (no cached layer), unmeasured at 4K —
+  src/pinball/pinballview.cpp:378
+  - puzzles-arcade-19 (MEDIUM, measure) Twisty paints a full-window
+  radial gradient on every frame — src/twisty/twistyview.cpp:795
+  - puzzles-arcade-20 (MEDIUM) Twisty repaints the whole 3D scene every
+  500 ms only to advance the clock text — src/twisty/twistyview.cpp:94
+  - puzzles-arcade-21 (MEDIUM, measure) Twisty shadow is nine
+  puzzle-sized translucent polygons per frame; stickers get five
+  antialiased fills each — src/twisty/twistyart.cpp:366
+  - runners-holdline-22 (HIGH, measure) Side-on 4K frame: smooth 2x
+  stretch of the scene runs on the GUI thread, on top of the paint bands
+  — src/runner/runnerview.cpp:511
+  - runners-holdline-23 (HIGH, measure) Lanes: the full-scene season
+  overlay is composited on one thread after the bands, every frame
+  (twice during a change) — src/runner/laneview.cpp:687
+  - runners-holdline-26 (MEDIUM, measure) Side-on and Lanes views are
+  not marked opaque, so the parent background may be refilled under them
+  every frame — src/runner/runnerview.cpp:93
+  - runners-holdline-35 (MEDIUM, measure) Hold the Line draws a
+  full-window backdrop copy plus about 45 radial-gradient glows per
+  frame at 4K — src/holdline/holdlineview.cpp:540
+  - solitaire-13 (HIGH, measure) Full-window felt gradients (3 passes)
+  repainted on every flight frame and every drag move at 4K, in all four
+  solitaires — src/klondike/klondikeview.cpp:531
+  **Layman:** Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+  Lanes: the full-scene season overlay is composited on one thread after the bands, every frame (twice during a change) — src/runner/laneview.cpp:687 - runners-holdline-26 (MEDIUM, measure) Side-on and Lanes views are not marked opaque, so the parent background may be refilled under them.
+
+- 📋 [GHUB-0346] **Board games: 6 speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - boards-22 (MEDIUM) Reversi and Draughts search every root move with
+  a full window, defeating root pruning — src/reversi/ai.cpp:117
+  - boards-23 (MEDIUM) Reversi evaluation builds two move lists per leaf
+  only to count them — src/reversi/ai.cpp:54
+  - boards-24 (MEDIUM) Draughts negamax builds the full move list at
+  every leaf just to test emptiness — src/draughts/draughtsboard.cpp:258
+  - boards-25 (MEDIUM) Draughts legalMoves returns `captures.empty() ?
+  quiet : captures`, which deep-copies the vector at every node —
+  src/draughts/draughtsboard.cpp:190
+  - boards-20 (LOW) Chess move ordering recomputes each move score on
+  every comparison — src/chess/chessai.cpp:134
+  - boards-29 (LOW) DraughtsBoard heap copy also happens per jump step
+  in collectJumps and per child in negamax —
+  src/draughts/draughtsboard.cpp:123
+  **Layman:** 6 speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0347] **Ruin Runner and Hold the Line: 2 memory and CPU checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - runners-holdline-19 (MEDIUM) Season dressing tasks are never
+  cancelled: every relayout at 4K queues full-scene recolours that pile
+  up and starve the paint bands — src/runner/runnerview.cpp:474
+  - runners-holdline-28 (MEDIUM) Lanes backdrop is painted, recoloured
+  for three seasons and kept four times at full window size, but only
+  the margins ever show — src/runner/laneview.cpp:538
+  **Layman:** 2 memory and CPU checks from the December review.
+  Kind: optimize.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0348] **Mahjong: 2 speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - mahjong-11 (LOW) setsComplete collects every reading only to test
+  that one exists — src/mahjong/mahjongrules.cpp:442
+  - mahjong-15 (LOW) isFree rebuilds the 144-slot occupancy array on
+  every call, making freePairs 144 squared —
+  src/mahjong/mahjongboard.cpp:140
+  **Layman:** 2 speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0349] **Puzzle and arcade games: 1 speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - puzzles-arcade-15 (LOW) Pinball sends the status sentence to the hub
+  every frame with no change check — src/pinball/pinballview.cpp:188
+  **Layman:** 1 speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0350] **Score book: 1 memory and CPU checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - scorepad-16 (LOW) save() also pushes to the table, so tapping A+ or
+  A- re-sends the unchanged book to every watcher —
+  scorepad/index.html:923
+  **Layman:** 1 memory and CPU checks from the December review.
+  Kind: optimize.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0351] **Mahjong: Under Riichi each paint calls legalMoves(0) many times (layout rebuilds buttons() ~100x per frame), each running waitingTiles per held tile.**
+  Review: Codebase. Severity HIGH, to be measured before fixing. Full
+  review 2026-12-04, ledger row mahjong-07.
+  Where: src/mahjong/mahjongtable.cpp:361,
+  src/mahjong/mahjongtableview.cpp:1483,
+  src/mahjong/mahjongtableview.cpp:1221,
+  src/mahjong/mahjongtableview.cpp:1967.
+  Fix: Compute buttons() and layout once per paint/click and pass down;
+  optionally cache turn moves in Hand per state change. Keep exact
+  legal-throw list (play() validates against it).
+  Test: Bench case before/after; a counter test of legalMoves calls per
+  paint (fails before at >1).
+  **Layman:** Under Riichi each paint calls legalMoves(0) many times (layout rebuilds buttons() ~100x per frame), each running waitingTiles per held tile.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0352] **Solitaire games: Face cache byte limit (64 MiB) may be below one pack at 4K, so normal play could empty the whole cache each frame.**
+  Review: Codebase. Severity HIGH, to be measured before fixing. Full
+  review 2026-12-04, ledger row solitaire-12.
+  Where: src/cards/cardart.cpp:549, src/cards/cardart.cpp:666-667,
+  src/cards/cardart.cpp:729.
+  Fix: If measured: evict least-recently-used entries instead of
+  dropping everything, or raise/scale the byte bound to hold a pack at
+  the current size; keep a bound (it caps memory on resize).
+  Test: Add an eviction counter, run `QT_QPA_PLATFORM=offscreen
+  ./build/gameshub_uitest --bench` with a 3840x2160 FreeCell and a late
+  Klondike position; red = counter >0 per steady-state frame, green = 0.
+  **Layman:** Face cache byte limit (64 MiB) may be below one pack at 4K, so normal play could empty the whole cache each frame.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0353] **Board games: 5 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - boards-18 (MEDIUM, measure) Chess search: a deepest iteration that
+  runs out of nodes is thrown away whole — src/chess/chessai.cpp:410
+  - boards-19 (MEDIUM, measure) Chess builds every child twice per node
+  and scans 64 squares for the king per legality check —
+  src/chess/chessboard.cpp:458
+  - boards-26 (MEDIUM, measure) Draughts Hard is a fixed depth 8 with no
+  node budget; king endgames may make the wait unbounded —
+  src/draughts/draughtsboard.cpp:226
+  - boards-27 (LOW, measure) Abandoned searches (undo, new game, level
+  change, leaving) run to completion on the global pool —
+  src/chess/chessview.cpp:477
+  - boards-28 (LOW, measure) Noughts computer opens on the UI thread
+  with a per-node cell vector — src/noughts/noughtsview.cpp:263
+  **Layman:** 5 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0354] **Hub: 4 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - hub-11 (MEDIUM, measure) Autosave rewrites the settings file every
+  second while a clock game (Minesweeper, Sudoku) is open —
+  src/hubwindow.cpp:1579
+  - hub-10 (LOW) Dragging the volume slider rewrites the whole settings
+  file on every step — src/sound.cpp:69
+  - hub-13 (LOW, measure) Sound effects are built on first play, inside
+  the click or game event — src/sound.cpp:87
+  - hub-14 (LOW, measure) Every mouse move over a tile repaints the
+  whole tile, not just the star — src/hubwindow.cpp:208-212
+  **Layman:** 4 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0355] **Mahjong: 6 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - mahjong-08 (MEDIUM, measure) play() rebuilds the full legal move
+  list just to validate one move, including on every move of a save
+  replay — src/mahjong/mahjongtable.cpp:389
+  - mahjong-09 (MEDIUM, measure) Computer discard search `reckon` is
+  unmemoised and exponential, run on the UI thread —
+  src/mahjong/mahjongplayer.cpp:236
+  - mahjong-14 (MEDIUM, measure) faceRect rescans the 144-slot layout
+  and builds fonts several times per tile per frame —
+  src/mahjong/mahjongview.cpp:449
+  - mahjong-10 (LOW, measure) bestRiichi recomputes the waits turnMoves
+  just computed — src/mahjong/mahjongplayer.cpp:265
+  - mahjong-16 (LOW, measure) End-of-hand panel font search runs every
+  frame of the fade — src/mahjong/mahjongtableview.cpp:2061
+  - mahjong-17 (LOW, measure) Hub autosave copies and re-encodes the
+  whole game each second — src/mahjong/mahjongtableview.cpp:2280
+  **Layman:** 6 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0356] **Puzzle and arcade games: 4 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - puzzles-arcade-16 (MEDIUM, measure) Sudoku uniqueness search scans
+  every empty cell with ~243 reads per step —
+  src/sudoku/sudokugrid.cpp:57
+  - puzzles-arcade-17 (MEDIUM, measure) Sudoku generation runs up to 81
+  uniqueness searches on the GUI thread with no step limit —
+  src/sudoku/sudokugrid.cpp:108
+  - puzzles-arcade-18 (MEDIUM) Opening Sudoku with a save generates a
+  puzzle that restoreState throws away — src/sudoku/sudokuview.cpp:118
+  - puzzles-arcade-22 (LOW, measure) Sudoku solves the pencil-mark font
+  again on every paint — src/sudoku/sudokuview.cpp:605
+  **Layman:** 4 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0357] **Ruin Runner and Hold the Line: 9 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - runners-holdline-24 (MEDIUM, measure) Side-on season cross-fade
+  paints sky, strips, ground, front and vines twice over the whole scene
+  — src/runner/runnerview.cpp:552
+  - runners-holdline-25 (MEDIUM, measure) Hit flash is blended over the
+  whole 4K window, serially, for ~0.3 s after every hit —
+  src/runner/runnerview.cpp:533
+  - runners-holdline-27 (MEDIUM, measure) Art for the first frame
+  (jungle layers, Lanes layers) is built on the GUI thread, one layer
+  after another, on open and on every resize —
+  src/runner/runnerview.cpp:472
+  - runners-holdline-29 (LOW, measure) Bands work is uneven and each
+  band repeats the whole world set-up and stroking —
+  src/runner/bands.cpp:27
+  - runners-holdline-30 (LOW, measure) Biomes private pool and Bands
+  pool together oversubscribe the cores while a season is being
+  recoloured — src/runner/biomes.cpp:155
+  - runners-holdline-31 (LOW, measure) Global haze lock is taken for
+  every hazed sprite draw in every band — src/runner/laneart.cpp:68
+  - runners-holdline-33 (LOW, measure) Ready and Game-over panels are
+  filled with a gradient and wrapped text re-laid-out at window
+  resolution every frame (Runner) — src/runner/runnerview.cpp:1053
+  - runners-holdline-34 (LOW) Hold the Line repaints the full window 60
+  times a second after game over — src/holdline/holdlineview.cpp:137
+  - runners-holdline-36 (LOW, measure) Hold the Line rebuilds the whole
+  4K backdrop on the first frame after opening or a resize —
+  src/holdline/holdlineview.cpp:533
+  **Layman:** 9 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0358] **Score book: 2 possible memory and CPU checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - scorepad-15 (MEDIUM, measure) Every save re-sends the whole room,
+  all past games included, to every watching phone —
+  scorepad/index.html:329
+  - scorepad-18 (LOW, measure) The database connection stays open after
+  Stop sharing, and reopens on every app start for a phone that ever
+  joined — scorepad/index.html:385
+  **Layman:** 2 possible memory and CPU checks from the December review.
+  Kind: optimize.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0359] **Solitaire games: 1 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - solitaire-14 (MEDIUM, measure) Each card's rect recomputes card size
+  many times, and each call builds QFont/QFontMetricsF when Large play
+  is on — src/gameview.cpp:65-82
+  **Layman:** 1 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0360] **Updater and build: 1 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - update-build-14 (MEDIUM, measure) After a download, the whole file
+  is read back and hashed with TweetNaCl's SHA-512 on the UI thread,
+  freezing the window — src/update/updater.cpp:350
+  **Layman:** 1 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0361] **Canasta and Hearts: 4 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - canasta-core-hearts-07 (LOW, measure) Hearts: caption text is
+  rebuilt and laid out up to three times per frame during deal flights
+  and turn-light ticks — src/hearts/heartsview.cpp:698
+  - canasta-core-hearts-30 (LOW, measure) Canasta AI: chooseDiscard
+  copies the whole hand per card (canDiscard -> handContains) and
+  recomputes seen() twice per card; same hand copy in validateTake —
+  src/canasta/canastaai.cpp:964
+  - canasta-core-hearts-31 (LOW, measure) Canasta AI/engine: repeated
+  work per turn: findPileTake runs in startTurn and again in Ai::draw;
+  killingTheHand scores both sides before checking the off-by-default
+  rule; closingOut/killingTheHand are recomputed per rank inside
+  chooseMelds' loop — src/canasta/canastaengine.cpp:869
+  - canasta-core-hearts-32 (LOW, measure) Canasta view paint:
+  canMeldCards(selectedCards(), -1) runs full meld validation (hand
+  copy, regroup, translated error string) on every paint —
+  src/canasta/canastaengine.cpp:1567
+  **Layman:** 4 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0362] **Canasta: 1 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - canasta-view-07 (LOW, measure) meldCardCentre rebuilds meld order
+  and row width for every meld card per paint and per mouse move —
+  src/canasta/canastaview.cpp:1707
+  **Layman:** 1 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0363] **Ruin Runner and Hold the Line: 1 possible memory and CPU checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - runners-holdline-32 (LOW, measure) Static haze cache in Lanes can
+  reach about 120 MB for the life of the program —
+  src/runner/laneart.h:34
+  **Layman:** 1 possible memory and CPU checks from the December review.
+  Kind: optimize.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0364] **Score book: 1 possible speed checks from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - scorepad-17 (LOW, measure) Each watcher rebuilds and re-stores the
+  whole book on every remote update — scorepad/index.html:319
+  **Layman:** 1 possible speed checks from the December review.
+  Kind: perf.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0175] **DraughtsBoard copies a heap allocation per search node where Reversi copies a std::array.**
+  Split out of GHUB-0160, whose other entries are all closed. It is the one
+  that is not a defect: nothing is wrong on screen, and no measurement says
+  the search is slow.
+
+  m_cells is a std::vector<Piece> of a FIXED 64, so every copied search node
+  is a heap allocation. Reversi's Board is a std::array and copies free,
+  which the Reversi item calls out as the reason its search can copy per
+  node at all.
+
+  Considered rather than planned because there is no evidence it matters.
+  --bench times painting, not the draughts search, so the honest first step
+  is a measurement rather than a change.
+
+  Not a one-line swap either. cells() returns the vector by reference and
+  restore() takes one, and the self-test deliberately passes a 32-element
+  vector to prove a wrong size is refused -- an array signature turns that
+  check into a compile error and the untrusted-input surface stops being
+  tested for length at all. So restore() keeps its vector parameter
+  whatever happens to the storage.
+  Full review 2026-12-04 found more under this item: boards-29
+  (DraughtsBoard heap copy also happens per jump step in collectJumps
+  and per child in negamax), filed inside GHUB-0346. Work them together.
+  **Layman:** The draughts computer may be doing avoidable work while it thinks. Nobody has measured whether it is slow enough to notice.
+  Kind: perf.
+  Source: in-session-2026-09-03, split out of GHUB-0160.
+
+- 📋 [GHUB-0057] **A game you have opened is never freed, which is fine at fourteen and worth watching at thirty.**
+  Games are built on first open and live for the session by design -- the lazy
+  construction is deliberate and good, and `hubwindow.cpp` contains no `delete`,
+  no `deleteLater` and no `removeWidget`. Nothing is ever taken back down.
+
+  Measured rather than feared. The tile grid holds 55.6 MB resident; opening
+  Canasta -- the heaviest game here by a distance, 2265 lines of view over a
+  108-card two-pack table -- takes it to 57.6 MB. Chess measured no increase at
+  all. So the worst case today is a couple of megabytes per game against a Qt
+  baseline of fifty-five, and a player who opens all fourteen is still nowhere
+  near a number anyone would notice. **This item is filed as a thing to know, not
+  a thing to fix.**
+
+  Two reasons it is worth a bullet anyway. It is the mechanism behind GHUB-0046:
+  the reason a Pinball table can keep simulating while you play Chess is that the
+  Pinball view is still there, fully alive, holding a running timer. Fixing the
+  timers is the fix; this is why the timers can run at all.
+
+  And the curve is the part to watch rather than the current number. Nine more
+  games are already queued in the sections above, and Bridge has just joined them.
+  Thirty games at Canasta's weight is a different conversation from fourteen. The
+  honest trigger to revisit is a measurement, not a feeling: if the roadmap's game
+  count doubles, take this reading again before deciding whether an idle game
+  should be torn down and rebuilt from its saved state -- which the save/restore
+  machinery already makes possible, since every game that keeps anything worth
+  keeping can already serialise itself and come back.
+  **Layman:** Every game you try stays in memory for the rest of the session, even if you never go back to it.
+  Kind: investigate.
+  Source: in-session-2026-08-20.
+
+### Fixes 11 — code that is hard to maintain
+
+- 📋 [GHUB-0365] **Puzzle and arcade games: Twisty: playTurn comment says every player turn goes through it; only tests call it.**
+  Review: Debt. Severity HIGH. Full review 2026-12-04, ledger row
+  puzzles-arcade-24.
+  Where: src/twisty/twistyview.h:42.
+  Fix: Say playTurn is the test entry and player turns enter at
+  queueTurn.
+  Test: no red run: comment only.
+  **Layman:** Twisty: playTurn comment says every player turn goes through it; only tests call it.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0366] **Puzzle and arcade games: Comment says the Minesweeper cursor is deliberately not saved; it is saved from blob version 2.**
+  Review: Debt. Severity HIGH. Full review 2026-12-04, ledger row
+  puzzles-arcade-25.
+  Where: src/minesweeper/minesweeperview.h:76.
+  Fix: Rewrite the member comment. Same false comment in
+  chess/reversi/draughts headers: fix all four in one commit.
+  Test: no red run: comment only.
+  **Layman:** Comment says the Minesweeper cursor is deliberately not saved; it is saved from blob version 2.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0367] **Board games: 7 tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - boards-09 (MEDIUM) Comments say the keyboard cursor is "Deliberately
+  not saved" but every board saves it — src/chess/chessview.h:149
+  - boards-10 (MEDIUM) Misleading names in the chess evaluator: nonPawn
+  is not non-pawn material, edgeDistance measures distance from the
+  centre — src/chess/chessai.cpp:333
+  - boards-11 (MEDIUM) Chess draw conditions are written twice (result
+  and drawReason); a new rule would be reported as "fifty moves" —
+  src/chess/chessboard.cpp:664
+  - boards-12 (MEDIUM) Castling rook squares are written in three or
+  four places (core table, apply, clearRookRight, view launchMove) —
+  src/chess/chessboard.cpp:402
+  - boards-16 (MEDIUM) Stored enum values (Reversi Difficulty, Chess
+  Level) are keys in saves and scores with no warning on the enum —
+  src/reversi/ai.h:7
+  - boards-14 (LOW) Dead or never-varying code: ChessSearch::nodes(), a
+  doubled include, choosePromotion always returns true —
+  src/chess/chessai.cpp:144
+  - boards-15 (LOW) Comments that are wrong, or say how the code used to
+  be (Chess, Reversi, Draughts) — src/chess/chessai.cpp:117
+  **Layman:** 7 tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0368] **Canasta and Hearts: 10 tidy-ups from the December review.**
+  Review: Debt / Codebase. Full review 2026-12-04 (tag
+  review-full-2026-12-04). One line per finding: ledger row, severity,
+  problem, where.
+  - canasta-core-hearts-09 (MEDIUM) Hearts: the 'why was this card
+  refused' logic is re-derived by hand in the view (with its own
+  two-of-clubs) instead of coming from the engine, so a rule change
+  gives the wrong reason — src/hearts/heartsview.cpp:954
+  - canasta-core-hearts-19 (MEDIUM) Canasta AI: header and code comments
+  say 'eight of every rank' and 'unseen is 8 less what seenSoFar found',
+  but the code uses 4 x decks; a new caller following the header brings
+  back the GHUB-0149 negative-count bug — src/canasta/canastaai.h:148
+  - canasta-core-hearts-21 (MEDIUM) Canasta: adding a Rules field means
+  editing several hand-kept lists (struct, rulesInForce, save tail, load
+  tail, kTail, view settings and dialog, selftest) with nothing at the
+  struct saying so; fields have been left out of saves before —
+  src/canasta/canastaengine.h:36
+  - canasta-core-hearts-08 (LOW) Hearts: wrong or misplaced comments
+  (ducking branch labelled 'Playing last', 'the next play clears it',
+  'No Qt' while QDataStream is included, history above nextHand, step()
+  described as a loop) — src/hearts/heartsengine.cpp:382
+  - canasta-core-hearts-10 (LOW) Hearts: duplicated hand-kept numbers:
+  the AI's 'danger' ranking is written twice with different scales; the
+  trick's 0.9 card scale is in two places; literal 13/26 beside
+  kCardsPerHand — src/hearts/heartsengine.cpp:328
+  - canasta-core-hearts-11 (LOW) Hearts: the status line (refresh) and
+  captionText() each map the phase to a sentence with drifted wording
+  ('(%2 chosen)' vs '— %2 chosen.') — src/hearts/heartsview.cpp:568
+  - canasta-core-hearts-12 (LOW) Hearts: HeartsEngine::hasSuit has no
+  caller — src/hearts/heartsengine.cpp:149
+  - canasta-core-hearts-20 (LOW) Canasta AI: 'how many of this rank are
+  still unseen' is computed in two places (4*decks - seen), and the
+  freeze threshold of five pile cards is a bare literal in three —
+  src/canasta/canastaai.cpp:1059
+  - canasta-core-hearts-22 (LOW) Canasta AI: the 'hold back for the
+  pile' comments say Expert only, but the code applies to Hard as well —
+  src/canasta/canastaai.h:261
+  - canasta-core-hearts-24 (LOW) Canasta: several misplaced or stale
+  comments (Ai class comment sits above discardRisk; keepsADiscard
+  paragraph above laysFourBlackThrees; wantsToFreeze comment block
+  repeated; 'Engine::playAndDiscard' does not exist; '108' ceiling vs
+  plausiblePack; setRules header says next newGame but nextHand applies
+  pending rules; findPileTake empty-out ambiguity; why spare<2
+  unexplained; history in nextHand/readCard comments) —
+  src/canasta/canastaengine.h:249
+  **Layman:** 10 tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0369] **Canasta: 12 tidy-ups from the December review (part 1 of 2).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - canasta-view-09 (MEDIUM) The 'settle the table' reset is copied
+  three times (four with continueAfterHand) and has drifted; Ctrl+N
+  mid-drag keeps the drag, continueAfterHand keeps the selection —
+  src/canasta/canastaview.cpp:959
+  - canasta-view-11 (MEDIUM) Five-line 'toolbar Space/Return shortcuts'
+  comment is pasted into four functions and is stale (GHUB-0168 moved
+  the keys) — src/canasta/canastaview.cpp:2005
+  - canasta-view-12 (MEDIUM) The CANASTA! flourish check is duplicated
+  in aiHalfTurn and refresh — src/canasta/canastaview.cpp:2186
+  - canasta-view-14 (MEDIUM) The allowed target scores are listed by
+  hand in loadTarget, buildActions and the Help text —
+  src/canasta/canastaview.cpp:215
+  - canasta-view-16 (MEDIUM) Comments claim 'unlike every other house
+  flag' and 'the one house default that differs' but many House defaults
+  differ from Classic — src/canasta/canastaview.cpp:303
+  - canasta-view-19 (MEDIUM) Blob-version comment states a rule that is
+  no longer true and tells the history instead of the rule —
+  src/canasta/canastaview.cpp:42
+  - canasta-view-17 (LOW) Settings-key warning for 'closedCanasta' sits
+  in the dialog, not where the key is read and written —
+  src/canasta/canastaview.cpp:506
+  - canasta-view-18 (LOW) Header comment about saving sits on
+  advanceForShot instead of saveState/restoreState —
+  src/canasta/canastaview.h:41
+  - canasta-view-20 (LOW) kAiPause has two stacked comments, the second
+  carrying the old 0.42 value — src/canasta/canastaview.cpp:62
+  - canasta-view-21 (LOW) Comment says a draw is 'not the sound of
+  losing' but the code plays kLose for a draw —
+  src/canasta/canastaview.cpp:1279
+  - canasta-view-22 (LOW) tick() holds the end-of-hand block (sound,
+  high score, 'caught a minus') five levels deep —
+  src/canasta/canastaview.cpp:1275
+  - canasta-view-24 (LOW) Highest AI level is the bare number 3 at the
+  restore clamp and the settings load — src/canasta/canastaview.cpp:1120
+  **Layman:** 12 tidy-ups from the December review (part 1 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0370] **Mahjong: 12 tidy-ups from the December review (part 1 of 2).**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - mahjong-18 (MEDIUM) pressAt's won-game branch never runs, because
+  both callers handle a won game first — src/mahjong/mahjongview.cpp:250
+  - mahjong-19 (MEDIUM) Tile depth ratio 0.11 is written in the header
+  and twice in tileWidth with no link — src/mahjong/mahjongview.h:80
+  - mahjong-25 (MEDIUM) planFor counts a chow as three copies of its
+  lowest tile, but names the list `all` —
+  src/mahjong/mahjongplayer.cpp:113
+  - mahjong-26 (MEDIUM) The "try each pair, split the rest into sets"
+  loop is written four times, and complete() and bestWin keep twin lists
+  of shapes — src/mahjong/mahjongrules.cpp:436
+  - mahjong-27 (MEDIUM) Pair-is-honour-value test written four times;
+  Riichi minipoints recomputes what Facts::pairScores holds —
+  src/mahjong/mahjongriichi.cpp:301
+  - mahjong-30 (MEDIUM) Comment on isHonour describes
+  isHonour||isTerminal — src/mahjong/mahjongrules.h:336
+  - mahjong-32 (MEDIUM) Name plate height formula repeated three times
+  in the table view — src/mahjong/mahjongtableview.cpp:1390
+  - mahjong-33 (MEDIUM) Button font and label are sized one way in
+  layOutButtons and drawn another way in paintButtons —
+  src/mahjong/mahjongtableview.cpp:1489
+  - mahjong-34 (MEDIUM) Panel smallest-line height 22/14 is copied in
+  paintEndOfHand and paintPanelLines —
+  src/mahjong/mahjongtableview.cpp:2111
+  - mahjong-20 (LOW) paintTileFace parameter names differ between header
+  and definition; header comment says `face` is the rectangle —
+  src/mahjong/mahjongart.cpp:251
+  - mahjong-21 (LOW) Suit-ink constants are also used by dragons,
+  flowers, seasons and wind arrows, so recolouring a suit recolours them
+  — src/mahjong/mahjongart.h:16
+  - mahjong-22 (LOW) take(…, false) also silences the take and win
+  sounds, not just the fade — src/mahjong/mahjongview.cpp:279
+  **Layman:** 12 tidy-ups from the December review (part 1 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0371] **Puzzle and arcade games: 12 tidy-ups from the December review (part 1 of 2).**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - puzzles-arcade-26 (MEDIUM) Twisty starting pitch is written in three
+  places and the constructor never sets it — src/twisty/twistyview.h:125
+  - puzzles-arcade-27 (MEDIUM) kShapeCount and paintIndex default are
+  kept by hand against the Shape enum — src/twisty/twistypuzzle.h:53
+  - puzzles-arcade-28 (MEDIUM) twistyart.cpp sizes kPaints and kPaths by
+  the literal 12, tied to the Mark enum by nothing —
+  src/twisty/twistyart.cpp:25
+  - puzzles-arcade-36 (MEDIUM) Minefield::restore comment says it
+  refuses a finished board; it accepts a fully dug one as Won —
+  src/minesweeper/minefield.h:56
+  - puzzles-arcade-37 (MEDIUM) Twenty48Board::kMaxTile comment opens
+  with the superseded 2^20 cap; the code is 2^17 —
+  src/twenty48/twenty48board.h:20
+  - puzzles-arcade-39 (MEDIUM) Pinball struct defaults (Bumper, Flipper,
+  Wall) are never used; buildTable passes every field by position —
+  src/pinball/pinballtable.h:42
+  - puzzles-arcade-40 (MEDIUM) Pinball magic numbers: lane centre 369,
+  outer wall 386, dome centre x 200 in table and view —
+  src/pinball/pinballtable.cpp:17
+  - puzzles-arcade-41 (MEDIUM) Pause/suspend game clock is written three
+  times (Minesweeper, Sudoku, Twisty) and has drifted —
+  src/minesweeper/minesweeperview.cpp:91
+  - puzzles-arcade-42 (MEDIUM) Sudoku Restart resets by hand what
+  newGame() resets — src/sudoku/sudokuview.cpp:130
+  - puzzles-arcade-29 (LOW) Twisty palette() and paintMark() have no
+  callers and Paint::name is never read — src/twisty/twistyart.cpp:261
+  - puzzles-arcade-30 (LOW) Comment claims "P pauses in every game that
+  pauses"; Snake pauses on Space — src/twisty/twistyview.cpp:119
+  - puzzles-arcade-31 (LOW) Twisty Anim::durationMs default 260
+  disagrees with kTurnMs 280 — src/twisty/twistyview.h:69
+  **Layman:** 12 tidy-ups from the December review (part 1 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0372] **Ruin Runner and Hold the Line: 12 tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - runners-holdline-37 (MEDIUM) Runner, Lanes and Hold the Line each
+  keep a hand copy of the arcade chrome (score table, panels, key
+  handling, effects, status) and the copies have drifted —
+  src/runner/runnerview.cpp:187
+  - runners-holdline-38 (LOW) Runner view keeps its own copy of "over an
+  open pit" that ignores kForgive — src/runner/runnerview.cpp:727
+  - runners-holdline-39 (LOW) Stride lengths 16.0 (side-on) and 0.9
+  (Lanes) are written two and three times, so dust and drawn feet can
+  drift apart — src/runner/runnerview.cpp:298
+  - runners-holdline-40 (LOW) Bands::paint and Biomes::split are two
+  copies of "spread work over the cores"; bands.h does not warn that
+  Bands::paint must not be called from a global-pool task —
+  src/runner/bands.cpp:25
+  - runners-holdline-41 (LOW) Palette constants (kOutline, kGold, kRoot,
+  kStone, kWall) and outlinedLine are copied in runnerart, runnerview
+  and laneview — src/runner/runnerart.cpp:23
+  - runners-holdline-42 (LOW) The same hash mixer is written five times
+  with different offsets (tileHash x2, noise x2, mix32) —
+  src/runner/runnerview.cpp:48
+  - runners-holdline-43 (LOW) Seasonal Grade is built with ten
+  positional values; reordering a field silently shifts every season —
+  src/runner/biomes.cpp:43
+  - runners-holdline-44 (LOW) Fixes for wrong or misplaced comments in
+  the runner and Hold the Line files — src/runner/framepacer.h:15
+  - runners-holdline-45 (LOW) Unstated numeric ties and invariants a
+  stranger would break — src/runner/runnercourse.cpp:198
+  - runners-holdline-46 (LOW) Confusing names: seasons (struct, value,
+  function and drawing lambda in paintEvent), course (masonry row),
+  Frame (viewport), unit() (random fraction), m_followScreen, local
+  depth — src/runner/laneview.cpp:656
+  - runners-holdline-47 (LOW) Help texts type "five", "three hearts" and
+  "five best" where the code has kCoinPoints, kHearts and kTableSize —
+  src/runner/laneview.cpp:1731
+  - runners-holdline-48 (LOW) Hold the Line row-to-species bands are
+  written in four places — src/holdline/holdlineview.cpp:31
+  **Layman:** 12 tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0373] **Score book: 6 tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - scorepad-20 (MEDIUM) The fields of one hand are written out in five
+  places, two of them inside sanitise, with nothing linking them —
+  scorepad/index.html:276
+  - scorepad-23 (MEDIUM) The service worker's comment says the scores
+  never leave the phone, which has been false since sharing —
+  scorepad/sw.js:51
+  - scorepad-24 (LOW) firebase-config.js tells you to paste over a
+  `null` that is not there, and does not say to bump CACHE —
+  scorepad/firebase-config.js:5
+  - scorepad-25 (LOW) Many comments explain what used to go wrong
+  instead of the rule now in force — scorepad/index.html:352
+  - scorepad-26 (LOW) A leftover '* 1' in the total's font size looks
+  like a scaling hook that does nothing — scorepad/index.html:90
+  - scorepad-27 (LOW) The Players record works out hands played and best
+  score per person and never shows them — scorepad/index.html:447
+  **Layman:** 6 tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0374] **Solitaire games: 12 tidy-ups from the December review (part 1 of 2).**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - solitaire-16 (MEDIUM) Klondike card size budgets the gap and aspect
+  with typed literals (0.14, 1.4) instead of kGapRatio and
+  CardArt::kAspect — src/klondike/klondikeview.cpp:320
+  - solitaire-17 (MEDIUM) Pyramid width budget uses 0.62 per step while
+  the painter uses 0.56 (and stopPos a third copy); cancelling 1.6 pair
+  — src/pyramid/pyramidview.cpp:285
+  - solitaire-18 (MEDIUM) Spider fan step 0.26 typed at seven sites plus
+  the 2.85 height budget — src/spider/spiderview.cpp:302-314
+  - solitaire-20 (MEDIUM) Pyramid dimming copies the card corner radius
+  (0.075) with no 2 px floor; cardart.cpp and theme.cpp hold the other
+  copies — src/pyramid/pyramidview.cpp:607
+  - solitaire-21 (MEDIUM) "This card draws pips" is written three times
+  in cardart.cpp; and the shadow depth formula three times —
+  src/cards/cardart.cpp:118-119
+  - solitaire-22 (MEDIUM) Flight timer and its 16 ms / 0.016 pair, win
+  dialog and held-run drop are hand-copied across the four solitaires
+  (and four more views) — src/klondike/klondikeview.cpp:923-925
+  - solitaire-23 (MEDIUM) KlondikeView::checkWin re-derives "won" with a
+  literal 52 instead of m_table.won() —
+  src/klondike/klondikeview.cpp:479-483
+  - solitaire-24 (MEDIUM) Spider restoreState hand-copies suit-count and
+  completed-run checks that SpiderTable::restore owns —
+  src/spider/spiderview.cpp:247-249
+  - solitaire-07 (LOW) cardart.cpp comments describe code that is not
+  there: faces never cached, pip columns 0.28/0.72, "below paintBack" —
+  src/cards/cardart.cpp:511-517
+  - solitaire-19 (LOW) Klondike typed literals that mirror constants:
+  drag fan 0.28 (kFaceUpStep) and draw-3 stagger 0.08 (kStagger) —
+  src/klondike/klondikeview.cpp:607
+  - solitaire-25 (LOW) Pyramid: turning a slot number into (row, place)
+  is done three times with different loops —
+  src/pyramid/pyramidview.cpp:334-337
+  - solitaire-26 (LOW) Bare counts instead of named constants
+  (foundations 4, columns 7, last column 6, pack 52, FreeCell cells 4)
+  and a colour typed twice — src/klondike/klondikeview.cpp
+  **Layman:** 12 tidy-ups from the December review (part 1 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0375] **Canasta: 2 tidy-ups from the December review (part 2 of 2).**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - canasta-view-25 (LOW) The silver-ring colour, width and radius are
+  written twice (paintMelds and the stack ring) —
+  src/canasta/canastaview.cpp:2832
+  - canasta-view-26 (LOW) Black-three meld badge always says '3 spade'
+  with no comment, even for club threes —
+  src/canasta/canastaview.cpp:2784
+  **Layman:** 2 tidy-ups from the December review (part 2 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0376] **Docs: 2 tidy-ups from the December review.**
+  Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - docs-25 (LOW) Two ctest output files are tracked at
+  Testing/Temporary/ and nothing ignores them —
+  Testing/Temporary/CTestCostData.txt
+  - docs-27 (LOW) The .gitignore change that keeps docs/reviews/local/
+  out of git is uncommitted — .gitignore
+  **Layman:** 2 tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0377] **Hub: 5 tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - hub-18 (LOW) Font growth by pointSizeF()+n at six hub sites (and
+  Hearts) breaks under a pixel-sized font; the shared growByPoints
+  exists for exactly this — src/hubwindow.cpp:150
+  - hub-19 (LOW) The "large play grows a dialog by 3 points" opening is
+  copied into four dialogs whose sizes have drifted —
+  src/donatedialog.cpp:33
+  - hub-20 (LOW) Wrong or misplaced comments and hand-written counts
+  that no longer match the code — src/gameview.h:120
+  - hub-21 (LOW) The "is this the open page" test is written out four
+  times in the hub — src/hubwindow.cpp:1385
+  - hub-24 (LOW) Unused include and empty namespace in donatedialog.cpp
+  — src/donatedialog.cpp:17
+  **Layman:** 5 tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0378] **Mahjong: 3 tidy-ups from the December review (part 2 of 2).**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - mahjong-28 (LOW) Small helpers duplicated: numbered(), without(),
+  and "first go-round" test — src/mahjong/mahjongtable.cpp:15
+  - mahjong-31 (LOW) AI plan comments and Hong Kong-only numbers,
+  Fan-order dependence, and unexplained special cases lack notes —
+  src/mahjong/mahjongplayer.cpp:95
+  - mahjong-35 (LOW) Smaller table-view tidy-ups: riichi-slot counts
+  disagree, stick counting differs, help text omits Enter/Space between
+  hands, rules-list loop copied, 9 blanks in rulesText, unexplained
+  numbers, stale comments, confusing names —
+  src/mahjong/mahjongtableview.cpp:1628
+  **Layman:** 3 tidy-ups from the December review (part 2 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0379] **Puzzle and arcade games: 8 tidy-ups from the December review (part 2 of 2).**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - puzzles-arcade-32 (LOW) Snake: bug history in comments around a
+  one-line rule — src/snake/snakeboard.cpp:11
+  - puzzles-arcade-33 (LOW) Twisty: undocumented -0.05 nudge pairs with
+  bestCos>0 meaning clockwise; draw-order case with the eye inside the
+  slab unexplained — src/twisty/twistyview.cpp:657
+  - puzzles-arcade-45 (LOW) Misleading or history-laden comments in
+  Pinball table — src/pinball/pinballtable.cpp:42
+  - puzzles-arcade-46 (LOW) Pinball status hint omits Shift, which
+  keyPressEvent and rulesText accept — src/pinball/pinballview.cpp:186
+  - puzzles-arcade-47 (LOW) Minesweeper empty mouseReleaseEvent has no
+  comment — src/minesweeper/minesweeperview.cpp:553
+  - puzzles-arcade-48 (LOW) sudokugrid.h says "free of Qt" but includes
+  QDataStream — src/sudoku/sudokugrid.h:11
+  - puzzles-arcade-49 (LOW) Sudoku: digit ratio 0.52 and the frame
+  margin +6 repeated; two comment blocks carry history or are incomplete
+  — src/sudoku/sudokuview.cpp:369
+  - puzzles-arcade-50 (LOW) Twenty48View comments are stale: "six games"
+  count, owned-members list, garbled tile-colour comment —
+  src/twenty48/twenty48view.h:81
+  **Layman:** 8 tidy-ups from the December review (part 2 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0380] **Solitaire games: 3 tidy-ups from the December review (part 2 of 2).**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - solitaire-27 (LOW) Unexplained thresholds: pack number <= 7, 4096 px
+  cache limit, 40 px medallion, FreeCell min(emptyColumns, 10), Pyramid
+  stop row 1.9 — src/cards/cardcodec.cpp:37
+  - solitaire-28 (LOW) Stale or wrong comments: Spider restore quotes a
+  Klondike canLift line, history-narrating comments, Pyramid bound text,
+  dangling undo note, FreeCell first clause —
+  src/spider/spidertable.cpp:223-228
+  - solitaire-29 (LOW) Spider mousePress relies on a deliberate
+  fall-through to deal the stock while a run is held —
+  src/spider/spiderview.cpp:557-594
+  **Layman:** 3 tidy-ups from the December review (part 2 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0381] **Updater and build: 12 tidy-ups from the December review (part 1 of 2).**
+  Review: Debt / Codebase. Full review 2026-12-04 (tag
+  review-full-2026-12-04). One line per finding: ledger row, severity,
+  problem, where.
+  - update-build-15 (LOW) Two comments say a message gets a
+  download-page button whenever the address is valid; the code adds it
+  only for a GitHub page — src/update/updatedialog.h:28
+  - update-build-16 (LOW) The NOLINT fence meant for the vendored
+  TweetNaCl code also covers the project's own scalarIsCanonical —
+  src/update/ed25519.cpp:451
+  - update-build-17 (LOW) Three deliberate safety choices in the updater
+  carry no reason, so a tidy-up could undo them —
+  src/update/updatelogic.cpp:73
+  - update-build-18 (LOW) The parameter named `automatic` in runCheck
+  and onReleases hides the member function automatic(), which means
+  something different — src/update/updater.cpp:211
+  - update-build-19 (LOW) The large-play rule 'grow a dialog's font by 3
+  points' is written out in five places — src/update/updatedialog.cpp:25
+  - update-build-25 (LOW) wintest-build.ps1's header is stale: it claims
+  to run ci.yml's commands VERBATIM and names an action and batch file
+  the runner no longer uses — scripts/wintest-build.ps1:4
+  - update-build-26 (LOW) The Visual Studio lookup is written twice and
+  the copies have drifted (different vswhere flags and batch file) —
+  scripts/wintest-build.ps1:38
+  - update-build-28 (LOW) local-ci.sh says it runs steps 'flag for flag'
+  as GitHub does, but adds pipefail that CI's default shell does not use
+  — scripts/local-ci.sh:317
+  - update-build-29 (LOW) local-ci.sh's rule table names two rule kinds
+  but uses a third that nothing implements, and one check compares a
+  rule kind with a step name — scripts/local-ci.sh:84
+  - update-build-30 (LOW) STEPS_RUN counts records parsed, not steps run
+  — scripts/local-ci.sh:109
+  - update-build-34 (LOW) ci.yml's header comments are stale: 'Fourteen
+  games' and 'two test binaries', and the docs-only list is said to be
+  written twice when a third copy lives in .ants/gate.conf —
+  .github/workflows/ci.yml:4
+  - update-build-35 (LOW) CMakeLists.txt comments describe the build as
+  it used to be and quote words that are not in the file they cite —
+  CMakeLists.txt:16
+  **Layman:** 12 tidy-ups from the December review (part 1 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0382] **Updater and build: 6 tidy-ups from the December review (part 2 of 2).**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
+  line per finding: ledger row, severity, problem, where.
+  - update-build-44 (LOW) legibility-check.py's comments contradict the
+  list they head, keep counts that drift, carry history, and leave a
+  binding trick unexplained — scripts/legibility-check.py:167
+  - update-build-47 (LOW) translatable-check's scan() repeats the
+  'record token, clear the tr() join flag' pair by hand and buries a
+  deep qualified-name loop — scripts/translatable-check.py:207
+  - update-build-48 (LOW) translatable-check doubles backslashes in raw
+  strings with no comment saying why — scripts/translatable-check.py:277
+  - update-build-49 (LOW) install-qt.py's append() reads as changing a
+  variable but writes to the file the variable names, and fails with
+  KeyError if only GITHUB_ENV is set — scripts/install-qt.py:63
+  - update-build-51 (LOW) make_wordmark uses names that collide with SVG
+  commands and numbers with no stated reason — tools/make_wordmark.py:29
+  - update-build-52 (LOW) make_sounds' envelope takes attack and release
+  as fractions of the effect's length, not seconds, and the seed is
+  written twice with only the second used — tools/make_sounds.py:24
+  **Layman:** 6 tidy-ups from the December review (part 2 of 2).
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0383] **Board games: 1 possible tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - boards-13 (MEDIUM) Engine-thread scaffolding is copied in Chess,
+  Reversi and Draughts (generation, abandon, stale-timer guard) —
+  src/chess/chessview.cpp:442
+  **Layman:** 1 possible tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0384] **Canasta: 4 possible tidy-ups from the December review.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - canasta-view-08 (MEDIUM) House rules are kept in five
+  hand-maintained lists (store, load, dialog widgets, restore-defaults,
+  read-back) — src/canasta/canastaview.cpp:225
+  - canasta-view-10 (MEDIUM)
+  humanDraw/humanTakePile/humanMeld/humanDiscard repeat the same
+  accept-a-move steps — src/canasta/canastaview.cpp:2005
+  - canasta-view-15 (MEDIUM) Restore Defaults in the House dialog resets
+  to Classic, not to the House defaults a fresh profile gets; nothing
+  says which is meant — src/canasta/canastaview.cpp:577
+  - canasta-view-23 (LOW) m_cursorIndex holds a card rank on the meld
+  row but reads like a position — src/canasta/canastaview.h:360
+  **Layman:** 4 possible tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0385] **Mahjong: 3 possible tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - mahjong-24 (MEDIUM) Nine gates test is written three times and the
+  Chinese Official copy differs on purpose without a note —
+  src/mahjong/mahjongrules.cpp:245
+  - mahjong-29 (MEDIUM) ChineseOfficialRules::score is 309 lines with a
+  160-line block of shared counters —
+  src/mahjong/mahjongofficial.cpp:478
+  - mahjong-23 (LOW) pipRadius branches n<=3 and n<=5 both give 0.15 —
+  src/mahjong/mahjongart.cpp:43
+  **Layman:** 3 possible tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0386] **Puzzle and arcade games: 4 possible tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - puzzles-arcade-38 (MEDIUM) Pinball: comment says one collision
+  routine; there are three, which copy the same steps and have drifted —
+  src/pinball/pinballtable.h:23
+  - puzzles-arcade-43 (MEDIUM) The end-of-game message box is hand-built
+  in four views with drifted wording —
+  src/minesweeper/minesweeperview.cpp:317
+  - puzzles-arcade-34 (LOW) Twisty Puzzle::build is about 185 lines with
+  four per-shape outputs only partly documented —
+  src/twisty/twistypuzzle.cpp:108
+  - puzzles-arcade-44 (LOW) Minesweeper refresh() also ends the game
+  (win/loss, sound, best time, dialog) —
+  src/minesweeper/minesweeperview.cpp:277
+  **Layman:** 4 possible tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0387] **Canasta and Hearts: 1 possible tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - canasta-core-hearts-14 (LOW) Six views hand-copy the same 16 ms
+  flight timer, and the copies have drifted (Hearts only stops the
+  timer; Draughts and Chess also clear flights) —
+  src/hearts/heartsview.cpp:898
+  **Layman:** 1 possible tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0388] **Hub: 2 possible tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - hub-22 (LOW) keepLargeGlyphs() sits in legiblefont.h though it is a
+  speed setting unrelated to legibility — src/legiblefont.h:28-40
+  - hub-23 (LOW) buildChrome is 300 lines and hubwindow.cpp mixes 600
+  lines of tile artwork with window and save logic —
+  src/hubwindow.cpp:1026
+  **Layman:** 2 possible tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0389] **Updater and build: 1 possible tidy-ups from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - update-build-33 (LOW) The CI package list is copied into four steps
+  by hand — .github/workflows/ci.yml:191
+  **Layman:** 1 possible tidy-ups from the December review.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0254] **The two Ruin Runner views share their score display, panels, hearts and particles.**
+  LaneView (GHUB-0241) copied RunnerView's heartPath, paintPanel,
+  paintOverlay's game-over table, burst() and the Particle and Popup
+  structs, then changed a few of them (plaques behind the score, a
+  second rim on the panel). Only the score table itself is shared, via
+  RunnerView::recordScore. Move the common parts into one helper in
+  src/runner/ and let both views call it. Check with a seeded --shot of
+  each view before and after: the side-on view should come out
+  pixel-identical unless its look is meant to change.
+  Full review 2026-12-04 found more under this item: runners-holdline-37
+  (Runner, Lanes and Hold the Line each keep a hand copy of the arcade
+  chrome (score table, panels, key handling, effects, status) and the
+  copies have drifted), filed inside GHUB-0372. Work them together.
+  **Layman:** Tidy-up: the two runner games draw their score boxes and end-of-run panel with copied code; share one copy so a fix reaches both.
+  Kind: refactor.
+  Source: self-review-2026-11-16.
+
+### Fixes 12 — documents
+
+- 📋 [GHUB-0390] **Docs: 12 document fixes from the December review (part 1 of 2).**
+  Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - docs-01 (MEDIUM) README never mentions Japanese Riichi; Mahjong row
+  says only Hong Kong or Chinese Official — README.md:79
+  - docs-03 (MEDIUM) SECURITY.md and GHUB-0213 still wait for Qt 6.12.1,
+  which was published 2026-11-23 — SECURITY.md:91
+  - docs-04 (LOW) CHANGELOG [Unreleased] GHUB-0239 entry says Chinese
+  Official and Riichi "are planned"; GHUB-0243 and 0244 entries say they
+  shipped — CHANGELOG.md:91-93
+  - docs-06 (LOW) README says the Sound switch is "at the right" of the
+  toolbar; line 132 and the code put it at the left — README.md:89
+  - docs-07 (LOW) README: "four opponent strengths" (:251) against "all
+  three strengths" (:397) — README.md:251
+  - docs-08 (LOW) README Canasta House-rules introduction names the
+  wrong rule as "the last" and does not say each rule's default —
+  README.md:264-292
+  - docs-09 (LOW) README uses terms it never defines: "East round",
+  "open" in Canasta, "support" prompt, "That switch", "all four card
+  games" — README.md:106
+  - docs-10 (LOW) README: the program is called Games, GamesHub and
+  gameshub in different places — README.md:359
+  - docs-11 (LOW) README build section lacks Ninja, Qt modules and Qt
+  version, and does not say where the source comes from —
+  README.md:339-348
+  - docs-12 (LOW) README test section: the push gate is off the
+  repository and the order of the paragraphs misleads; local-ci.sh needs
+  are unstated; selftest/uitest not tied to build/ — README.md:378-398
+  - docs-13 (LOW) README: "Tumbleweed" is not named as openSUSE —
+  README.md:33
+  - docs-14 (LOW) README --game shows only "pinball"; the accepted names
+  are not listed and Klondike is "Solitaire" — README.md:351-355
+  **Layman:** 12 document fixes from the December review (part 1 of 2).
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0391] **Mahjong: 2 document fixes from the December review.**
+  Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - mahjong-46 (MEDIUM) README Mahjong row omits Japanese Riichi;
+  CHANGELOG GHUB-0239 entry still says Chinese Official and Riichi "are
+  planned to join" — README.md:79
+  - mahjong-47 (LOW) Spec GHUB-0243 still cites dealerRepeats() and
+  WinContext::thirteenOrphans, which do not exist —
+  docs/specs/GHUB-0243-chinese-official-mahjong.md:33
+  **Layman:** 2 document fixes from the December review.
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0392] **Canasta and Hearts: 1 document fixes from the December review.**
+  Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - canasta-core-hearts-23 (LOW) Canasta design doc says the safety term
+  is `+50 x countRank(pile, rank)`; the code is `50.0 *
+  pileRankSources(c.rank, seat)` — docs/design.md:1053
+  **Layman:** 1 document fixes from the December review.
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0393] **Docs: 1 document fixes from the December review (part 2 of 2).**
+  Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - docs-15 (LOW) README never says where "Expert partner" is set —
+  README.md:241
+  **Layman:** 1 document fixes from the December review (part 2 of 2).
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0394] **Hub: 1 document fixes from the December review.**
+  Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - hub-09 (LOW) Two specs still describe behaviour the code no longer
+  has (per-game window/geometry/<name> keys; sound switch hardcoded on)
+  — docs/specs/GHUB-0161-*.md:129
+  **Layman:** 1 document fixes from the December review.
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0395] **Score book: 2 document fixes from the December review.**
+  Review: Codebase / Document. Full review 2026-12-04 (tag
+  review-full-2026-12-04). One line per finding: ledger row, severity,
+  problem, where.
+  - scorepad-14 (LOW) Joining always shows the spinner, though the
+  README promises a phone holding last week's book sees that book
+  instead — scorepad/README.md:63
+  - scorepad-31 (LOW) SECURITY.md and the score book README disagree on
+  whether the database rules are in the repository — SECURITY.md:61
+  **Layman:** 2 document fixes from the December review.
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0396] **Updater and build: 5 document fixes from the December review.**
+  Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
+  One line per finding: ledger row, severity, problem, where.
+  - update-build-53 (LOW) Two false-positive ledger rows for scripts
+  describe code that has changed — .ants_review_falsepos.jsonl:8
+  - update-build-57 (LOW) SECURITY.md says the app finds only Widgets,
+  Multimedia and Concurrent, but the downloads are updater builds that
+  also find Network — SECURITY.md:95
+  - update-build-58 (LOW) .claude/rules/build.md says CI makes warnings
+  fatal on the Linux leg alone; both legs set it —
+  .claude/rules/build.md:14
+  - update-build-59 (LOW) GHUB-0025's spec, marked 'Describes: current',
+  still says two CI jobs, Qt 6.8.3 pinned three times, and a writable
+  Docker mount — docs/specs/GHUB-0025-downloadable-builds.md:104
+  - update-build-60 (LOW) CLAUDE.md's command list installs from build/,
+  which local-ci.sh turns into an updater build, against its own rule to
+  install from a tree without the updater — CLAUDE.md:24
+  **Layman:** 5 document fixes from the December review.
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0397] **Docs: 4 possible document fixes from the December review.**
+  Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - docs-02 (MEDIUM) README says Current version 1.3.0 yet its table
+  lists seven games that exist only in [Unreleased] — README.md:14
+  - docs-16 (LOW) README has no Windows build route, no uninstall, and
+  no word on where saves and scores live — README.md:111
+  - docs-17 (LOW, measure) README attestation step may need a GitHub
+  sign-in — README.md:41-48
+  - docs-19 (LOW) Spec GHUB-0063 has no section 14 (13 is followed by
+  15) — docs/specs/GHUB-0063-turn-light.md:474
+  **Layman:** 4 possible document fixes from the December review.
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0398] **Canasta and Hearts: 1 possible document fixes from the December review.**
+  Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
+  each to be measured or decided before fixing. One line per finding:
+  ledger row, severity, problem, where.
+  - canasta-core-hearts-29 (LOW, measure) Canasta Classic wording for
+  freezeCardMakesATee ('laid square with the rest') may contradict the
+  Rules comment ('squarely across its middle ... a cross') —
+  src/canasta/canastaengine.cpp:153
+  **Layman:** 1 possible document fixes from the December review.
+  Kind: doc-fix.
+  Source: full-review-2026-12-04.
+
 ## 1.4.0 — Getting it to other people
 
 Packages and updates.
@@ -9202,93 +11863,6 @@ collection past twenty games. Owner's call, 2026-10-20.
   Kind: feature.
   Source: user-request-2026-08-20.
 
-- 📋 [GHUB-0108] **How dangerous a throw is does not scale with how big the pack has grown.**
-  Suggested to the owner on 2026-08-24; the owner chose on
-  2026-10-20 to plan it, in the Poker and Bridge release.
-
-  chooseDiscard weighs a card's danger as a fixed judgement.
-  But the stake is the pack, and the pack grows all hand: the
-  same throw that is nearly free on turn two can hand over
-  fifteen cards on turn twenty.
-
-  So the bar a throw has to clear should tighten with the size
-  of the pack rather than being one number. Early in a hand
-  almost anything is safe, which is also why the first-round
-  rule the owner plays (noMeldingFirstRound) costs so little.
-
-  Note the interaction with GHUB-0104 and Expert's existing
-  +50 x countRank(pile, rank) term, which is already a
-  pack-aware safety term -- this generalises it rather than
-  adding a second one beside it.
-  Promoted (2026-08-24): owner ruled on it — into the Canasta AI pass with 0101..0104, 0113 and 0114.
-  Attempted 2026-08-24 and NOT shipped. The bullet's own instruction --
-  "this generalises it rather than adding a second one beside it" -- was
-  implemented literally: the per-term (1 + 0.12 * pileSize) came off the
-  unseen reading in chooseDiscard and became one weight over the whole
-  `safety` accumulator.
-
-  It measured worse, and unlike GHUB-0101 and GHUB-0104 the loss is on the
-  rung that can actually see it. Bisected against a measured baseline of
-  hard v easy 23/24 +3489, hard v medium 70/120, expert v hard 129/240:
-
-    - with GHUB-0121 only:  23/24 +3594, 67/120, 118/240
-    - with this half added: 20/24 +2959, 67/120, 113/240
-
-  hard v easy wins by thousands of points a game, so three games and a
-  sixth of the margin there carries far more information than the same
-  swing on expert v hard, which GHUB-0110 showed cannot separate anything.
-
-  The cause is understood rather than guessed, which is why this is a
-  finding and not just a failed try. discardRisk ALREADY scales with pack
-  size -- `25.0 + 0.4 * pileSize` -- so weighting the accumulator scaled
-  that term a second time and made feeding a near-canasta grow roughly
-  quadratically with the pack, drowning the hand-value terms that decide
-  an ordinary throw.
-
-  So the bullet's premise is right and its prescription is wrong: the
-  accumulator is not one thing that can take one weight, because one of
-  its terms already carries the reading. A future attempt has to either
-  take discardRisk's own pileSize term out first (it is checked directly
-  by canastaDiscardRisk, so that is a visible change, not a quiet one), or
-  weight only the terms that lack one -- Hard's -2.5 * shown and Expert's
-  +50 * countRank -- and leave discardRisk alone.
-
-  The single pack-size weight that DOES ship is the one that was always
-  there, on the unseen term, and it now carries a comment pointing here.
-  **Layman:** Handing over three cards is a nuisance; handing over fifteen can lose the hand -- so a throw should have to be safer as the pack grows.
-  Kind: feature.
-  Source: claude-suggestion-2026-08-24.
-
-- 📋 [GHUB-0057] **A game you have opened is never freed, which is fine at fourteen and worth watching at thirty.**
-  Games are built on first open and live for the session by design -- the lazy
-  construction is deliberate and good, and `hubwindow.cpp` contains no `delete`,
-  no `deleteLater` and no `removeWidget`. Nothing is ever taken back down.
-
-  Measured rather than feared. The tile grid holds 55.6 MB resident; opening
-  Canasta -- the heaviest game here by a distance, 2265 lines of view over a
-  108-card two-pack table -- takes it to 57.6 MB. Chess measured no increase at
-  all. So the worst case today is a couple of megabytes per game against a Qt
-  baseline of fifty-five, and a player who opens all fourteen is still nowhere
-  near a number anyone would notice. **This item is filed as a thing to know, not
-  a thing to fix.**
-
-  Two reasons it is worth a bullet anyway. It is the mechanism behind GHUB-0046:
-  the reason a Pinball table can keep simulating while you play Chess is that the
-  Pinball view is still there, fully alive, holding a running timer. Fixing the
-  timers is the fix; this is why the timers can run at all.
-
-  And the curve is the part to watch rather than the current number. Nine more
-  games are already queued in the sections above, and Bridge has just joined them.
-  Thirty games at Canasta's weight is a different conversation from fourteen. The
-  honest trigger to revisit is a measurement, not a feeling: if the roadmap's game
-  count doubles, take this reading again before deciding whether an idle game
-  should be torn down and rebuilt from its saved state -- which the save/restore
-  machinery already makes possible, since every game that keeps anything worth
-  keeping can already serialise itself and come back.
-  **Layman:** Every game you try stays in memory for the rest of the session, even if you never go back to it.
-  Kind: investigate.
-  Source: in-session-2026-08-20.
-
 ## 1.8.0 — Play against a person
 
 The largest item on this roadmap gets a release of its own, so it
@@ -9664,64 +12238,6 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   **Layman:** A heading in the plan still says 1.1.0 is coming, though it came out on 2026-09-27.
   Kind: doc-fix.
   Source: in-session-2026-10-15.
-
-- 📋 [GHUB-0212] **Canasta's "turn comes back to you, round after round" check flaked under ctest.**
-  Seen 2026-10-20 during the Chess slice of GHUB-0065, on a load
-  average near 2.2. Under ctest the check counted 2 of 3 turns and
-  printed "stock went 58 -> 50 over 2 of your turns": the third
-  pumpUntil (turn light back on seat 0) or settle() ran past its 20 s
-  budget. gameshub_uitest run directly passed it twice straight after.
-  Not yet known whether the hand ended, a click missed, or the
-  computer's seats ran long. Find which before touching a budget.
-  Second sighting, same day: failed again in a full serial ctest run
-  (load near 6), then passed twice under `ctest -R '^uitest$'` and
-  three times run directly. The deal is unseeded, so each run plays a
-  different hand (stock started at 58, 56 and 58). Leading guess,
-  unproven: some deals end the hand before your third turn. Seeding
-  the deal would make a failure reproducible.
-  Third sighting, 2026-10-20: failed in a direct gameshub_uitest run
-  ("stock went 59 -> 50 over 2 of your turns"), load near 6.
-  2026-10-21: made reproducible and self-reporting; cause still
-  unknown, so left open. The block now pins its deal (seed 20261021)
-  and releases it with the new unpinDealSeed() at the end of the
-  block, so later checks still get fresh deals; two runs and a full
-  ctest run all read "stock went 56 -> 45 over 3 of your turns". A
-  wait that runs out now prints the turn, which wait, the elapsed
-  time, the seat to play and the status line, proven by one run with
-  the wait cut to 1 ms. Measured first: 20 pinned deals (seeds 1-20)
-  all passed at load 6-12 on 12 cores, and one round took 5.3-7.2 s
-  against the 20 s budget, so neither a deal-specific stall nor plain
-  slowness is shown. Next sighting: read the printed line before
-  touching the budget.
-  2026-11-10: ten direct gameshub_uitest runs back to back, load 11
-  rising to 37 on 12 cores: all ten read "stock went 56 -> 45 over 3 of
-  your turns". No sighting. Left open, waiting for the printed line.
-  **Layman:** One Canasta test failed once while the whole suite ran, then passed twice when run alone.
-  Kind: test.
-  Source: in-session-2026-10-20.
-
-- 📋 [GHUB-0213] **Move the downloads' bundled Qt from 6.11.3 to 6.12.1, once Qt publishes it.**
-  CVE-2026-15037, XML injection in QDom, is listed as affecting Qt
-  "before Qt 6.12.0", which covers the 6.11.3 that ci.yml and
-  release.yml pin (QT_VERSION). QDom is in Qt XML, which this app does
-  not link, so the flaw is unreachable and the bump is not urgent.
-  .claude/rules/release.md asks for an item whenever an advisory names
-  the pinned Qt. The list's own impact text says "through 6.11", which
-  conflicts with its range; confirm before treating 6.11.3 as affected.
-  The Qt installer pins (AQT_SRC, scripts/install-qt.py) move with it.
-  2026-11-04: retargeted to 6.12.1. Qt's list now names 6.12.0 under two
-  advisories 6.11.3 is clear of (CVE-2026-100140, Qt5Compat XML;
-  CVE-2026-105924, CBOR to JSON), both fixed in 6.12.1, so 6.12.0 would
-  trade one unreachable advisory for two. None of the three is
-  reachable: no Qt XML, Qt5Compat or CBOR use in src/. 6.12.1 was not on
-  download.qt.io for linux_x64 or windows_x86 that day (404). When it
-  is: QT_VERSION in ci.yml and release.yml; the Windows folder layout
-  matched 6.11.3's for 6.12.0, and aqtinstall had no release newer than
-  3.3.0, so AQT_SRC stays. Local Qt here is already 6.12.0 and builds
-  clean. SECURITY.md § Bundled Qt updated the same day.
-  **Layman:** The downloads carry a Qt version a published flaw covers, though the flaw sits in a part of Qt this app never uses.
-  Kind: security.
-  Source: release-check-2026-10-20.
 
 - 📋 [GHUB-0214] **A tutorial round you can choose, that plays a game with you and explains every step.**
   The owner's request (2026-10-20): to help people learn a game, offer
@@ -10174,31 +12690,6 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Kind: review-fix.
   Source: review-code-2026-11-11.
 
-- 📋 [GHUB-0252] **The updater's install check failed once, probably because it waits a fixed 200 ms.**
-  One sighting, 2026-11-15, on this machine, the run straight after a
-  build: "update: a download that verifies replaces the AppImage,
-  executable" and "update: then hands over to the relaunch" both FAILED.
-  The rerun was fully green. The test in tests/uitest.cpp runs
-  checkNow() then pump(200) and reads the result, so a slow download,
-  verify or file swap misses the window. Likely fix: pump until
-  `relaunched` is set or a generous timeout passes. Not yet proven red.
-  **Layman:** A test of the self-updater failed once and passed on the rerun; it likely gives the work too little time when the machine is busy.
-  Kind: test.
-  Source: in-session-2026-11-15.
-
-- 📋 [GHUB-0254] **The two Ruin Runner views share their score display, panels, hearts and particles.**
-  LaneView (GHUB-0241) copied RunnerView's heartPath, paintPanel,
-  paintOverlay's game-over table, burst() and the Particle and Popup
-  structs, then changed a few of them (plaques behind the score, a
-  second rim on the panel). Only the score table itself is shared, via
-  RunnerView::recordScore. Move the common parts into one helper in
-  src/runner/ and let both views call it. Check with a seeded --shot of
-  each view before and after: the side-on view should come out
-  pixel-identical unless its look is meant to change.
-  **Layman:** Tidy-up: the two runner games draw their score boxes and end-of-run panel with copied code; share one copy so a fix reaches both.
-  Kind: refactor.
-  Source: self-review-2026-11-16.
-
 - 📋 [GHUB-0256] **Mahjong: the computer defends under Riichi rules.**
   GHUB-0244's computer attacks only: it declares riichi and aims for a
   hand with a yaku. The owner chose attack now, defence later, on
@@ -10209,17 +12700,6 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Kind: enhancement.
   Source: user-decision-2026-11-18.
   Blocked-by: GHUB-0244.
-
-- 📋 [GHUB-0257] **Mahjong: Concealed hand's sentence says "no set laid down", but a concealed kong is laid down.**
-  `ConcealedHand`'s sentence in `src/mahjong/mahjongtablewords.cpp` reads
-  "No set laid down, and won on a tile another player threw." A hand
-  holding a concealed kong still scores it, and that kong is laid down.
-  GHUB-0244's review fixed the same wording in `FullyConcealed`'s
-  sentence ("No set claimed"). This is the matching fix, here and in
-  GHUB-0243 § 4.4.
-  **Layman:** The rules screen's description of a concealed hand is slightly wrong; it should say no set was claimed from another player.
-  Kind: review-fix.
-  Source: review-contract-GHUB-0244-2026-11-18.
 
 - ✅ [GHUB-0258] **Ruin Runner Lanes slows down badly in play.**
   Reported by the owner while the machine was busy, so the cause is
@@ -10839,33 +13319,15 @@ open.
   process saw a live owner and quietly exited. GHUB-0043 introduces exactly
   that relaunch here, so the two belong together rather than in whichever
   order they happen to be picked up.
+  Full review 2026-12-04 found more under this item: hub-03 (Just
+  opening a game rewrites its save within a second, so a second copy's
+  newer position is lost), filed inside GHUB-0288; hub-17 (Score table
+  is read-modify-write on a cached QSettings with no refresh, so a
+  second copy can lose a best score; views also keep a stale table after
+  Scores::clear), filed inside GHUB-0291. Work them together.
   **Layman:** Clicking the launcher twice gives you two Games windows instead of bringing the one you have to the front.
   Kind: feature.
   Source: in-session-2026-09-03, split out of GHUB-0067.
-
-- 💭 [GHUB-0175] **DraughtsBoard copies a heap allocation per search node where Reversi copies a std::array.**
-  Split out of GHUB-0160, whose other entries are all closed. It is the one
-  that is not a defect: nothing is wrong on screen, and no measurement says
-  the search is slow.
-
-  m_cells is a std::vector<Piece> of a FIXED 64, so every copied search node
-  is a heap allocation. Reversi's Board is a std::array and copies free,
-  which the Reversi item calls out as the reason its search can copy per
-  node at all.
-
-  Considered rather than planned because there is no evidence it matters.
-  --bench times painting, not the draughts search, so the honest first step
-  is a measurement rather than a change.
-
-  Not a one-line swap either. cells() returns the vector by reference and
-  restore() takes one, and the self-test deliberately passes a 32-element
-  vector to prove a wrong size is refused -- an array signature turns that
-  check into a compile error and the untrusted-input surface stops being
-  tested for length at all. So restore() keeps its vector parameter
-  whatever happens to the storage.
-  **Layman:** The draughts computer may be doing avoidable work while it thinks. Nobody has measured whether it is slow enough to notice.
-  Kind: perf.
-  Source: in-session-2026-09-03, split out of GHUB-0160.
 
 ## The score book on a phone
 

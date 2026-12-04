@@ -1,0 +1,49 @@
+# ants-audit learned false positives (JSONL, ANTS-1708). Keyed by line-independent content fingerprint.
+{"fingerprint":"16e81a373cd8b425","reason":"2026-12-04 full review, boards-30: performance-use-std-move on save/restore path, deliberate (owner 2026-09-06)","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"a1a56dcbbb78955c","reason":"2026-12-04 full review, boards-30: performance-use-std-move on save/restore path, deliberate (owner 2026-09-06)","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"5bf72cfbe3d88c72","reason":"2026-12-04 full review, canasta-core-hearts-13: performance-use-std-move on save/restore path, deliberate (owner 2026-09-06)","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"c9fdb623685eb814","reason":"2026-12-04 full review, canasta-core-hearts-13: performance-use-std-move on save/restore path, deliberate (owner 2026-09-06)","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"cf41b6b513a99e3e","reason":"2026-12-04 full review, canasta-core-hearts-13: performance-use-std-move on save/restore path, deliberate (owner 2026-09-06)","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"f37b5b02ec569290","reason":"2026-12-04 full review, canasta-core-hearts-13: performance-use-std-move on save/restore path, deliberate (owner 2026-09-06)","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"01f168d0643f9722","reason":"2026-12-04 full review, canasta-core-hearts-13: performance-use-std-move on save/restore path, deliberate (owner 2026-09-06)","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"2413f1e9e0e781ec","reason":"2026-12-04 full review, canasta-view-28: lambda captures locals of a dialog run to completion in the same frame; cannot outlive captures","rule":"clazy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"75fdb07521fb5e8c","reason":"2026-12-04 full review, canasta-view-29: Plate is an aggregate fully brace-initialised","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"e9cff865b0229b00","reason":"2026-12-04 full review, canasta-view-29: Plate is an aggregate fully brace-initialised","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"bfd532fb1a47b44c","reason":"2026-12-04 full review, canasta-view-29: Plate is an aggregate fully brace-initialised","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"ddd0f74695270053","reason":"2026-12-04 full review, canasta-view-30: ~100-byte struct, stored by push_back, ~44 calls per deal, not hot","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"2de5b9ed323c3859","reason":"2026-12-04 full review, canasta-view-31: at most ~13 entries per key press; reserve gains nothing","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"a1d6f48aef9566fd","reason":"2026-12-04 full review, canasta-view-32: hyphenated prefix in mis-clicked, standing calibration","rule":"typos","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"eccd647853d9a847","reason":"2026-12-04 full review, mahjong-40: accesses follow the handInPlay() guard; settle() runs only after it","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"cec6ca9fa0e4406a","reason":"2026-12-04 full review, mahjong-40: han<=4 here, shift at most 6","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"67fe8232e537b2f0","reason":"2026-12-04 full review, mahjong-40: tied counts the seat itself so tied>=1","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"cc3ff2e5ea11eda6","reason":"2026-12-04 full review, mahjong-40: countdown from small doubles, trip count non-critical","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"6fdc6a4ba109bf40","reason":"2026-12-04 full review, mahjong-40: countdown from small doubles, trip count non-critical","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"bd03a93fc534c6de","reason":"2026-12-04 full review, mahjong-40: plain `const Slot& b = slots[j];`, cppcheck parse failure","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"a65145722c04e403","reason":"2026-12-04 full review, runners-holdline-13: QMutex has constexpr ctor, no init-order hazard; one lock by design","rule":"clazy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"00de8afc66b925fa","reason":"2026-12-04 full review, runners-holdline-14: k changes each pass; cppcheck folds first iteration only","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"47927792a5f91e51","reason":"2026-12-04 full review, runners-holdline-15: Leaf only brace-initialised, all members set","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"7f7630b60ddd74ab","reason":"2026-12-04 full review, solitaire-33: style hint, three differently typed args, once per refused pair","rule":"clazy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"9903fffce869fdc6","reason":"2026-12-04 full review, tests-52: moves proven non-empty by the preceding guard","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"b4a3047655b61987","reason":"2026-12-04 full review, tests-53: dev-only --fuzz option, falls back to 400","rule":"clang-tidy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"07c7d2ef07d42d4d","reason":"2026-12-04 full review, update-build-61: small copy, parse runs once a day over <=1 MiB","rule":"clazy","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"21d797bed8eced95","reason":"2026-12-04 full review, update-build-61: manager owned by QObject parent; only held via unique_ptr","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"d3bb7aa6f2556f09","reason":"2026-12-04 full review, update-build-61: manager owned by QObject parent; only held via unique_ptr","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"35747c3860133a44","reason":"2026-12-04 full review, update-build-61: members used in ed25519.cpp:461,467; cross-TU misread","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"a43201ae1e72cee4","reason":"2026-12-04 full review, update-build-61: members used in ed25519.cpp:461,467; cross-TU misread","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"0948bdcf69f4f56d","reason":"2026-12-04 full review, update-build-61: members used in ed25519.cpp:461,467; cross-TU misread","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"0ff62fb20efa82c7","reason":"2026-12-04 full review, update-build-61: members used in ed25519.cpp:461,467; cross-TU misread","rule":"cppcheck","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"5be82483a334b2be","reason":"2026-12-04 full review, update-build-62: fixed argv [\"git\",\"ls-files\",\"-z\"]","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"3e0c85aa95c5c854","reason":"2026-12-04 full review, update-build-62: fixed list-form argv","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"27692d88e7f891fa","reason":"2026-12-04 full review, update-build-62: seeds sound synthesis, not security","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"8cf408269ba0032b","reason":"2026-12-04 full review, update-build-62: guarded by length check at :120","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"0d6a63447ab9a993","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"1db26ee9991597c0","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"0c435d4f3ad8901b","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"22a912d7233ab327","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"9ca8b38b77f56e9f","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"e4cbd41add63e166","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"972bb1cd3acc8240","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"ac683ca7173438cf","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"7710504842d0ae6b","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"9cdf85c3914cb0e7","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
+{"fingerprint":"7bca318acfcf1462","reason":"2026-12-04 full review, update-build-62: project sets no line length","rule":"ruff","timestamp":"2026-12-04T07:32:50Z"}
