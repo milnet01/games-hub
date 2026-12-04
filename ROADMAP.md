@@ -8830,7 +8830,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 2 — updater, build and release
 
-- 📋 [GHUB-0274] **Updater and build: The new AppImage is never synced to disk before it replaces the old one, so a power cut just after an update can leave the program empty or cut short.**
+- ✅ [GHUB-0274] **Updater and build: The new AppImage is never synced to disk before it replaces the old one, so a power cut just after an update can leave the program empty or cut short.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   update-build-02.
   Where: src/update/updater.cpp:345, src/update/updater.cpp:367.
@@ -8840,11 +8840,14 @@ type. The review reports stay on the reviewing machine.
   it. Before the key ships.
   Test: no red run: crash consistency after power loss cannot be
   reproduced in a test; review the call order instead.
+  Shipped 2026-12-04 in 292f871: the download is fsync'd before the swap
+  (a failed sync stops the install) and the folder after the rename. No red
+  run: the symptom is a power cut.
   **Layman:** The new AppImage is never synced to disk before it replaces the old one, so a power cut just after an update can leave the program empty or cut short.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0275] **Updater and build: Once the app carries a real update key, a missing signing secret still publishes an unsigned release with a green run, and every installed copy silently stops being offered updates**
+- ✅ [GHUB-0275] **Updater and build: Once the app carries a real update key, a missing signing secret still publishes an unsigned release with a green run, and every installed copy silently stops being offered updates**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   update-build-20.
   Where: .github/workflows/release.yml:438.
@@ -8854,11 +8857,14 @@ type. The review reports stay on the reviewing machine.
   Test: no red run in ctest: workflow step. Dry run: the step body with
   a 32-byte updatekey.h and the secret unset exits 0 today and must exit
   1.
+  Shipped 2026-12-04 in 82f6459: an empty secret fails the job when
+  updatekey.h carries a key. A dry run of the step with a 32-byte key and
+  no secret exited 0 before, 1 after.
   **Layman:** Once the app carries a real update key, a missing signing secret still publishes an unsigned release with a green run, and every installed copy silently stops being offered updates.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0276] **Updater and build: The 'never a drive root' guard in wintest-ci.sh accepts '..', so WINTEST_DIR=C:/.. reaches the recursive delete at the root of the Windows drive.**
+- ✅ [GHUB-0276] **Updater and build: The 'never a drive root' guard in wintest-ci.sh accepts '..', so WINTEST_DIR=C:/.. reaches the recursive delete at the root of the Windows drive.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   update-build-23.
   Where: scripts/wintest-ci.sh:40, scripts/wintest-ci.sh:131.
@@ -8866,11 +8872,13 @@ type. The review reports stay on the reviewing machine.
   'WINTEST_DIR must not contain . or .. segments' >&2; exit 2;; esac`.
   Test: `WINTEST_DIR=C:/.. scripts/wintest-ci.sh` passes the guard today
   (reaches ssh) and must exit 2 after.
+  Shipped 2026-12-04 in 1628be6: any . or .. segment in WINTEST_DIR
+  exits 2 before ssh. C:/.. passed the guard before and is refused after.
   **Layman:** The 'never a drive root' guard in wintest-ci.sh accepts '..', so WINTEST_DIR=C:/.. reaches the recursive delete at the root of the Windows drive.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0277] **Updater and build: The 46-pixel check excuses a 'kFaceMinWidth = 46' line in any file, hard-codes 46 instead of reading it, and never checks the definition is in cardart.h, though its pass message sa**
+- ✅ [GHUB-0277] **Updater and build: The 46-pixel check excuses a 'kFaceMinWidth = 46' line in any file, hard-codes 46 instead of reading it, and never checks the definition is in cardart.h, though its pass message sa**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   update-build-41.
   Where: scripts/legibility-check.py:277,
@@ -8880,11 +8888,14 @@ type. The review reports stay on the reviewing machine.
   of that line after the match.
   Test: Add `constexpr double kFaceMinWidth = 46.0;` to another src file
   in a scratch copy: passes today, must fail.
+  Shipped 2026-12-04 in 92f3f58: the value is read from the one
+  definition in cardart.h; only that line is exempt, and the rest of it is
+  scanned. A second definition in theme.h passed before and fails after.
   **Layman:** The 46-pixel check excuses a 'kFaceMinWidth = 46' line in any file, hard-codes 46 instead of reading it, and never checks the definition is in cardart.h, though its pass message says so.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0278] **Updater and build: The colour-contrast half of legibility-check.py runs nowhere automatically, though code comments say it guards their colours.**
+- ✅ [GHUB-0278] **Updater and build: The colour-contrast half of legibility-check.py runs nowhere automatically, though code comments say it guards their colours.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   update-build-42.
   Where: CMakeLists.txt:441, scripts/legibility-check.py:302,
@@ -8894,11 +8905,13 @@ type. The review reports stay on the reviewing machine.
   per .claude/rules/tests.md.
   Test: Lower kCaptionInk's contrast in a scratch tree: ctest is green
   today; red after.
+  Shipped 2026-12-04 in 8d0b9b0: ctest case legibility_contrast, with
+  its legibility_contrast_needs_python stub.
   **Layman:** The colour-contrast half of legibility-check.py runs nowhere automatically, though code comments say it guards their colours.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0279] **Updater and build: 12 small bugs from the December review (part 1 of 2).**
+- ✅ [GHUB-0279] **Updater and build: 12 small bugs from the December review (part 1 of 2).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - update-build-03 (LOW) A download interrupted by a crash or kill
@@ -8943,11 +8956,15 @@ type. The review reports stay on the reviewing machine.
   - update-build-32 (LOW) Configuring with no build type turns on
   FORTIFY without optimisation, which is a build error under
   GAMESHUB_WERROR — CMakeLists.txt:113
+  Shipped 2026-12-04, all twelve: update-build-03, -04, -06, -07, -08,
+  -09, -10, -12 and -13 in 0062951 (eight UI checks seen red first);
+  update-build-27 in d3fa0c5; update-build-31 in 493856c; update-build-32
+  in 5cc239d.
   **Layman:** 12 small bugs from the December review (part 1 of 2).
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0280] **Updater and build: 8 small bugs from the December review (part 2 of 2).**
+- ✅ [GHUB-0280] **Updater and build: 8 small bugs from the December review (part 2 of 2).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - update-build-38 (LOW) doc-refs-check builds heading anchors after
@@ -8978,6 +8995,10 @@ type. The review reports stay on the reviewing machine.
   - update-build-55 (LOW) Qt 6.12.1 is out, so GHUB-0213's trigger has
   fired, and SECURITY.md still says the move waits 'once Qt publishes
   it' (last checked 2026-11-04) — .github/workflows/ci.yml:43
+  Shipped 2026-12-04, all eight: update-build-43 in dacca1f;
+  update-build-38, -39 and -40 in dd0ad12; update-build-45 in 1996379;
+  update-build-46 in a22f818; update-build-50 in fc2e465 (no red run on a
+  UTF-8 machine); update-build-55 in b251611 (GHUB-0213).
   **Layman:** 8 small bugs from the December review (part 2 of 2).
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9006,7 +9027,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0213] **Move the downloads' bundled Qt from 6.11.3 to 6.12.1, once Qt publishes it.**
+- ✅ [GHUB-0213] **Move the downloads' bundled Qt from 6.11.3 to 6.12.1, once Qt publishes it.**
   CVE-2026-15037, XML injection in QDom, is listed as affecting Qt
   "before Qt 6.12.0", which covers the 6.11.3 that ci.yml and
   release.yml pin (QT_VERSION). QDom is in Qt XML, which this app does
@@ -9031,6 +9052,11 @@ type. The review reports stay on the reviewing machine.
   filed inside GHUB-0280; docs-03 (SECURITY.md and GHUB-0213 still wait
   for Qt 6.12.1, which was published 2026-11-23), filed inside
   GHUB-0390. Work them together.
+  Shipped 2026-12-04 in b251611: QT_VERSION is 6.12.1 in ci.yml and
+  release.yml, and AQT_SRC is unchanged. Qt's list, read that day, shows
+  6.11.3 under CVE-2026-116337 (Qt Network, no 6.11 fix) and no advisory
+  open against 6.12.1. SECURITY.md § Bundled Qt was rewritten. CI and the
+  release workflow's hand-run are the check.
   **Layman:** The downloads carry a Qt version a published flaw covers, though the flaw sits in a part of Qt this app never uses.
   Kind: security.
   Source: release-check-2026-10-20.
@@ -11284,6 +11310,8 @@ type. The review reports stay on the reviewing machine.
   README.md:33
   - docs-14 (LOW) README --game shows only "pinball"; the accepted names
   are not listed and Klondike is "Solitaire" — README.md:351-355
+  2026-12-04: docs-03 is done by GHUB-0213 (b251611). SECURITY.md §
+  Bundled Qt now records the 6.12.1 move and that day's check.
   **Layman:** 12 document fixes from the December review (part 1 of 2).
   Kind: doc-fix.
   Source: full-review-2026-12-04.
