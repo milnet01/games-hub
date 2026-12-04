@@ -20,8 +20,9 @@ claims below as the whole repository's will get the score book wrong.
   - **What is fetched, from where:** the list of releases, from
     `api.github.com`. On Linux, **Update now** also fetches the new AppImage
     and its signature from `github.com`, which redirects the download to
-    `release-assets.githubusercontent.com`. Nothing about you is sent; the
-    request names the app and its version, and nothing else.
+    `release-assets.githubusercontent.com`. Nothing about you is sent: the
+    request names the app and its version, and sends a fixed language
+    (English) rather than your system's.
   - **On whose consent:** the first launch asks whether to check once a day,
     and nothing is fetched before you answer. Answer no and only Help →
     Check for updates reaches the network. The answer can be changed in

@@ -321,11 +321,20 @@ int main(int argc, char* argv[])
     // first — a dialog over a blank frame reads as a startup error.
     // `found`, not `named`: a name nothing matches leaves the hub on the tile
     // grid, which is the case this defers to rather than the one it avoids.
+    // With an updater, it waits until the first-run question and any check
+    // it led to are over, so the two never stack (GHUB-0279).
     if (owesDonatePrompt && !found) {
-        QTimer::singleShot(0, &window, [&window] {
+        const auto ask = [&window] {
             DonateDialog dialog(true, &window);
             dialog.exec();
-        });
+        };
+#ifdef GAMESHUB_UPDATER
+        if (updater)
+            QObject::connect(updater.get(), &update::Updater::settled, &window, ask,
+                             Qt::QueuedConnection);
+        else
+#endif
+            QTimer::singleShot(0, &window, ask);
     }
 
     return app.exec();

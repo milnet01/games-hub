@@ -202,7 +202,9 @@ Settings keys, all under `update/`:
   not retry every launch while offline.
 - **Help → Check for updates** always checks, because asking is consent for
   that one request. It ignores `update/skipped` and says "You have the newest
-  version" when that is so.
+  version" when that is so. A newer release it cannot offer (§ 4.6) is named
+  as out but not ready to install; a check while one is running says so
+  rather than doing nothing.
 - **The updater starts only when `main()` starts it**, after the command
   line is parsed, and never under `--shot`, where the hub is already not
   remembering (`HubWindow::setRemembering`). `HubWindow`'s constructor
@@ -212,11 +214,17 @@ Settings keys, all under `update/`:
   an AppImage or Zip install, with a throwaway key and a counting fake
   (INV-1, INV-4). Every other
   test builds none, so it makes no request and sees no first-run question.
+- **The donate prompt waits for the updater** when both are owed on one
+  launch: `main()` queues it from the updater's `settled` signal, after the
+  first-run question and any check it led to, so the two dialogs never stack.
 
 ### 4.6 The check
 
 One HTTPS GET of `https://api.github.com/repos/milnet01/games-hub/releases`,
-with a 30-second timeout and the reply capped at 1 MiB. From the reply:
+with the reply capped at 1 MiB. It fails if no data arrives for 30 seconds,
+or if the whole answer has not arrived within 30 seconds; the `.sig` has the
+same two limits. The request sends a fixed `Accept-Language: en`, because Qt
+otherwise fills it from the system locale. From the reply:
 
 - Drafts and pre-releases are ignored.
 - A tag is a version only when it is `v` followed by exactly three dot-separated
@@ -254,13 +262,19 @@ In this order, and stopping at the first failure:
 1. Download the `.sig` into memory: it is 64 bytes, and anything else stops
    here. Then download the AppImage into the directory holding `$APPIMAGE`,
    under a temporary name. Same directory, so the final rename is atomic.
-   The download is capped at 200 MiB, and a progress bar shows it with a
-   Cancel button.
+   Before it, a temporary file an earlier install left (a crash or a kill
+   skips its clean-up) is deleted once it is an hour old; a younger one may
+   be another running copy's. The download is capped at 200 MiB, fails only
+   when no data arrives for 30 seconds (a slow line may rightly take
+   minutes), and a progress bar shows it with a Cancel button.
 2. Verify the signature against the compiled-in key, over the file name
    this install asked for, a newline, then the downloaded bytes, and check
    the file starts as a type-2 AppImage does. **On failure, delete the file
    and stop.** Nothing is installed.
-3. Mark the file executable and rename it over `$APPIMAGE`.
+3. Sync the file to disk, give it the old `$APPIMAGE`'s mode plus the
+   owner's read, write and execute, and rename it over `$APPIMAGE`; then
+   sync the directory, so a power cut cannot leave the program empty. A mode
+   that cannot be set stops the install.
 4. Start a detached waiter, then quit through the normal exit path. The
    waiter is `/bin/sh` in its own session. It waits until this process's
    PID has gone, then starts the new `$APPIMAGE` with `APPIMAGE`, `APPDIR`
@@ -362,6 +376,7 @@ download page instead.
 | The signature does not verify | Download deleted; the dialog says the file could not be verified and nothing changed. |
 | The disk fills, or the directory is read-only | Temporary files deleted, `$APPIMAGE` untouched; the dialog offers the download page. |
 | The app is killed after the rename, before relaunch | The new version is already in place and starts next time. |
+| The app is killed during the download | The temporary file stays; the next install deletes it once it is an hour old. |
 | The waiter cannot start | The new file is in place; the dialog says to restart by hand. |
 | Linux host lacks the TLS library Qt loads at run time | The check fails as "could not be reached". `release.yml` asserts the TLS plugin is bundled (§ 11); the host's OpenSSL is not bundled. |
 

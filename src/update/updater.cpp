@@ -61,6 +61,12 @@ public:
                           QStringLiteral("GamesHub/" GAMESHUB_VERSION)); // untranslated: an HTTP header
         request.setRawHeader("Accept",                      // untranslated: an HTTP header
                              "application/vnd.github+json"); // untranslated: an HTTP header
+        // Fixed, because Qt fills an unset one from the system locale, which
+        // would tell the server the player's language.
+        request.setRawHeader("Accept-Language", // untranslated: an HTTP header
+                             "en");             // untranslated: a fixed language tag
+        // A stall limit: no data for this long fails the request. The whole
+        // answer's limit is the Updater's, for the small requests only.
         request.setTransferTimeout(kTimeoutMs);
         // Asset downloads redirect from github.com to GitHub's asset host; an
         // https address may redirect only to another https one.
@@ -149,6 +155,13 @@ Updater::Updater(Install install, QString appImage, std::span<const unsigned cha
     m_checkAction->setObjectName(QStringLiteral("checkForUpdates"));
     m_checkAction->setStatusTip(tr("Ask whether a newer version of Games is out"));
     connect(m_checkAction, &QAction::triggered, this, &Updater::checkNow);
+
+    // Cancelling finishes the request as a failure, which its callback reports.
+    m_deadline.setSingleShot(true);
+    connect(&m_deadline, &QTimer::timeout, this, [this] {
+        if (m_cancel)
+            m_cancel();
+    });
 }
 
 Updater::~Updater()
@@ -191,7 +204,31 @@ void Updater::askThenCheck()
 {
     if (!QSettings().contains(autoKey()))
         setAutomatic(askConsent());
+    m_settlePending = true;
     automaticCheckIfDue();
+    if (!m_busy)
+        settle();
+}
+
+void Updater::settle()
+{
+    if (!m_settlePending)
+        return;
+    m_settlePending = false;
+    emit settled();
+}
+
+void Updater::finish()
+{
+    m_deadline.stop();
+    m_busy = false;
+    emit finished();
+    settle();
+}
+
+void Updater::armDeadline()
+{
+    m_deadline.start(answerDeadlineMs);
 }
 
 void Updater::automaticCheckIfDue()
@@ -215,9 +252,15 @@ void Updater::checkNow()
 
 void Updater::runCheck(bool automatic)
 {
-    if (m_install == Install::Inert || m_busy)
+    if (m_install == Install::Inert)
         return;
+    if (m_busy) {
+        if (!automatic)
+            tell(tr("Games is already checking for updates."), {});
+        return;
+    }
     m_busy = true;
+    armDeadline();
     m_cancel = m_network.get(QUrl(QString::fromLatin1(kReleasesUrl)), kListCap, nullptr, {},
                              [self = QPointer<Updater>(this), automatic](const Network::Reply& reply) {
                                  if (self && !self->m_dying)
@@ -228,14 +271,14 @@ void Updater::runCheck(bool automatic)
 void Updater::onReleases(const Network::Reply& reply, bool automatic)
 {
     m_cancel = nullptr;
+    m_deadline.stop();
     const std::optional<QList<Release>> releases
         = reply.ok ? parseReleases(reply.body) : std::nullopt;
     if (!releases) {
-        m_busy = false;
         // An automatic check that fails says nothing: the player did not ask.
         if (!automatic)
             tell(tr("The update server could not be reached."), {});
-        emit finished();
+        finish();
         return;
     }
 
@@ -247,10 +290,9 @@ void Updater::onReleases(const Network::Reply& reply, bool automatic)
                                 QSettings().value(skippedKey()).toString(), automatic)
                   : std::nullopt;
     if (!offer) {
-        m_busy = false;
         if (!automatic)
-            tell(tr("You have the newest version, %1.").arg(QStringLiteral(GAMESHUB_VERSION)), {});
-        emit finished();
+            tell(noOfferText(*releases, running), {});
+        finish();
         return;
     }
 
@@ -268,8 +310,25 @@ void Updater::onReleases(const Network::Reply& reply, bool automatic)
     case Choice::Later:
         break;
     }
-    m_busy = false;
-    emit finished();
+    finish();
+}
+
+// Why a manual check found nothing to offer, in one true sentence.
+QString Updater::noOfferText(const QList<Release>& releases, const std::optional<Version>& running)
+{
+    if (!running)
+        return tr("Games cannot read its own version number, so it cannot tell whether a "
+                  "newer one is out.");
+    const Release* newest = nullptr;
+    for (const Release& r : releases)
+        if (r.version > *running && (!newest || r.version > newest->version))
+            newest = &r;
+    // chooseOffer refuses a newer release missing this install's file or its
+    // .sig -- one release.yml did not finish -- so it is out but not offered.
+    if (newest)
+        return tr("Games %1 is out, but is not ready to install from here yet.")
+            .arg(newest->version.toString());
+    return tr("You have the newest version, %1.").arg(QStringLiteral(GAMESHUB_VERSION));
 }
 
 void Updater::openPage(const Offer& offer)
@@ -283,6 +342,7 @@ void Updater::openPage(const Offer& offer)
 void Updater::install(const Offer& offer)
 {
     m_signature.clear();
+    armDeadline();
     m_cancel = m_network.get(offer.signature.url, kSignatureCap, nullptr, {},
                              [self = QPointer<Updater>(this), offer](const Network::Reply& reply) {
                                  if (self && !self->m_dying)
@@ -293,6 +353,7 @@ void Updater::install(const Offer& offer)
 void Updater::onSignature(const Network::Reply& reply, const Offer& offer)
 {
     m_cancel = nullptr;
+    m_deadline.stop();
     if (!reply.ok || reply.body.size() != 64) {
         failInstall(tr("The update could not be downloaded, so nothing was changed."), offer);
         return;
@@ -302,6 +363,7 @@ void Updater::onSignature(const Network::Reply& reply, const Offer& offer)
     // Beside $APPIMAGE, so the final rename is on one filesystem and atomic.
     // A directory the player cannot write to fails here, before any download.
     const QString dir = QFileInfo(m_appImage).absolutePath();
+    removeStaleDownloads(dir);
     m_download = std::make_unique<QTemporaryFile>(
         dir + QStringLiteral("/.GamesHub-update-XXXXXX")); // untranslated: a file name
     if (!m_download->open()) {
@@ -364,9 +426,17 @@ void Updater::onDownloaded(const Network::Reply& reply, const Offer& offer)
         return;
     }
 
-    m_download->setPermissions(m_download->permissions() | QFileDevice::ExeOwner
-                               | QFileDevice::ExeGroup | QFileDevice::ExeOther
-                               | QFileDevice::ReadGroup | QFileDevice::ReadOther);
+    // The old image's mode, so a 0750 install stays 0750; the owner can always
+    // run and replace it. A mode that cannot be set would install a program
+    // that cannot start, so it stops the install instead.
+    const QFileDevice::Permissions mode = QFileInfo(m_appImage).permissions()
+        | QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner;
+    if (!m_download->setPermissions(mode)) {
+        m_download.reset();
+        failInstall(tr("The new version could not be put in place, so nothing was changed."),
+                    offer);
+        return;
+    }
     const QString from = m_download->fileName();
     m_download->close();
     // std::filesystem rather than QFile::rename, which refuses to replace an
@@ -385,17 +455,29 @@ void Updater::onDownloaded(const Network::Reply& reply, const Offer& offer)
     m_download.reset();
     syncFolder(QFileInfo(m_appImage).absolutePath());
 
-    m_busy = false;
-    emit finished();
+    finish();
     if (!relaunch(m_appImage))
         tell(tr("The new version is in place. Close Games and open it again to use it."), {});
 }
 
 void Updater::failInstall(const QString& text, const Offer& offer)
 {
-    m_busy = false;
     tell(text, offer.newest.page);
-    emit finished();
+    finish();
+}
+
+// A crash or kill mid-download skips QTemporaryFile's clean-up, so a partial
+// file of up to kDownloadCap can be left beside $APPIMAGE. Only those an hour
+// old go: a younger one may be another running copy's download in progress.
+void Updater::removeStaleDownloads(const QString& dir)
+{
+    const QDateTime cutoff = QDateTime::currentDateTimeUtc().addSecs(-qint64(60) * 60);
+    const QFileInfoList leftovers = QDir(dir).entryInfoList(
+        { QStringLiteral(".GamesHub-update-*") }, // untranslated: a file name pattern
+        QDir::Files | QDir::Hidden);
+    for (const QFileInfo& f : leftovers)
+        if (f.lastModified().toUTC() < cutoff)
+            QFile::remove(f.absoluteFilePath());
 }
 
 // flush() hands Qt's buffer to the kernel; fsync puts it on the disk, so a
@@ -449,7 +531,8 @@ bool Updater::defaultRelaunch(const QString& appImage)
     waiter.setWorkingDirectory(QDir::homePath());
 // Unix only: QProcess has no such call on Windows, where nothing relaunches
 // (the zip opens the download page instead) but this still has to compile.
-#if defined(Q_OS_UNIX) && QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+// It needs Qt 6.6, which CMakeLists.txt requires of an updater build.
+#ifdef Q_OS_UNIX
     waiter.setUnixProcessParameters(QProcess::UnixProcessFlag::CreateNewSession);
 #endif
     if (!waiter.startDetached())

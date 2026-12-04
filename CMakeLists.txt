@@ -124,7 +124,9 @@ endif()
 option(GAMESHUB_UPDATER "Build the self-updater (release downloads only)" OFF)
 
 if(GAMESHUB_UPDATER)
-    find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Multimedia Concurrent Network)
+    # 6.6 for QProcess::setUnixProcessParameters, which puts the relaunch
+    # waiter in its own session.
+    find_package(Qt6 6.6 REQUIRED COMPONENTS Widgets Multimedia Concurrent Network)
 else()
     find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Multimedia Concurrent)
 endif()

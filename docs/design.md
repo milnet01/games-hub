@@ -578,7 +578,8 @@ then refuses the save it just wrote.
 
 ## The stack, and what it rules out
 
-C++20 and Qt 6 Widgets, at least Qt 6.5, built with CMake. `CMakeLists.txt`
+C++20 and Qt 6 Widgets, at least Qt 6.5 (6.6 for a build with the
+self-updater), built with CMake. `CMakeLists.txt`
 declares all three. Multimedia plays the sounds. Concurrent runs the
 computer's search in Chess, Draughts and Reversi off the main thread. No
 runner-up was recorded when the project started.

@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QString>
+#include <QTimer>
 #include <QUrl>
 
 #include <functional>
@@ -42,10 +43,13 @@ public:
 
     virtual ~Network() = default;
     // One HTTPS GET. A reply over `cap` bytes, a status other than 200, or no
-    // answer within 30 seconds is a failure. With `sink` the body is written
-    // there as it arrives rather than returned. `done` is called exactly once,
-    // and may be called before get() returns. The result cancels the request,
-    // which then finishes as a failure.
+    // data for 30 seconds is a failure; a server that keeps sending slowly is
+    // not, which is right for a large download (the Updater bounds the small
+    // requests as a whole). With `sink` the body is written there as it
+    // arrives rather than returned. `done` is called exactly once, and never
+    // before get() returns: the caller stores the cancel handle get() returns
+    // and the callback clears it. The result cancels the request, which then
+    // finishes as a failure.
     virtual std::function<void()> get(const QUrl& url, qint64 cap, QIODevice* sink,
                                       Progress progress, Done done)
         = 0;
@@ -94,10 +98,16 @@ public:
     // Starts the new image once this process has gone, and closes the window.
     // False when the waiter could not start.
     std::function<bool(const QString& appImage)> relaunch;
+    // How long the releases list or a .sig may take as a whole before the
+    // request is given up. The download has no such limit (see Network).
+    int answerDeadlineMs = 30 * 1000;
 
 signals:
     // A check or an install has come to an end, however it ended.
     void finished();
+    // start() has done all it will: the first-run question is answered and
+    // any automatic check it led to has ended. Emitted once per start().
+    void settled();
 
 private:
     void askThenCheck();
@@ -109,6 +119,12 @@ private:
     void onSignature(const Network::Reply& reply, const Offer& offer);
     void onDownloaded(const Network::Reply& reply, const Offer& offer);
     void failInstall(const QString& text, const Offer& offer);
+    void finish();
+    void settle();
+    void armDeadline();
+    static QString noOfferText(const QList<Release>& releases,
+                               const std::optional<Version>& running);
+    static void removeStaleDownloads(const QString& dir);
     static bool syncToDisk(QFileDevice& file);
     static void syncFolder(const QString& dir);
     bool defaultRelaunch(const QString& appImage);
@@ -121,6 +137,8 @@ private:
     QAction* m_checkAction = nullptr;
     bool m_busy = false;
     bool m_dying = false;
+    bool m_settlePending = false;
+    QTimer m_deadline;
     QByteArray m_signature;
     std::unique_ptr<QTemporaryFile> m_download;
     QPointer<QProgressDialog> m_progress;

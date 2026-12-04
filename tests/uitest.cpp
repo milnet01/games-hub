@@ -98,6 +98,8 @@
 
 #include <QAction>
 #include <QDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #endif
 
@@ -4002,17 +4004,28 @@ void turnLightAnswersTheSwitch()
 // ---------------------------------------------------------------------------
 
 // Every request is counted; a URL with no body served fails, as a dead network
-// does. The answer arrives from the event loop, as a real one would.
+// does. The answer arrives from the event loop, as a real one would. A URL in
+// `held` never answers until it is cancelled, and then fails.
 class FakeNetwork : public update::Network
 {
 public:
     int requests = 0;
     QHash<QString, QByteArray> bodies;
+    QSet<QString> held;
 
     std::function<void()> get(const QUrl& url, qint64 cap, QIODevice* sink, Progress,
                               Done done) override
     {
         ++requests;
+        if (held.contains(url.toString())) {
+            auto pending = std::make_shared<Done>(std::move(done));
+            return [pending] {
+                if (*pending) {
+                    Done d = std::exchange(*pending, nullptr);
+                    QTimer::singleShot(0, [d] { d(Reply {}); });
+                }
+            };
+        }
         Reply r;
         const auto it = bodies.constFind(url.toString());
         if (it != bodies.constEnd() && it->size() <= cap) {
@@ -4175,11 +4188,15 @@ void updaterInstallsOnlyWhatVerifies()
         QString relaunched;
         QStringList told;
         bool executable = false;
+        QFileDevice::Permissions mode;
     };
     // Serves the releases list, the .sig, and `payload` as the download
     // (or no download at all), then runs Help -> Check for updates and
     // answers Update now.
-    auto run = [&](const std::optional<QByteArray>& payload, const QByteArray& sig) {
+    // `setup` runs once the old image is in place, before the check.
+    using Setup = std::function<void(const QString& dir, const QString& image)>;
+    auto run = [&](const std::optional<QByteArray>& payload, const QByteArray& sig,
+                   const Setup& setup = {}) {
         Outcome out;
         QWidget window;
         QTemporaryDir dir;
@@ -4189,6 +4206,8 @@ void updaterInstallsOnlyWhatVerifies()
             if (f.open(QIODevice::WriteOnly))
                 f.write(oldImage);
         }
+        if (setup)
+            setup(dir.path(), image);
         FakeNetwork net;
         net.bodies.insert(QStringLiteral("https://api.github.com/repos/milnet01/games-hub/releases"),
                           releases.toUtf8());
@@ -4210,6 +4229,10 @@ void updaterInstallsOnlyWhatVerifies()
         if (f.open(QIODevice::ReadOnly))
             out.image = f.readAll();
         out.executable = (f.permissions() & QFileDevice::ExeOwner) != 0;
+        out.mode = f.permissions()
+            & (QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner
+               | QFileDevice::ReadGroup | QFileDevice::WriteGroup | QFileDevice::ExeGroup
+               | QFileDevice::ReadOther | QFileDevice::WriteOther | QFileDevice::ExeOther);
         out.entries = QDir(dir.path()).entryList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot);
         return out;
     };
@@ -4245,8 +4268,176 @@ void updaterInstallsOnlyWhatVerifies()
               && wrongKind.entries == QStringList { QStringLiteral("GamesHub.AppImage") },
           "update: a validly signed file that is not an AppImage is refused");
 
+    // GHUB-0279 (update-build-04): the new image keeps the old one's mode.
+    const auto ownerAndGroup = QFileDevice::ReadOwner | QFileDevice::WriteOwner
+        | QFileDevice::ExeOwner | QFileDevice::ReadGroup | QFileDevice::ExeGroup;
+    const Outcome kept = run(image, signature, [&](const QString&, const QString& old) {
+        QFile::setPermissions(old, ownerAndGroup);
+    });
+    check(kept.image == image && kept.mode == ownerAndGroup,
+          "update: the new AppImage keeps the old one's permissions (0750 stays 0750)");
+
+    // GHUB-0279 (update-build-03): a download a crash left behind is swept
+    // once it is an hour old; a younger one may be another copy's, and stays.
+    const Outcome swept = run(image, signature, [&](const QString& folder, const QString&) {
+        for (const char* name : { "/.GamesHub-update-stale", "/.GamesHub-update-young" }) {
+            QFile f(folder + QLatin1String(name));
+            if (f.open(QIODevice::WriteOnly))
+                f.write("partial");
+            f.flush(); // a write after the stamp would move it back to now
+            if (QByteArray(name).endsWith("stale"))
+                f.setFileTime(QDateTime::currentDateTimeUtc().addSecs(-qint64(2) * 60 * 60),
+                              QFileDevice::FileModificationTime);
+        }
+    });
+    check(swept.image == image
+              && swept.entries
+                  == QStringList { QStringLiteral(".GamesHub-update-young"),
+                                   QStringLiteral("GamesHub.AppImage") },
+          "update: an hour-old leftover download is removed, a younger one is left");
+
     clearUpdateSettings();
 #endif
+}
+
+// GHUB-0279 (update-build-07, -08, -09): every manual check ends in one
+// sentence that is true -- a second one while the first runs, one whose
+// answer never completes, and one finding a newer release it cannot offer.
+void updaterAnswersEveryManualCheck()
+{
+    QWidget window;
+    QTemporaryDir dir;
+    const QString image = dir.path() + QStringLiteral("/GamesHub.AppImage");
+    const QString list = QStringLiteral("https://api.github.com/repos/milnet01/games-hub/releases");
+    clearUpdateSettings();
+    {
+        FakeNetwork net;
+        net.held.insert(list);
+        update::Updater u(update::Install::AppImage, image, testKeySpan(), net, &window);
+        u.answerDeadlineMs = 60 * 60 * 1000; // not what this block is about
+        QStringList told;
+        u.tell = [&](const QString& text, const QUrl&) { told << text; };
+        u.checkNow();
+        u.checkNow();
+        pump(50);
+        check(net.requests == 1 && told.size() == 1
+                  && told.first().contains(QStringLiteral("already checking")),
+              "update: a second Check for updates while one runs says so, and asks once");
+    }
+    {
+        FakeNetwork net;
+        net.held.insert(list);
+        update::Updater u(update::Install::AppImage, image, testKeySpan(), net, &window);
+        u.answerDeadlineMs = 50;
+        QStringList told;
+        u.tell = [&](const QString& text, const QUrl&) { told << text; };
+        u.checkNow();
+        pumpUntil([&] { return !told.isEmpty(); }, 3000);
+        check(told.size() == 1 && told.first().contains(QStringLiteral("could not be reached")),
+              "update: a check with no whole answer by the deadline gives up and says so");
+    }
+    {
+        FakeNetwork net;
+        net.bodies.insert(list,
+                          QByteArray(R"([{"tag_name":"v9.9.9","name":"9.9.9","body":"","draft":false,)"
+                                     R"("prerelease":false,"html_url":"https://github.com/milnet01/games-hub/releases/tag/v9.9.9",)"
+                                     R"("assets":[]}])"));
+        update::Updater u(update::Install::AppImage, image, testKeySpan(), net, &window);
+        QStringList told;
+        u.tell = [&](const QString& text, const QUrl&) { told << text; };
+        u.checkNow();
+        pumpUntil([&] { return !told.isEmpty(); }, 3000);
+        check(told.size() == 1 && !told.first().contains(QStringLiteral("newest version"))
+                  && told.first().contains(QStringLiteral("9.9.9")),
+              "update: a newer release that cannot be offered is not called the newest version");
+    }
+    clearUpdateSettings();
+}
+
+// GHUB-0279 (update-build-12): settled comes once the first-run question and
+// any automatic check it led to are over, which is what main() queues the
+// donate prompt from, so the two dialogs never stack.
+void updaterSettlesAfterTheQuestion()
+{
+    QWidget window;
+    QTemporaryDir dir;
+    const QString image = dir.path() + QStringLiteral("/GamesHub.AppImage");
+    const QString list = QStringLiteral("https://api.github.com/repos/milnet01/games-hub/releases");
+    clearUpdateSettings();
+    {
+        FakeNetwork net;
+        update::Updater u(update::Install::AppImage, image, testKeySpan(), net, &window);
+        u.askConsent = [] { return false; };
+        int settled = 0;
+        QObject::connect(&u, &update::Updater::settled, [&] { ++settled; });
+        u.start();
+        pumpUntil([&] { return settled > 0; }, 3000);
+        check(settled == 1, "update: answering no settles the start, with no check made");
+    }
+    clearUpdateSettings();
+    {
+        FakeNetwork net;
+        update::Updater u(update::Install::AppImage, image, testKeySpan(), net, &window);
+        u.askConsent = [] { return true; };
+        QStringList order;
+        QObject::connect(&u, &update::Updater::finished, [&] { order << QStringLiteral("finished"); });
+        QObject::connect(&u, &update::Updater::settled, [&] { order << QStringLiteral("settled"); });
+        u.start();
+        pumpUntil([&] { return order.size() >= 2; }, 3000);
+        check(order == QStringList { QStringLiteral("finished"), QStringLiteral("settled") },
+              "update: answering yes settles only once the check it made has finished");
+    }
+    clearUpdateSettings();
+    {
+        FakeNetwork net;
+        net.held.insert(list);
+        update::Updater u(update::Install::AppImage, image, testKeySpan(), net, &window);
+        u.askConsent = [] { return true; };
+        u.answerDeadlineMs = 60 * 60 * 1000;
+        int settled = 0;
+        QObject::connect(&u, &update::Updater::settled, [&] { ++settled; });
+        u.start();
+        pump(50);
+        check(net.requests == 1 && settled == 0,
+              "update: and while that check is still running, nothing has settled");
+    }
+    clearUpdateSettings();
+}
+
+// GHUB-0279 (update-build-10): Qt fills Accept-Language from the system
+// locale when it is unset, so the request would name the player's language.
+void updateRequestNamesNoLanguage()
+{
+    QTcpServer server;
+    if (!server.listen(QHostAddress::LocalHost)) {
+        check(false, "update: (setup) a local server to answer the request");
+        return;
+    }
+    QByteArray request;
+    QObject::connect(&server, &QTcpServer::newConnection, [&] {
+        QTcpSocket* socket = server.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [&request, socket] {
+            request += socket->readAll();
+            if (request.contains("\r\n\r\n")) {
+                socket->write("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n[]");
+                socket->disconnectFromHost();
+            }
+        });
+    });
+    QObject owner;
+    const std::unique_ptr<update::Network> net = update::makeNetwork(&owner);
+    bool answered = false;
+    net->get(QUrl(QStringLiteral("http://127.0.0.1:%1/").arg(server.serverPort())), 1024, nullptr,
+             {}, [&](const update::Network::Reply&) { answered = true; });
+    for (int i = 0; i < 100 && !answered; ++i)
+        pump(20);
+    QByteArray language = "(none)";
+    for (const QByteArray& line : request.split('\n'))
+        if (line.toLower().startsWith("accept-language:"))
+            language = line.mid(16).trimmed();
+    check(answered, "update: (setup) the local server answered the request");
+    std::printf("      Accept-Language sent: %s\n", language.constData());
+    check(language == "en", "update: a request names English as its language, never the player's");
 }
 
 // The release notes come from the network, so the box showing them reads no
@@ -10077,6 +10268,9 @@ int main(int argc, char* argv[])
     updaterAsksBeforeItChecks();
     updaterInstallsOnlyWhatVerifies();
     updateNotesLoadNothing();
+    updaterAnswersEveryManualCheck();
+    updaterSettlesAfterTheQuestion();
+    updateRequestNamesNoLanguage();
 #endif
 
     pinDealSeed(20260929);
