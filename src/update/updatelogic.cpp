@@ -239,9 +239,9 @@ bool looksLikeAppImage(QIODevice& device)
     if (!device.seek(0))
         return false;
     const QByteArray head = device.read(11);
-    const bool yes = device.seek(0) && head.size() == 11 && head.startsWith("\x7f" "ELF")
-        && head.mid(8, 3) == QByteArray("AI\x02", 3);
-    return yes;
+    static const QByteArray elf("\x7f" "ELF");      // untranslated: ELF file magic
+    static const QByteArray mark("AI\x02", 3);       // untranslated: AppImage type-2 magic
+    return device.seek(0) && head.size() == 11 && head.startsWith(elf) && head.mid(8, 3) == mark;
 }
 
 bool isGitHubPage(const QUrl& url)
