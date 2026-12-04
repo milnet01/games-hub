@@ -40,8 +40,18 @@ def read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+def rules_body(header: str) -> str:
+    """The body of `struct Rules { ... };`, so a same-named field elsewhere in
+    the header is never read as its default."""
+    m = re.search(r"\bstruct\s+Rules\s*\{(.*?)\n\};", header, re.S)
+    if not m:
+        problems.append("canastaengine.h: struct Rules not found")
+        return ""
+    return m.group(1)
+
+
 def cpp_default(text: str, field: str) -> int | None:
-    """A plain `int <field> = <n>;` default out of the Rules struct."""
+    """A plain `int <field> = <n>;` default; `text` is the Rules body."""
     m = re.search(rf"\bint\s+{re.escape(field)}\s*=\s*(-?\d+)\s*;", text)
     if not m:
         problems.append(f"canastaengine.h: no default found for `{field}`")
@@ -60,6 +70,7 @@ def cpp_bands(text: str) -> list[tuple[int | None, str]] | None:
         (int(t), f) for t, f in re.findall(r"if\s*\(\s*score\s*<\s*(-?\d+)\s*\)\s*return\s+rules\.(\w+)\s*;", body)
     ]
     tail = re.findall(r"return\s+rules\.(\w+)\s*;", body)
+    returns = len(re.findall(r"\breturn\b", body))
     if not bands or not tail:
         problems.append("canastaengine.cpp: openRequirementFor() did not parse into bands")
         return None
@@ -67,9 +78,11 @@ def cpp_bands(text: str) -> list[tuple[int | None, str]] | None:
     # the tail, so the two counts are fixed to each other -- and a band written
     # in a shape the regex above does not read is otherwise SILENT: it drops
     # out of the ladder, and the comparison below still lines the two sides up
-    # and reports agreement about a band nobody checked.
-    if len(tail) != len(bands) + 1:
-        problems.append(f"canastaengine.cpp: openRequirementFor() has {len(tail)} returns "
+    # and reports agreement about a band nobody checked. EVERY return is
+    # counted, not only `return rules.X`: a band returning a literal matches
+    # neither pattern, and would leave the two counts balanced.
+    if returns != len(bands) + 1:
+        problems.append(f"canastaengine.cpp: openRequirementFor() has {returns} returns "
                         f"but {len(bands)} bands parsed")
         return None
     bands.append((None, tail[-1]))
@@ -107,6 +120,7 @@ def js_const(text: str, name: str) -> int | None:
 
 def main() -> int:
     header, source, app = read(HEADER), read(SOURCE), read(APP)
+    header = rules_body(header) if header else header
     if problems:
         for p in problems:
             print(f"FAIL  {p}")
