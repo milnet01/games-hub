@@ -35,6 +35,10 @@ public:
     QByteArray saveState() const override;
     bool restoreState(const QByteArray& blob) override;
 
+    // Which jingle a finished game earns, or nullptr for a draw. Public for
+    // the reason ChessView::jingleFor is: the result box is modal.
+    static const char* jingleFor(int mine, int theirs);
+
     // How many captured discs are still turning over, which no rendered
     // picture can answer -- see KlondikeView::flightsInTheAir.
     int flightsInTheAir() const { return int(m_flights.size()); }

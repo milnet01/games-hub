@@ -436,6 +436,14 @@ void ReversiView::refresh(const QString& message)
     Q_EMIT statusChanged(state + QStringLiteral("   ") + score);
 }
 
+const char* ReversiView::jingleFor(int mine, int theirs)
+{
+    // Silent on a draw, as Chess and Draughts are.
+    if (mine == theirs)
+        return nullptr;
+    return mine > theirs ? Sound::kWin : Sound::kLose;
+}
+
 void ReversiView::announceResult()
 {
     const int mine = m_board.count(m_human);
@@ -449,7 +457,8 @@ void ReversiView::announceResult()
     else
         headline = tr("A draw.");
 
-    Sound::instance().play(mine > theirs ? Sound::kWin : Sound::kLose);
+    if (const char* jingle = jingleFor(mine, theirs))
+        Sound::instance().play(QString::fromLatin1(jingle));
 
     // Only a win counts towards the record, and the record is how many discs
     // you finished with — a 40-24 win beats a 33-31 one.

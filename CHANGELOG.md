@@ -188,7 +188,7 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   Chess sees a threefold repetition when the only pawn that could take en
   passant is pinned. A click beside the chess board puts a lifted piece
   back down, as the rules say, and a chess game over 1,024 moves long can
-  be resumed.
+  be resumed. A drawn Reversi game no longer plays the losing jingle.
 
 - **Sudoku: the clock stops when the puzzle is solved** (GHUB-0307)
   The time on the status line stays at your solving time instead of

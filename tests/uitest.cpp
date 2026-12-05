@@ -4391,6 +4391,15 @@ void chessClickOffTheBoardPutsThePieceDown()
           "chess: a click off the board puts a lifted piece back down");
 }
 
+// GHUB-0308 (boards-05): a drawn Reversi game plays no jingle, as Chess
+// and Draughts play none.
+void reversiDrawIsSilent()
+{
+    check(ReversiView::jingleFor(40, 24) == Sound::kWin, "reversi: a win plays the win jingle");
+    check(ReversiView::jingleFor(24, 40) == Sound::kLose, "reversi: a loss plays the losing one");
+    check(ReversiView::jingleFor(32, 32) == nullptr, "reversi: and a draw plays none");
+}
+
 void solitaireSmallFixes()
 {
     flightsLandOnResize<SpiderView>("spider");
@@ -11396,6 +11405,7 @@ int main(int argc, char* argv[])
     canastaRestoreChecksTheTarget();
     solitaireSmallFixes();
     sudokuClockStopsWhenSolved();
+    reversiDrawIsSilent();
     chessRestoresALongGame();
     chessClickOffTheBoardPutsThePieceDown();
 
