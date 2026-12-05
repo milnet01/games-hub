@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Canasta: the computer no longer spoils a natural canasta with a wild card** (GHUB-0295)
+  When the computer's own natural cards were about to finish a canasta,
+  it added a wild card as well, turning a 500-point natural canasta into
+  a 300-point mixed one. It now keeps the wild card.
+
 - **Spider: Deal Row while holding cards puts them back first** (GHUB-0294)
   Dealing a row while a run was picked up dealt under it, and Undo then
   lost the held cards and the game could no longer be saved. The run now

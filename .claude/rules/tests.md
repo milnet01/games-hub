@@ -87,8 +87,11 @@ where their stock is built.
 **`canastaLevelsDiffer()` prints its four rungs on every run, and what the
 ladder reads today is the baseline for judging tomorrow's change** — the figures
 are re-read by running the suite, never assumed from a handoff. As of
-2026-09-02, after GHUB-0129: medium v easy 22/24 +2538, hard v easy 22/24
-+3547, hard v medium 69/120 +424, expert v hard 121/240 -1.
+2026-12-05, after GHUB-0295: medium v easy 22/24 +2970, hard v easy 23/24
++3791, hard v medium 62/120 +172, expert v hard 115/240 -144. Every rung moved
+then because Medium and up stopped spending a wild card on a meld that turn's
+naturals already made a canasta; before it, after GHUB-0129 on 2026-09-02, the
+reading was 22/24 +2538, 22/24 +3547, 69/120 +424 and 121/240 -1.
 
 **Two rungs moved that day — hard v medium and expert v hard — and both causes
 are known rather than suspected.**

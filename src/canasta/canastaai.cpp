@@ -1,6 +1,7 @@
 #include "canastaai.h"
 
 #include <algorithm>
+#include <array>
 
 namespace canasta {
 
@@ -744,6 +745,9 @@ std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) 
     }
 
     // Extend what is already down, and lay anything new that stands alone.
+    // The naturals this pass adds to a meld already down, so the canasta pass
+    // below sizes its gap from the meld as it WILL stand (GHUB-0295).
+    std::array<int, kKing + 1> plannedNaturals {};
     for (int rank = kAce; rank <= kKing; ++rank) {
         if (rank == 3 || rank == 2)
             continue;
@@ -761,6 +765,8 @@ std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) 
         // And nobody above Easy feeds the table while the pile is frozen.
         if (holdsWhileFrozen(e, rank, int(n.size())))
             continue;
+        if (mine.meldOfRank(rank) != nullptr)
+            plannedNaturals[std::size_t(rank)] += int(n.size());
         consume(n);
         out.push_back({ n, -1 });
     }
@@ -825,12 +831,18 @@ std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) 
             const Meld& m = *mp;
             if (m.rank == 3 || m.isCanasta(r))
                 continue;
-            const int short_ = r.canastaSize - m.size();
+            // Naturals the extend pass is adding this turn count too: without
+            // them a meld those naturals already complete took a wild card,
+            // and a natural canasta became a mixed one (GHUB-0295).
+            const int planned = m.rank >= kAce && m.rank <= kKing
+                ? plannedNaturals[std::size_t(m.rank)]
+                : 0;
+            const int short_ = r.canastaSize - m.size() - planned;
             int room = r.maxWildsPerMeld - m.wilds();
             // The same ratio rule binds here: a meld may have to keep more real
             // cards than wild ones however close the canasta is.
             if (r.wildsFewerThanNaturals)
-                room = std::min(room, m.naturals() - m.wilds() - 1);
+                room = std::min(room, m.naturals() + planned - m.wilds() - 1);
             const std::vector<Card> wilds = wildsAvailable();
             if (short_ <= 0 || short_ > room || short_ > int(wilds.size()))
                 continue;

@@ -8468,6 +8468,46 @@ void canastaBlackThreeTiming()
 // One position, played twice: the same frozen table under Classic and under the
 // minus rule. The hand is nine cards, deliberately clear of the hand-size
 // release GHUB-0104 ships, so the only thing that can move the lone ace is this.
+// GHUB-0295 (canasta-core-hearts-15). The canasta-finishing pass sized the gap
+// from the meld as it stood before the turn, so it spent a wild card on a meld
+// the extend pass had already completed with naturals -- a 500-point natural
+// canasta became a 300-point mixed one.
+void canastaAiDoesNotSpendAWildOnANaturalCanasta()
+{
+    std::array<std::vector<Card>, 4> hands;
+    hands[0] = filler(kKing);
+    hands[1] = { cd(Suit::Spades, kAce), cd(Suit::Hearts, kAce), cd(Suit::Clubs, kAce),
+                 cd(Suit::Spades, 7),    cd(Suit::Hearts, 7),    cd(Suit::Clubs, 7),
+                 cd(Suit::Diamonds, 7),  cd(Suit::Spades, 7),    cd(Suit::Hearts, 7),
+                 cd(Suit::Clubs, 7),     cd(Suit::Spades, 2) };
+    hands[2] = filler(10);
+    hands[3] = filler(kJack);
+
+    for (const ca::Level level : { ca::Level::Hard, ca::Level::Expert }) {
+        ca::Engine e;
+        e.newGameFromStock(canastaStock(hands, 0, spare(), cd(Suit::Diamonds, 9)), 0);
+        // Driven rather than played: six sevens down beside the opening aces.
+        check(e.currentSeat() == 1 && e.drawFromStock(), "canasta: seat 1 draws");
+        check(e.meldCards({ cd(Suit::Spades, kAce), cd(Suit::Hearts, kAce),
+                            cd(Suit::Clubs, kAce), cd(Suit::Spades, 7), cd(Suit::Hearts, 7),
+                            cd(Suit::Clubs, 7), cd(Suit::Diamonds, 7), cd(Suit::Spades, 7),
+                            cd(Suit::Hearts, 7) }),
+              "canasta: and opens on three aces and six sevens");
+        check(e.discard(cd(Suit::Clubs, 9)), "canasta: and throws the nine it drew");
+        for (const int seat : { 2, 3, 0 }) {
+            check(e.currentSeat() == seat && e.drawFromStock(), "canasta: the others draw");
+            check(e.discard(e.hand(seat).front()), "canasta: and throw");
+        }
+        // A seventh natural seven and a wild in hand.
+        ca::Ai ai { level };
+        check(e.currentSeat() == 1 && e.drawFromStock(), "canasta: seat 1 draws again");
+        ai.playAndDiscard(e);
+        const ca::Meld* sevens = e.team(1).meldOfRank(7);
+        check(sevens != nullptr && sevens->naturals() == 7 && sevens->wilds() == 0,
+              "canasta: the seventh natural seven makes a natural canasta, with no wild spent on it");
+    }
+}
+
 void canastaFirstCanastaIsInsurance()
 {
     check(ca::closeFirstUnderAMinus(ca::Meld { 5, std::vector<Card>(6, cd(Suit::Spades, 5)) },
@@ -11273,6 +11313,7 @@ int main()
     canastaCountsThePack();
     canastaBlackThreeTiming();
     canastaFirstCanastaIsInsurance();
+    canastaAiDoesNotSpendAWildOnANaturalCanasta();
     canastaRunsThePackDead();
     canastaFishing();
     canastaThrowCaution();
