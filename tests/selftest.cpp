@@ -9215,12 +9215,28 @@ void canastaFirstRoundAndPileOpening()
 // each card, and the reading counts SOURCES rather than cards.
 void canastaSeesWhoThrewIt()
 {
-    // Every seat holds eleven of one rank plus a card it will be told to
-    // throw, so the discards below are forced rather than chosen.
-    const auto handOf = [](int rank, const std::vector<Card>& extra) {
+    // Every seat holds filler of two ranks plus a card it will be told to
+    // throw, so the discards below are forced rather than chosen. Built from
+    // one real pack, since load() checks the cards are that pack (GHUB-0283).
+    std::vector<Card> pool = makeDeck(2, 4, 4);
+    const auto takeCard = [&pool](const Card& c) {
+        pool.erase(std::find(pool.begin(), pool.end(), c));
+    };
+    const Card up = cd(Suit::Clubs, 9);
+    takeCard(up);
+    for (const Card& c : { cd(Suit::Spades, 8), cd(Suit::Hearts, kKing), cd(Suit::Diamonds, kKing),
+                           cd(Suit::Hearts, kQueen), cd(Suit::Diamonds, kQueen) })
+        takeCard(c);
+    const auto handOf = [&pool](int rank, const std::vector<Card>& extra) {
         std::vector<Card> v;
-        for (int i = 0; i < 11 - int(extra.size()); ++i)
-            v.push_back(cd(i % 2 == 0 ? Suit::Clubs : Suit::Spades, rank));
+        for (auto it = pool.begin(); it != pool.end() && v.size() + extra.size() < 11;) {
+            if (it->rank == rank || it->rank == rank + 4) {
+                v.push_back(*it);
+                it = pool.erase(it);
+            } else {
+                ++it;
+            }
+        }
         for (const Card& c : extra)
             v.push_back(c);
         return v;
@@ -9240,7 +9256,7 @@ void canastaSeesWhoThrewIt()
     hands[3] = handOf(7, { cd(Suit::Diamonds, kQueen) });
 
     ca::Engine e;
-    e.newGameFromStock(canastaStock(hands, 0, spare(), cd(Suit::Clubs, 9)), 0);
+    e.newGameFromStock(canastaStock(hands, 0, pool, up), 0);
     check(e.currentSeat() == 1, "canasta: seat 1 leads");
 
     // Seat 1 throws a king, seats 2 and 3 a queen each, seat 0 an eight, and
@@ -9624,6 +9640,192 @@ void heartsLoadChecksWhoseTurnItIs()
     check(heartsLoads(passing), "hearts load: a pass of three different cards loads");
     passing.passes[1] = { h1[0], h1[0], h1[1] };
     check(!heartsLoads(passing), "hearts load: a pass naming one card twice is refused");
+}
+
+// GHUB-0283 (canasta-core-hearts-16, -17, -18). Each case edits one field of
+// a real save in place, so the file still parses and only that field lies.
+// The map below walks Engine::save()'s format to find where each field sits.
+namespace {
+struct CanastaMap {
+    std::vector<std::pair<qint64, Card>> hand0;
+    std::vector<std::pair<qint64, Card>> stock;
+    qint64 team0Melds = -1;
+    qint64 firstMeldRank = -1;
+    int firstRank = -1;
+    qint64 team0Score = -1;
+};
+
+CanastaMap canastaMapOf(const QByteArray& blob)
+{
+    CanastaMap m;
+    QBuffer buf;
+    buf.setData(blob);
+    buf.open(QIODevice::ReadOnly);
+    QDataStream in(&buf);
+    in.setVersion(QDataStream::Qt_6_0);
+    quint32 version = 0;
+    in >> version;
+    for (int set = 0; set < 2; ++set) {
+        QString name;
+        in >> name;
+        qint32 n = 0;
+        for (int i = 0; i < 24; ++i)
+            in >> n;
+        bool flag = false;
+        for (int i = 0; i < 9; ++i)
+            in >> flag;
+    }
+    const auto cards = [&](std::vector<std::pair<qint64, Card>>* into) {
+        qint32 n = 0;
+        in >> n;
+        for (qint32 i = 0; i < n; ++i) {
+            const qint64 at = buf.pos();
+            qint8 suit = 0;
+            qint16 rank = 0;
+            bool up = false;
+            qint8 deck = 0;
+            in >> suit >> rank >> up >> deck;
+            if (into != nullptr)
+                into->emplace_back(at, Card { Suit(suit), int(rank), up, int(deck) });
+        }
+    };
+    for (int seat = 0; seat < ca::kSeats; ++seat)
+        cards(seat == 0 ? &m.hand0 : nullptr);
+    for (int t = 0; t < ca::kTeams; ++t) {
+        if (t == 0)
+            m.team0Melds = buf.pos();
+        qint32 melds = 0;
+        in >> melds;
+        for (qint32 i = 0; i < melds; ++i) {
+            if (m.firstMeldRank < 0)
+                m.firstMeldRank = buf.pos();
+            qint32 rank = 0;
+            in >> rank;
+            if (m.firstRank < 0)
+                m.firstRank = rank;
+            cards(nullptr);
+        }
+        cards(nullptr);   // red threes
+        if (t == 0)
+            m.team0Score = buf.pos();
+        qint32 score = 0;
+        bool opened = false;
+        in >> score >> score >> opened;
+    }
+    qint32 req = 0;
+    for (int i = 0; i < ca::kTeams; ++i)
+        in >> req;
+    bool melded = false;
+    for (int i = 0; i < ca::kSeats + 1; ++i)
+        in >> melded;
+    cards(&m.stock);
+    return m;
+}
+
+void putInt(QByteArray& blob, qint64 at, qint32 value)
+{
+    QByteArray bytes;
+    QDataStream(&bytes, QIODevice::WriteOnly) << value;
+    blob.replace(at, 4, bytes);
+}
+
+bool canastaLoads(const QByteArray& blob)
+{
+    QDataStream in(blob);
+    in.setVersion(QDataStream::Qt_6_0);
+    ca::Engine e;
+    return e.load(in);
+}
+
+QByteArray canastaSaveOf(const ca::Engine& e)
+{
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    e.save(out);
+    return blob;
+}
+} // namespace
+
+void canastaLoadChecksTheCardsNotJustTheCount()
+{
+    // A fresh deal: no melds yet, and a red three still in the stock.
+    QByteArray fresh;
+    CanastaMap freshMap;
+    bool redThreeInStock = false;
+    for (int seed = 1; seed < 100 && !redThreeInStock; ++seed) {
+        ca::Engine e;
+        e.newGame(std::uint32_t(seed));
+        fresh = canastaSaveOf(e);
+        freshMap = canastaMapOf(fresh);
+        for (const auto& [at, c] : freshMap.stock)
+            redThreeInStock = redThreeInStock || ca::isRedThree(c);
+    }
+    check(canastaLoads(fresh) && redThreeInStock, "canasta load: a fresh deal loads");
+
+    // One hand card made a copy of another: the count is unchanged.
+    {
+        QByteArray doubled = fresh;
+        const qint64 from = freshMap.hand0[1].first;
+        doubled.replace(freshMap.hand0[0].first, 5, fresh.mid(from, 5));
+        check(freshMap.hand0[0].second != freshMap.hand0[1].second && !canastaLoads(doubled),
+              "canasta load: a card doubled in place of another is refused");
+    }
+    // A red three swapped into a hand from the stock: same pack, but a hand
+    // never holds one.
+    {
+        QByteArray swapped = fresh;
+        for (const auto& [at, c] : freshMap.stock) {
+            if (!ca::isRedThree(c))
+                continue;
+            const qint64 mine = freshMap.hand0[0].first;
+            swapped.replace(mine, 5, fresh.mid(at, 5));
+            swapped.replace(at, 5, fresh.mid(mine, 5));
+            break;
+        }
+        check(!canastaLoads(swapped), "canasta load: a red three held in a hand is refused");
+    }
+    // A meld count below zero, on a team with no melds: nothing after it moves.
+    {
+        QByteArray negative = fresh;
+        putInt(negative, freshMap.team0Melds, -1);
+        check(!canastaLoads(negative), "canasta load: a negative meld count is refused");
+    }
+    // A score the next hand would overflow.
+    {
+        QByteArray huge = fresh;
+        putInt(huge, freshMap.team0Score, 2147483000);
+        check(!canastaLoads(huge), "canasta load: a team score near the int limit is refused");
+    }
+    // A rule number the same: a joker worth INT_MAX overflows the first sum.
+    {
+        ca::Rules wild = ca::Rules::classic();
+        wild.jokerValue = 2147483647;
+        ca::Engine e { wild };
+        e.newGame(7);
+        check(!canastaLoads(canastaSaveOf(e)), "canasta load: a joker worth INT_MAX is refused");
+    }
+
+    // Played on until a meld is down, then that meld's rank changed.
+    ca::Engine played;
+    played.newGame(1234);
+    std::array<ca::Ai, ca::kSeats> ai { ca::Ai { ca::Level::Hard }, ca::Ai { ca::Level::Hard },
+                                        ca::Ai { ca::Level::Hard }, ca::Ai { ca::Level::Hard } };
+    for (int turn = 0; turn < 80 && canastaMapOf(canastaSaveOf(played)).firstMeldRank < 0; ++turn) {
+        if (played.phase() != ca::Engine::Phase::Draw && played.phase() != ca::Engine::Phase::Play)
+            break;
+        const int seat = played.currentSeat();
+        ai[std::size_t(seat)].draw(played);
+        if (played.phase() == ca::Engine::Phase::Play)
+            ai[std::size_t(seat)].playAndDiscard(played);
+    }
+    const QByteArray withMeld = canastaSaveOf(played);
+    const CanastaMap meldMap = canastaMapOf(withMeld);
+    check(meldMap.firstMeldRank >= 0 && canastaLoads(withMeld),
+          "canasta load: a game with a meld down loads");
+    QByteArray misnamed = withMeld;
+    putInt(misnamed, meldMap.firstMeldRank, meldMap.firstRank == kKing ? kQueen : kKing);
+    check(!canastaLoads(misnamed), "canasta load: a meld whose rank is not its cards' is refused");
 }
 
 // Minesweeper, Reversi and Draughts keep no move log, so there is nothing to
@@ -10961,6 +11163,7 @@ int main()
     sudokuLoadRefusesWhatTheGameCannotMake();
     boardsRefuseWhatTheGameCannotReach();
     heartsLoadChecksWhoseTurnItIs();
+    canastaLoadChecksTheCardsNotJustTheCount();
 
     section("Chess");
     chessMoveGeneration();

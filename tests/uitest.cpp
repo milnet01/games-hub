@@ -3768,6 +3768,73 @@ void twistyTurnsByDragAndKey()
     QSettings().remove(QStringLiteral("twisty"));
 }
 
+// ---- canastaSavesCarryTheirOwnLayout (GHUB-0283) ----
+//
+// canasta-view-01. Versions 1 to 11 of the save said nothing about how many
+// engine tails and view fields followed; the version stood for both, worked
+// out from Engine::kTail, so the next house rule would have misread every one.
+// The legacy versions are now fixed meanings, and a new save carries its counts.
+void canastaSavesCarryTheirOwnLayout()
+{
+    canasta::Engine e;
+    e.newGame(5u);
+    const auto blobOf = [&e](quint32 version, std::optional<std::pair<int, int>> counts,
+                             int viewFields) {
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << version;
+        if (counts)
+            out << qint32(counts->first) << qint32(counts->second);
+        // Engine::save writes every tail this build has. The legacy cases
+        // below are eight-tail saves, so they hold only while kTail is 8; the
+        // committed corpus (tests/saves/Canasta.bin) keeps covering them after.
+        e.save(out);
+        out << qint32(1) << false << qint32(5000) << true;
+        if (viewFields >= 1)
+            for (int seat = 0; seat < canasta::kSeats; ++seat)
+                out << qint32(0) << qint32(-1);
+        if (viewFields >= 2)
+            out << qint8(CanastaView::kHandRow) << qint8(0);
+        return blob;
+    };
+    const auto loads = [](const QByteArray& blob) {
+        CanastaView view;
+        return view.restoreState(blob);
+    };
+    check(loads(blobOf(9, {}, 0)), "canasta layout: a version 9 save (8 tails, no view fields) loads");
+    check(loads(blobOf(10, {}, 1)), "canasta layout: a version 10 save (the budget) loads");
+    check(loads(blobOf(11, {}, 2)), "canasta layout: a version 11 save (budget and cursor) loads");
+    check(loads(blobOf(12, std::pair { canasta::Engine::kTail, 1 }, 1)),
+          "canasta layout: a counted save says how many view fields it holds");
+    check(!loads(blobOf(12, std::pair { canasta::Engine::kTail + 1, 2 }, 2)),
+          "canasta layout: a save with more engine tails than this build knows is refused");
+
+    // Loading is not enough: a misaligned read can still "load", with the level
+    // and target taken from the wrong bytes. Every format ends level, rule
+    // set, target, sort, budget, cursor, so the committed version 10 save's
+    // last 42 bytes (no cursor) must come back as the 42 before a re-save's
+    // two cursor bytes.
+    {
+        QFile corpus(QDir(corpusDir()).filePath(QStringLiteral("Canasta.bin")));
+        const bool opened = corpus.open(QIODevice::ReadOnly);
+        const QByteArray stored = corpus.readAll();
+        CanastaView view;
+        check(opened && stored.size() > 44 && stored.left(4) == QByteArray("\0\0\0\x0a", 4)
+                  && view.restoreState(stored)
+                  && view.saveState().right(44).left(42) == stored.right(42),
+              "canasta layout: the committed version 10 save keeps its level, target and budget");
+    }
+
+    // And what this build writes reads back to the same thing.
+    CanastaView source;
+    source.resize(1200, 700);
+    const QByteArray saved = source.saveState();
+    CanastaView copy;
+    check(!saved.isEmpty() && copy.restoreState(saved) && copy.saveState() == saved,
+          "canasta layout: a save written now reads back unchanged");
+}
+
 // GHUB-0283 (puzzles-arcade-04). A stuck 2048 board is a finished game, and
 // saveState() writes nothing for one; restoring it left a board that never
 // showed its end, since only a push checks for one.
@@ -4955,9 +5022,12 @@ void canastaTakesTheKeyboard()
         canasta::Engine engine;
         QDataStream in(view.saveState());
         in.setVersion(QDataStream::Qt_6_0);
+        // The current format: version, engine tail count, view field count.
         quint32 version = 0;
-        in >> version;
-        engine.load(in, std::min(int(version) - 1, canasta::Engine::kTail));
+        qint32 engineTail = 0;
+        qint32 viewFields = 0;
+        in >> version >> engineTail >> viewFields;
+        engine.load(in, engineTail);
         return engine;
     };
     // A rank of a meld of yours that a card in hand could join.
@@ -5107,15 +5177,14 @@ void canastaTakesTheKeyboard()
     CanastaView resumed;
     check(resumed.restoreState(saved) && resumed.cursorSpot() == spot,
           "canasta: the cursor is in the save");
-    QByteArray old = saved.left(saved.size() - 2);
+    // Version 10, the build before the cursor: no counts after the version,
+    // and no cursor bytes at the end. A current save with eight engine tails
+    // (GHUB-0283's counted format) is exactly that once both are taken out.
+    QByteArray old = saved.left(saved.size() - 2).mid(12);
     {
-        QDataStream in(saved);
-        in.setVersion(QDataStream::Qt_6_0);
-        quint32 version = 0;
-        in >> version;
-        QDataStream out(&old, QIODevice::ReadWrite);
-        out.setVersion(QDataStream::Qt_6_0);
-        out << quint32(version - 1);
+        QByteArray head;
+        QDataStream(&head, QIODevice::WriteOnly) << quint32(10);
+        old.prepend(head);
     }
     CanastaView fromOld;
     check(fromOld.restoreState(old) && fromOld.cursorSpot() == QPoint(0, CV::kHandRow),
@@ -5311,19 +5380,19 @@ int main(int argc, char* argv[])
         check(!now.isEmpty(), "canasta: a dealt game has a save to start from");
 
         // Two qint32 per seat is what the budget appended, and the keyboard
-        // cursor's two bytes came after it (GHUB-0168); step the version back
-        // two and drop both, which is exactly what the build before the budget
-        // wrote.
+        // cursor's two bytes came after it (GHUB-0168). Drop both, and the two
+        // counts the current format puts after the version (GHUB-0283), and
+        // write version 9: exactly what the build before the budget wrote,
+        // while the engine has eight tails.
         const int tail = int(sizeof(qint32)) * 2 * canasta::kSeats + 2;
         QByteArray older = now.left(now.size() - tail);
-        check(older.size() > int(sizeof(quint32)),
-              "canasta: and it is longer than the tail this build adds");
-        QDataStream vs(&older, QIODevice::ReadWrite);
-        vs.setVersion(QDataStream::Qt_6_0);
-        quint32 version = 0;
-        vs >> version;
-        vs.device()->seek(0);
-        vs << quint32(version - 2);
+        check(older.size() > 12, "canasta: and it is longer than the tail this build adds");
+        older = older.mid(12);
+        {
+            QByteArray head;
+            QDataStream(&head, QIODevice::WriteOnly) << quint32(9);
+            older.prepend(head);
+        }
 
         CanastaView resumed;
         check(resumed.restoreState(older),
@@ -8070,7 +8139,10 @@ int main(int argc, char* argv[])
             // unseeded, every run played a different hand and no failure could
             // be looked at twice. Released at the end of the block, so the
             // checks after it still see fresh deals.
-            pinDealSeed(20261021);
+            // Re-picked by GHUB-0283: restoring a Canasta save no longer builds
+            // a throwaway engine, which drew one seed from this sequence, so
+            // the old seed's hand now ends before your third turn.
+            pinDealSeed(20261205);
             CanastaView canasta;
             canasta.resize(1000, 740);
             check(paints(&canasta), "canasta view paints");
@@ -10776,6 +10848,7 @@ int main(int argc, char* argv[])
     // deal-sensitive Canasta play check above was tuned without.
     heartsRestoreTrustsTheTableNotTheFlags();
     twenty48RefusesAStuckSave();
+    canastaSavesCarryTheirOwnLayout();
     canastaTakesTheKeyboard();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");

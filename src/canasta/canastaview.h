@@ -10,6 +10,7 @@
 #include <QRectF>
 
 #include <array>
+#include <utility>
 #include <vector>
 
 class QTimer;
@@ -296,6 +297,21 @@ private:
     QAction* m_meldAction = nullptr;
     QAction* m_discardAction = nullptr;
     QAction* m_rulesAction = nullptr;
+
+    // Everything a save holds, read whole before any of it is applied.
+    struct SavedGame {
+        canasta::Engine engine;
+        qint32 level = 0;
+        bool useHouse = false;
+        qint32 target = 0;
+        bool sortHand = false;
+        bool hasBudget = false;
+        std::array<std::pair<qint32, qint32>, canasta::kSeats> budget {};
+        int cursorRow = kHandRow;
+        int cursorIndex = 0;
+    };
+    // The one reader of saveState()'s format; false on anything it refuses.
+    bool readSave(const QByteArray& blob, SavedGame& into) const;
 
     canasta::Engine m_engine;
     std::array<canasta::Ai, canasta::kSeats> m_ai;

@@ -39,25 +39,39 @@ namespace ca = canasta;
 
 namespace {
 
-// The blob's version is the engine's tail count plus one, and stating it twice
-// is how GHUB-0120 lost a rule. Derive it so the pair cannot drift.
-// How many fields the blob carries that are NOT engine tails. It was zero, so
-// the version and the engine's tail count were one number; the seats' freeze
-// budget is the first field of the view's own (GHUB-0149), and with it the two
-// part company. The engine tail is clamped rather than read off the version.
-// The keyboard cursor is the second (GHUB-0168), after the budget.
+// The save format (GHUB-0283). Since version 12 the blob says how much it
+// carries: after the version, the engine's tail count and the view's own field
+// count, so either can grow without moving the other. Version 12 is the last
+// version number this format needs.
+//
+// The view's fields after the four every save has (level, rule set, target,
+// sort): 1 is the seats' freeze budget (GHUB-0149), 2 the keyboard cursor
+// (GHUB-0168). A new one goes on the end and raises this.
 constexpr int kViewTail = 2;
-constexpr quint32 kBlobVersion = ca::Engine::kTail + 1 + kViewTail;
-constexpr quint32 kBudgetVersion = ca::Engine::kTail + 1 + 1;
-constexpr quint32 kCursorVersion = ca::Engine::kTail + 1 + 2;
+constexpr quint32 kCountedVersion = 12;
 
-// How many engine tail fields a blob of this version carries. An older blob
-// simply predates tails this build knows about; a current one stops at the
-// engine's own count rather than running on into the view's fields.
-constexpr int engineTailFor(quint32 version)
+struct SaveLayout {
+    int engineTail = 0;
+    int viewFields = 0;
+};
+
+// Versions 1 to 11 carried no counts: the version WAS the layout, derived from
+// the engine's tail count at the time, so growing that count would have
+// misread every one of them. Their meaning is frozen here as literals.
+// Up to 9 the version was the engine tail count plus one and the view had no
+// fields; 10 added the budget and 11 the cursor, both over 8 engine tails.
+constexpr bool legacyLayout(quint32 version, SaveLayout& layout)
 {
-    return std::min(int(version) - 1, ca::Engine::kTail);
+    if (version < 1 || version > 11)
+        return false;
+    if (version <= 9)
+        layout = { int(version) - 1, 0 };
+    else
+        layout = { 8, int(version) - 9 };
+    return true;
 }
+// Legacy saves carry 8 engine tails, so the engine must still read 8.
+static_assert(ca::Engine::kTail >= 8);
 
 constexpr double kTick = 1.0 / 60.0;
 // Long enough to follow, short enough that three computer seats do not become
@@ -1035,9 +1049,9 @@ QByteArray CanastaView::saveState() const
     QByteArray blob;
     QDataStream out(&blob, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
-    // kBlobVersion derives from Engine::kTail rather than restating it:
+    // The counts come from the constants rather than restating them:
     // enumerating the tails here is what went stale, twice.
-    out << kBlobVersion;
+    out << kCountedVersion << qint32(ca::Engine::kTail) << qint32(kViewTail);
     m_engine.save(out);
     out << qint32(m_level) << m_useHouse << qint32(m_target) << m_sortHand;
     // The seats' per-hand freeze budget. Not engine state -- it is this AI's
@@ -1050,95 +1064,86 @@ QByteArray CanastaView::saveState() const
     return blob;
 }
 
-bool CanastaView::restoreState(const QByteArray& blob)
+bool CanastaView::readSave(const QByteArray& blob, SavedGame& into) const
 {
-    // A pre-flight over the whole blob, so nothing below can fail once the
-    // first byte of this game has been written (GHUB-0052). Engine::load is
-    // already all-or-nothing and says why -- "a stream that runs out part way
-    // leaves the game that is already on the table alone" -- but that only
-    // covers the engine. It commits on success, and the tail after it could
-    // still fail, which left the table holding the mutant's game while this
-    // returned false and GameView's contract promised the fresh deal was kept.
-    // m_useHouse and m_sortHand were worse: they were streamed into directly,
-    // so a truncated save could flip the rule set in force and then report
-    // itself corrupt. Found by fuzzing, which is what GHUB-0052 built.
-    {
-        QDataStream probe(blob);
-        probe.setVersion(QDataStream::Qt_6_0);
-        quint32 trialVersion = 0;
-        probe >> trialVersion;
-        ca::Engine trial;
-        if (trialVersion < 1 || trialVersion > kBlobVersion
-            || !trial.load(probe, engineTailFor(trialVersion)))
-            return false;
-        qint32 trialLevel = 0;
-        qint32 trialTarget = 0;
-        bool trialHouse = false;
-        bool trialSort = false;
-        probe >> trialLevel >> trialHouse >> trialTarget >> trialSort;
-        if (probe.status() != QDataStream::Ok)
-            return false;
-        if (trialVersion >= kBudgetVersion) {
-            qint32 spent = 0;
-            qint32 stock = 0;
-            for (std::size_t i = 0; i < m_ai.size(); ++i)
-                probe >> spent >> stock;
-            if (probe.status() != QDataStream::Ok)
-                return false;
-        }
-        // The cursor has to point at something the position has: a card in
-        // the hand, one of your melds, the stock or the pile.
-        if (trialVersion >= kCursorVersion) {
-            qint8 row = 0;
-            qint8 index = 0;
-            probe >> row >> index;
-            const int cards = int(trial.hand(0).size());
-            const bool fits = row == kHandRow ? index >= 0 && index < std::max(1, cards)
-                : row == kMeldRow             ? trial.team(0).meldOfRank(index) != nullptr
-                : row == kCentreRow           ? index == 0 || index == 1
-                                              : false;
-            if (probe.status() != QDataStream::Ok || !fits)
-                return false;
-        }
-    }
-
+    // The one reader of the format saveState() writes (GHUB-0283): it fills
+    // `into` and touches nothing of this view, so restoreState() can apply it
+    // all or not at all (GHUB-0052) without a second, mirrored reader.
     QDataStream in(blob);
     in.setVersion(QDataStream::Qt_6_0);
     quint32 version = 0;
     in >> version;
+    SaveLayout layout;
+    if (version == kCountedVersion) {
+        qint32 engineTail = 0;
+        qint32 viewFields = 0;
+        in >> engineTail >> viewFields;
+        // A count past what this build knows is a save from a newer one, whose
+        // extra fields this build cannot step over.
+        if (in.status() != QDataStream::Ok || engineTail < 0 || engineTail > ca::Engine::kTail
+            || viewFields < 0 || viewFields > kViewTail)
+            return false;
+        layout = { int(engineTail), int(viewFields) };
+    } else if (!legacyLayout(version, layout)) {
+        return false;
+    }
     // A game saved by an older build still comes back; it simply predates the
     // rules its tail does not carry, and their defaults stand.
-    if (version < 1 || version > kBlobVersion || !m_engine.load(in, engineTailFor(version)))
+    if (!into.engine.load(in, layout.engineTail))
         return false;
 
-    qint32 level = 0;
-    qint32 target = 0;
-    in >> level >> m_useHouse >> target >> m_sortHand;
+    in >> into.level >> into.useHouse >> into.target >> into.sortHand;
     if (in.status() != QDataStream::Ok)
         return false;
-
-    m_level = ca::Level(std::clamp<int>(level, 0, 3));
-    m_target = target;
-
-    // An older save predates the budget and its seats start fresh, which is the
-    // behaviour it was written under.
-    if (version >= kBudgetVersion) {
-        for (ca::Ai& ai : m_ai) {
-            qint32 spent = 0;
-            qint32 stock = 0;
-            in >> spent >> stock;
-            ai.resumeHand(spent, stock);
-        }
+    // An older save predates the budget and its seats start fresh, which is
+    // the behaviour it was written under.
+    if (layout.viewFields >= 1) {
+        into.hasBudget = true;
+        for (std::pair<qint32, qint32>& seat : into.budget)
+            in >> seat.first >> seat.second;
         if (in.status() != QDataStream::Ok)
             return false;
     }
-    // An older save predates the cursor, which opens on your first card.
-    qint8 cursorRow = kHandRow;
-    qint8 cursorIndex = 0;
-    if (version >= kCursorVersion)
-        in >> cursorRow >> cursorIndex;
-    m_cursorRow = cursorRow;
-    m_cursorIndex = cursorIndex;
+    // An older save predates the cursor, which opens on your first card. A
+    // saved one has to point at something the position has: a card in the
+    // hand, one of your melds, the stock or the pile.
+    if (layout.viewFields >= 2) {
+        qint8 row = 0;
+        qint8 index = 0;
+        in >> row >> index;
+        const int cards = int(into.engine.hand(0).size());
+        const bool fits = row == kHandRow ? index >= 0 && index < std::max(1, cards)
+            : row == kMeldRow             ? into.engine.team(0).meldOfRank(index) != nullptr
+            : row == kCentreRow           ? index == 0 || index == 1
+                                          : false;
+        if (in.status() != QDataStream::Ok || !fits)
+            return false;
+        into.cursorRow = row;
+        into.cursorIndex = index;
+    }
+    return true;
+}
+
+bool CanastaView::restoreState(const QByteArray& blob)
+{
+    // Read whole before anything is written, so nothing below can fail once
+    // the first byte of this game has changed (GHUB-0052). The copy of the
+    // engine keeps this one's shuffle sequence, which Engine::load preserves.
+    SavedGame saved { m_engine };
+    if (!readSave(blob, saved))
+        return false;
+
+    m_engine = saved.engine;
+    m_useHouse = saved.useHouse;
+    m_sortHand = saved.sortHand;
+    m_level = ca::Level(std::clamp<int>(saved.level, 0, 3));
+    m_target = saved.target;
+    if (saved.hasBudget) {
+        for (std::size_t i = 0; i < m_ai.size(); ++i)
+            m_ai[i].resumeHand(saved.budget[i].first, saved.budget[i].second);
+    }
+    m_cursorRow = saved.cursorRow;
+    m_cursorIndex = saved.cursorIndex;
     // Not a hand-rolled loop: applyLevels() is the only place m_sharpPartner is
     // honoured, so setting the levels directly here dropped the Expert-partner
     // rule on every resumed game while the toolbar still showed it ticked.

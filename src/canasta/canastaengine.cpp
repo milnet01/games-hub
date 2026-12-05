@@ -3,6 +3,7 @@
 #include <QCoreApplication>
 
 #include <algorithm>
+#include <map>
 #include <utility>
 
 namespace canasta {
@@ -498,14 +499,57 @@ Rules readRules(QDataStream& in)
 // Found by GHUB-0052's fuzzer under UndefinedBehaviorSanitizer. The same
 // mutant scored a clean pass in an ordinary build, which is exactly why that
 // bullet insisted the harness be run under sanitizers.
-bool plausiblePack(const Rules& r)
+//
+// Every other number is bounded too (GHUB-0283): card values, bonuses and
+// minimums are summed and multiplied into signed scores, so one near INT_MAX
+// overflows the first time a hand is scored. The dialog's largest is 2000;
+// kRuleLimit leaves room for any house set while keeping every sum in range.
+constexpr int kRuleLimit = 100000;
+// A team score stays within a hand of the target, and the target is a rule
+// number; this is far above any real score and far below overflow.
+constexpr int kScoreLimit = 10000000;
+
+bool plausibleRules(const Rules& r)
 {
     // handSize is bounded here because dealFrom() pops kSeats * handSize cards
     // off the stock without checking it holds them: a saved blob claiming a
     // large hand walks an empty vector. The dialog clamps 7..15; this is the
     // path a hand-edited or corrupt file takes, and it has no clamp of its own.
-    return r.decks >= 1 && r.decks <= 8 && r.jokers >= 0 && r.jokers <= 64
-        && r.handSize >= 1 && r.handSize <= 20;
+    if (!(r.decks >= 1 && r.decks <= 8 && r.jokers >= 0 && r.jokers <= 64
+          && r.handSize >= 1 && r.handSize <= 20))
+        return false;
+    for (const int n : { r.targetScore, r.canastaSize, r.minMeldSize, r.maxWildsPerMeld,
+                         r.minNaturalsPerMeld, r.openMinBelowZero, r.openMinUnder1500,
+                         r.openMinUnder3000, r.openMinAbove3000, r.redThreeValue,
+                         r.allRedThreesValue, r.naturalCanastaBonus, r.mixedCanastaBonus,
+                         r.goingOutBonus, r.concealedGoingOutBonus, r.jokerValue, r.wildTwoValue,
+                         r.aceValue, r.highCardValue, r.lowCardValue, r.blackThreeValue }) {
+        if (n < -kRuleLimit || n > kRuleLimit)
+            return false;
+    }
+    return true;
+}
+
+// The cards a meld can hold: its own rank or a wild card, black threes only
+// with each other, and a meld of wild cards (rank kJoker) nothing but wilds.
+bool meldHoldsItsRank(const Meld& m)
+{
+    if (m.rank < kJoker || m.rank > kKing || m.rank == 2)
+        return false;
+    for (const Card& c : m.cards) {
+        const bool fits = m.rank == kJoker ? isWild(c)
+            : m.rank == 3                  ? isBlackThree(c)
+                                           : c.rank == m.rank || isWild(c);
+        if (!fits)
+            return false;
+    }
+    return true;
+}
+
+// A card's identity for the pack count. A joker's suit only picks its colour.
+int packKey(const Card& c)
+{
+    return c.rank == kJoker ? -1 : int(c.suit) * 16 + c.rank;
 }
 
 void writeTeam(QDataStream& out, const Team& t)
@@ -524,7 +568,13 @@ Team readTeam(QDataStream& in)
     Team t;
     qint32 n = 0;
     in >> n;
-    for (qint32 i = 0; i < n && i < 32 && in.status() == QDataStream::Ok; ++i) {
+    // Refused rather than cut short: reading 32 of 33 melds left the rest in
+    // the stream, and the load then passed or failed by luck (as readCards).
+    if (n < 0 || n > 32) {
+        in.setStatus(QDataStream::ReadCorruptData);
+        return t;
+    }
+    for (qint32 i = 0; i < n && in.status() == QDataStream::Ok; ++i) {
         qint32 rank = 0;
         in >> rank;
         t.melds.push_back(Meld { int(rank), readCards(in) });
@@ -591,8 +641,8 @@ bool Engine::load(QDataStream& in, int tail)
     Engine e;
     e.m_rules = readRules(in);
     e.m_pendingRules = readRules(in);
-    // Before any arithmetic touches them -- see plausiblePack.
-    if (!plausiblePack(e.m_rules) || !plausiblePack(e.m_pendingRules))
+    // Before any arithmetic touches them -- see plausibleRules.
+    if (!plausibleRules(e.m_rules) || !plausibleRules(e.m_pendingRules))
         return false;
     for (std::vector<Card>& h : e.m_hands)
         h = readCards(in);
@@ -686,9 +736,46 @@ bool Engine::load(QDataStream& in, int tail)
         e.m_pileFrom.assign(e.m_pile.size(), qint8(-1));
 
     // The pack has to still be whole, which is the one check that catches a
-    // file that parsed cleanly but says something impossible.
+    // file that parsed cleanly but says something impossible: the same cards,
+    // not just as many, so a doubled card is refused as well as a lost one.
     if (e.cardsInPlay() != e.m_rules.decks * 52 + e.m_rules.jokers)
         return false;
+    std::map<int, int> count;
+    for (const Card& c : makeDeck(e.m_rules.decks, 4, e.m_rules.jokers))
+        ++count[packKey(c)];
+    const auto take = [&count](const std::vector<Card>& cards) {
+        for (const Card& c : cards) {
+            if (--count[packKey(c)] < 0)
+                return false;
+        }
+        return true;
+    };
+    for (const std::vector<Card>& h : e.m_hands) {
+        if (!take(h))
+            return false;
+        // placeRedThrees() lays a red three down the moment it is drawn, and a
+        // hand of nothing else would have no legal move.
+        if (std::any_of(h.begin(), h.end(), isRedThree))
+            return false;
+    }
+    if (!take(e.m_stock) || !take(e.m_pile))
+        return false;
+    for (const Team& t : e.m_teams) {
+        if (!take(t.redThrees) || !std::all_of(t.redThrees.begin(), t.redThrees.end(), isRedThree))
+            return false;
+        for (const Meld& m : t.melds) {
+            if (!take(m.cards) || !meldHoldsItsRank(m))
+                return false;
+        }
+        // Scores are summed into each other; see kScoreLimit.
+        if (t.score < -kScoreLimit || t.score > kScoreLimit || t.handScore < -kScoreLimit
+            || t.handScore > kScoreLimit)
+            return false;
+    }
+    for (const int req : e.m_openReq) {
+        if (req < -kRuleLimit || req > kRuleLimit)
+            return false;
+    }
 
     const std::mt19937 rng = m_rng; // keep this engine's own shuffle sequence
     *this = e;
@@ -794,7 +881,7 @@ void Engine::dealFrom(std::vector<Card> stock)
     }
 
     m_stock = std::move(stock);
-    // plausiblePack bounds handSize on the way in, so this cannot fire from a
+    // plausibleRules bounds handSize on the way in, so this cannot fire from a
     // save; it is here because the pop below has no bound of its own and a
     // caller supplying its own stock (newGameFromStock) can be short.
     if (int(m_stock.size()) < kSeats * m_rules.handSize)

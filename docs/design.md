@@ -555,7 +555,7 @@ instead would need a second copy of each, free to drift. Each move is matched
 against `legalMoves()` on the way back in, so the file supplies from/to/promotion
 and the generator supplies the castling and en-passant flags — a save that is
 not a game this build would play is refused rather than half-loaded. Canasta
-cannot do this (it has no move log, so its engine serialises directly), which is
+cannot do this (it has no move log, so its engine serialises directly, and its load checks each card against the pack), which is
 why the two look different; prefer Chess's shape when a game offers the choice.
 
 **A game with no move log saves the table, and then the PACK is what re-checks

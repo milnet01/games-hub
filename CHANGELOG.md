@@ -192,6 +192,7 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   Sudoku refuses a puzzle with a second solution, or pencil marks under a digit.
   Reversi, Draughts and Chess refuse an empty centre square, an uncrowned man on its crowning row, and a level the game does not have.
   Hearts refuses a turn on a seat with no card to play, and a full trick saved before it was collected is now collected.
+  Canasta checks every card against the pack and bounds its rule numbers and scores. Its saves now carry their own layout, so a future rule cannot misread them; saves from older builds still load, but older builds cannot read the new ones.
 
 - **Undo no longer counts the same win twice** (GHUB-0286)
   In Chess and Draughts, undoing a won game and winning it again added a
