@@ -1,6 +1,7 @@
 #include "snakeboard.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <vector>
 
 void SnakeBoard::newGame()

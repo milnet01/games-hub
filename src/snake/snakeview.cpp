@@ -12,6 +12,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 // A function for the reason scores.h's own key helpers are: nothing is built
