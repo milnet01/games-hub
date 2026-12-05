@@ -845,3 +845,14 @@ void PyramidView::keyPressEvent(QKeyEvent* event)
     }
     update();
 }
+
+void PyramidView::resizeEvent(QResizeEvent* event)
+{
+    // Only once on screen: the size a hidden page is given before it is shown
+    // is not a layout anybody watched the cards leave.
+    if (isVisible() && !m_flights.empty()) {
+        clearFlights();
+        update();
+    }
+    GameView::resizeEvent(event);
+}

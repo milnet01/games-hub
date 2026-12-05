@@ -184,6 +184,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Solitaire games: small fixes** (GHUB-0302)
+  Resizing the window while cards are flying now lands them in place
+  instead of sending them to where the piles used to be (Klondike,
+  Spider, FreeCell, Pyramid). In a long game, picking a card up and
+  putting it back no longer loses your oldest Undo step (Klondike,
+  Spider, FreeCell). Klondike no longer plays the deal sound when the
+  stock and the waste are both empty.
+
 - **Hearts: a game won while you were on another page still counts** (GHUB-0299)
   If the last hand finished while the hub showed another game and the app
   was then closed, the win never reached your best score. It is now

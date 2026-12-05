@@ -11278,6 +11278,79 @@ void twistySavesReplayAndRefuse()
 
 } // namespace
 
+
+// GHUB-0302 (solitaire-10). At the history cap, a lift trimmed the oldest
+// undo step to make room for its own snapshot, and putting the cards back
+// dropped that snapshot -- so every pick-up-and-put-back lost a real step.
+// The cap is file-local, so each check fills the history until it stops
+// growing.
+void solitaireHistoryCapSurvivesAPutBack()
+{
+    {
+        std::vector<Card> pack = makeDeck(1, 4);
+        std::array<std::vector<Card>, FC::kColumns> columns;
+        for (std::size_t i = 0; i < pack.size(); ++i) {
+            pack[i].faceUp = true;
+            columns[i % FC::kColumns].push_back(pack[i]);
+        }
+        FC table;
+        check(table.restore(columns, {}, {}, 0), "freecell cap: a dealt table loads");
+        std::vector<Card> run = table.lift(FC::PileKind::Column, 0, int(columns[0].size()) - 1);
+        check(table.dropOnCell(run, 0), "freecell cap: a card goes to a cell");
+        int cell = 0;
+        for (int i = 0; i < 1000; ++i) {
+            run = table.lift(FC::PileKind::Cell, cell, 0);
+            table.dropOnCell(run, 1 - cell);
+            cell = 1 - cell;
+        }
+        const std::size_t full = table.undoDepth();
+        run = table.lift(FC::PileKind::Cell, cell, 0);
+        table.putBack(FC::PileKind::Cell, cell, run);
+        check(table.undoDepth() == full,
+              "freecell cap: at the cap, picking a card up and putting it back keeps every step");
+    }
+    {
+        KT table;
+        for (int i = 0; i < 1000; ++i)
+            table.dealFromStock();
+        if (table.waste().empty())
+            table.dealFromStock();
+        const std::size_t full = table.undoDepth();
+        check(!table.lift(KT::PileKind::Waste, 0, int(table.waste().size()) - 1).empty(),
+              "klondike cap: the waste's top lifts");
+        table.putBack();
+        check(table.undoDepth() == full,
+              "klondike cap: at the cap, picking a card up and putting it back keeps every step");
+    }
+    {
+        ST fresh;
+        std::array<std::vector<Card>, ST::kColumns> columns = fresh.columns();
+        for (const int empty : { 8, 9 }) {
+            for (Card c : columns[std::size_t(empty)]) {
+                c.faceUp = true;
+                columns[0].push_back(c);
+            }
+            columns[std::size_t(empty)].clear();
+        }
+        ST table;
+        check(table.restore(columns, fresh.stock(), fresh.suits(), 0, 0),
+              "spider cap: two empty columns is a position");
+        int at = 0;
+        int to = 8;
+        for (int i = 0; i < 1000; ++i) {
+            table.lift(at, int(table.columns()[std::size_t(at)].size()) - 1);
+            table.dropOn(to);
+            at = to;
+            to = to == 8 ? 9 : 8;
+        }
+        const std::size_t full = table.undoDepth();
+        table.lift(at, int(table.columns()[std::size_t(at)].size()) - 1);
+        table.putBack();
+        check(table.undoDepth() == full,
+              "spider cap: at the cap, picking a card up and putting it back keeps every step");
+    }
+}
+
 int main()
 {
     section("Reversi");
@@ -11503,6 +11576,7 @@ int main()
     spiderHarvestsAFullRun();
     spiderRowNeedsEveryColumnOccupied();
     spiderNoRowWhileARunIsHeld();
+    solitaireHistoryCapSurvivesAPutBack();
     spiderDealtRowSaysWhichRunsItFinished();
     spiderPlaysOutWithoutLosingACard();
 

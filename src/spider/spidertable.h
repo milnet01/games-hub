@@ -6,6 +6,7 @@
 
 #include <array>
 #include <deque>
+#include <optional>
 #include <random>
 #include <vector>
 
@@ -108,6 +109,9 @@ private:
     int m_heldFrom = -1;
 
     std::deque<Snapshot> m_history;
+    // The oldest step the last pushUndo() trimmed at the cap, for dropUndo()
+    // to restore when that push is taken back.
+    std::optional<Snapshot> m_trimmed;
     std::mt19937 m_rng { dealSeed() };
     int m_suits = 1;
     int m_completed = 0;

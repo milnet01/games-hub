@@ -105,14 +105,25 @@ bool KlondikeTable::canLift(PileKind kind, int index, int from) const
 void KlondikeTable::pushUndo()
 {
     m_history.push_back({ m_stock, m_waste, m_foundations, m_tableau, m_score });
-    if (m_history.size() > kMaxHistory)
+    // The step the cap pushes out is kept until the next push, so a lift that
+    // is put back can return it (GHUB-0302).
+    m_trimmed.reset();
+    if (m_history.size() > kMaxHistory) {
+        m_trimmed = std::move(m_history.front());
         m_history.pop_front();
+    }
 }
 
 void KlondikeTable::dropUndo()
 {
     if (!m_history.empty())
         m_history.pop_back();
+    // A lift at the cap pushed the oldest step out; nothing happened, so it
+    // goes back (GHUB-0302).
+    if (m_trimmed) {
+        m_history.push_front(std::move(*m_trimmed));
+        m_trimmed.reset();
+    }
 }
 
 std::vector<Card> KlondikeTable::lift(PileKind kind, int index, int from)

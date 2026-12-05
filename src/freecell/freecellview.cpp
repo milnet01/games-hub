@@ -241,6 +241,12 @@ bool FreeCellView::restoreState(const QByteArray& blob)
     if (!m_table.restore(columns, cells, foundations, int(moves)))
         return false;
 
+    // A dealt card in the air would land on an address that now means
+    // nothing, as Spider, Klondike and Pyramid already clear (GHUB-0302).
+    m_flights.clear();
+    if (m_flightTimer != nullptr)
+        m_flightTimer->stop();
+
     m_drag.clear();
     m_dragging = false;
     m_pressValid = false;
@@ -1012,4 +1018,17 @@ void FreeCellView::keyPressEvent(QKeyEvent* event)
 
     clampCursor();
     update();
+}
+
+void FreeCellView::resizeEvent(QResizeEvent* event)
+{
+    // Only once on screen: the size a hidden page is given before it is shown
+    // is not a layout anybody watched the cards leave.
+    if (isVisible() && !m_flights.empty()) {
+        m_flights.clear();
+        if (m_flightTimer != nullptr)
+            m_flightTimer->stop();
+        update();
+    }
+    GameView::resizeEvent(event);
 }

@@ -4243,6 +4243,116 @@ void canastaRestoreChecksTheTarget()
     check(!loads(blobWith(4000)), "canasta target: and one playing to a target the toolbar lacks");
 }
 
+// ---- solitaireSmallFixes (GHUB-0302) ----
+//
+// solitaire-06: a resize landed no flight, so cards flew to where the piles
+// used to be. solitaire-09: FreeCell's restore left the old deal flying.
+// solitaire-30:
+// Klondike's exhausted stock over an empty waste still played the deal sound.
+namespace {
+template <typename View>
+void flightsLandOnResize(const char* name)
+{
+    View view;
+    view.resize(900, 640);
+    view.show();
+    pump(20);
+    for (QAction* a : view.gameActions())
+        if (a->text().startsWith(QStringLiteral("New"))) {
+            a->trigger();
+            break;
+        }
+    const bool flying = view.flightsInTheAir() > 0;
+    view.resize(1100, 760);
+    pump(20);
+    check(flying && view.flightsInTheAir() == 0,
+          qPrintable(QStringLiteral("%1: a resize lands the cards in flight").arg(QLatin1String(name))));
+}
+
+QByteArray freecellBlob(const std::array<std::vector<Card>, FreeCellView::kColumns>& columns)
+{
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    out << quint32(1) << qint32(0);
+    for (const auto& column : columns)
+        cardcodec::writePile(out, column);
+    for (int i = 0; i < FreeCellView::kCells + 4; ++i)
+        cardcodec::writePile(out, {});
+    return blob;
+}
+} // namespace
+
+void solitaireSmallFixes()
+{
+    flightsLandOnResize<SpiderView>("spider");
+    flightsLandOnResize<KlondikeView>("klondike");
+    flightsLandOnResize<FreeCellView>("freecell");
+    flightsLandOnResize<PyramidView>("pyramid");
+
+    // A king with the ace of hearts on it in column 0, where the cursor opens.
+    std::vector<Card> deck = makeDeck(1, 4);
+    const auto take = [&deck](int rank, Suit suit) {
+        const auto it = std::find_if(deck.begin(), deck.end(), [&](const Card& c) {
+            return c.rank == rank && c.suit == suit;
+        });
+        Card c = *it;
+        deck.erase(it);
+        c.faceUp = true;
+        return c;
+    };
+    std::array<std::vector<Card>, FreeCellView::kColumns> columns;
+    columns[0] = { take(kKing, Suit::Spades), take(kAce, Suit::Hearts) };
+    for (std::size_t i = 0; i < deck.size(); ++i) {
+        deck[i].faceUp = true;
+        columns[1 + i % (FreeCellView::kColumns - 1)].push_back(deck[i]);
+    }
+    {
+        FreeCellView freecell;
+        freecell.resize(900, 640);
+        freecell.show();
+        pump(20);
+        for (QAction* a : freecell.gameActions())
+            if (a->text().startsWith(QStringLiteral("New"))) {
+                a->trigger();
+                break;
+            }
+        const bool flying = freecell.flightsInTheAir() > 0;
+        check(freecell.restoreState(freecellBlob(columns)) && flying
+                  && freecell.flightsInTheAir() == 0,
+              "freecell: a restore lands the deal that was in flight");
+    }
+    {
+        // Every card home but the kings, so the stock and the waste are empty.
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(1) << qint32(1) << qint32(0);
+        cardcodec::writePile(out, {});
+        cardcodec::writePile(out, {});
+        const Suit suits[] = { Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades };
+        for (const Suit s : suits) {
+            std::vector<Card> pile;
+            for (int rank = kAce; rank < kKing; ++rank)
+                pile.push_back(Card { s, rank, true });
+            cardcodec::writePile(out, pile);
+        }
+        for (const Suit s : suits)
+            cardcodec::writePile(out, { Card { s, kKing, true } });
+        for (int col = 4; col < 7; ++col)
+            cardcodec::writePile(out, {});
+        KlondikeView klondike;
+        klondike.resize(820, 620);
+        klondike.show();
+        pump(20);
+        check(klondike.restoreState(blob), "klondike empty stock: the table loads");
+        Sound::instance().play(QString::fromLatin1(Sound::kCoin));
+        pressKey(&klondike, Qt::Key_Space);   // the cursor opens on the stock
+        check(Sound::instance().lastRequested() == QLatin1String(Sound::kCoin),
+              "klondike empty stock: a click on it with the waste empty makes no deal sound");
+    }
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -11156,6 +11266,7 @@ int main(int argc, char* argv[])
     spiderDealFliesFaceDown();
     heartsRecordsAWinWhileHidden();
     canastaRestoreChecksTheTarget();
+    solitaireSmallFixes();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;

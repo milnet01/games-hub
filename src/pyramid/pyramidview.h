@@ -55,6 +55,9 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    // Lands every card in flight: each carries the absolute place it was
+    // aimed at, which a new layout moves (GHUB-0302).
+    void resizeEvent(QResizeEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     QSize sizeHint() const override { return { 860, 640 }; }

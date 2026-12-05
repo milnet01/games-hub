@@ -464,6 +464,10 @@ void KlondikeView::dealFromStock()
     // The last draw's cards land first, so the waste's top is never a card
     // still on its way there.
     landHiddenCards();
+    // Nothing to turn and nothing to recycle: no move, so no deal sound
+    // (GHUB-0302).
+    if (m_table.stock().empty() && m_table.waste().empty())
+        return;
     const bool recycling = m_table.stock().empty();
     const std::size_t wasteBefore = m_table.waste().size();
     m_table.dealFromStock();
@@ -1158,4 +1162,17 @@ void KlondikeView::applyLegibility(bool enabled)
     // every rect on the surface moves.
     settleForChange();
     GameView::applyLegibility(enabled);
+}
+
+void KlondikeView::resizeEvent(QResizeEvent* event)
+{
+    // Only once on screen: the size a hidden page is given before it is shown
+    // is not a layout anybody watched the cards leave.
+    if (isVisible() && !m_flights.empty()) {
+        m_flights.clear();
+        if (m_flightTimer != nullptr)
+            m_flightTimer->stop();
+        update();
+    }
+    GameView::resizeEvent(event);
 }

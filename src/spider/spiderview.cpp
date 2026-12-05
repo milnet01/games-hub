@@ -1077,3 +1077,16 @@ void SpiderView::applyLegibility(bool enabled)
     settleForChange();
     GameView::applyLegibility(enabled);
 }
+
+void SpiderView::resizeEvent(QResizeEvent* event)
+{
+    // Only once on screen: the size a hidden page is given before it is shown
+    // is not a layout anybody watched the cards leave.
+    if (isVisible() && !m_flights.empty()) {
+        m_flights.clear();
+        if (m_flightTimer != nullptr)
+            m_flightTimer->stop();
+        update();
+    }
+    GameView::resizeEvent(event);
+}

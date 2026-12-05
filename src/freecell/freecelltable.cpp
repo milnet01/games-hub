@@ -123,14 +123,25 @@ bool FreeCellTable::canPlaceOnFoundation(const Card& moving, int foundation) con
 void FreeCellTable::pushUndo()
 {
     m_history.push_back({ m_columns, m_cells, m_foundations, m_moves });
-    if (m_history.size() > kMaxHistory)
+    // The step the cap pushes out is kept until the next push, so a lift that
+    // is put back can return it (GHUB-0302).
+    m_trimmed.reset();
+    if (m_history.size() > kMaxHistory) {
+        m_trimmed = std::move(m_history.front());
         m_history.pop_front();
+    }
 }
 
 void FreeCellTable::dropUndo()
 {
     if (!m_history.empty())
         m_history.pop_back();
+    // A lift at the cap pushed the oldest step out; nothing happened, so it
+    // goes back (GHUB-0302).
+    if (m_trimmed) {
+        m_history.push_front(std::move(*m_trimmed));
+        m_trimmed.reset();
+    }
 }
 
 std::vector<Card> FreeCellTable::lift(PileKind kind, int index, int from)
