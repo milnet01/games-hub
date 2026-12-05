@@ -4116,6 +4116,46 @@ void canastaSaysWhyAMoveIsOutOfTurn()
     canasta.deactivate();
 }
 
+// ---- spiderDealFliesFaceDown (GHUB-0297) ----
+//
+// solitaire-03. Every card in flight was painted face up, so the opening deal
+// showed the cards it was dealing face down. Measured as card-face white: the
+// settled table shows ten faces (each column's last card); mid-deal only the
+// face-up cards may show theirs.
+namespace {
+int whitePixels(const QImage& image)
+{
+    int n = 0;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < image.width(); ++x) {
+            const QRgb c = image.pixel(x, y);
+            if (qRed(c) > 235 && qGreen(c) > 235 && qBlue(c) > 235)
+                ++n;
+        }
+    return n;
+}
+} // namespace
+
+void spiderDealFliesFaceDown()
+{
+    SpiderView spider;
+    spider.resize(900, 640);
+    spider.show();
+    pump(20);
+    for (QAction* a : spider.gameActions())
+        if (a->text() == QStringLiteral("New Deal"))
+            a->trigger();
+    pump(400);
+    check(spider.hasPendingAnimation(), "spider deal: cards are still in flight");
+    const int midDeal = whitePixels(renderOf(&spider));
+    for (int i = 0; i < 300 && spider.hasPendingAnimation(); ++i)
+        pump(20);
+    const int settled = whitePixels(renderOf(&spider));
+    std::printf("      spider deal: face white mid-deal %d, settled %d\n", midDeal, settled);
+    check(settled > 0 && midDeal * 3 < settled,
+          "spider deal: the cards dealt face down fly face down");
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -11026,6 +11066,7 @@ int main(int argc, char* argv[])
     heartsHoldHandComputerLeadsAfterTheDeal();
     spiderDealRowPutsTheHeldRunBack();
     canastaSaysWhyAMoveIsOutOfTurn();
+    spiderDealFliesFaceDown();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;

@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Spider: the deal no longer shows the hidden cards** (GHUB-0297)
+  Every card flying out in the opening deal was drawn face up, so the
+  cards that land face down could be read on the way. They now fly face
+  down.
+
 - **Canasta: the table says why a move is out of turn** (GHUB-0296)
   Trying to meld or throw before drawing, or to draw a second time, did
   nothing at all. The table now says "Draw first" or "You have already

@@ -522,7 +522,12 @@ void SpiderView::paintEvent(QPaintEvent*)
         if (f.delay > f.appearsWithin)
             continue;
         const QPointF at = cardflight::positionOf(f);
-        CardArt::paintFace(p, QRectF(at, QSizeF(cardWidth(), cardHeight())), f.card);
+        // A card dealt face down flies face down (GHUB-0297).
+        const QRectF r(at, QSizeF(cardWidth(), cardHeight()));
+        if (f.card.faceUp)
+            CardArt::paintFace(p, r, f.card);
+        else
+            CardArt::paintBack(p, r);
     }
 
     if (m_dragging && !m_drag.empty()) {
