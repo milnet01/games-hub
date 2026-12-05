@@ -2014,7 +2014,14 @@ void CanastaView::humanDraw()
     // flight carries a destination captured when it left. GHUB-0153.
     if (animating())
         return;
-    if (m_engine.phase() != ca::Engine::Phase::Draw || m_engine.currentSeat() != 0)
+    if (m_engine.currentSeat() != 0)
+        return;
+    // Said on the table rather than refused in silence (GHUB-0296).
+    if (m_engine.phase() == ca::Engine::Phase::Play) {
+        announce(tr("You have already drawn this turn."));
+        return;
+    }
+    if (m_engine.phase() != ca::Engine::Phase::Draw)
         return;
 
     const std::vector<Card> before = m_engine.hand(0);
@@ -2041,7 +2048,14 @@ void CanastaView::humanTakePile()
     // flight carries a destination captured when it left. GHUB-0153.
     if (animating())
         return;
-    if (m_engine.phase() != ca::Engine::Phase::Draw || m_engine.currentSeat() != 0)
+    if (m_engine.currentSeat() != 0)
+        return;
+    // Said on the table rather than refused in silence (GHUB-0296).
+    if (m_engine.phase() == ca::Engine::Phase::Play) {
+        announce(tr("You have already drawn this turn."));
+        return;
+    }
+    if (m_engine.phase() != ca::Engine::Phase::Draw)
         return;
 
     const std::vector<Card> lay = selectedCards();
@@ -2084,7 +2098,14 @@ void CanastaView::humanMeld(int targetRank)
     // flight carries a destination captured when it left. GHUB-0153.
     if (animating())
         return;
-    if (m_engine.phase() != ca::Engine::Phase::Play || m_engine.currentSeat() != 0)
+    if (m_engine.currentSeat() != 0)
+        return;
+    // Said on the table rather than refused in silence (GHUB-0296).
+    if (m_engine.phase() == ca::Engine::Phase::Draw) {
+        announce(tr("Draw first — melding comes after the draw."));
+        return;
+    }
+    if (m_engine.phase() != ca::Engine::Phase::Play)
         return;
     const std::vector<Card> cards = selectedCards();
     if (cards.empty()) {
@@ -2122,7 +2143,14 @@ void CanastaView::humanDiscard()
     // flight carries a destination captured when it left. GHUB-0153.
     if (animating())
         return;
-    if (m_engine.phase() != ca::Engine::Phase::Play || m_engine.currentSeat() != 0)
+    if (m_engine.currentSeat() != 0)
+        return;
+    // Said on the table rather than refused in silence (GHUB-0296).
+    if (m_engine.phase() == ca::Engine::Phase::Draw) {
+        announce(tr("Draw first — you throw a card away at the end of your turn."));
+        return;
+    }
+    if (m_engine.phase() != ca::Engine::Phase::Play)
         return;
     if (m_selected.size() != 1) {
         announce(tr("Pick exactly one card to throw away."));

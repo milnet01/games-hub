@@ -4060,6 +4060,62 @@ void spiderDealRowPutsTheHeldRunBack()
           "spider deal while held: and undoing the row gives back the opening deal");
 }
 
+// ---- canastaSaysWhyAMoveIsOutOfTurn (GHUB-0296) ----
+//
+// canasta-view-03. Melding before the draw and drawing a second time were
+// refused with nothing on the table to say why.
+void canastaSaysWhyAMoveIsOutOfTurn()
+{
+    const auto engineOf = [](const CanastaView& view) {
+        canasta::Engine engine;
+        QDataStream in(view.saveState());
+        in.setVersion(QDataStream::Qt_6_0);
+        quint32 version = 0;
+        qint32 engineTail = 0;
+        qint32 viewFields = 0;
+        in >> version >> engineTail >> viewFields;
+        engine.load(in, engineTail);
+        return engine;
+    };
+    const auto settle = [](CanastaView& view) {
+        for (int i = 0; i < 80 && view.hasPendingAnimation(); ++i)
+            pump(50);
+    };
+
+    CanastaView canasta;
+    canasta.resize(1400, 760);
+    bool yourDraw = false;
+    for (int turn = 0; turn < 600 && !yourDraw; ++turn) {
+        canasta.advanceForShot(1);
+        const canasta::Engine e = engineOf(canasta);
+        if (e.phase() == canasta::Engine::Phase::GameOver)
+            break;
+        yourDraw = e.phase() == canasta::Engine::Phase::Draw && e.currentSeat() == 0;
+    }
+    check(yourDraw, "canasta out of turn: play reaches your draw");
+    settle(canasta);
+
+    pressKey(&canasta, Qt::Key_Return);
+    check(canasta.lastStatus().contains(QStringLiteral("Draw first")),
+          "canasta out of turn: melding before the draw says to draw first");
+
+    for (int i = 0; i < 3; ++i)
+        pressKey(&canasta, Qt::Key_Down);
+    pressKey(&canasta, Qt::Key_Up);
+    pressKey(&canasta, Qt::Key_Up);
+    for (int i = 0; i < 5; ++i)
+        pressKey(&canasta, Qt::Key_Left);
+    const std::size_t before = engineOf(canasta).hand(0).size();
+    pressKey(&canasta, Qt::Key_Space);
+    check(engineOf(canasta).hand(0).size() == before + 1, "canasta out of turn: Space on the stock draws");
+    settle(canasta);
+    pressKey(&canasta, Qt::Key_Space);
+    check(engineOf(canasta).hand(0).size() == before + 1
+              && canasta.lastStatus().contains(QStringLiteral("already drawn")),
+          "canasta out of turn: a second draw says you have already drawn");
+    canasta.deactivate();
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -8443,13 +8499,12 @@ int main(int argc, char* argv[])
                       "canasta: taking a throw back takes the computers' replies with it");
             }
 
-            // Drawing from the stock has to move the game on.
+            // The undo above left the turn after its draw, so a click on the
+            // stock here would be a second draw, which the table now refuses
+            // out loud (GHUB-0296) -- and the panel check below needs a quiet
+            // table. The draw itself is "drawing moves the game on" above.
             const QPointF stock(canasta.width() * 0.5 - 60.0, canasta.height() * 0.47);
             const QPointF pile(canasta.width() * 0.5 + 60.0, canasta.height() * 0.47);
-            clickAt(&canasta, stock, Qt::LeftButton);
-            settle(&canasta, 20000);
-            check(status.contains(QStringLiteral("throw")) || !status.isEmpty(),
-                  "canasta: the game responds to a draw");
 
             // ---- GHUB-0040: a refused move says why ON THE TABLE ----
             // The status bar still carries the sentence, but the owner never
@@ -10970,6 +11025,7 @@ int main(int argc, char* argv[])
     canastaTakesTheKeyboard();
     heartsHoldHandComputerLeadsAfterTheDeal();
     spiderDealRowPutsTheHeldRunBack();
+    canastaSaysWhyAMoveIsOutOfTurn();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;

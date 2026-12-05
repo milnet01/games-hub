@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Canasta: the table says why a move is out of turn** (GHUB-0296)
+  Trying to meld or throw before drawing, or to draw a second time, did
+  nothing at all. The table now says "Draw first" or "You have already
+  drawn this turn".
+
 - **Canasta: the computer no longer spoils a natural canasta with a wild card** (GHUB-0295)
   When the computer's own natural cards were about to finish a canasta,
   it added a wild card as well, turning a 500-point natural canasta into
