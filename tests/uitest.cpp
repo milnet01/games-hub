@@ -3768,6 +3768,29 @@ void twistyTurnsByDragAndKey()
     QSettings().remove(QStringLiteral("twisty"));
 }
 
+// GHUB-0283 (puzzles-arcade-04). A stuck 2048 board is a finished game, and
+// saveState() writes nothing for one; restoring it left a board that never
+// showed its end, since only a push checks for one.
+void twenty48RefusesAStuckSave()
+{
+    const auto blobOf = [](const std::array<int, 16>& cells) {
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(1) << qint32(0) << false;
+        for (int v : cells)
+            out << qint32(v);
+        return blob;
+    };
+    std::array<int, 16> stuck {};
+    for (int i = 0; i < 16; ++i)
+        stuck[std::size_t(i)] = ((i / 4 + i % 4) % 2 == 0) ? 2 : 4;
+    Twenty48View view;
+    check(!view.restoreState(blobOf(stuck)), "2048 restore: a full board with no move left is refused");
+    stuck[5] = 0;
+    check(view.restoreState(blobOf(stuck)), "2048 restore: the same board with a space in it loads");
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -10657,6 +10680,10 @@ int main(int argc, char* argv[])
 #endif
 
     pinDealSeed(20260929);
+    // GHUB-0283's restore checks. Here rather than beside the other save
+    // checks because each builds games, and so draws deal seeds that the
+    // deal-sensitive Canasta play check above was tuned without.
+    twenty48RefusesAStuckSave();
     canastaTakesTheKeyboard();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");

@@ -360,6 +360,12 @@ bool Twenty48View::restoreState(const QByteArray& blob)
     // whatever follows is silently ignored (GHUB-0160).
     if (!in.atEnd())
         return false;
+    // A stuck board is a finished game: saveState() writes nothing for one,
+    // and restoring it left a board that never ended, since only a push checks.
+    // Tried on a board of its own, so a refusal leaves this game alone.
+    Twenty48Board probe;
+    if (!probe.restore(cells, score, reachedTarget) || !probe.canMove())
+        return false;
     if (!m_board.restore(cells, score, reachedTarget))
         return false;
 

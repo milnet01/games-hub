@@ -575,7 +575,7 @@ the last of them out: the mine count must match the level and
 the numbers are recomputed rather than read, a Reversi board must hold at least
 the opening four discs, a draughts piece may not stand on a light square, a
 Sudoku solution must be a completed grid that every clue agrees with, and
-every 2048 tile must be a power of two. **A drag is the other half:** a run
+every 2048 tile must be a power of two (and the view refuses a stuck board). **A drag is the other half:** a run
 lifted in mid-drag has been erased from its pile and lives in `m_drag` until it
 is dropped, so each `saveState()` writes it back onto the pile it came from —
 otherwise closing the window with a card in hand loses it, and the pack check
