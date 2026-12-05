@@ -300,6 +300,27 @@ bool KlondikeTable::restore(const std::vector<Card>& stock, const std::vector<Ca
         }
     }
 
+    // A foundation climbs from the Ace in one suit, and a face-up run descends
+    // by one in alternating colours. Play makes nothing else, and a foundation
+    // of [2H, AH] would leave every other heart with nowhere to go.
+    for (const std::vector<Card>& foundation : foundations) {
+        for (std::size_t i = 0; i < foundation.size(); ++i) {
+            const Card& c = foundation[i];
+            if (!c.faceUp || c.rank != int(i) + kAce || c.suit != foundation.front().suit)
+                return false;
+        }
+    }
+    for (const std::vector<Card>& column : tableau) {
+        for (std::size_t i = 1; i < column.size(); ++i) {
+            const Card& below = column[i - 1];
+            const Card& c = column[i];
+            if (!below.faceUp)
+                continue;
+            if (isRed(c) == isRed(below) || c.rank != below.rank - 1)
+                return false;
+        }
+    }
+
     // The stock is face down and the waste face up, which every hit test and
     // every draw assumes.
     for (const Card& c : stock) {

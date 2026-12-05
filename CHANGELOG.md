@@ -187,6 +187,7 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 - **A damaged save is refused rather than resumed into a game that cannot go on** (GHUB-0283)
   A save is now checked for what it holds, not just how much.
   Spider refuses a stock that is not whole rows of ten.
+  Klondike refuses foundations or face-up runs out of order.
 
 - **Undo no longer counts the same win twice** (GHUB-0286)
   In Chess and Draughts, undoing a won game and winning it again added a

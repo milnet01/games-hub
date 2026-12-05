@@ -1252,10 +1252,25 @@ void aBuiltFreeCellColumnStaysReachable()
 // tightens.
 void aBuiltKlondikeColumnStaysReachable()
 {
-    constexpr int kLong = 20;
+    // The longest column play can build: the six face-down cards of the last
+    // column dealt, under a full run from King to Ace. restore() refuses a
+    // face-up run that does not descend in alternating colours, so a longer
+    // column is not one the game can reach.
+    constexpr int kDown = 6;
+    constexpr int kLong = kDown + 13;
     std::vector<Card> deck = makeDeck(1, 4);
-    for (Card& c : deck)
+    std::vector<Card> run;
+    for (int rank = kKing; rank >= kAce; --rank) {
+        const Suit suit = (rank % 2 == 0) ? Suit::Hearts : Suit::Spades;
+        const auto it = std::find_if(deck.begin(), deck.end(), [&](const Card& c) {
+            return c.suit == suit && c.rank == rank;
+        });
+        Card c = *it;
+        deck.erase(it);
         c.faceUp = true;
+        run.push_back(c);
+    }
+    deck.insert(deck.begin() + kDown, run.begin(), run.end());
 
     QByteArray blob;
     QDataStream out(&blob, QIODevice::WriteOnly);
@@ -1264,6 +1279,8 @@ void aBuiltKlondikeColumnStaysReachable()
     // Everything not in the long column goes to the stock, which keeps the
     // other six tableau piles out of the measurement entirely.
     std::vector<Card> longColumn(deck.begin(), deck.begin() + kLong);
+    for (int i = 0; i < kDown; ++i)
+        longColumn[std::size_t(i)].faceUp = false;
     std::vector<Card> stock(deck.begin() + kLong, deck.end());
     // The stock is face down and the waste face up, which restore() checks and
     // every hit test and draw assumes.
@@ -1281,10 +1298,10 @@ void aBuiltKlondikeColumnStaysReachable()
     // Its own smallest window, which is where the budget bites hardest.
     table.resize(560, 504);
     if (!table.restoreState(blob)) {
-        check(false, "klondike: a built column of twenty loads");
+        check(false, "klondike: the longest column play can build loads");
         return;
     }
-    check(true, "klondike: a built column of twenty loads");
+    check(true, "klondike: the longest column play can build loads");
 
     const double bottom = table.deepestColumnBottom();
     const double room = table.roomForColumns();

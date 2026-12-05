@@ -562,7 +562,7 @@ why the two look different; prefer Chess's shape when a game offers the choice.
 it.** The four solitaires keep piles rather than moves, so there is nothing to
 replay against the rules. What stands in for that is `cardcodec::matchesPack` —
 Klondike and FreeCell never take a card out of play, so the whole deck must come
-back, nothing missing and nothing doubled. Spider, Pyramid and Hearts do remove
+back, nothing missing and nothing doubled, and Klondike's foundations and face-up runs in order. Spider, Pyramid and Hearts do remove
 cards (a harvested run, a matched pair, a collected trick), so they get
 `fitsPack` plus a count of their own — Spider's stock is whole rows of ten; Hearts' is that hands plus the cards on
 the table equal fifty-two less four per trick collected, without which a blob

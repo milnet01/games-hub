@@ -5740,14 +5740,16 @@ void savedGamesRefuseTheImpossible()
         std::array<std::vector<Card>, KT::kFoundations> foundations;
         std::vector<Card> pack = makeDeck(1, 4);
         for (std::size_t i = 0; i < pack.size(); ++i) {
-            pack[i].faceUp = true;
+            pack[i].faceUp = false;
             tableau[i % KT::kColumns].push_back(pack[i]);
         }
+        for (std::vector<Card>& column : tableau)
+            column.back().faceUp = true;
         KT good;
         check(good.restore({}, {}, foundations, tableau, 1, 0),
-              "klondike: an all-face-up table is one the rules could reach");
+              "klondike: face-down columns each topped by one face-up card are reachable");
 
-        tableau[0].back().faceUp = false;   // buried under the face-up cards above it
+        tableau[0].front().faceUp = true;   // face up, with face-down cards on top of it
         KT bad;
         check(!bad.restore({}, {}, foundations, tableau, 1, 0),
               "klondike: a face-down card above a face-up one is refused");
@@ -5782,8 +5784,9 @@ void klondikeRefusesMovesThatChangeNothing()
     // which is the state the third check is about. The whole pack has to come
     // back or restore() refuses the position.
     int col = 1;
+    // Face down, since face-up cards in a column must form a legal run.
     for (Card& c : pack) {
-        c.faceUp = true;
+        c.faceUp = false;
         tableau[std::size_t(col)].push_back(c);
         col = 1 + (col % (KT::kColumns - 1));
     }
@@ -5840,8 +5843,9 @@ void klondikeScoreCannotBePumped()
     // The waste's top card, a black six, fits the red seven.
     const std::vector<Card> waste = { take(Suit::Spades, 6) };
     int col = 3;
+    // Face down, since face-up cards in a column must form a legal run.
     for (Card& c : pack) {
-        c.faceUp = true;
+        c.faceUp = false;
         tableau[std::size_t(col)].push_back(c);
         col = 3 + ((col - 2) % (KT::kColumns - 3));
     }
@@ -6323,6 +6327,67 @@ void spiderRefusesAStockThatIsNotWholeRows()
     }
     check(!ST().restore(columns, stock, table.suits(), 0, 0),
           "spider restore: a stock that is not whole rows of ten is refused");
+}
+
+// GHUB-0283 (solitaire-04). A foundation is built up from the Ace in one
+// suit, and a face-up run in the tableau descends by one in alternating
+// colours. Play cannot make anything else, and a save that does is a deal
+// nobody can finish: [2H, AH] on a foundation leaves no heart a place to go.
+void klondikeRestoreChecksFoundationsAndRuns()
+{
+    std::vector<Card> pack = makeDeck(1, 4);
+    auto take = [&pack](Suit suit, int rank) {
+        const auto it = std::find_if(pack.begin(), pack.end(), [&](const Card& c) {
+            return c.suit == suit && c.rank == rank;
+        });
+        Card c = *it;
+        pack.erase(it);
+        c.faceUp = true;
+        return c;
+    };
+    const Card aceH = take(Suit::Hearts, kAce);
+    const Card twoH = take(Suit::Hearts, 2);
+    const Card twoS = take(Suit::Spades, 2);
+    const Card fiveH = take(Suit::Hearts, 5);
+    const Card fourS = take(Suit::Spades, 4);
+    const Card fourD = take(Suit::Diamonds, 4);
+
+    // Everything else face down in the stock, so only the cards under test
+    // carry a rule.
+    std::vector<Card> stock = pack;
+    for (Card& c : stock)
+        c.faceUp = false;
+
+    auto restores = [&](std::vector<Card> foundation, std::vector<Card> column) {
+        std::array<std::vector<Card>, KT::kFoundations> foundations;
+        std::array<std::vector<Card>, KT::kColumns> tableau;
+        foundations[0] = std::move(foundation);
+        tableau[0] = std::move(column);
+        std::vector<Card> rest = stock;
+        // Whatever the case leaves out goes face down at the back of the stock.
+        for (const Card& c : { aceH, twoH, twoS, fiveH, fourS, fourD }) {
+            bool used = std::find(foundations[0].begin(), foundations[0].end(), c)
+                            != foundations[0].end()
+                        || std::find(tableau[0].begin(), tableau[0].end(), c) != tableau[0].end();
+            if (!used) {
+                Card down = c;
+                down.faceUp = false;
+                rest.push_back(down);
+            }
+        }
+        return KT().restore(rest, {}, foundations, tableau, 1, 0);
+    };
+
+    check(restores({ aceH, twoH }, { fiveH, fourS }),
+          "klondike restore: an Ace-up foundation and an alternating run are taken back");
+    check(!restores({ twoH, aceH }, {}),
+          "klondike restore: a foundation out of order is refused");
+    check(!restores({ aceH, twoS }, {}),
+          "klondike restore: a foundation of two suits is refused");
+    check(!restores({}, { fiveH, fourD }),
+          "klondike restore: a face-up run in one colour is refused");
+    check(!restores({}, { fourS, fiveH }),
+          "klondike restore: a face-up run that climbs is refused");
 }
 
 void canastaDeckAndValues()
@@ -10707,6 +10772,7 @@ int main()
     section("Saved boards");
     savedBoardsAreRechecked();
     spiderRefusesAStockThatIsNotWholeRows();
+    klondikeRestoreChecksFoundationsAndRuns();
 
     section("Chess");
     chessMoveGeneration();
