@@ -9311,7 +9311,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 4 — card games
 
-- 📋 [GHUB-0292] **Canasta and Hearts: Hearts: on a Hold hand (every fourth hand) a computer seat holding the two of clubs never plays, because step() returns while the deal is still in the air and the single-shot time**
+- ✅ [GHUB-0292] **Canasta and Hearts: Hearts: on a Hold hand (every fourth hand) a computer seat holding the two of clubs never plays, because step() returns while the deal is still in the air and the single-shot time**
   Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
   canasta-core-hearts-01.
   Where: src/hearts/heartsview.cpp:284, src/hearts/heartsview.cpp:84,
@@ -9324,11 +9324,13 @@ type. The review reports stay on the reviewing machine.
   the deal (about 3.5 s), assert the trick is non-empty / current seat
   advanced. Fails before (stays on the computer's turn), passes after.
   Selftest cannot reach it (view-only).
+  Shipped 2026-12-05 in ec7a531. Red then green: uitest
+  heartsHoldHandComputerLeadsAfterTheDeal.
   **Layman:** Hearts: on a Hold hand (every fourth hand) a computer seat holding the two of clubs never plays, because step() returns while the deal is still in the air and the single-shot timer is never restarted.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0293] **Solitaire games: Klondike: dragging a foundation card and dropping it back on the same foundation scores +10 again, endlessly.**
+- ✅ [GHUB-0293] **Solitaire games: Klondike: dragging a foundation card and dropping it back on the same foundation scores +10 again, endlessly.**
   Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
   solitaire-01.
   Where: src/klondike/klondiketable.cpp:154-163,
@@ -9341,11 +9343,13 @@ type. The review reports stay on the reviewing machine.
   same foundation; before the fix it returns true and score rises by
   kScoreToFoundation, after it returns false (then putBack leaves score
   and undo depth unchanged).
+  Shipped 2026-12-05 in 6d39619. Red then green: selftest
+  klondikeFoundationCardCannotScoreTwice.
   **Layman:** Klondike: dragging a foundation card and dropping it back on the same foundation scores +10 again, endlessly.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0294] **Solitaire games: Spider: Deal Row while a run is held deals under the held cards; Undo then loses them and the save refuses itself.**
+- ✅ [GHUB-0294] **Solitaire games: Spider: Deal Row while a run is held deals under the held cards; Undo then loses them and the save refuses itself.**
   Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
   solitaire-02.
   Where: src/spider/spiderview.cpp:53,
@@ -9361,11 +9365,13 @@ type. The review reports stay on the reviewing machine.
   (before the fix it returns true and the held cards are in no pile);
   plus a uitest that lifts by click, triggers Deal Row, then undo, and
   checks saveState/restoreState round-trips.
+  Shipped 2026-12-05 in 1b699f6. Red then green: selftest
+  spiderNoRowWhileARunIsHeld, uitest spiderDealRowPutsTheHeldRunBack.
   **Layman:** Spider: Deal Row while a run is held deals under the held cards; Undo then loses them and the save refuses itself.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0295] **Canasta and Hearts: Canasta AI: the canasta-finishing pass sizes the gap from the meld as it stood before the turn, so it spends wild cards on a meld the extend pass has already completed with natura**
+- ✅ [GHUB-0295] **Canasta and Hearts: Canasta AI: the canasta-finishing pass sizes the gap from the meld as it stood before the turn, so it spends wild cards on a meld the extend pass has already completed with natura**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   canasta-core-hearts-15.
   Where: src/canasta/canastaai.cpp:828, src/canasta/canastaai.cpp:747.
@@ -9376,11 +9382,14 @@ type. The review reports stay on the reviewing machine.
   Test: selftest: team with six natural sevens down, hand with a seventh
   natural and a wild; Ai(Hard).chooseMelds must not include a wild for
   rank 7. Fails today (a wild is added).
+  Shipped 2026-12-05 in 73573ab. Red then green: selftest
+  canastaAiDoesNotSpendAWildOnANaturalCanasta (Hard, Expert). The
+  strength ladder moved; new reading in .claude/rules/tests.md.
   **Layman:** Canasta AI: the canasta-finishing pass sizes the gap from the meld as it stood before the turn, so it spends wild cards on a meld the extend pass has already completed with naturals (500-point natural canasta becomes a 300-point mixed one).
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0296] **Canasta: Phase refusals (stock after drawing, melding before drawing) return silently with no sentence on the table.**
+- ✅ [GHUB-0296] **Canasta: Phase refusals (stock after drawing, melding before drawing) return silently with no sentence on the table.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   canasta-view-03.
   Where: src/canasta/canastaview.cpp:2011,
@@ -9391,11 +9400,13 @@ type. The review reports stay on the reviewing machine.
   stray click mid-animation).
   Test: uitest: on the Draw phase press Enter with cards picked and
   check m_message/announce text is set; red before.
+  Shipped 2026-12-05 in 665b758. Red then green: uitest
+  canastaSaysWhyAMoveIsOutOfTurn.
   **Layman:** Phase refusals (stock after drawing, melding before drawing) return silently with no sentence on the table.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0297] **Solitaire games: Spider: every flying card is drawn face up, so the opening deal reveals the hidden cards.**
+- ✅ [GHUB-0297] **Solitaire games: Spider: every flying card is drawn face up, so the opening deal reveals the hidden cards.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   solitaire-03.
   Where: src/spider/spiderview.cpp:512-517,
@@ -9404,11 +9415,13 @@ type. The review reports stay on the reviewing machine.
   CardArt::paintBack, as KlondikeView does.
   Test: uitest render during launchDeal: sample a flight card region and
   compare against paintBack output (red now: the face is drawn).
+  Shipped 2026-12-05 in 11a5db9. Red then green: uitest
+  spiderDealFliesFaceDown (a pixel ratio; checked on the wintest box).
   **Layman:** Spider: every flying card is drawn face up, so the opening deal reveals the hidden cards.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0298] **Solitaire games: FreeCell: dropping a dragged card back on its own cell or foundation counts a move and keeps a useless undo step.**
+- ✅ [GHUB-0298] **Solitaire games: FreeCell: dropping a dragged card back on its own cell or foundation counts a move and keeps a useless undo step.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   solitaire-08.
   Where: src/freecell/freecelltable.cpp:165-195,
@@ -9421,11 +9434,14 @@ type. The review reports stay on the reviewing machine.
   Test: selftest: lift a cell card, dropOnCell on that cell, expect
   false and moves() unchanged (red now: true, moves+1); same for a
   foundation top.
+  Shipped 2026-12-05 in 5668e14. Red then green: selftest
+  freecellDropOnItsOwnPileIsNotAMove. The keyboard-drop check stays:
+  without it a refused drop leaves the card held.
   **Layman:** FreeCell: dropping a dragged card back on its own cell or foundation counts a move and keeps a useless undo step.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0299] **Canasta and Hearts: 2 small bugs from the December review.**
+- ✅ [GHUB-0299] **Canasta and Hearts: 2 small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - canasta-core-hearts-04 (LOW) Hearts: a win is only recorded in the
@@ -9436,29 +9452,38 @@ type. The review reports stay on the reviewing machine.
   ('took the pile') when the take failed or nothing happened, and the
   header does not say so; the view animates from the pile on that result
   — src/canasta/canastaai.cpp:546
+  Shipped 2026-12-05 in 87f2286 (Hearts win recorded at game end; uitest
+  heartsRecordsAWinWhileHidden) and e852b41 (Canasta Ai::draw result;
+  selftest canastaAiDrawSaysWhatItDid).
   **Layman:** 2 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0300] **Canasta: 1 small bugs from the December review.**
+- ✅ [GHUB-0300] **Canasta: 1 small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - canasta-view-04 (LOW) Restored target score is not validated, unlike
   loadTarget — src/canasta/canastaview.cpp:1073-1078
+  Shipped 2026-12-05 in e55be50. Red then green: uitest
+  canastaRestoreChecksTheTarget.
   **Layman:** 1 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0301] **Canasta: 1 tool-found defects from the December review.**
+- ✅ [GHUB-0301] **Canasta: 1 tool-found defects from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - canasta-view-27 (LOW) clazy and semgrep analysed this file only
   partly (error limit and parse errors) — src/canasta/canastaview.cpp:1
+  Shipped 2026-12-05 with no code change: clazy re-run on
+  canastaview.cpp with no error limit gave 11 more warnings, all style
+  or connections inside a modal dialog that cannot outlive it. Nothing
+  to fix.
   **Layman:** 1 tool-found defects from the December review.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0302] **Solitaire games: 5 small bugs from the December review.**
+- ✅ [GHUB-0302] **Solitaire games: 5 small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - solitaire-06 (LOW) Card flights are not landed when the window
@@ -9476,15 +9501,21 @@ type. The review reports stay on the reviewing machine.
   - solitaire-30 (LOW) Klondike: clicking an exhausted stock over an
   empty waste still plays the deal sound and launches no card —
   src/klondike/klondikeview.cpp:462-475
+  Shipped 2026-12-05 in dfdeb3f: four of five fixed (uitest
+  solitaireSmallFixes, selftest solitaireHistoryCapSurvivesAPutBack).
+  solitaire-11 dismissed: a real double-click ends with a release that
+  already puts the cursor back in range; its test passed before any fix.
   **Layman:** 5 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0303] **Solitaire games: 1 tool-found defects from the December review.**
+- ✅ [GHUB-0303] **Solitaire games: 1 tool-found defects from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - solitaire-34 (LOW) std::hypot used without <cmath> in
   klondikeview.cpp — src/klondike/klondikeview.cpp:705
+  Shipped 2026-12-05 in 7441aaa: an include only, no red run (nothing
+  observable changes).
   **Layman:** 1 tool-found defects from the December review.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
@@ -9577,6 +9608,10 @@ type. The review reports stay on the reviewing machine.
 
   The single pack-size weight that DOES ship is the one that was always
   there, on the unseen term, and it now carries a comment pointing here.
+  2026-12-05: left for the owner (an AI-strength change). Recommended:
+  scale only Hard's -2.5*shown and Expert's +50*countRank by pack size;
+  discardRisk already scales. Judge with a hand-built position test, not
+  the ladder alone.
   **Layman:** Handing over three cards is a nuisance; handing over fifteen can lose the hand -- so a throw should have to be safer as the pack grows.
   Kind: feature.
   Source: claude-suggestion-2026-08-24.
