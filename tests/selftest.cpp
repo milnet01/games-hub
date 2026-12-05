@@ -8550,6 +8550,24 @@ void canastaAiDoesNotSpendAWildOnANaturalCanasta()
     }
 }
 
+// GHUB-0299 (canasta-core-hearts-25). Ai::draw said "took the pile" when
+// neither the take nor the draw happened, and the view then animated a take.
+void canastaAiDrawSaysWhatItDid()
+{
+    std::array<std::vector<Card>, 4> hands;
+    hands[0] = filler(9);
+    hands[1] = filler(kKing);
+    hands[2] = filler(10);
+    hands[3] = filler(kJack);
+    ca::Engine e;
+    e.newGameFromStock(canastaStock(hands, 0, spare(), cd(Suit::Diamonds, 9)), 0);
+    check(e.drawFromStock(), "canasta: seat 1 draws, so its draw is done");
+    const std::vector<Card> pile = e.pile();
+    ca::Ai ai { ca::Level::Medium };
+    check(!ai.draw(e) && e.pile().size() == pile.size(),
+          "canasta: asked to draw again, the computer reports that it took no pile");
+}
+
 void canastaFirstCanastaIsInsurance()
 {
     check(ca::closeFirstUnderAMinus(ca::Meld { 5, std::vector<Card>(6, cd(Suit::Spades, 5)) },
@@ -11356,6 +11374,7 @@ int main()
     canastaBlackThreeTiming();
     canastaFirstCanastaIsInsurance();
     canastaAiDoesNotSpendAWildOnANaturalCanasta();
+    canastaAiDrawSaysWhatItDid();
     canastaRunsThePackDead();
     canastaFishing();
     canastaThrowCaution();

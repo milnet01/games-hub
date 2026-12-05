@@ -224,7 +224,8 @@ public:
     void seed(unsigned s) { m_rng.seed(s); }
 
     // First half of a turn: takes the pile when it is worth taking, otherwise
-    // draws. Returns true if it took the pile.
+    // draws. Returns true only if it took the pile: false when it drew from
+    // the stock, and when nothing could be done at all.
     bool draw(Engine& e);
     // Second half: lays down what it should, then discards, ending the turn.
     void playAndDiscard(Engine& e);

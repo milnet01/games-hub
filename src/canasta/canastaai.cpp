@@ -543,10 +543,9 @@ bool Ai::draw(Engine& e)
         return true;
     if (e.drawFromStock())
         return false;
-    // Neither worked: take the pile on any terms rather than stall the hand.
-    if (canTake)
-        e.takePile(take);
-    return true;
+    // Neither worked: take the pile on any terms rather than stall the hand,
+    // and say whether that happened -- the view animates a take on true.
+    return canTake && e.takePile(take);
 }
 
 std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) const
