@@ -6188,6 +6188,19 @@ void spiderRowNeedsEveryColumnOccupied()
     check(!table.canUndo(), "spider: and banks no undo for the row it did not deal");
 }
 
+// GHUB-0294 (solitaire-02). A row dealt while a run was held went under it,
+// and the held cards were in no pile when the deal's undo snapshot was taken.
+void spiderNoRowWhileARunIsHeld()
+{
+    ST table;
+    check(!table.lift(0, int(table.columns()[0].size()) - 1).empty(),
+          "spider: a fresh deal's top card lifts");
+    check(!table.canDealRow() && !table.dealRow(),
+          "spider: and no row may be dealt while it is held");
+    table.putBack();
+    check(table.canDealRow(), "spider: once it is put back the row may be dealt");
+}
+
 void spiderDealtRowSaysWhichRunsItFinished()
 {
     // A row can finish a run on its own, and the view has to know WHICH column
@@ -11386,6 +11399,7 @@ int main()
     spiderStacksByRankButMovesBySuit();
     spiderHarvestsAFullRun();
     spiderRowNeedsEveryColumnOccupied();
+    spiderNoRowWhileARunIsHeld();
     spiderDealtRowSaysWhichRunsItFinished();
     spiderPlaysOutWithoutLosingACard();
 

@@ -159,7 +159,9 @@ bool SpiderTable::harvest(int column)
 
 bool SpiderTable::canDealRow() const
 {
-    if (m_stock.empty())
+    // Not while a run is held: the row would go under it, and the deal's undo
+    // snapshot would hold the table without the held cards (GHUB-0294).
+    if (m_stock.empty() || holding())
         return false;
     for (const std::vector<Card>& col : m_columns) {
         if (col.empty())

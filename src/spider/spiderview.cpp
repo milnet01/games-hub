@@ -388,6 +388,15 @@ void SpiderView::dealRow()
     // Before anything is measured: the last row's cards land first, or this
     // row re-fans their columns under them.
     landDealtCards();
+    // A run in hand goes back first; the table refuses a row while one is
+    // held (GHUB-0294).
+    if (m_table.holding()) {
+        m_table.putBack();
+        m_drag.clear();
+        m_dragging = false;
+        m_pressValid = false;
+        m_keyHolding = false;
+    }
 
     // Where everything is BEFORE the deal. A run the row finishes is taken
     // off inside dealRow(), so afterwards it no longer exists to be measured.

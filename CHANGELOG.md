@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Spider: Deal Row while holding cards puts them back first** (GHUB-0294)
+  Dealing a row while a run was picked up dealt under it, and Undo then
+  lost the held cards and the game could no longer be saved. The run now
+  goes back to its column before the row is dealt.
+
 - **Klondike: a foundation card dropped back where it was no longer scores** (GHUB-0293)
   Dragging the top card of a foundation and letting go over the same
   foundation added ten points every time. The card now just goes back.

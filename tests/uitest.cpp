@@ -4026,6 +4026,40 @@ void heartsHoldHandComputerLeadsAfterTheDeal()
     unpinDealSeed();
 }
 
+// ---- spiderDealRowPutsTheHeldRunBack (GHUB-0294) ----
+//
+// solitaire-02. Deal Row while a run was held dealt under the held cards;
+// Undo then lost them and the save refused itself.
+void spiderDealRowPutsTheHeldRunBack()
+{
+    SpiderView spider;
+    spider.resize(900, 640);
+    spider.show();
+    for (int i = 0; i < 300 && spider.hasPendingAnimation(); ++i)
+        pump(20);
+    pressKey(&spider, Qt::Key_Space);
+    check(spider.holdingARun(), "spider deal while held: Space picks a card up");
+    QAction* deal = nullptr;
+    for (QAction* a : spider.gameActions())
+        if (a->text() == QStringLiteral("Deal Row"))
+            deal = a;
+    check(deal != nullptr, "spider deal while held: the toolbar offers Deal Row");
+    if (deal == nullptr)
+        return;
+    deal->trigger();
+    check(!spider.holdingARun(), "spider deal while held: the held card goes back first");
+    SpiderView resumed;
+    check(resumed.restoreState(spider.saveState()),
+          "spider deal while held: and the table after the deal saves and loads");
+    for (QAction* a : spider.gameActions())
+        if (a->text() == QStringLiteral("Undo"))
+            a->trigger();
+    // Undoing the row returns the untouched opening deal, which has nothing
+    // worth saving -- not a table with the held card missing from it.
+    check(!spider.holdingARun() && spider.saveState().isEmpty(),
+          "spider deal while held: and undoing the row gives back the opening deal");
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -10935,6 +10969,7 @@ int main(int argc, char* argv[])
     canastaSavesCarryTheirOwnLayout();
     canastaTakesTheKeyboard();
     heartsHoldHandComputerLeadsAfterTheDeal();
+    spiderDealRowPutsTheHeldRunBack();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;
