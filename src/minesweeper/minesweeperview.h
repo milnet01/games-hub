@@ -88,6 +88,8 @@ private:
     // nobody is looking at.
     bool m_suspended = false;
     qint64 m_elapsedMs = 0; // time banked before the current run of the clock
+    // Set when the field is won or lost: the time is banked then and stays.
+    bool m_clockStopped = false;
     qint64 elapsedMs() const;
     bool m_announced = false;
 };

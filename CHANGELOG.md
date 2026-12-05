@@ -184,6 +184,9 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Minesweeper: the clock stops when the field is won or lost** (GHUB-0309)
+  The time on the status line stays at the time the game ended.
+
 - **Pinball: the plunger no longer charges by itself after you come back** (GHUB-0309)
   Leaving the table with Space held no longer leaves the plunger pulling
   back on its own when you return.

@@ -4477,6 +4477,37 @@ void pinballLeavingDropsThePlunger()
           "pinball: coming back to the table leaves the plunger uncharged");
 }
 
+// GHUB-0309 (puzzles-arcade-07): the clock stops when the field is won or
+// lost, so the time shown later is the time the game ended on. The view is
+// never shown, so the end-of-game box never opens.
+void minesweeperClockStopsAtTheEnd()
+{
+    MinesweeperView view;
+    view.resize(700, 640);
+    QString status;
+    QObject::connect(&view, &GameView::statusChanged,
+                     [&status](const QString& s) { status = s; });
+    const auto playing = [&status] {
+        return status.isEmpty() || status.contains(QStringLiteral("Digging"))
+            || status.contains(QStringLiteral("Click anywhere"));
+    };
+    for (int row = 0; row < 40 && playing(); ++row) {
+        for (int i = 0; i < 40; ++i)
+            pressKey(&view, Qt::Key_Left);
+        for (int col = 0; col < 40 && playing(); ++col) {
+            pressKey(&view, Qt::Key_Space);
+            pressKey(&view, Qt::Key_Right);
+        }
+        pressKey(&view, Qt::Key_Down);
+    }
+    check(!playing(), "minesweeper: digging every square ends the game");
+    const QString atEnd = status;
+    pump(1200);
+    view.deactivate();
+    view.activate();
+    check(status == atEnd, "minesweeper: the clock shows the time the game ended on");
+}
+
 void solitaireSmallFixes()
 {
     flightsLandOnResize<SpiderView>("spider");
@@ -11482,6 +11513,7 @@ int main(int argc, char* argv[])
     canastaRestoreChecksTheTarget();
     solitaireSmallFixes();
     sudokuClockStopsWhenSolved();
+    minesweeperClockStopsAtTheEnd();
     pinballLeavingDropsThePlunger();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();

@@ -187,7 +187,7 @@ qint64 MinesweeperView::elapsedMs() const
 {
     if (!m_started)
         return 0;
-    return m_elapsedMs + ((m_paused || m_suspended) ? 0 : m_clock.elapsed());
+    return m_elapsedMs + ((m_paused || m_suspended || m_clockStopped) ? 0 : m_clock.elapsed());
 }
 
 void MinesweeperView::newGame(int levelIndex)
@@ -208,6 +208,7 @@ void MinesweeperView::newGame(int levelIndex)
     m_paused = false;
     m_suspended = false;
     m_elapsedMs = 0;
+    m_clockStopped = false;
     if (m_pauseAction != nullptr)
         m_pauseAction->setChecked(false);
     m_tick->stop();
@@ -278,6 +279,13 @@ void MinesweeperView::refresh()
 {
     if (!m_field)
         return;
+
+    // Every move that can end the field refreshes straight after it, so this
+    // banks the time the game ended on, whichever input ended it.
+    if (!m_clockStopped && m_field->state() != Minefield::State::Playing) {
+        m_elapsedMs = elapsedMs();
+        m_clockStopped = true;
+    }
 
     const int seconds = int(elapsedMs() / 1000);
     QString state;
@@ -646,6 +654,7 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
     m_field = std::move(field);
     m_level = level;
     m_elapsedMs = elapsed;
+    m_clockStopped = false;
     m_paused = paused;
     m_started = true;
     m_announced = false;
