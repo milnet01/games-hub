@@ -238,8 +238,8 @@ void LaneView::gameOver()
     if (m_recorded)
         return;
     m_recorded = true;
-    m_rank = RunnerView::recordScore(m_course.score());
-    m_table = RunnerView::highScores();
+    // A --shot run stores nothing (GHUB-0287).
+    m_rank = RunnerView::recordScore(m_course.score(), !m_heldForShot, &m_table);
 }
 
 bool LaneView::advanceForShot(int turns)

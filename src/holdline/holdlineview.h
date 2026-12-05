@@ -35,6 +35,8 @@ public:
     // --shot: plays `turns` seconds with the cannon flown by a simple pilot,
     // synchronously and silently, and leaves no explosion in the air.
     bool advanceForShot(int turns) override;
+    // One tick of the clock, for a test that plays a game to its end.
+    void tickForTest() { tick(); }
 
     // The saved table, best first, at most kTableSize long.
     static QList<int> highScores();
@@ -91,6 +93,8 @@ private:
     bool m_rightHeld = false;
     bool m_fireHeld = false;
 
+    // Set while advanceForShot records its game over: nothing is stored.
+    bool m_shooting = false;
     // The game over has been recorded in the table.
     bool m_recorded = false;
     // Where this game's score landed in the table, or -1.

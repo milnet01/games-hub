@@ -170,13 +170,17 @@ void HoldLineView::gameOver()
             while (table.size() > kTableSize)
                 table.removeLast();
             m_rank = at;
-            QVariantList stored;
-            for (int v : table)
-                stored.append(v);
-            QSettings().setValue(tableKey(), stored);
+            // A --shot run is not a game anyone played: it shows its rank on
+            // the panel and stores nothing (GHUB-0287).
+            if (!m_shooting) {
+                QVariantList stored;
+                for (int v : table)
+                    stored.append(v);
+                QSettings().setValue(tableKey(), stored);
+            }
         }
     }
-    m_table = highScores();
+    m_table = m_shooting ? table : highScores();
 }
 
 bool HoldLineView::advanceForShot(int turns)
@@ -207,8 +211,11 @@ bool HoldLineView::advanceForShot(int turns)
     m_rings.clear();
     m_popups.clear();
     m_shake = m_flash = m_muzzle = 0.0;
-    if (m_field.over())
+    if (m_field.over()) {
+        m_shooting = true;
         gameOver();
+        m_shooting = false;
+    }
     refresh();
     update();
     return true;

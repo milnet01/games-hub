@@ -50,7 +50,8 @@ public:
     static QList<int> highScores();
     // Enters a finished run's score in the table. Returns where it landed,
     // or -1 when it did not make the table.
-    static int recordScore(int score);
+    // `store` false (a --shot run) fills `table` and the rank but writes nothing.
+    static int recordScore(int score, bool store = true, QList<int>* table = nullptr);
     static constexpr int kTableSize = 5;
 
     const RunnerCourse& course() const { return m_course; }

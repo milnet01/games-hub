@@ -1238,7 +1238,8 @@ it too. A finished game waits on the field with the table; a key or click
 starts the next, and no dialog opens.
 
 `advanceForShot` treats a turn as one second flown by a simple pilot, and
-clears every effect before it returns.
+clears every effect before it returns. A run it ends is not stored in the
+table: the panel shows its rank, the settings are untouched (GHUB-0287).
 
 ### Ruin Runner
 

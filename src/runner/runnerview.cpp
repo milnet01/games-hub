@@ -197,23 +197,30 @@ QList<int> RunnerView::highScores()
     return table;
 }
 
-int RunnerView::recordScore(int score)
+int RunnerView::recordScore(int score, bool store, QList<int>* result)
 {
-    if (score <= 0)
-        return -1;
     QList<int> table = highScores();
-    int at = 0;
-    while (at < table.size() && table[at] >= score)
-        ++at;
-    if (at >= kTableSize)
-        return -1;
-    table.insert(at, score);
-    while (table.size() > kTableSize)
-        table.removeLast();
-    QVariantList stored;
-    for (int v : table)
-        stored.append(v);
-    QSettings().setValue(tableKey(), stored);
+    int at = -1;
+    if (score > 0) {
+        at = 0;
+        while (at < table.size() && table[at] >= score)
+            ++at;
+        if (at >= kTableSize) {
+            at = -1;
+        } else {
+            table.insert(at, score);
+            while (table.size() > kTableSize)
+                table.removeLast();
+            if (store) {
+                QVariantList stored;
+                for (int v : table)
+                    stored.append(v);
+                QSettings().setValue(tableKey(), stored);
+            }
+        }
+    }
+    if (result != nullptr)
+        *result = table;
     return at;
 }
 
@@ -222,8 +229,8 @@ void RunnerView::gameOver()
     if (m_recorded)
         return;
     m_recorded = true;
-    m_rank = recordScore(m_course.score());
-    m_table = highScores();
+    // A --shot run stores nothing (GHUB-0287).
+    m_rank = recordScore(m_course.score(), !m_heldForShot, &m_table);
 }
 
 bool RunnerView::advanceForShot(int turns)

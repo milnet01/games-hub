@@ -184,6 +184,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **A Hold the Line screenshot no longer writes a best score** (GHUB-0287)
+  Photographing the game with `--turns` played it to the end and stored
+  the pilot's score in your five best. A screenshot run now shows its
+  rank on the panel and stores nothing. Ruin Runner and its lanes
+  version are guarded the same way.
+
 - **Hub: a damaged volume setting no longer silences the games** (GHUB-0290)
   A stored volume that was not a number was read as zero, so every sound
   was off while the sound switch said on. It now keeps the default volume.

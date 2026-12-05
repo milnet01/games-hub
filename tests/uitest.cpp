@@ -3586,16 +3586,28 @@ void holdLinePausesAndKeepsItsTable()
     for (int i = 0; i < 30 && !game.field().over(); ++i)
         game.advanceForShot(60);
     check(game.field().over(), "hold the line: a game played on comes to an end");
-    const QList<int> table = HoldLineView::highScores();
-    check(game.field().score() == 0
-              || (!table.isEmpty() && table.first() == game.field().score()),
-          "hold the line: its score heads the saved table");
-    check(QSettings().value(QStringLiteral("holdline/best_scores")).isValid()
-              || game.field().score() == 0,
-          "hold the line: the table is written to the settings");
+    // A --shot run is not a game anyone played (GHUB-0287): the pilot's score
+    // is shown on the panel but never stored.
+    check(game.field().score() > 0, "hold the line: the pilot scored, so the next check means something");
+    check(!QSettings().value(QStringLiteral("holdline/best_scores")).isValid(),
+          "hold the line: a --shot run writes no best score");
+    check(HoldLineView::highScores().isEmpty(), "hold the line: and the saved table stays empty");
     pressKey(&game, Qt::Key_Space);
     check(game.field().phase() == HoldLineField::Phase::Ready && game.field().score() == 0,
           "hold the line: Space after the end starts a fresh game");
+    // Played for real, with nobody at the keys, the score is stored.
+    pressKey(&game, Qt::Key_Space);
+    for (int i = 0; i < 400000 && !game.field().over(); ++i) {
+        if (i % 20 == 0)
+            pressKey(&game, Qt::Key_Space);   // keep firing, so there is a score
+        game.tickForTest();
+    }
+    const QList<int> table = HoldLineView::highScores();
+    check(game.field().over() && game.field().score() > 0 && !table.isEmpty()
+              && table.first() == game.field().score(),
+          "hold the line: a game played for real heads the saved table");
+    check(QSettings().value(QStringLiteral("holdline/best_scores")).isValid(),
+          "hold the line: and the table is written to the settings");
     game.deactivate();
     QSettings().remove(QStringLiteral("holdline/best_scores"));
 }
