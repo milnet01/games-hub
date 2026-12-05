@@ -162,9 +162,11 @@ bool Board::setFromFen(const std::string& fen)
     // Every field below is overwritten, so what it starts from does not matter.
     Board candidate = *this;
     candidate.m_cells = cells;
-    if (fields[1] != "w" && fields[1] != "b") // untranslated: FEN
+    const bool white = fields[1] == "w"; // untranslated: FEN
+    const bool black = fields[1] == "b"; // untranslated: FEN
+    if (!white && !black)
         return false;
-    candidate.m_toMove = fields[1] == "b" ? Colour::Black : Colour::White; // untranslated: FEN
+    candidate.m_toMove = black ? Colour::Black : Colour::White;
 
     const std::string rights = fields.size() > 2 ? fields[2] : "-";
     candidate.m_castle[0][0] = rights.find('K') != std::string::npos;
