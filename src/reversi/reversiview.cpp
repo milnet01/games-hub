@@ -1,5 +1,6 @@
 #include "reversiview.h"
 
+#include "dealseed.h"
 #include "legibility.h"
 #include "scores.h"
 #include "sound.h"
@@ -275,7 +276,11 @@ void ReversiView::advance()
         // long enough to read and is the only sign a pass happened at all.
         m_passNotice = notice;
         refresh();
-        QTimer::singleShot(kThinkDelayMs, this, &ReversiView::advance);
+        const quint64 passGeneration = m_generation;
+        QTimer::singleShot(kThinkDelayMs, this, [this, passGeneration] {
+            if (passGeneration == m_generation)
+                advance();
+        });
         return;
     }
 
@@ -284,7 +289,13 @@ void ReversiView::advance()
     if (m_toMove != m_human) {
         m_thinking = true;
         refresh();
-        QTimer::singleShot(kThinkDelayMs, this, &ReversiView::playEngineMove);
+        // Stamped, so a timer posted before an Undo or New Game starts no
+        // search when it fires (GHUB-0308).
+        const quint64 generation = m_generation;
+        QTimer::singleShot(kThinkDelayMs, this, [this, generation] {
+            if (generation == m_generation)
+                playEngineMove();
+        });
     }
 }
 
@@ -304,6 +315,7 @@ void ReversiView::playEngineMove()
 
 void ReversiView::startSearch()
 {
+    ++m_searchesStarted;
     if (m_search == nullptr) {
         m_search = new QFutureWatcher<SearchResult>(this);
         connect(m_search, &QFutureWatcherBase::finished, this, [this] {
@@ -318,10 +330,13 @@ void ReversiView::startSearch()
     const Player toMove = m_toMove;
     const Difficulty difficulty = m_difficulty;
     const quint64 generation = m_generation;
-    m_search->setFuture(QtConcurrent::run([position, toMove, difficulty, generation] {
+    // Drawn here on the main thread, so the order of seeds follows the order
+    // searches start in, not the order workers reach them (GHUB-0308).
+    const unsigned seed = dealSeed();
+    m_search->setFuture(QtConcurrent::run([position, toMove, difficulty, generation, seed] {
         SearchResult result;
         result.generation = generation;
-        result.move = chooseMove(position, toMove, difficulty);
+        result.move = chooseMove(position, toMove, difficulty, seed);
         return result;
     }));
 }

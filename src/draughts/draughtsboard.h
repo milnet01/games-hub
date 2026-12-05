@@ -107,6 +107,7 @@ private:
 // Search depth by difficulty, mirroring Reversi's three levels.
 enum class DraughtsLevel { Easy, Medium, Hard };
 
-// Best move for `side`, or an empty move list when there is none.
+// Best move for `side`, or an empty move list when there is none. `seed`
+// breaks ties; the view draws it from dealSeed() as the search starts.
 bool chooseDraughtsMove(const DraughtsBoard& board, Side side, DraughtsLevel level,
-                        DraughtsMove& out);
+                        DraughtsMove& out, unsigned seed);

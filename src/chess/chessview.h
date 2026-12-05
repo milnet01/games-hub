@@ -19,6 +19,10 @@ class ChessView : public GameView
 public:
     explicit ChessView(QWidget* parent = nullptr);
 
+    // How many engine searches have started, so a check can see a stale
+    // think-delay timer start a second one (GHUB-0308).
+    int searchesStarted() const { return m_searchesStarted; }
+
     QList<QAction*> gameActions() override { return m_actions; }
     // How to play, as this game plays it (GHUB-0016).
     QString rulesText() const override;
@@ -155,6 +159,7 @@ private:
     int m_cursorCol = 4;
     std::optional<chess::Move> m_lastMove;
     bool m_thinking = false;
+    int m_searchesStarted = 0;
     QFutureWatcher<SearchResult>* m_search = nullptr;
     // Bumped by anything that makes a search in flight answer the wrong
     // question. Never reset, so a stale answer can never collide with it.

@@ -4400,6 +4400,68 @@ void reversiDrawIsSilent()
     check(ReversiView::jingleFor(32, 32) == nullptr, "reversi: and a draw plays none");
 }
 
+// GHUB-0308 (boards-02): a think-delay timer posted before an Undo must
+// not start a search when it fires. Move, undo and move again inside the
+// delay: only the second move's timer may start one.
+template <typename Probe>
+int searchesAfterUndoAndReplay(Probe& view, const std::function<bool(Probe&)>& move)
+{
+    view.resize(900, 700);
+    if (!move(view))
+        return -1;
+    for (QAction* a : view.gameActions())
+        if (a->text() == QStringLiteral("Undo"))
+            a->trigger();
+    if (!view.saveState().isEmpty() || !move(view))
+        return -1;
+    pump(1500);
+    return view.searchesStarted();
+}
+
+void staleThinkTimersStartNothing()
+{
+    const auto centre = [](const QRect& r, int row, int col) {
+        const double cell = r.width() / 8.0;
+        return QPointF(r.x() + (col + 0.5) * cell, r.y() + (row + 0.5) * cell);
+    };
+    {
+        ChessProbe chess;
+        const int n = searchesAfterUndoAndReplay<ChessProbe>(chess, [&](ChessProbe& v) {
+            clickAt(&v, centre(v.boardRect(), 6, 4), Qt::LeftButton);
+            clickAt(&v, centre(v.boardRect(), 4, 4), Qt::LeftButton);
+            return !v.saveState().isEmpty();
+        });
+        std::printf("      chess: %d searches\n", n);
+        check(n == 1, "chess: a timer from before an undo starts no search");
+    }
+    {
+        ReversiProbe reversi;
+        const int n = searchesAfterUndoAndReplay<ReversiProbe>(reversi, [&](ReversiProbe& v) {
+            for (int i = 0; i < 64 && v.saveState().isEmpty(); ++i)
+                clickAt(&v, centre(v.boardRect(), i / 8, i % 8), Qt::LeftButton);
+            return !v.saveState().isEmpty();
+        });
+        std::printf("      reversi: %d searches\n", n);
+        check(n == 1, "reversi: a timer from before an undo starts no search");
+    }
+    {
+        DraughtsProbe draughts;
+        const int n = searchesAfterUndoAndReplay<DraughtsProbe>(draughts, [&](DraughtsProbe& v) {
+            for (int c = 0; c < 8 && v.saveState().isEmpty(); ++c) {
+                for (int d : { -1, 1 }) {
+                    if (c + d < 0 || c + d > 7 || !v.saveState().isEmpty())
+                        continue;
+                    clickAt(&v, centre(v.boardRect(), 5, c), Qt::LeftButton);
+                    clickAt(&v, centre(v.boardRect(), 4, c + d), Qt::LeftButton);
+                }
+            }
+            return !v.saveState().isEmpty();
+        });
+        std::printf("      draughts: %d searches\n", n);
+        check(n == 1, "draughts: a timer from before an undo starts no search");
+    }
+}
+
 void solitaireSmallFixes()
 {
     flightsLandOnResize<SpiderView>("spider");
@@ -11405,6 +11467,7 @@ int main(int argc, char* argv[])
     canastaRestoreChecksTheTarget();
     solitaireSmallFixes();
     sudokuClockStopsWhenSolved();
+    staleThinkTimersStartNothing();
     reversiDrawIsSilent();
     chessRestoresALongGame();
     chessClickOffTheBoardPutsThePieceDown();

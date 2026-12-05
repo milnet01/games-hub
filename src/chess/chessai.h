@@ -19,7 +19,8 @@ bool searchBestMove(const Board& board, int depth, Move& out, int* score = nullp
 
 // Picks the move actually played in the game. Deepens until it runs out of its
 // node budget, then chooses among the moves the level treats as good enough —
-// Easy tolerates a real mistake, Hard takes the best it found.
-bool chooseMove(const Board& board, Level level, Move& out);
+// Easy tolerates a real mistake, Hard takes the best it found. `seed` breaks
+// ties; the view draws it from dealSeed() as the search starts.
+bool chooseMove(const Board& board, Level level, Move& out, unsigned seed);
 
 } // namespace chess

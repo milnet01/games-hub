@@ -1,5 +1,4 @@
 #include "ai.h"
-#include "dealseed.h"
 
 #include <algorithm>
 #include <climits>
@@ -92,17 +91,18 @@ int negamax(const Board& b, Player p, int depth, int alpha, int beta)
 
 } // namespace
 
-std::optional<Move> chooseMove(const Board& b, Player p, Difficulty d)
+std::optional<Move> chooseMove(const Board& b, Player p, Difficulty d, unsigned seed)
 {
-    // Ties between equally good moves are broken from dealSeed(), so --seed
+    // Ties between equally good moves are broken from `seed`, so --seed
     // reaches the computer's choice and two runs at one seed play one game
-    // (GHUB-0227). Drawn here, as the search starts, rather than when the tie
-    // is met: a search abandoned mid-way still finishes on its worker thread,
-    // and drawing late would let it take a seed meant for the next search.
-    // Local, so two searches on two threads share nothing. The index is
-    // rng() % n rather than a std::uniform_int_distribution, which maps one
-    // seed to different picks under different compilers (code-traps.md).
-    std::mt19937 rng { dealSeed() };
+    // (GHUB-0227). The view draws it from dealSeed() on the main thread as it
+    // starts the search: a search abandoned mid-way still finishes on its
+    // worker thread, and a draw made there would order the seeds by
+    // scheduling. Local, so two searches on two threads share nothing. The
+    // index is rng() % n rather than a std::uniform_int_distribution, which
+    // maps one seed to different picks under different compilers
+    // (code-traps.md).
+    std::mt19937 rng { seed };
     const std::vector<Move> moves = b.legalMoves(p);
     if (moves.empty())
         return std::nullopt;

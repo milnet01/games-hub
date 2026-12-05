@@ -136,7 +136,7 @@ void reversiEngineStrength()
             const std::vector<Move> moves = b.legalMoves(p);
             if (!moves.empty()) {
                 if (p == engine) {
-                    b.play(p, *chooseMove(b, p, Difficulty::Medium));
+                    b.play(p, *chooseMove(b, p, Difficulty::Medium, dealSeed()));
                 } else {
                     std::uniform_int_distribution<std::size_t> pick(0, moves.size() - 1);
                     b.play(p, moves[pick(rng)]);
@@ -154,7 +154,7 @@ void reversiEngineStrength()
     Board b;
     b.play(Player::Black, { 2, 3 });
     const auto start = std::chrono::steady_clock::now();
-    const std::optional<Move> m = chooseMove(b, Player::White, Difficulty::Hard);
+    const std::optional<Move> m = chooseMove(b, Player::White, Difficulty::Hard, dealSeed());
     const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
                         std::chrono::steady_clock::now() - start).count();
     std::printf("      hard search took %lld ms\n", static_cast<long long>(ms));
@@ -793,7 +793,7 @@ void draughtsEngineSeesTheDraw()
     bool movesTheMan = true;
     for (DraughtsLevel level : { DraughtsLevel::Easy, DraughtsLevel::Medium, DraughtsLevel::Hard }) {
         DraughtsMove m;
-        if (!chooseDraughtsMove(b, Side::Red, level, m) || !(m.from == Square { 6, 7 }))
+        if (!chooseDraughtsMove(b, Side::Red, level, m, dealSeed()) || !(m.from == Square { 6, 7 }))
             movesTheMan = false;
     }
     check(movesTheMan, "draughts: at every level the engine moves the man rather than draw");
@@ -821,7 +821,7 @@ void draughtsEngine()
             }
             if (side == engine) {
                 DraughtsMove m;
-                chooseDraughtsMove(b, side, DraughtsLevel::Medium, m);
+                chooseDraughtsMove(b, side, DraughtsLevel::Medium, m, dealSeed());
                 b.apply(m);
             } else {
                 std::uniform_int_distribution<std::size_t> pick(0, moves.size() - 1);
@@ -10078,30 +10078,29 @@ void savedBoardsAreRechecked()
 // pass on an AI that never had a tie to break.
 void boardAisBreakTiesFromTheSeed()
 {
-    const auto followsTheSeed = [](const char* game, const std::function<int()>& choose) {
+    // The seed is passed in, drawn by the view on the main thread as the
+    // search starts (GHUB-0308), so the same seed must give the same move.
+    const auto followsTheSeed = [](const char* game, const std::function<int(unsigned)>& choose) {
         bool repeats = true;
         std::set<int> seen;
         for (unsigned seed = 1; seed <= 8; ++seed) {
-            pinDealSeed(seed);
-            const int first = choose();
-            pinDealSeed(seed);
-            if (choose() != first)
+            const int first = choose(seed);
+            if (choose(seed) != first)
                 repeats = false;
             seen.insert(first);
         }
-        unpinDealSeed();
         std::printf("      %s: %zu different opening moves across 8 seeds\n", game, seen.size());
         check(repeats, (std::string(game) + ": one seed, one tie-break").c_str());
         check(seen.size() > 1, (std::string(game) + ": and the seed still varies it").c_str());
     };
 
-    followsTheSeed("reversi", [] {
-        const std::optional<Move> m = chooseMove(Board {}, Player::Black, Difficulty::Easy);
+    followsTheSeed("reversi", [](unsigned seed) {
+        const std::optional<Move> m = chooseMove(Board {}, Player::Black, Difficulty::Easy, seed);
         return m ? m->row * 8 + m->col : -1;
     });
-    followsTheSeed("chess", [] {
+    followsTheSeed("chess", [](unsigned seed) {
         chess::Move m;
-        if (!chess::chooseMove(chess::ChessGame {}.board(), chess::Level::Easy, m))
+        if (!chess::chooseMove(chess::ChessGame {}.board(), chess::Level::Easy, m, seed))
             return -1;
         return ((m.from.row * 8 + m.from.col) * 8 + m.to.row) * 8 + m.to.col;
     });
@@ -10115,9 +10114,9 @@ void boardAisBreakTiesFromTheSeed()
     cells[std::size_t(7 * kBoardSize + 0)] = Piece::WhiteKing;
     DraughtsBoard mirrored;
     check(mirrored.restore(cells, 0), "draughts: the half-turn position loads");
-    followsTheSeed("draughts", [&mirrored] {
+    followsTheSeed("draughts", [&mirrored](unsigned seed) {
         DraughtsMove m;
-        if (!chooseDraughtsMove(mirrored, Side::Red, DraughtsLevel::Easy, m))
+        if (!chooseDraughtsMove(mirrored, Side::Red, DraughtsLevel::Easy, m, seed))
             return -1;
         const Square to = m.destination();
         return ((m.from.row * 8 + m.from.col) * 8 + to.row) * 8 + to.col;

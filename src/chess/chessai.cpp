@@ -1,5 +1,4 @@
 #include "chessai.h"
-#include "dealseed.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -382,17 +381,18 @@ bool searchBestMove(const Board& board, int depth, Move& out, int* score)
     return true;
 }
 
-bool chooseMove(const Board& board, Level level, Move& out)
+bool chooseMove(const Board& board, Level level, Move& out, unsigned seed)
 {
-    // Ties between equally good moves are broken from dealSeed(), so --seed
+    // Ties between equally good moves are broken from `seed`, so --seed
     // reaches the computer's choice and two runs at one seed play one game
-    // (GHUB-0227). Drawn here, as the search starts, rather than when the tie
-    // is met: a search abandoned mid-way still finishes on its worker thread,
-    // and drawing late would let it take a seed meant for the next search.
-    // Local, so two searches on two threads share nothing. The index is
-    // rng() % n rather than a std::uniform_int_distribution, which maps one
-    // seed to different picks under different compilers (code-traps.md).
-    std::mt19937 rng { dealSeed() };
+    // (GHUB-0227). The view draws it from dealSeed() on the main thread as it
+    // starts the search: a search abandoned mid-way still finishes on its
+    // worker thread, and a draw made there would order the seeds by
+    // scheduling. Local, so two searches on two threads share nothing. The
+    // index is rng() % n rather than a std::uniform_int_distribution, which
+    // maps one seed to different picks under different compilers
+    // (code-traps.md).
+    std::mt19937 rng { seed };
     const LevelPlan plan = planFor(level);
     // Only a level that plays something other than the top move needs every
     // score to be trustworthy, and those levels are the shallow ones, so the

@@ -20,6 +20,10 @@ class DraughtsView : public GameView
 public:
     explicit DraughtsView(QWidget* parent = nullptr);
 
+    // How many engine searches have started, so a check can see a stale
+    // think-delay timer start a second one (GHUB-0308).
+    int searchesStarted() const { return m_searchesStarted; }
+
     QList<QAction*> gameActions() override { return m_actions; }
     // How to play, as this game plays it (GHUB-0016).
     QString rulesText() const override;
@@ -148,6 +152,7 @@ private:
     std::optional<DraughtsMove> m_lastMove;
     std::vector<Snapshot> m_history;
     bool m_thinking = false;
+    int m_searchesStarted = 0;
     // GHUB-0047. The search runs on a worker and the answer arrives back here;
     // see ChessView for the full reasoning. A search the game has outrun is
     // abandoned by generation rather than awaited, and m_paused stops one that

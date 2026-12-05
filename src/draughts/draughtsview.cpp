@@ -1,5 +1,6 @@
 #include "draughtsview.h"
 
+#include "dealseed.h"
 #include "legibility.h"
 #include "scores.h"
 #include "sound.h"
@@ -271,7 +272,13 @@ void DraughtsView::advance()
     if (m_toMove != m_human) {
         m_thinking = true;
         refresh();
-        QTimer::singleShot(kThinkDelayMs, this, &DraughtsView::playEngineMove);
+        // Stamped, so a timer posted before an Undo or New Game starts no
+        // search when it fires (GHUB-0308).
+        const quint64 generation = m_generation;
+        QTimer::singleShot(kThinkDelayMs, this, [this, generation] {
+            if (generation == m_generation)
+                playEngineMove();
+        });
     }
 }
 
@@ -291,6 +298,7 @@ void DraughtsView::playEngineMove()
 
 void DraughtsView::startSearch()
 {
+    ++m_searchesStarted;
     if (m_search == nullptr) {
         m_search = new QFutureWatcher<SearchResult>(this);
         connect(m_search, &QFutureWatcherBase::finished, this, [this] {
@@ -304,10 +312,13 @@ void DraughtsView::startSearch()
     const Side toMove = m_toMove;
     const DraughtsLevel level = m_level;
     const quint64 generation = m_generation;
-    m_search->setFuture(QtConcurrent::run([position, toMove, level, generation] {
+    // Drawn here on the main thread, so the order of seeds follows the order
+    // searches start in, not the order workers reach them (GHUB-0308).
+    const unsigned seed = dealSeed();
+    m_search->setFuture(QtConcurrent::run([position, toMove, level, generation, seed] {
         SearchResult result;
         result.generation = generation;
-        result.found = chooseDraughtsMove(position, toMove, level, result.move);
+        result.found = chooseDraughtsMove(position, toMove, level, result.move, seed);
         return result;
     }));
 }
