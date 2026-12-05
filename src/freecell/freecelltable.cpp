@@ -14,6 +14,7 @@ constexpr std::size_t kMaxHistory = 300;
 void FreeCellTable::deal()
 {
     m_liftedColumn = -1;
+    m_liftedPile = -1;
     std::vector<Card> deck = makeDeck(1, 4);
     shuffleCards(deck, m_rng);
 
@@ -148,6 +149,8 @@ std::vector<Card> FreeCellTable::lift(PileKind kind, int index, int from)
     }
 
     pushUndo();
+    m_liftedKind = kind;
+    m_liftedPile = index;
     std::vector<Card> run(source.begin() + from, source.end());
     source.erase(source.begin() + from, source.end());
     return run;
@@ -159,27 +162,36 @@ void FreeCellTable::putBack(PileKind kind, int index, const std::vector<Card>& r
     for (const Card& c : run)
         source.push_back(c);
     m_liftedColumn = -1;
+    m_liftedPile = -1;
     dropUndo();
 }
 
 bool FreeCellTable::dropOnCell(const std::vector<Card>& run, int cell)
 {
+    // Back on the cell it came from is not a move (GHUB-0298), as
+    // dropOnColumn() refuses its own column.
+    if (liftedFrom(PileKind::Cell, cell))
+        return false;
     if (run.size() != 1 || !m_cells[std::size_t(cell)].empty())
         return false;
     m_cells[std::size_t(cell)].push_back(run.front());
     // Only once the drop has landed: a refused one goes back to its column,
     // and until then that column still is not free (GHUB-0200).
     m_liftedColumn = -1;
+    m_liftedPile = -1;
     ++m_moves;
     return true;
 }
 
 bool FreeCellTable::dropOnFoundation(const std::vector<Card>& run, int foundation)
 {
+    if (liftedFrom(PileKind::Foundation, foundation))
+        return false;
     if (run.size() != 1 || !canPlaceOnFoundation(run.front(), foundation))
         return false;
     m_foundations[std::size_t(foundation)].push_back(run.front());
     m_liftedColumn = -1; // as dropOnCell (GHUB-0200)
+    m_liftedPile = -1;
     ++m_moves;
     return true;
 }
@@ -206,6 +218,7 @@ bool FreeCellTable::dropOnColumn(const std::vector<Card>& run, int column, int* 
     for (const Card& c : run)
         m_columns[std::size_t(column)].push_back(c);
     m_liftedColumn = -1;
+    m_liftedPile = -1;
     ++m_moves;
     return true;
 }
@@ -232,6 +245,7 @@ void FreeCellTable::undo()
     if (m_history.empty())
         return;
     m_liftedColumn = -1;
+    m_liftedPile = -1;
     // The snapshot is destroyed on the line below, so take its piles rather
     // than copying them. Copy-assigning here allocates sixteen vectors and
     // then frees the originals a line later, every single undo.
@@ -283,6 +297,7 @@ bool FreeCellTable::restore(const std::array<std::vector<Card>, kColumns>& colum
     m_foundations = foundations;
     m_moves = moves;
     m_liftedColumn = -1;
+    m_liftedPile = -1;
     m_history.clear();
     return true;
 }

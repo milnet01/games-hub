@@ -5389,6 +5389,48 @@ void freecellALiftedColumnIsForgottenOnceTheDropLands()
     }
 }
 
+// GHUB-0298 (solitaire-08). A card dropped back on the cell or foundation it
+// was lifted from counted a move and kept a useless undo step.
+void freecellDropOnItsOwnPileIsNotAMove()
+{
+    std::vector<Card> pack = makeDeck(1, 4);
+    const auto take = [&pack](Suit suit, int rank) {
+        const auto it = std::find_if(pack.begin(), pack.end(), [&](const Card& c) {
+            return c.suit == suit && c.rank == rank;
+        });
+        Card c = *it;
+        pack.erase(it);
+        c.faceUp = true;
+        return c;
+    };
+    std::array<std::vector<Card>, FC::kColumns> columns;
+    std::array<std::vector<Card>, FC::kCells> cells;
+    std::array<std::vector<Card>, FC::kFoundations> foundations;
+    foundations[0] = { take(Suit::Clubs, kAce), take(Suit::Clubs, 2) };
+    cells[0] = { take(Suit::Hearts, kKing) };
+    for (std::size_t i = 0; i < pack.size(); ++i) {
+        Card c = pack[i];
+        c.faceUp = true;
+        columns[i % FC::kColumns].push_back(c);
+    }
+    FC table;
+    check(table.restore(columns, cells, foundations, 0),
+          "freecell: a card in a cell and two on a foundation is a position");
+
+    std::vector<Card> run = table.lift(FC::PileKind::Cell, 0, 0);
+    check(run.size() == 1, "freecell: the cell's card lifts");
+    check(!table.dropOnCell(run, 0) && table.moves() == 0,
+          "freecell: dropping it back on its own cell is not a move");
+    table.putBack(FC::PileKind::Cell, 0, run);
+
+    run = table.lift(FC::PileKind::Foundation, 0, 1);
+    check(run.size() == 1, "freecell: the foundation's top lifts");
+    check(!table.dropOnFoundation(run, 0) && table.moves() == 0,
+          "freecell: dropping it back on its own foundation is not a move");
+    table.putBack(FC::PileKind::Foundation, 0, run);
+    check(!table.canUndo(), "freecell: and neither leaves an undo step behind");
+}
+
 void freecellStacksAlternateAndDescend()
 {
     std::array<std::vector<Card>, FC::kColumns> columns;
@@ -11421,6 +11463,7 @@ int main()
     freecellMoveSizeIsTheRule();
     freecellALiftedColumnIsForgottenOnceTheDropLands();
     freecellStacksAlternateAndDescend();
+    freecellDropOnItsOwnPileIsNotAMove();
     freecellFoundationsGoUpInSuit();
     freecellUndoDoesNotLoseACard();
     freecellPlaysOutWithoutLosingACard();

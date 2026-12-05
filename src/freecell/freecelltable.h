@@ -112,6 +112,15 @@ private:
     // the supermove limit. A column whose cards are in your hand is not a free
     // staging area.
     int m_liftedColumn = -1;
+    // The pile of any kind a run was lifted from (m_liftedPile -1: none), so a
+    // drop back on its own cell or foundation is refused like one on its own
+    // column (GHUB-0298).
+    PileKind m_liftedKind = PileKind::Column;
+    int m_liftedPile = -1;
+    bool liftedFrom(PileKind kind, int index) const
+    {
+        return m_liftedPile == index && m_liftedKind == kind;
+    }
 
     std::deque<Snapshot> m_history;
     std::mt19937 m_rng { dealSeed() };

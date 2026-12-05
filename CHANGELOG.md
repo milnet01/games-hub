@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **FreeCell: a card dropped back where it was is not a move** (GHUB-0298)
+  Dragging a card off a free cell or a foundation and letting go over the
+  same place counted a move and added a useless Undo step. The card now
+  just goes back.
+
 - **Spider: the deal no longer shows the hidden cards** (GHUB-0297)
   Every card flying out in the opening deal was drawn face up, so the
   cards that land face down could be read on the way. They now fly face
