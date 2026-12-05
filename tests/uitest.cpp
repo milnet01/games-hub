@@ -853,6 +853,13 @@ void settingsWarningStaysOnThePlaySurface()
     QSettings probe;
     probe.setValue(QStringLiteral("probe"), 1);
     probe.sync();
+    // Windows keeps settings in the registry, which has no folder to make
+    // read-only (code-traps: QSettings has no file on Windows).
+    if (!QFileInfo::exists(probe.fileName())) {
+        std::printf("SKIP  settings warning: the settings store is not a file here\n");
+        probe.remove(QStringLiteral("probe"));
+        return;
+    }
     const QFileInfo dir(QFileInfo(probe.fileName()).absolutePath());
     const QString dirPath = dir.absoluteFilePath();
     const QFile::Permissions was = QFile::permissions(dirPath);
@@ -925,31 +932,37 @@ void smallHubFixes()
         QSettings probe;
         probe.setValue(QStringLiteral("probe"), 1);
         probe.sync();
-        const QString dirPath = QFileInfo(QFileInfo(probe.fileName()).absolutePath()).absoluteFilePath();
-        const QFile::Permissions was = QFile::permissions(dirPath);
-        check(QFile::setPermissions(dirPath, QFile::ReadOwner | QFile::ExeOwner),
-              "favourite write: the test store can be made read-only");
-        {
-            HubWindow hub;
-            hub.show();
-            pump(20);
-            auto* banner = hub.findChild<QLabel*>(QStringLiteral("settingsTroubleNotice"));
-            check(banner != nullptr && !banner->isVisible(), "favourite write: no banner to begin with");
-            QPushButton* tile = nullptr;
-            for (auto* b : hub.findChildren<QPushButton*>())
-                if (b->accessibleName() == QStringLiteral("Chess"))
-                    tile = b;
-            check(tile != nullptr, "favourite write: Chess has a tile");
-            if (tile != nullptr) {
-                pressKey(tile, Qt::Key_F);
+        // No folder to make read-only where settings live in the registry.
+        if (!QFileInfo::exists(probe.fileName())) {
+            std::printf("SKIP  favourite write: the settings store is not a file here\n");
+            probe.remove(QStringLiteral("probe"));
+        } else {
+            const QString dirPath = QFileInfo(QFileInfo(probe.fileName()).absolutePath()).absoluteFilePath();
+            const QFile::Permissions was = QFile::permissions(dirPath);
+            check(QFile::setPermissions(dirPath, QFile::ReadOwner | QFile::ExeOwner),
+                  "favourite write: the test store can be made read-only");
+            {
+                HubWindow hub;
+                hub.show();
                 pump(20);
+                auto* banner = hub.findChild<QLabel*>(QStringLiteral("settingsTroubleNotice"));
+                check(banner != nullptr && !banner->isVisible(), "favourite write: no banner to begin with");
+                QPushButton* tile = nullptr;
+                for (auto* b : hub.findChildren<QPushButton*>())
+                    if (b->accessibleName() == QStringLiteral("Chess"))
+                        tile = b;
+                check(tile != nullptr, "favourite write: Chess has a tile");
+                if (tile != nullptr) {
+                    pressKey(tile, Qt::Key_F);
+                    pump(20);
+                }
+                check(banner != nullptr && banner->isVisible(),
+                      "favourite write: a favourite that cannot be stored shows the banner");
             }
-            check(banner != nullptr && banner->isVisible(),
-                  "favourite write: a favourite that cannot be stored shows the banner");
+            QFile::setPermissions(dirPath, was);
+            QSettings().remove(QStringLiteral("probe"));
+            QSettings().remove(QStringLiteral("hub/favourites"));
         }
-        QFile::setPermissions(dirPath, was);
-        QSettings().remove(QStringLiteral("probe"));
-        QSettings().remove(QStringLiteral("hub/favourites"));
     }
 }
 
