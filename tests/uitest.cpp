@@ -10127,9 +10127,10 @@ int main(int argc, char* argv[])
             std::vector<Card> rest;
             for (std::vector<Card>& bucket : byRank)
                 rest.insert(rest.end(), bucket.begin(), bucket.end());
+            // 41 to the columns leaves the stock at 50: whole rows of ten.
             std::vector<Card> stock;
             for (std::size_t i = 0; i < rest.size(); ++i) {
-                if (i < 40)
+                if (i < 41)
                     columns[2 + (i % 8)].push_back(rest[i]);
                 else
                     stock.push_back(rest[i]);

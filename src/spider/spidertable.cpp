@@ -219,6 +219,10 @@ bool SpiderTable::restore(const std::array<std::vector<Card>, kColumns>& columns
     if (all.size() != std::size_t(kPackCards - kRunLength * completed)
         || !cardcodec::fitsPack(all, 2, suits))
         return false;
+    // The stock is dealt a row of ten at a time, so it only ever holds whole
+    // rows. A short one would read as empty on screen and still deal.
+    if (stock.size() % std::size_t(kColumns) != 0)
+        return false;
 
     // Once a column turns face up it stays face up to the end of the column.
     // canLift() says as much in as many words -- "everything under it in the

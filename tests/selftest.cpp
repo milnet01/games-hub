@@ -6139,10 +6139,13 @@ void spiderRowNeedsEveryColumnOccupied()
 
     // Empty one column and the deal must refuse: a row dealt over an empty
     // column buries it beyond recovery.
+    // Its cards go face up onto column 1, so the stock stays whole rows.
     std::array<std::vector<Card>, ST::kColumns> columns = table.columns();
     std::vector<Card> stock = table.stock();
-    for (const Card& c : columns[0])
-        stock.push_back(c);
+    for (Card c : columns[0]) {
+        c.faceUp = true;
+        columns[1].push_back(c);
+    }
     columns[0].clear();
     check(table.restore(columns, stock, table.suits(), 0, 0),
           "spider: a position with an empty column is legal");
@@ -6300,6 +6303,26 @@ std::vector<Card> filler(int rank)
     for (int i = 0; i < 11; ++i)
         v.push_back(cd(i % 2 == 0 ? Suit::Clubs : Suit::Spades, rank));
     return v;
+}
+
+// GHUB-0283 (solitaire-05). The stock is dealt ten at a time, one card to
+// each column, so it only ever holds whole rows. A stock of 47 reads as four
+// rows on screen while a fifth, short one is still there to deal.
+void spiderRefusesAStockThatIsNotWholeRows()
+{
+    ST table;
+    std::array<std::vector<Card>, ST::kColumns> columns = table.columns();
+    std::vector<Card> stock = table.stock();
+    check(ST().restore(columns, stock, table.suits(), 0, 0),
+          "spider restore: a fresh deal is taken back");
+    for (int i = 0; i < 3; ++i) {
+        Card c = stock.back();
+        stock.pop_back();
+        c.faceUp = true;
+        columns[0].push_back(c);
+    }
+    check(!ST().restore(columns, stock, table.suits(), 0, 0),
+          "spider restore: a stock that is not whole rows of ten is refused");
 }
 
 void canastaDeckAndValues()
@@ -10683,6 +10706,7 @@ int main()
 
     section("Saved boards");
     savedBoardsAreRechecked();
+    spiderRefusesAStockThatIsNotWholeRows();
 
     section("Chess");
     chessMoveGeneration();
