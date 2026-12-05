@@ -9285,13 +9285,17 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0291] **Hub: 1 possible small bugs from the December review.**
+- 📋 [GHUB-0291] **Hub: 1 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - hub-17 (LOW) Score table is read-modify-write on a cached QSettings
   with no refresh, so a second copy can lose a best score; views also
   keep a stale table after Scores::clear — src/scores.cpp:84-100
+  2026-12-05 triage, moved to planned: the stale read
+  (recordHigh/recordLow read without sync). Proof: selftest, two
+  QSettings on one file, 900 survives recordHigh(600). The
+  refresh-after-clear half stays the owner's.
   **Layman:** 1 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9535,7 +9539,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0305] **Canasta and Hearts: 3 possible small bugs from the December review.**
+- 📋 [GHUB-0305] **Canasta and Hearts: 3 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -9551,6 +9555,9 @@ type. The review reports stay on the reviewing machine.
   a wild-only meld (targetRank = kJoker) when wildCardMeldsAllowed is
   off; only group()'s automatic path checks it —
   src/canasta/canastaengine.cpp:1136
+  2026-12-05 triage, moved to planned: canasta-core-hearts-28 only
+  (canMeldCards(wilds, kJoker) under Classic must be false; selftest).
+  -26 changes Medium strength (owner); -27 optional.
   **Layman:** 3 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9691,7 +9698,7 @@ type. The review reports stay on the reviewing machine.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0311] **Puzzle and arcade games: 5 possible small bugs from the December review.**
+- 📋 [GHUB-0311] **Puzzle and arcade games: 5 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -9709,6 +9716,10 @@ type. The review reports stay on the reviewing machine.
   - puzzles-arcade-13 (LOW, measure) 2048: a 5-6 digit tile (up to
   131072) may not fit its tile in normal mode —
   src/twenty48/twenty48view.cpp:253
+  2026-12-05 triage, moved to planned: puzzles-arcade-10, -11, -12, -13
+  (v1 restore keeps the cursor in bounds; layer-hash pin; Hard clue
+  histogram; 4K shot of a 131072 tile). -03 (Snake full board) stays the
+  owner's.
   **Layman:** 5 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9771,7 +9782,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0316] **Mahjong: 4 possible small bugs from the December review.**
+- 📋 [GHUB-0316] **Mahjong: 4 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -9786,6 +9797,9 @@ type. The review reports stay on the reviewing machine.
   src/mahjong/mahjongplayer.cpp:244
   - mahjong-39 (LOW, measure) Riichi is offered with one wall tile left
   — src/mahjong/mahjongtable.cpp:358
+  2026-12-05 triage, moved to planned: mahjong-36, -37, -38 (4K Riichi
+  shot; max buttons() size; a hand with every throw barred). -39 (Riichi
+  wall minimum) stays the owner's rule.
   **Layman:** 4 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9903,7 +9917,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0323] **Ruin Runner and Hold the Line: 6 possible small bugs from the December review.**
+- 📋 [GHUB-0323] **Ruin Runner and Hold the Line: 6 possible small bugs from the December review.**
   Review: Codebase / Debt. Full review 2026-12-04 (tag
   review-full-2026-12-04); each to be measured or decided before fixing.
   One line per finding: ledger row, severity, problem, where.
@@ -9923,6 +9937,9 @@ type. The review reports stay on the reviewing machine.
   - runners-holdline-51 (LOW, measure) Lanes obstacle kinds first appear
   up to ~80 m later than lanecourse.h says —
   src/runner/lanecourse.cpp:346
+  2026-12-05 triage, moved to planned: runners-holdline-11 and -49
+  (advance(0.007)x200 equals advance(1.4); a missed bomb's y stays in
+  range). -05, -50, -51 need the owner's intent; -07 waits on GHUB-0174.
   **Layman:** 6 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10485,7 +10502,7 @@ type. The review reports stay on the reviewing machine.
   Kind: optimize.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0351] **Mahjong: Under Riichi each paint calls legalMoves(0) many times (layout rebuilds buttons() ~100x per frame), each running waitingTiles per held tile.**
+- 📋 [GHUB-0351] **Mahjong: Under Riichi each paint calls legalMoves(0) many times (layout rebuilds buttons() ~100x per frame), each running waitingTiles per held tile.**
   Review: Codebase. Severity HIGH, to be measured before fixing. Full
   review 2026-12-04, ledger row mahjong-07.
   Where: src/mahjong/mahjongtable.cpp:361,
@@ -10497,11 +10514,13 @@ type. The review reports stay on the reviewing machine.
   legal-throw list (play() validates against it).
   Test: Bench case before/after; a counter test of legalMoves calls per
   paint (fails before at >1).
+  2026-12-05 triage, moved to planned: cause visible in code. Proof: a
+  legalMoves-per-paint counter, red above 1; bench before and after.
   **Layman:** Under Riichi each paint calls legalMoves(0) many times (layout rebuilds buttons() ~100x per frame), each running waitingTiles per held tile.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0352] **Solitaire games: Face cache byte limit (64 MiB) may be below one pack at 4K, so normal play could empty the whole cache each frame.**
+- 📋 [GHUB-0352] **Solitaire games: Face cache byte limit (64 MiB) may be below one pack at 4K, so normal play could empty the whole cache each frame.**
   Review: Codebase. Severity HIGH, to be measured before fixing. Full
   review 2026-12-04, ledger row solitaire-12.
   Where: src/cards/cardart.cpp:549, src/cards/cardart.cpp:666-667,
@@ -10512,11 +10531,13 @@ type. The review reports stay on the reviewing machine.
   Test: Add an eviction counter, run `QT_QPA_PLATFORM=offscreen
   ./build/gameshub_uitest --bench` with a 3840x2160 FreeCell and a late
   Klondike position; red = counter >0 per steady-state frame, green = 0.
+  2026-12-05 triage, moved to planned: eviction counter in --bench at
+  3840x2160, red above 0 per steady frame.
   **Layman:** Face cache byte limit (64 MiB) may be below one pack at 4K, so normal play could empty the whole cache each frame.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0353] **Board games: 5 possible speed checks from the December review.**
+- 📋 [GHUB-0353] **Board games: 5 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10533,11 +10554,14 @@ type. The review reports stay on the reviewing machine.
   src/chess/chessview.cpp:477
   - boards-28 (LOW, measure) Noughts computer opens on the UI thread
   with a per-node cell vector — src/noughts/noughtsview.cpp:263
+  2026-12-05 triage, moved to planned: measure first: Hard chess on 10
+  FENs (nodes and completed depth), draughts Hard on the opening and 3K
+  v 3K. A rewrite or node budget after the numbers is the owner's.
   **Layman:** 5 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0354] **Hub: 4 possible speed checks from the December review.**
+- 📋 [GHUB-0354] **Hub: 4 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10550,11 +10574,14 @@ type. The review reports stay on the reviewing machine.
   the click or game event — src/sound.cpp:87
   - hub-14 (LOW, measure) Every mouse move over a tile repaints the
   whole tile, not just the star — src/hubwindow.cpp:208-212
+  2026-12-05 triage, moved to planned: -10, -11, -14 (strace write
+  counts over 30 s of Minesweeper and one slider drag; paint events per
+  mouse move). -13 needs real audio hardware.
   **Layman:** 4 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0355] **Mahjong: 6 possible speed checks from the December review.**
+- 📋 [GHUB-0355] **Mahjong: 6 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10573,11 +10600,13 @@ type. The review reports stay on the reviewing machine.
   frame of the fade — src/mahjong/mahjongtableview.cpp:2061
   - mahjong-17 (LOW, measure) Hub autosave copies and re-encodes the
   whole game each second — src/mahjong/mahjongtableview.cpp:2280
+  2026-12-05 triage, moved to planned: measure first: replay timing on a
+  long seeded Riichi game; seeded games must play out unchanged.
   **Layman:** 6 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0356] **Puzzle and arcade games: 4 possible speed checks from the December review.**
+- 📋 [GHUB-0356] **Puzzle and arcade games: 4 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10591,11 +10620,13 @@ type. The review reports stay on the reviewing machine.
   puzzle that restoreState throws away — src/sudoku/sudokuview.cpp:118
   - puzzles-arcade-22 (LOW, measure) Sudoku solves the pencil-mark font
   again on every paint — src/sudoku/sudokuview.cpp:605
+  2026-12-05 triage, moved to planned: measure first: generate(Hard),
+  worst of 100 seeds; -18 follows from it.
   **Layman:** 4 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0357] **Ruin Runner and Hold the Line: 9 possible speed checks from the December review.**
+- 📋 [GHUB-0357] **Ruin Runner and Hold the Line: 9 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10625,6 +10656,8 @@ type. The review reports stay on the reviewing machine.
   - runners-holdline-36 (LOW, measure) Hold the Line rebuilds the whole
   4K backdrop on the first frame after opening or a resize —
   src/holdline/holdlineview.cpp:533
+  2026-12-05 triage, moved to planned: measure first: runner bench
+  inside and outside a season change; /proc CPU after game over (-34).
   **Layman:** 9 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -10643,29 +10676,33 @@ type. The review reports stay on the reviewing machine.
   Kind: optimize.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0359] **Solitaire games: 1 possible speed checks from the December review.**
+- 📋 [GHUB-0359] **Solitaire games: 1 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - solitaire-14 (MEDIUM, measure) Each card's rect recomputes card size
   many times, and each call builds QFont/QFontMetricsF when Large play
   is on — src/gameview.cpp:65-82
+  2026-12-05 triage, moved to planned: measure first: --bench with Large
+  play on and Spider with long columns, before and after.
   **Layman:** 1 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0360] **Updater and build: 1 possible speed checks from the December review.**
+- 📋 [GHUB-0360] **Updater and build: 1 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - update-build-14 (MEDIUM, measure) After a download, the whole file
   is read back and hashed with TweetNaCl's SHA-512 on the UI thread,
   freezing the window — src/update/updater.cpp:350
+  2026-12-05 triage, moved to planned: measure first: perf stat of
+  signatureMatches on a 50 MB file.
   **Layman:** 1 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0361] **Canasta and Hearts: 4 possible speed checks from the December review.**
+- 📋 [GHUB-0361] **Canasta and Hearts: 4 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10685,28 +10722,36 @@ type. The review reports stay on the reviewing machine.
   canMeldCards(selectedCards(), -1) runs full meld validation (hand
   copy, regroup, translated error string) on every paint —
   src/canasta/canastaengine.cpp:1567
+  2026-12-05 triage, moved to planned: -07 and -32 (paint paths; --bench
+  Canasta with a selection, perf during a Hearts deal). -30 and -31 are
+  microseconds by arithmetic: not worth it.
   **Layman:** 4 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0362] **Canasta: 1 possible speed checks from the December review.**
+- 📋 [GHUB-0362] **Canasta: 1 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - canasta-view-07 (LOW, measure) meldCardCentre rebuilds meld order
   and row width for every meld card per paint and per mouse move —
   src/canasta/canastaview.cpp:1707
+  2026-12-05 triage, moved to planned: measure first: --bench on a
+  late-hand Canasta table, before and after.
   **Layman:** 1 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0363] **Ruin Runner and Hold the Line: 1 possible memory and CPU checks from the December review.**
+- 📋 [GHUB-0363] **Ruin Runner and Hold the Line: 1 possible memory and CPU checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - runners-holdline-32 (LOW, measure) Static haze cache in Lanes can
   reach about 120 MB for the life of the program —
   src/runner/laneart.h:34
+  2026-12-05 triage, moved to planned: measure first with valgrind
+  massif (heaptrack is not installed): peak heap over a 3-minute Lanes
+  run.
   **Layman:** 1 possible memory and CPU checks from the December review.
   Kind: optimize.
   Source: full-review-2026-12-04.
@@ -10721,7 +10766,7 @@ type. The review reports stay on the reviewing machine.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0175] **DraughtsBoard copies a heap allocation per search node where Reversi copies a std::array.**
+- 📋 [GHUB-0175] **DraughtsBoard copies a heap allocation per search node where Reversi copies a std::array.**
   Split out of GHUB-0160, whose other entries are all closed. It is the one
   that is not a defect: nothing is wrong on screen, and no measurement says
   the search is slow.
@@ -10744,6 +10789,9 @@ type. The review reports stay on the reviewing machine.
   Full review 2026-12-04 found more under this item: boards-29
   (DraughtsBoard heap copy also happens per jump step in collectJumps
   and per child in negamax), filed inside GHUB-0346. Work them together.
+  2026-12-05 triage, moved to planned: measure first with boards-26/29:
+  draughts Hard timing and a massif allocation count; the 32-square size
+  check must stay.
   **Layman:** The draughts computer may be doing avoidable work while it thinks. Nobody has measured whether it is slow enough to notice.
   Kind: perf.
   Source: in-session-2026-09-03, split out of GHUB-0160.
@@ -11503,7 +11551,7 @@ type. The review reports stay on the reviewing machine.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0397] **Docs: 4 possible document fixes from the December review.**
+- 📋 [GHUB-0397] **Docs: 4 possible document fixes from the December review.**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11515,11 +11563,14 @@ type. The review reports stay on the reviewing machine.
   sign-in — README.md:41-48
   - docs-19 (LOW) Spec GHUB-0063 has no section 14 (13 is followed by
   15) — docs/specs/GHUB-0063-turn-light.md:474
+  2026-12-05 triage, moved to planned: docs-17 and -19 (gh attestation
+  verify with an empty GH_CONFIG_DIR; check-doc-facts after marking
+  section 14 unused). -02 and -16 stay the owner's.
   **Layman:** 4 possible document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0398] **Canasta and Hearts: 1 possible document fixes from the December review.**
+- 📋 [GHUB-0398] **Canasta and Hearts: 1 possible document fixes from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11527,6 +11578,8 @@ type. The review reports stay on the reviewing machine.
   freezeCardMakesATee ('laid square with the rest') may contradict the
   Rules comment ('squarely across its middle ... a cross') —
   src/canasta/canastaengine.cpp:153
+  2026-12-05 triage, moved to planned: settled by a Canasta --shot of a
+  frozen pile with the option off, then match the wording.
   **Layman:** 1 possible document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
