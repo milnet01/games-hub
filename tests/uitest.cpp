@@ -6334,6 +6334,27 @@ int main(int argc, char* argv[])
         Legibility::instance().setEnabled(false);
     }
 
+    // ---- The sound button reads the stored mute on launch (hub-01) ----
+    //
+    // The action was setChecked() before its toggled connection, so a player
+    // who had muted got an unchecked button still labelled "Sound".
+    {
+        Sound::instance().setMuted(true);
+        HubWindow hub;
+        QAction* sound = hub.findChild<QAction*>(QStringLiteral("soundAction"));
+        check(sound != nullptr, "the hub has a sound button");
+        if (sound != nullptr) {
+            check(!sound->isChecked(), "sound: a stored mute starts the button unchecked");
+            check(sound->text().contains(QStringLiteral("Muted")),
+                  "sound: and the label says Muted, not Sound");
+        }
+        Sound::instance().setMuted(false);
+        HubWindow loud;
+        QAction* on = loud.findChild<QAction*>(QStringLiteral("soundAction"));
+        check(on != nullptr && on->isChecked() && !on->text().contains(QStringLiteral("Muted")),
+              "sound: an unmuted launch starts checked and reading Sound");
+    }
+
     // ---- Answering a question about the app does not change what was chosen ----
     //
     // --shot photographs a game and exits. It used to leave the player's stored

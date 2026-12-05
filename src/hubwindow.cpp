@@ -1160,9 +1160,7 @@ void HubWindow::buildChrome()
     m_soundAction = new QAction(tr("🔊 Sound"), this);
     m_soundAction->setObjectName(QStringLiteral("soundAction"));
     m_soundAction->setCheckable(true);
-    // Set before the connection below, so restoring the stored state does not
-    // write it straight back and does not click.
-    m_soundAction->setChecked(!Sound::instance().muted());
+    m_soundAction->setChecked(true); // matches the construction text; no signal yet
     m_soundAction->setToolTip(tr("Turn game sounds on or off"));
 
     connect(m_soundAction, &QAction::toggled, this, [this](bool on) {
@@ -1171,20 +1169,21 @@ void HubWindow::buildChrome()
         if (on)
             Sound::instance().play(Sound::kClick);
     });
+    // Starts checked (above) and is restored AFTER connecting, so a stored mute
+    // emits toggled(false) and the label follows it. That writes the same value
+    // back (harmless) and does not click: kClick plays only when on, and an
+    // unmuted launch's setChecked(true) is a no-op.
+    m_soundAction->setChecked(!Sound::instance().muted());
     m_toolBar->addAction(m_soundAction);
 
     // The legibility switch, app-wide like the sound one and so visible on the
     // tile grid as well as inside a game.
     //
     // The label names the CURRENT state, never the action — "🔍 Large" while
-    // large play is on — matching the sound switch beside it. The order below
-    // is the OPPOSITE of that switch's, and deliberately: m_soundAction is
-    // setChecked() before it is connected, which is harmless there because its
-    // state is hardcoded on and its construction text is already the on-label.
-    // This one restores a stored value, so connecting first is what lets
-    // setChecked() emit toggled and sync the label. Copy the precedent and a
-    // player who had the switch on launches with a checked button reading
-    // "🔍 Normal".
+    // large play is on — matching the sound switch beside it. Both connect
+    // BEFORE restoring a stored value, so setChecked() emits toggled and syncs
+    // the label; set the state first and a player who had the switch on
+    // launches with a checked button reading "🔍 Normal".
     m_legibilityAction = new QAction(tr("🔍 Normal"), this);
     m_legibilityAction->setObjectName(QStringLiteral("legibilityAction"));
     m_legibilityAction->setCheckable(true);

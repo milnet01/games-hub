@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Hub: a muted start now reads "Muted"** (GHUB-0284)
+  A player who had muted sound launched with an unchecked sound button that
+  still read "Sound". The label now matches the stored mute.
+
 - **Score book: a shared game holding damaged data no longer freezes the phones following it** (GHUB-0267)
   A room whose data had the wrong shape stopped every watching phone on
   its last screen. The phone now reads what it can and shows the error
