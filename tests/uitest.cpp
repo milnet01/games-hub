@@ -8860,6 +8860,26 @@ int main(int argc, char* argv[])
             check(!table.table().leftFlipper().pressed,
                   "pinball: letting go of the key lowers it");
 
+            // GHUB-0306. A key let go of while the game-over box had focus
+            // never reaches the table, so New Game must drop every hold.
+            {
+                PinballView held;
+                QKeyEvent zDown(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier);
+                QCoreApplication::sendEvent(&held, &zDown);
+                check(held.table().leftFlipper().pressed, "pinball: Z raises the left flipper");
+                for (QAction* a : held.gameActions())
+                    if (a->text() == QStringLiteral("New Game"))
+                        a->trigger();
+                check(!held.table().leftFlipper().pressed,
+                      "pinball: a new game starts with the flippers down");
+                QKeyEvent zAgain(QEvent::KeyPress, Qt::Key_Z, Qt::NoModifier);
+                QCoreApplication::sendEvent(&held, &zAgain);
+                QKeyEvent zUp(QEvent::KeyRelease, Qt::Key_Z, Qt::NoModifier);
+                QCoreApplication::sendEvent(&held, &zUp);
+                check(!held.table().leftFlipper().pressed,
+                      "pinball: and one press and release after it leaves the flipper down");
+            }
+
             // GHUB-0234, owner's call 2026-11-04: right Shift works the right
             // flipper. Qt gives both Shifts one key code; only the scan code
             // tells them apart, and it differs by platform.

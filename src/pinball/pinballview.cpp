@@ -75,6 +75,9 @@ void PinballView::newGame()
     m_celebrate = 0.0;
     m_announced = false;
     m_plungerHeld = false;
+    // A key let go of while the game-over box had focus never reached the
+    // table, so its hold would keep a flipper up into the new game.
+    releaseFlippers();
     m_timer->start();
     setFocus();
     update();
@@ -94,6 +97,11 @@ void PinballView::deactivate()
     m_timer->stop();
     // A key let go of while another game had focus never reaches this view,
     // so its hold would keep the flipper up for good.
+    releaseFlippers();
+}
+
+void PinballView::releaseFlippers()
+{
     m_leftHolds = 0;
     m_rightHolds = 0;
     m_table.setFlipper(true, false);

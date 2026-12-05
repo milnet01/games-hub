@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Pinball: Play Again starts with both flippers down** (GHUB-0306)
+  A flipper key let go of while the game-over box was open no longer keeps
+  that flipper raised in the next game.
+
 - **Solitaire games: small fixes** (GHUB-0302)
   Resizing the window while cards are flying now lands them in place
   instead of sending them to where the piles used to be (Klondike,
