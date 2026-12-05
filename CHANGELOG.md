@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Hearts: a computer now leads a Hold hand** (GHUB-0292)
+  On every fourth hand, where nobody passes, a computer holding the two of
+  clubs never played it, and the table sat still. It now leads once the
+  deal has landed.
+
 - **A damaged save is refused rather than resumed into a game that cannot go on** (GHUB-0283)
   A save is now checked for what it holds, not just how much.
   Spider refuses a stock that is not whole rows of ten.

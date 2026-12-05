@@ -280,9 +280,13 @@ void HeartsView::confirmPass()
 void HeartsView::step()
 {
     // The computers wait for the deal to land, as players wait for the
-    // dealer. The clock runs on, so the next tick asks again.
-    if (!m_flights.empty())
+    // dealer. The clock is single-shot, so ask again on the next tick --
+    // returning without it left a Hold hand's computer lead never played
+    // (GHUB-0292).
+    if (!m_flights.empty()) {
+        m_timer->start(kAiDelayMs);
         return;
+    }
     if (m_awaitingCollect) {
         finishTrick();
         return;

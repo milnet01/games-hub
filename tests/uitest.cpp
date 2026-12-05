@@ -3942,6 +3942,90 @@ void heartsRestoreTrustsTheTableNotTheFlags()
     }
 }
 
+
+// ---- heartsHoldHandComputerLeadsAfterTheDeal (GHUB-0292) ----
+//
+// canasta-core-hearts-01. A Hold hand starts in the play phase, and step()
+// returned while the deal was still in the air without restarting its
+// single-shot clock, so a computer holding the two of clubs never led.
+namespace {
+HeartsEngine heartsEngineOf(const HeartsView& view)
+{
+    HeartsEngine engine;
+    QDataStream in(view.saveState());
+    in.setVersion(QDataStream::Qt_6_0);
+    quint32 version = 0;
+    in >> version;
+    engine.load(in);
+    return engine;
+}
+} // namespace
+
+void heartsHoldHandComputerLeadsAfterTheDeal()
+{
+    // Three hands played right out, so the next one is the fourth: Hold.
+    HeartsEngine engine;
+    for (int hand = 0; hand < 3; ++hand) {
+        if (hand > 0)
+            engine.nextHand();
+        int guard = 0;
+        while (engine.phase() != HeartsEngine::Phase::HandOver && guard++ < 400) {
+            if (engine.phase() == HeartsEngine::Phase::Passing) {
+                for (int p = 0; p < HeartsEngine::kPlayers; ++p)
+                    engine.setPass(p, engine.chooseAiPass(p));
+                engine.executePass();
+                continue;
+            }
+            if (engine.trickComplete()) {
+                engine.collectTrick();
+                continue;
+            }
+            engine.playCard(engine.currentPlayer(), engine.chooseAiCard(engine.currentPlayer()));
+        }
+    }
+    check(engine.phase() == HeartsEngine::Phase::HandOver && engine.handNumber() == 2,
+          "hearts hold hand: three hands play out to the third hand-over");
+    QByteArray over;
+    {
+        QDataStream out(&over, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(1);
+        engine.save(out);
+        cardcodec::writePile(out, {});
+        out << qint8(0) << qint8(0);
+    }
+
+    // The next deal comes from the view's own seed; walk seeds until a
+    // computer seat holds the two of clubs.
+    bool found = false;
+    for (unsigned seed = 1; seed < 200 && !found; ++seed) {
+        pinDealSeed(seed);
+        HeartsView view;
+        view.resize(1000, 660);
+        if (!view.restoreState(over))
+            continue;
+        QAction* next = nullptr;
+        for (QAction* a : view.gameActions())
+            if (a->text() == QStringLiteral("Next Hand"))
+                next = a;
+        if (next == nullptr)
+            break;
+        next->trigger();
+        const HeartsEngine dealt = heartsEngineOf(view);
+        if (dealt.passDirection() != HeartsEngine::PassDirection::Hold
+            || dealt.phase() != HeartsEngine::Phase::Playing || dealt.currentPlayer() == 0)
+            continue;
+        found = true;
+        check(view.flightsInTheAir() > 0, "hearts hold hand: the deal is in the air");
+        pump(5000);
+        const HeartsEngine later = heartsEngineOf(view);
+        check(!later.trick().empty() || later.tricksPlayed() > 0,
+              "hearts hold hand: a computer holding the two of clubs leads once the deal lands");
+    }
+    check(found, "hearts hold hand: some seed gives a computer the two of clubs");
+    unpinDealSeed();
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -10850,6 +10934,7 @@ int main(int argc, char* argv[])
     twenty48RefusesAStuckSave();
     canastaSavesCarryTheirOwnLayout();
     canastaTakesTheKeyboard();
+    heartsHoldHandComputerLeadsAfterTheDeal();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;
