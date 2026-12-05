@@ -3791,6 +3791,90 @@ void twenty48RefusesAStuckSave()
     check(view.restoreState(blobOf(stuck)), "2048 restore: the same board with a space in it loads");
 }
 
+// ---- heartsRestoreTrustsTheTableNotTheFlags (GHUB-0283) ----
+//
+// canasta-core-hearts-03 and -05. A hand-written view save: version 2, the
+// engine, the cards lifted for the pass, awaitingCollect, announced, cursor.
+namespace {
+QByteArray heartsViewBlob(const std::array<std::vector<Card>, 4>& hands,
+                          const std::vector<std::pair<int, Card>>& trick, HeartsEngine::Phase phase,
+                          int current, int leader, const std::vector<Card>& selected,
+                          bool awaitingCollect)
+{
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    out << quint32(2);
+    for (const std::vector<Card>& h : hands)
+        cardcodec::writePile(out, h);
+    for (int p = 0; p < 4; ++p)
+        cardcodec::writePile(out, {});   // no stored passes
+    for (int i = 0; i < 8; ++i)
+        out << qint32(0);                // totals, then this hand's points
+    out << qint32(trick.size());
+    for (const std::pair<int, Card>& played : trick) {
+        out << qint8(played.first);
+        cardcodec::writeCard(out, played.second);
+    }
+    out << qint8(phase) << qint32(0) << qint8(current) << qint8(leader) << qint8(-1) << qint8(0)
+        << qint8(0);
+    cardcodec::writePile(out, selected);
+    out << qint8(awaitingCollect ? 1 : 0) << qint8(0) << qint8(0);
+    return blob;
+}
+} // namespace
+
+void heartsRestoreTrustsTheTableNotTheFlags()
+{
+    std::array<std::vector<Card>, 4> hands;
+    const std::vector<Card> pack = makeDeck(1, 4);
+    for (std::size_t i = 0; i < pack.size(); ++i)
+        hands[i / 13].push_back(pack[i]);
+
+    // A selection naming one card twice: confirmPass() would hand it on twice.
+    {
+        const std::vector<Card>& mine = hands[0];
+        HeartsView view;
+        check(view.restoreState(heartsViewBlob(hands, {}, HeartsEngine::Phase::Passing, 0, 0,
+                                               { mine[0], mine[1], mine[2] }, false)),
+              "hearts restore: three different cards lifted for the pass load");
+        HeartsView twice;
+        check(!twice.restoreState(heartsViewBlob(hands, {}, HeartsEngine::Phase::Passing, 0, 0,
+                                                 { mine[0], mine[0], mine[1] }, false)),
+              "hearts restore: a pass selection naming one card twice is refused");
+    }
+
+    // A full trick whose last card was yours, saved without the collect flag:
+    // nothing was left to collect it, and the table sat waiting for your turn.
+    {
+        std::array<std::vector<Card>, 4> held = hands;
+        std::vector<std::pair<int, Card>> trick;
+        for (const int seat : { 1, 2, 3, 0 }) {
+            trick.emplace_back(seat, held[std::size_t(seat)].back());
+            held[std::size_t(seat)].pop_back();
+        }
+        HeartsView view;
+        view.resize(1000, 660);
+        view.show();
+        check(view.restoreState(heartsViewBlob(held, trick, HeartsEngine::Phase::Playing, 0, 1, {},
+                                               false)),
+              "hearts restore: a full trick saved without the collect flag loads");
+        view.activate();
+        pump(3000);
+        HeartsEngine after;
+        {
+            QDataStream in(view.saveState());
+            in.setVersion(QDataStream::Qt_6_0);
+            quint32 version = 0;
+            in >> version;
+            after.load(in);
+        }
+        check(after.tricksPlayed() == 1,
+              "hearts restore: and the full trick is collected rather than left on the table");
+        view.deactivate();
+    }
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -10690,6 +10774,7 @@ int main(int argc, char* argv[])
     // GHUB-0283's restore checks. Here rather than beside the other save
     // checks because each builds games, and so draws deal seeds that the
     // deal-sensitive Canasta play check above was tuned without.
+    heartsRestoreTrustsTheTableNotTheFlags();
     twenty48RefusesAStuckSave();
     canastaTakesTheKeyboard();
 

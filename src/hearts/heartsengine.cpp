@@ -495,6 +495,9 @@ bool HeartsEngine::load(QDataStream& in)
         return false;
     if (tricksPlayed < 0 || tricksPlayed > kCardsPerHand)
         return false;
+    // The thirteenth trick scores the hand and leaves the Playing phase.
+    if (phase == qint8(Phase::Playing) && tricksPlayed == kCardsPerHand)
+        return false;
     if (heartsBroken != 0 && heartsBroken != 1)
         return false;
 
@@ -538,6 +541,19 @@ bool HeartsEngine::load(QDataStream& in)
     }
     if (shortSeats != int(trick.size()))
         return false;
+    // And WHICH seats: the trick is played in turn from the leader, so its
+    // seats run leader, leader + 1, ... and each is one of the short ones. A
+    // short seat with no card on the table could be the one to play, holding
+    // nothing, and the computers' timer would wait on it for ever.
+    for (std::size_t i = 0; i < trick.size(); ++i) {
+        const int seat = trick[i].first;
+        if (seat != (leader + int(i)) % kPlayers
+            || int(hands[std::size_t(seat)].size()) != remaining - 1)
+            return false;
+    }
+    if (phase == qint8(Phase::Playing) && int(trick.size()) < kPlayers
+        && current != (leader + int(trick.size())) % kPlayers)
+        return false;
 
     // Scores, which were adopted with no range check at all. A hand is worth 26
     // points however it falls -- thirteen hearts and the queen, or the same 26
@@ -558,9 +574,14 @@ bool HeartsEngine::load(QDataStream& in)
             return false;
         if (phase != qint8(Phase::Passing) && !chosen.empty())
             return false;
-        for (const Card& c : chosen) {
+        for (std::size_t i = 0; i < chosen.size(); ++i) {
             const std::vector<Card>& held = hands[std::size_t(p)];
-            if (std::find(held.begin(), held.end(), c) == held.end())
+            if (std::find(held.begin(), held.end(), chosen[i]) == held.end())
+                return false;
+            // Three DIFFERENT cards: executePass() removes one copy and hands
+            // on every entry, so a repeat would copy a card.
+            if (std::find(chosen.begin(), chosen.begin() + std::ptrdiff_t(i), chosen[i])
+                != chosen.begin() + std::ptrdiff_t(i))
                 return false;
         }
     }

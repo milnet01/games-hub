@@ -1118,9 +1118,13 @@ bool HeartsView::restoreState(const QByteArray& blob)
     // not been through it.
     if (selected.size() > 3)
         return false;
-    for (const Card& c : selected) {
+    for (std::size_t i = 0; i < selected.size(); ++i) {
         const std::vector<Card>& held = engine.hand(0);
-        if (std::find(held.begin(), held.end(), c) == held.end())
+        if (std::find(held.begin(), held.end(), selected[i]) == held.end())
+            return false;
+        // Each card once: confirmPass() would otherwise hand one on twice.
+        if (std::find(selected.begin(), selected.begin() + std::ptrdiff_t(i), selected[i])
+            != selected.begin() + std::ptrdiff_t(i))
             return false;
     }
     // A trick can only be waiting to be collected if there is a full one there.
@@ -1130,7 +1134,10 @@ bool HeartsView::restoreState(const QByteArray& blob)
     landDeal();
     m_engine = engine;
     m_selected = selected;
-    m_awaitingCollect = awaitingCollect == 1;
+    // From the table, not the stored byte: a full trick is always waiting to
+    // be collected, and a save can carry one with the flag still clear, after
+    // which nothing would ever collect it. The byte stays in the format.
+    m_awaitingCollect = m_engine.trickComplete();
     m_announced = announced == 1;
     m_cursor = cursor;
     // The clock is deliberately NOT started here. The hub calls activate()

@@ -566,7 +566,7 @@ back, nothing missing and nothing doubled, and Klondike's foundations and face-u
 cards (a harvested run, a matched pair, a collected trick), so they get
 `fitsPack` plus a count of their own — Spider's stock is whole rows of ten; Hearts' is that hands plus the cards on
 the table equal fifty-two less four per trick collected, without which a blob
-restores a full hand into the endgame. Without that check a corrupt blob
+restores a full hand into the endgame, and the short seats are the ones that played to the trick, in turn. Without that check a corrupt blob
 restores into a deal that cannot be won, and the player finds out an hour later.
 Minesweeper, Reversi, Draughts, Sudoku and 2048 have no pack at all, so what
 stands in is the check their `restore()`/`load()` makes, refusing a board the

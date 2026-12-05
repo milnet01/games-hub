@@ -191,6 +191,7 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   2048 refuses a board with no move left.
   Sudoku refuses a puzzle with a second solution, or pencil marks under a digit.
   Reversi, Draughts and Chess refuse an empty centre square, an uncrowned man on its crowning row, and a level the game does not have.
+  Hearts refuses a turn on a seat with no card to play, and a full trick saved before it was collected is now collected.
 
 - **Undo no longer counts the same win twice** (GHUB-0286)
   In Chess and Draughts, undoing a won game and winning it again added a

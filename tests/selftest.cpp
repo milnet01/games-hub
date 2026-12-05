@@ -9528,6 +9528,104 @@ void boardsRefuseWhatTheGameCannotReach()
     }
 }
 
+// GHUB-0283 (canasta-core-hearts-02, -05). A hand-written Hearts engine save,
+// so each case changes exactly one thing about a position the game reaches.
+namespace {
+struct HeartsSave {
+    std::array<std::vector<Card>, HeartsEngine::kPlayers> hands;
+    std::array<std::vector<Card>, HeartsEngine::kPlayers> passes;
+    std::vector<std::pair<int, Card>> trick;
+    HeartsEngine::Phase phase = HeartsEngine::Phase::Playing;
+    int current = 0;
+    int leader = 0;
+    int tricksPlayed = 0;
+};
+
+HeartsSave heartsDealt()
+{
+    HeartsSave s;
+    const std::vector<Card> pack = makeDeck(1, 4);
+    for (std::size_t i = 0; i < pack.size(); ++i)
+        s.hands[i / 13].push_back(pack[i]);
+    return s;
+}
+
+// Seat `seat` plays its last card into the trick.
+void heartsPlays(HeartsSave& s, int seat)
+{
+    s.trick.emplace_back(seat, s.hands[std::size_t(seat)].back());
+    s.hands[std::size_t(seat)].pop_back();
+}
+
+bool heartsLoads(const HeartsSave& s)
+{
+    QByteArray blob;
+    {
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        for (const std::vector<Card>& h : s.hands)
+            cardcodec::writePile(out, h);
+        for (const std::vector<Card>& p : s.passes)
+            cardcodec::writePile(out, p);
+        for (int i = 0; i < 2 * HeartsEngine::kPlayers; ++i)
+            out << qint32(0);   // totals, then this hand's points
+        out << qint32(s.trick.size());
+        for (const std::pair<int, Card>& played : s.trick) {
+            out << qint8(played.first);
+            cardcodec::writeCard(out, played.second);
+        }
+        out << qint8(s.phase) << qint32(0) << qint8(s.current) << qint8(s.leader)
+            << qint8(-1) << qint8(s.tricksPlayed) << qint8(0);
+    }
+    QDataStream in(blob);
+    HeartsEngine engine;
+    return engine.load(in);
+}
+} // namespace
+
+void heartsLoadChecksWhoseTurnItIs()
+{
+    HeartsSave good = heartsDealt();
+    good.leader = 1;
+    heartsPlays(good, 1);
+    good.current = 2;
+    check(heartsLoads(good), "hearts load: seat 1 led and seat 2 is to play");
+
+    HeartsSave wrongSeat = heartsDealt();
+    wrongSeat.leader = 1;
+    wrongSeat.trick.emplace_back(1, wrongSeat.hands[2].back());   // seat 2's card, said to be seat 1's
+    wrongSeat.hands[2].pop_back();
+    wrongSeat.current = 2;
+    check(!heartsLoads(wrongSeat),
+          "hearts load: a short seat that has no card on the table is refused");
+
+    HeartsSave skipped = heartsDealt();
+    skipped.leader = 1;
+    heartsPlays(skipped, 1);
+    heartsPlays(skipped, 3);
+    skipped.current = 3;
+    check(!heartsLoads(skipped), "hearts load: a trick that skips a seat is refused");
+
+    HeartsSave wrongTurn = good;
+    wrongTurn.current = 3;
+    check(!heartsLoads(wrongTurn), "hearts load: the turn on a seat other than the next is refused");
+
+    HeartsSave played = heartsDealt();
+    for (std::vector<Card>& h : played.hands)
+        h.clear();
+    played.tricksPlayed = HeartsEngine::kCardsPerHand;
+    check(!heartsLoads(played), "hearts load: thirteen tricks played and still playing is refused");
+    played.phase = HeartsEngine::Phase::HandOver;
+    check(heartsLoads(played), "hearts load: thirteen tricks played at the end of a hand loads");
+
+    HeartsSave passing = heartsDealt();
+    passing.phase = HeartsEngine::Phase::Passing;
+    const std::vector<Card>& h1 = passing.hands[1];
+    passing.passes[1] = { h1[0], h1[1], h1[2] };
+    check(heartsLoads(passing), "hearts load: a pass of three different cards loads");
+    passing.passes[1] = { h1[0], h1[0], h1[1] };
+    check(!heartsLoads(passing), "hearts load: a pass naming one card twice is refused");
+}
+
 // Minesweeper, Reversi and Draughts keep no move log, so there is nothing to
 // replay a save against. What stands in for that is each core's restore(),
 // which is the same job cardcodec's pack check does for the solitaires: it has
@@ -10862,6 +10960,7 @@ int main()
     klondikeRestoreChecksFoundationsAndRuns();
     sudokuLoadRefusesWhatTheGameCannotMake();
     boardsRefuseWhatTheGameCannotReach();
+    heartsLoadChecksWhoseTurnItIs();
 
     section("Chess");
     chessMoveGeneration();
