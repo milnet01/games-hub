@@ -69,6 +69,10 @@ bool DraughtsBoard::restore(const std::vector<Piece>& cells, int pliesWithoutPro
                 continue;
             if (!isPlayable(row, col)) // nothing ever stands on a light square
                 return false;
+            // A man crowns the moment it reaches the far row, so none stands
+            // there uncrowned; one that did could never move again.
+            if ((p == Piece::RedMan && row == 0) || (p == Piece::WhiteMan && row == kBoardSize - 1))
+                return false;
             if (belongsTo(p, Side::Red))
                 ++reds;
             else

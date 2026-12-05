@@ -58,9 +58,9 @@ public:
     // The whole grid, for saving a game in progress.
     const std::array<Cell, kCells>& cells() const { return m_cells; }
     // Takes a grid back. Refuses one holding something that is neither a disc
-    // nor an empty square, or fewer discs than the opening four — Reversi never
-    // lifts a disc off, so any real position has at least those. Leaves this
-    // board untouched when it refuses.
+    // nor an empty square, or an empty centre square — Reversi never lifts a
+    // disc off, so any real position keeps the opening four where they were
+    // put. Leaves this board untouched when it refuses.
     bool restore(const std::array<Cell, kCells>& cells)
     {
         int discs = 0;
@@ -72,6 +72,12 @@ public:
         }
         if (discs < 4)
             return false;
+        const int mid = kSize / 2;
+        for (const int at : { (mid - 1) * kSize + mid - 1, (mid - 1) * kSize + mid,
+                              mid * kSize + mid - 1, mid * kSize + mid }) {
+            if (cells[std::size_t(at)] == Cell::Empty)
+                return false;
+        }
         m_cells = cells;
         return true;
     }

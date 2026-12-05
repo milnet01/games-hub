@@ -344,6 +344,10 @@ bool ChessView::restoreState(const QByteArray& blob)
     if (version < 1 || version > kBlobVersion || in.status() != QDataStream::Ok || count < 0
         || count > 1024)
         return false;
+    // A level the menu does not offer is a damaged save: refused, as Reversi
+    // refuses one, rather than clamped into a level nobody chose.
+    if (level < int(chess::Level::Easy) || level > int(chess::Level::Hard))
+        return false;
 
     // Played into a game of its own, so a stream that turns out to be nonsense
     // leaves the board already on screen alone.
@@ -390,7 +394,7 @@ bool ChessView::restoreState(const QByteArray& blob)
     m_game = game;
     abandonSearch();
     clearFlights();
-    m_level = chess::Level(std::clamp<int>(level, 0, 2));
+    m_level = chess::Level(level);
     const QString wanted = QStringLiteral("chess-level-%1").arg(int(m_level)); // untranslated: an object name
     for (QAction* a : m_actions) {
         if (a->isCheckable() && a->objectName() == wanted)

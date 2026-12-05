@@ -7189,6 +7189,13 @@ int main(int argc, char* argv[])
               "chess: a corrupt save is refused");
         check(renderOf(&chessResumed) == before, "chess: and refusing one changes nothing");
 
+        // GHUB-0283 (boards-08). A level the menu does not offer is a damaged
+        // save, refused like Reversi refuses one, not clamped into range.
+        QByteArray badLevel = chessSaved;
+        badLevel[7] = char(7);   // the level: a big-endian qint32 after the version
+        check(!chessResumed.restoreState(badLevel),
+              "chess: a save at a level the game does not have is refused");
+
         // A game nobody has moved in has nothing to come back to, which is what
         // clears a stale save rather than resuming into it.
         ChessView untouched;

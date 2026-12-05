@@ -9489,6 +9489,45 @@ void sudokuLoadRefusesWhatTheGameCannotMake()
           "sudoku load: a puzzle with more than one solution is refused");
 }
 
+// GHUB-0283 (boards-08). Positions no game reaches: Reversi never lifts a
+// disc, so the four centre squares are always filled; a draughts man crowns
+// the moment it reaches the far row, so none stands there uncrowned.
+void boardsRefuseWhatTheGameCannotReach()
+{
+    const Board reversi;
+    std::array<Cell, kCells> hollow = reversi.cells();
+    hollow[std::size_t(3 * 8 + 3)] = Cell::Empty;
+    hollow[0] = Cell::Black;   // still four discs, just not where they started
+    check(!Board().restore(hollow),
+          "saves: a Reversi board with an empty centre square is refused");
+
+    const DraughtsBoard opening;
+    for (const Piece man : { Piece::RedMan, Piece::WhiteMan }) {
+        // Red crowns on row 0, White on the last row: put one man there in
+        // place of an enemy man, so both counts stay legal.
+        const int farRow = (man == Piece::RedMan) ? 0 : 7;
+        const Piece enemy = (man == Piece::RedMan) ? Piece::WhiteMan : Piece::RedMan;
+        std::vector<Piece> cells = opening.cells();
+        for (Piece& p : cells) {
+            if (p == man) {
+                p = Piece::Empty;   // one off its home rows ...
+                break;
+            }
+        }
+        for (int col = 0; col < 8; ++col) {
+            Piece& p = cells[std::size_t(farRow * 8 + col)];
+            if (p == enemy) {
+                p = man;            // ... onto its crowning row, uncrowned
+                break;
+            }
+        }
+        check(!DraughtsBoard().restore(cells),
+              man == Piece::RedMan
+                  ? "saves: a red man standing uncrowned on its crowning row is refused"
+                  : "saves: a white man standing uncrowned on its crowning row is refused");
+    }
+}
+
 // Minesweeper, Reversi and Draughts keep no move log, so there is nothing to
 // replay a save against. What stands in for that is each core's restore(),
 // which is the same job cardcodec's pack check does for the solitaires: it has
@@ -10822,6 +10861,7 @@ int main()
     spiderRefusesAStockThatIsNotWholeRows();
     klondikeRestoreChecksFoundationsAndRuns();
     sudokuLoadRefusesWhatTheGameCannotMake();
+    boardsRefuseWhatTheGameCannotReach();
 
     section("Chess");
     chessMoveGeneration();
