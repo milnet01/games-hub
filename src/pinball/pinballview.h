@@ -56,8 +56,9 @@ private:
     // (GHUB-0232). One bit per thing that can hold it.
     enum Hold : unsigned { kHoldArrow = 1, kHoldLetter = 2, kHoldShift = 4, kHoldMouse = 8 };
     void hold(bool left, unsigned source, bool down);
-    // Drops every hold, for when a release may never arrive (GHUB-0306).
-    void releaseFlippers();
+    // Drops every hold, flippers and plunger, for when a release may never
+    // arrive (GHUB-0306, GHUB-0309).
+    void releaseHolds();
 
     void paintFlipper(QPainter& p, const PinballTable::Flipper& f) const;
     void paintPlayfieldArt(QPainter& p) const;

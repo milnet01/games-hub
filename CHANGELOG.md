@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Pinball: the plunger no longer charges by itself after you come back** (GHUB-0309)
+  Leaving the table with Space held no longer leaves the plunger pulling
+  back on its own when you return.
+
 - **Board games: small fixes** (GHUB-0308)
   Chess sees a threefold repetition when the only pawn that could take en
   passant is pinned. A click beside the chess board puts a lifted piece

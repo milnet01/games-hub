@@ -4462,6 +4462,21 @@ void staleThinkTimersStartNothing()
     }
 }
 
+// GHUB-0309 (puzzles-arcade-02): Space let go of on another page never
+// reaches the table, so leaving it must drop the plunger as well.
+void pinballLeavingDropsThePlunger()
+{
+    PinballView view;
+    QKeyEvent spaceDown(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier);
+    QCoreApplication::sendEvent(&view, &spaceDown);
+    view.deactivate();
+    view.activate();
+    pump(200);
+    std::printf("      pinball: plunger charge %.3f after coming back\n", view.table().plunger());
+    check(view.table().ballInLane() && view.table().plunger() == 0.0,
+          "pinball: coming back to the table leaves the plunger uncharged");
+}
+
 void solitaireSmallFixes()
 {
     flightsLandOnResize<SpiderView>("spider");
@@ -11467,6 +11482,7 @@ int main(int argc, char* argv[])
     canastaRestoreChecksTheTarget();
     solitaireSmallFixes();
     sudokuClockStopsWhenSolved();
+    pinballLeavingDropsThePlunger();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();
     chessRestoresALongGame();
