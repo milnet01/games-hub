@@ -261,11 +261,17 @@ private:
     // What a screen reader hears after the name. "In progress" stays last.
     void describe()
     {
+        // One sentence per combination, so a translation can order and punctuate
+        // each as its language does.
         QString text = m_blurb;
-        if (!m_favouriteWord.isEmpty())
-            text += QStringLiteral(". ") + m_favouriteWord;
-        if (!m_badge.isEmpty())
-            text += QStringLiteral(". ") + m_badge;
+        const bool star = !m_favouriteWord.isEmpty();
+        const bool badge = !m_badge.isEmpty();
+        if (star && badge)
+            text = tr("%1. %2. %3").arg(m_blurb, m_favouriteWord, m_badge);
+        else if (star)
+            text = tr("%1. %2").arg(m_blurb, m_favouriteWord);
+        else if (badge)
+            text = tr("%1. %2").arg(m_blurb, m_badge);
         setAccessibleDescription(text);
     }
 
@@ -1086,8 +1092,11 @@ void HubWindow::buildChrome()
                 return;
             Sound::instance().play(Sound::kClick);
             m_filter = chosen;
-            if (m_remembering)
-                QSettings().setValue(filterKey(), m_filter);
+            if (m_remembering) {
+                QSettings s;
+                s.setValue(filterKey(), m_filter);
+                checkSettingsWritable(s);
+            }
             applyFilter();
         });
     }
@@ -1462,8 +1471,11 @@ void HubWindow::toggleFavourite(int index)
     else
         m_favourites << name;
     Sound::instance().play(Sound::kClick);
-    if (m_remembering)
-        QSettings().setValue(favouritesKey(), m_favourites);
+    if (m_remembering) {
+        QSettings s;
+        s.setValue(favouritesKey(), m_favourites);
+        checkSettingsWritable(s);
+    }
     applyFilter();
 }
 

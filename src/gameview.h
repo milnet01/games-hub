@@ -4,6 +4,7 @@
 
 #include <QAction>
 #include <QFont>
+#include <QHideEvent>
 #include <QList>
 #include <QString>
 #include <QWidget>
@@ -265,8 +266,9 @@ public:
     double captionBand(const QRectF& area) const;
 
     // Run `fn` after `delayMs`, but only if the hub has not left this game in
-    // the meantime. Use it for anything a game announces on a delay — a
-    // congratulation, a game-over box — in place of QTimer::singleShot.
+    // the meantime, even if it has since come back. Use it for anything a game
+    // announces on a delay — a congratulation, a game-over box — in place of
+    // QTimer::singleShot.
     //
     // A posted single-shot cannot be cancelled, so deactivate() has nothing to
     // stop and the guard has to be read when the callback ARRIVES. The hub
@@ -297,7 +299,11 @@ protected:
     // so no game has to remember to set keyboardCursorShown() itself.
     bool event(QEvent* event) override;
 
+    // Counts the times the view has been hidden, for announceLater().
+    void hideEvent(QHideEvent* event) override;
+
 private:
+    int m_hiddenCount = 0;
     QString m_lastStatus;
     bool m_keysInUse = false;
 };

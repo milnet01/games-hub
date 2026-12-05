@@ -33,7 +33,7 @@ Sound::Sound()
     // as a pair and says the setting is remembered.
     m_muted = QSettings().value(mutedKey(), false).toBool();
     // Set in Preferences (GHUB-0068) and kept the same way.
-    m_volume = qBound(0.0, QSettings().value(volumeKey(), m_volume).toDouble(), 1.0);
+    m_volume = volumeFrom(QSettings().value(volumeKey(), m_volume), m_volume);
 
     // The effects are parentless QObjects held by a static, and a static is
     // destroyed after main has returned and taken the application with it --
@@ -53,6 +53,15 @@ void Sound::releaseEffects()
     m_effects.clear();
     // Nothing may build a fresh set once the application is going away.
     m_available = false;
+}
+
+double Sound::volumeFrom(const QVariant& stored, double fallback)
+{
+    // toDouble() answers 0.0 for text, and 0 is silence: a damaged setting
+    // must not mute every sound while the switch still says on.
+    bool ok = false;
+    const double value = stored.toDouble(&ok);
+    return ok ? qBound(0.0, value, 1.0) : fallback;
 }
 
 void Sound::setMuted(bool muted)

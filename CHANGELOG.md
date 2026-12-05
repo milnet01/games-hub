@@ -184,6 +184,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Hub: a damaged volume setting no longer silences the games** (GHUB-0290)
+  A stored volume that was not a number was read as zero, so every sound
+  was off while the sound switch said on. It now keeps the default volume.
+  Starring a game or choosing a filter on a store that cannot be written
+  now shows the "settings cannot be saved" message, as saves do. An
+  announcement, such as a game-over box, is dropped if you leave the game
+  and come back before it arrives.
+
 - **Hub: the "Settings cannot be saved" warning stays on screen** (GHUB-0289)
   It now sits on the play surface until you click it away, instead of only
   in the status bar, where a running game overwrote it at once.

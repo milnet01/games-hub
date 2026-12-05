@@ -887,6 +887,72 @@ void settingsWarningStaysOnThePlaySurface()
     QSettings().remove(QStringLiteral("probe"));
 }
 
+// GHUB-0290: four small review findings in the hub.
+void smallHubFixes()
+{
+    // hub-06: leaving the page and coming back inside the delay must not
+    // deliver the old announcement.
+    {
+        GameView view;
+        view.resize(200, 120);
+        view.show();
+        int arrived = 0;
+        view.announceLater(200, [&arrived] { ++arrived; });
+        view.hide();
+        pump(20);
+        view.show();
+        pump(400);
+        check(arrived == 0,
+              "announceLater: leaving and returning inside the delay drops the announcement");
+        view.announceLater(10, [&arrived] { ++arrived; });
+        pump(150);
+        check(arrived == 1, "announceLater: one posted after returning still arrives");
+    }
+
+    // hub-07: a stored volume that is not a number keeps the default.
+    check(std::abs(Sound::volumeFrom(QVariant(QStringLiteral("abc")), 0.5) - 0.5) < 1e-9,
+          "volume: a non-numeric stored value keeps the default instead of silence");
+    check(std::abs(Sound::volumeFrom(QVariant(QStringLiteral("0.25")), 0.5) - 0.25) < 1e-9,
+          "volume: a stored number is used");
+    check(std::abs(Sound::volumeFrom(QVariant(7.0), 0.5) - 1.0) < 1e-9,
+          "volume: a stored number above 1 is clamped");
+    check(std::abs(Sound::volumeFrom(QVariant(0.0), 0.5)) < 1e-9,
+          "volume: a stored 0 is a real zero");
+
+    // hub-05 (hub writes): starring a game on a store that cannot be written
+    // says so, like the saves do.
+    {
+        QSettings probe;
+        probe.setValue(QStringLiteral("probe"), 1);
+        probe.sync();
+        const QString dirPath = QFileInfo(QFileInfo(probe.fileName()).absolutePath()).absoluteFilePath();
+        const QFile::Permissions was = QFile::permissions(dirPath);
+        check(QFile::setPermissions(dirPath, QFile::ReadOwner | QFile::ExeOwner),
+              "favourite write: the test store can be made read-only");
+        {
+            HubWindow hub;
+            hub.show();
+            pump(20);
+            auto* banner = hub.findChild<QLabel*>(QStringLiteral("settingsTroubleNotice"));
+            check(banner != nullptr && !banner->isVisible(), "favourite write: no banner to begin with");
+            QPushButton* tile = nullptr;
+            for (auto* b : hub.findChildren<QPushButton*>())
+                if (b->accessibleName() == QStringLiteral("Chess"))
+                    tile = b;
+            check(tile != nullptr, "favourite write: Chess has a tile");
+            if (tile != nullptr) {
+                pressKey(tile, Qt::Key_F);
+                pump(20);
+            }
+            check(banner != nullptr && banner->isVisible(),
+                  "favourite write: a favourite that cannot be stored shows the banner");
+        }
+        QFile::setPermissions(dirPath, was);
+        QSettings().remove(QStringLiteral("probe"));
+        QSettings().remove(QStringLiteral("hub/favourites"));
+    }
+}
+
 void openingAGameDoesNotRewriteItsSave()
 {
     // Reversi has no clock, so its saveState() holds still while nobody moves.
@@ -10348,6 +10414,7 @@ int main(int argc, char* argv[])
     aGameIsBankedWhileItIsBeingPlayed();
     openingAGameDoesNotRewriteItsSave();
     settingsWarningStaysOnThePlaySurface();
+    smallHubFixes();
 
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));
     anInterruptedDragPutsTheRunBack<SpiderView>(QStringLiteral("Spider"));

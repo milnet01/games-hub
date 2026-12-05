@@ -2,6 +2,7 @@
 
 #include <QHash>
 #include <QString>
+#include <QVariant>
 
 #include <vector>
 
@@ -52,6 +53,9 @@ public:
     // 0.0 to 1.0, set from Preferences and stored under audio/volume.
     double volume() const { return m_volume; }
     void setVolume(double volume);
+
+    // The volume a stored value stands for: `fallback` when it is not a number.
+    static double volumeFrom(const QVariant& stored, double fallback);
 
 private:
     Sound();
