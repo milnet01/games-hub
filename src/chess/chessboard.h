@@ -79,7 +79,8 @@ public:
     bool setFromFen(const std::string& fen);
     std::string fen() const;
     // Placement, side, rights and en passant only — the part of a position
-    // that has to match for a repetition.
+    // that has to match for a repetition. The en passant square is written
+    // only when a legal capture onto it exists.
     std::string positionKey() const;
 
     Piece at(int row, int col) const { return m_cells[row * kFiles + col]; }
@@ -139,6 +140,8 @@ private:
                       bool sliding, std::vector<Move>& out) const;
     void addCastlingMoves(Colour c, std::vector<Move>& out) const;
     std::vector<Move> pseudoMoves(Colour c) const;
+    // True when the side to move has a legal en passant capture.
+    bool enPassantCapturable() const;
 
     std::array<Piece, kSquares> m_cells {};
     Colour m_toMove = Colour::White;

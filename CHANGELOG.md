@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Board games: small fixes** (GHUB-0308)
+  Chess sees a threefold repetition when the only pawn that could take en
+  passant is pinned.
+
 - **Sudoku: the clock stops when the puzzle is solved** (GHUB-0307)
   The time on the status line stays at your solving time instead of
   creeping on after the last digit.

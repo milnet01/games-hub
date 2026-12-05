@@ -162,6 +162,8 @@ bool Board::setFromFen(const std::string& fen)
     // Every field below is overwritten, so what it starts from does not matter.
     Board candidate = *this;
     candidate.m_cells = cells;
+    if (fields[1] != "w" && fields[1] != "b") // untranslated: FEN
+        return false;
     candidate.m_toMove = fields[1] == "b" ? Colour::Black : Colour::White; // untranslated: FEN
 
     const std::string rights = fields.size() > 2 ? fields[2] : "-";
@@ -170,12 +172,20 @@ bool Board::setFromFen(const std::string& fen)
     candidate.m_castle[1][0] = rights.find('k') != std::string::npos;
     candidate.m_castle[1][1] = rights.find('q') != std::string::npos;
 
+    // An en passant square sits behind a pawn that has just double-stepped:
+    // the sixth rank with White to move, the third with Black. Any other is
+    // a position no game reaches, and apply() would clear whatever stood
+    // beside it, a king included.
     candidate.m_ep = { -1, -1 };
-    if (fields.size() > 3 && fields[3].size() == 2 && fields[3][0] != '-') {
+    if (fields.size() > 3 && fields[3] != "-") {
+        if (fields[3].size() != 2)
+            return false;
         const int epCol = fields[3][0] - 'a';
         const int epRow = kRanks - (fields[3][1] - '0');
-        if (Square { epRow, epCol }.valid())
-            candidate.m_ep = { epRow, epCol };
+        const int wantRow = candidate.m_toMove == Colour::White ? 2 : 5;
+        if (!Square { epRow, epCol }.valid() || epRow != wantRow)
+            return false;
+        candidate.m_ep = { epRow, epCol };
     }
 
     // Bounded, and not through atoi. That answers 0 for anything it cannot read
@@ -227,8 +237,32 @@ std::string Board::positionKey() const
     if (m_castle[1][1]) rights += 'q';
     out += rights.empty() ? "-" : rights;
     out += ' ';
-    out += squareName(m_ep);
+    // Only a capture that can really be made tells two positions apart
+    // (FIDE 9.2): a pinned pawn beside the double step offers none.
+    out += squareName(enPassantCapturable() ? m_ep : Square { -1, -1 });
     return out;
+}
+
+bool Board::enPassantCapturable() const
+{
+    if (!m_ep.valid())
+        return false;
+    const int fromRow = m_ep.row + (m_toMove == Colour::White ? 1 : -1);
+    for (int dc : { -1, 1 }) {
+        const Square from { fromRow, m_ep.col + dc };
+        if (!from.valid())
+            continue;
+        const Piece p = at(from);
+        if (!(p.is(m_toMove) && p.type == PieceType::Pawn))
+            continue;
+        Move take { from, m_ep };
+        take.enPassant = true;
+        Board next = *this;
+        next.apply(take);
+        if (!next.inCheck(m_toMove))
+            return true;
+    }
+    return false;
 }
 
 std::string Board::fen() const

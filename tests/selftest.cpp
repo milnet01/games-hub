@@ -998,6 +998,15 @@ void chessFenRefusesAPositionTheRulesCannotReach()
     untouched &= refused("8/8/8/8/8/8/8/4K3 w - - 0 1", "chess: one with no black king is refused");
     untouched &= refused("4k3/8/8/8/8/8/8/3KK3 w - - 0 1",
                          "chess: and one with two white kings is refused");
+    // GHUB-0308 (boards-06): the header promises false on anything it cannot
+    // parse, so a side that is neither w nor b, and an en passant square on a
+    // rank no double step can leave, are refused rather than defaulted.
+    untouched &= refused("4k3/8/8/8/8/8/8/4K3 x - - 0 1",
+                         "chess: a side to move that is neither w nor b is refused");
+    untouched &= refused("4k3/8/8/8/4p3/8/3P4/4K3 w - e4 0 1",
+                         "chess: an en passant square on the fourth rank is refused");
+    untouched &= refused("4k3/8/8/8/4p3/8/3P4/4K3 w - d3 0 1",
+                         "chess: and so is one on the third rank with White to move");
     // Black is in check from the rook up an open e-file while WHITE is to move,
     // so Black must have moved into check on the turn before. No game reaches it.
     untouched &= refused("4k3/8/8/8/8/8/4R3/4K3 w - - 0 1",
@@ -1034,6 +1043,23 @@ void chessEndings()
         played = played && play(game, step[0], step[1]);
     check(played, "chess: the knights can shuffle back and forth");
     check(game.repetitionCount() == 3, "chess: the opening position has now occurred three times");
+
+    // GHUB-0308 (boards-07): a double step beside a pinned pawn offers no
+    // capture, so it is the same position as the one the king shuffle comes
+    // back to (FIDE 9.2), and the third time it stands is a threefold.
+    {
+        chess::ChessGame pinned;
+        pinned.setFromFen("8/8/8/8/R3p2k/8/3P4/4K3 w - - 0 1");
+        const char* steps[9][2] = { { "d2", "d4" }, { "h4", "h5" }, { "e1", "e2" },
+                                    { "h5", "h4" }, { "e2", "e1" }, { "h4", "h5" },
+                                    { "e1", "e2" }, { "h5", "h4" }, { "e2", "e1" } };
+        bool ok = true;
+        for (const auto& step : steps)
+            ok = ok && play(pinned, step[0], step[1]);
+        check(ok, "chess: the kings shuffle round a pinned pawn");
+        check(pinned.repetitionCount() == 3,
+              "chess: an en passant the pin forbids does not split a threefold");
+    }
     check(game.result() == chess::Result::Draw
               && game.drawReason() == chess::DrawReason::Repetition,
           "chess: threefold repetition is a draw");
