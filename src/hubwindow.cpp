@@ -1758,8 +1758,19 @@ void HubWindow::openGame(int index)
         // rather than in the game's constructor so a game that cannot read an
         // older save simply keeps the fresh one it just dealt.
         const QByteArray state = QSettings().value(saveKey(e.name)).toByteArray();
-        if (!state.isEmpty())
+        if (!state.isEmpty()) {
             resumed = e.view->restoreState(state);
+            // Opening is not a move, so it writes nothing (GHUB-0285, GHUB-0288).
+            // Recorded as already written, the position the restore left is
+            // skipped by writeIfChanged until the player changes it. Otherwise
+            // the first tick rewrote a save that had just loaded, over a newer
+            // one from a second copy, and a save this build refused was
+            // replaced by the fresh deal or removed on the way out. The view's
+            // own bytes rather than the stored ones: a game that re-serialises
+            // differently would otherwise be written anyway. A game with a
+            // clock still writes at its first tick, as its state has moved.
+            m_written.insert(saveKey(e.name), e.view->saveState());
+        }
     }
 
     setGameActions(e.view);

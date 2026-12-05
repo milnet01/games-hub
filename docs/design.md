@@ -358,6 +358,11 @@ can be momentarily empty mid-play — a deal still arriving, a hand finished
 and not yet re-dealt — and clearing there would throw away a position still
 being played, so only the exit paths clear. `writeIfChanged()` is what makes
 the tick nearly free: an unchanged value costs a comparison and no write.
+**Opening a saved game writes nothing until it changes** (GHUB-0285,
+GHUB-0288). `openGame()` records the position the restore left, whether it
+loaded or was refused, as already written. Otherwise a refused save was
+replaced by the fresh deal, and a resumed one was written back over a second
+copy's newer save. A game with a clock still writes at its first tick.
 
 Best scores are not part of this and never were: `scores.cpp` writes and
 syncs on every change already.

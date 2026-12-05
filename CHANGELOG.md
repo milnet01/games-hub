@@ -184,6 +184,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Hub: opening a saved game no longer rewrites its save** (GHUB-0285, GHUB-0288)
+  A save this version cannot read was replaced by a fresh deal, or
+  deleted, when you opened the game and left without a move. Now it is
+  kept. And a game that resumed wrote itself back within a second, over a
+  newer position a second copy of the app had saved; now it waits for
+  your move.
+
 - **Hub: a muted start now reads "Muted"** (GHUB-0284)
   A player who had muted sound launched with an unchecked sound button that
   still read "Sound". The label now matches the stored mute.

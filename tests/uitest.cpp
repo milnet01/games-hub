@@ -834,6 +834,70 @@ QString corpusDir()
     return QStringLiteral(GAMESHUB_SOURCE_DIR "/tests/saves");
 }
 
+
+// Opening a game is not a move, so it must not write the game's save
+// (GHUB-0285, GHUB-0288). The hub only knew what it had written itself, so
+// straight after a restore it believed nothing was on disk and wrote the live
+// position at the first tick or on the way back to the tiles. Two ways that
+// lost a game:
+//  - a save this build refuses to load was replaced by the fresh deal, or
+//    removed outright when the fresh deal was not worth keeping;
+//  - a save that DID load was written back within a second, over a newer one
+//    a second copy of the app had stored meanwhile.
+void openingAGameDoesNotRewriteItsSave()
+{
+    // Reversi has no clock, so its saveState() holds still while nobody moves.
+    const QString name = QStringLiteral("Reversi");
+    const QString key = QStringLiteral("saved/") + name;
+    QFile corpus(QDir(corpusDir()).filePath(name + QStringLiteral(".bin")));
+    check(corpus.open(QIODevice::ReadOnly), "open-no-write: the Reversi corpus save is readable");
+    // Resumed once and let run, so it is the human's turn and in this build's
+    // format: the corpus blob is older and may wait on the computer, whose
+    // reply is a move and rightly written.
+    QByteArray stored;
+    {
+        QSettings().setValue(key, corpus.readAll());
+        HubWindow hub;
+        hub.show();
+        hub.openGameNamed(name);
+        pump(1400);
+        GameView* view = hub.findChild<GameView*>();
+        if (view != nullptr)
+            stored = view->saveState();
+    }
+
+    {
+        const QByteArray unreadable("not a save any build wrote");
+        QSettings().setValue(key, unreadable);
+        HubWindow hub;
+        hub.show();
+        hub.openGameNamed(name);
+        pump(1400); // past the autosave interval
+        for (QAction* a : hub.findChildren<QAction*>())
+            if (a->text().contains(QStringLiteral("All Games")))
+                a->trigger();
+        pump(40);
+        check(QSettings().value(key).toByteArray() == unreadable,
+              "open-no-write: a save this build refuses survives opening the game and leaving it");
+    }
+    {
+        QSettings().setValue(key, stored);
+        HubWindow hub;
+        hub.show();
+        hub.openGameNamed(name);
+        GameView* view = hub.findChild<GameView*>();
+        check(view != nullptr && !view->saveState().isEmpty(),
+              "open-no-write: the corpus save resumes into a position worth keeping");
+        // A second copy of the app moves and stores its newer position.
+        const QByteArray newer("the other copy's newer position");
+        QSettings().setValue(key, newer);
+        pump(1400); // past the autosave interval
+        check(QSettings().value(key).toByteArray() == newer,
+              "open-no-write: a resumed game does not overwrite a newer save from another copy");
+    }
+    QSettings().remove(key);
+}
+
 // A save-format change that refuses the old format is not a crash: the hub
 // keeps the fresh deal it already made, the app runs, nothing looks broken, and
 // the player's half-finished game is gone without being told.
@@ -10239,6 +10303,7 @@ int main(int argc, char* argv[])
     }
 
     aGameIsBankedWhileItIsBeingPlayed();
+    openingAGameDoesNotRewriteItsSave();
 
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));
     anInterruptedDragPutsTheRunBack<SpiderView>(QStringLiteral("Spider"));
