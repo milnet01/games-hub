@@ -58,7 +58,8 @@ public:
     void save(QDataStream& out) const;
     // False on a grid the game could not have produced -- a solution that is
     // not a completed Sudoku, a clue that disagrees with it, an entry sitting
-    // on top of a clue. Nothing is written to this object unless every check
+    // on top of a clue, pencil marks under a digit, a puzzle with more than
+    // one solution. Nothing is written to this object unless every check
     // passes, so a corrupt blob leaves the puzzle on screen alone. This is
     // what a game with no move log has instead of replaying the moves.
     bool load(QDataStream& in);

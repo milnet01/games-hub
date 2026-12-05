@@ -189,6 +189,7 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   Spider refuses a stock that is not whole rows of ten.
   Klondike refuses foundations or face-up runs out of order.
   2048 refuses a board with no move left.
+  Sudoku refuses a puzzle with a second solution, or pencil marks under a digit.
 
 - **Undo no longer counts the same win twice** (GHUB-0286)
   In Chess and Draughts, undoing a won game and winning it again added a

@@ -9441,6 +9441,54 @@ void canastaHandSort()
 // Saved boards
 // ---------------------------------------------------------------------------
 
+// GHUB-0283 (puzzles-arcade-08, puzzles-arcade-09). Builds a Sudoku blob by
+// hand from a patterned solved grid, so each case changes one thing.
+void sudokuLoadRefusesWhatTheGameCannotMake()
+{
+    std::array<int, SudokuGrid::kCells> solution {};
+    for (int r = 0; r < 9; ++r)
+        for (int c = 0; c < 9; ++c)
+            solution[std::size_t(SudokuGrid::index(r, c))] = (r * 3 + r / 3 + c) % 9 + 1;
+
+    auto loads = [](const std::array<int, SudokuGrid::kCells>& sol,
+                    const std::array<int, SudokuGrid::kCells>& puzzle,
+                    const std::array<int, SudokuGrid::kCells>& working,
+                    const std::array<std::uint16_t, SudokuGrid::kCells>& marks) {
+        QByteArray blob;
+        {
+            QDataStream out(&blob, QIODevice::WriteOnly);
+            for (int v : sol) out << qint8(v);
+            for (int v : puzzle) out << qint8(v);
+            for (int v : working) out << qint8(v);
+            for (std::uint16_t m : marks) out << quint16(m);
+        }
+        QDataStream in(blob);
+        SudokuGrid grid;
+        return grid.load(in);
+    };
+
+    // One clue taken out: still exactly one solution.
+    std::array<int, SudokuGrid::kCells> puzzle = solution;
+    puzzle[0] = 0;
+    std::array<int, SudokuGrid::kCells> working = puzzle;
+    std::array<std::uint16_t, SudokuGrid::kCells> marks {};
+    check(loads(solution, puzzle, working, marks),
+          "sudoku load: a one-gap puzzle is taken back");
+
+    // The player filled the gap, and the square still carries pencil marks:
+    // set() clears them, so the game never writes this.
+    working[0] = solution[0];
+    marks[0] = std::uint16_t(1u << 3);
+    check(!loads(solution, puzzle, working, marks),
+          "sudoku load: pencil marks on a filled square are refused");
+
+    // An empty puzzle has countless solutions; the stored one is a guess.
+    std::array<int, SudokuGrid::kCells> blank {};
+    std::array<std::uint16_t, SudokuGrid::kCells> noMarks {};
+    check(!loads(solution, blank, blank, noMarks),
+          "sudoku load: a puzzle with more than one solution is refused");
+}
+
 // Minesweeper, Reversi and Draughts keep no move log, so there is nothing to
 // replay a save against. What stands in for that is each core's restore(),
 // which is the same job cardcodec's pack check does for the solitaires: it has
@@ -10773,6 +10821,7 @@ int main()
     savedBoardsAreRechecked();
     spiderRefusesAStockThatIsNotWholeRows();
     klondikeRestoreChecksFoundationsAndRuns();
+    sudokuLoadRefusesWhatTheGameCannotMake();
 
     section("Chess");
     chessMoveGeneration();

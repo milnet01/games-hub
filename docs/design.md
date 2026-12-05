@@ -574,7 +574,7 @@ game could not have reached, in a core in all five cases since GHUB-0066 split
 the last of them out: the mine count must match the level and
 the numbers are recomputed rather than read, a Reversi board must hold at least
 the opening four discs, a draughts piece may not stand on a light square, a
-Sudoku solution must be a completed grid that every clue agrees with, and
+Sudoku solution must be a completed grid that every clue agrees with and no other fits, with no pencil mark under a digit, and
 every 2048 tile must be a power of two (and the view refuses a stuck board). **A drag is the other half:** a run
 lifted in mid-drag has been erased from its pile and lives in `m_drag` until it
 is dropped, so each `saveState()` writes it back onto the pile it came from —

@@ -269,7 +269,15 @@ bool SudokuGrid::load(QDataStream& in)
             if (puzzle[i] != solution[i] || working[i] != puzzle[i] || marks[i] != 0)
                 return false;
         }
+        // set() clears a square's marks and toggleMark() refuses a filled one,
+        // so marks never sit under a digit.
+        if (working[i] != 0 && marks[i] != 0)
+            return false;
     }
+    // generate() keeps only puzzles with one solution; with two, the stored
+    // one is a guess and solved() could refuse a correct grid.
+    if (countSolutions(puzzle, 2) != 1)
+        return false;
 
     m_solution = solution;
     m_puzzle = puzzle;
