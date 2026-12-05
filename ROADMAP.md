@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=400 -->
+<!-- ants-roadmap-id-high-water: GHUB=401 -->
 
 # Games Hub — Roadmap
 
@@ -9003,7 +9003,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0281] **Updater and build: The Windows test box builds against Qt 6.8.3 while CI and the releases use 6.11.3, and the workflow pin check does not look at this script.**
+- ✅ [GHUB-0281] **Updater and build: The Windows test box builds against Qt 6.8.3 while CI and the releases use 6.11.3, and the workflow pin check does not look at this script.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   update-build-24.
   Where: scripts/wintest-build.ps1:48, scripts/wintest-build.ps1:15.
@@ -9015,6 +9015,11 @@ type. The review reports stay on the reviewing machine.
   6.8.3 installed must refuse.
   2026-12-04: the downloads now pin Qt 6.12.1 (GHUB-0213), so the box
   needs 6.12.1, not 6.11.3.
+  Shipped 2026-12-05 in 70a57f0: wintest-ci.sh reads env.QT_VERSION from
+  ci.yml at the shipped commit; wintest-build.ps1 builds C:\Qt\<version>
+  from it. Qt 6.12.1 msvc2022_64 installed on the box with
+  scripts/install-qt.py. Proof: a full box run of 4d18966 passed on
+  6.12.1; -QtVersion 6.8.4 refuses (missing Qt6Core.dll, exit 1).
   **Layman:** The Windows test box builds against Qt 6.8.3 while CI and the releases use 6.11.3, and the workflow pin check does not look at this script.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9074,19 +9079,22 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: ci-run-47324892637.
 
-- 🚧 [GHUB-0400] **wintest-ci.sh reports a failed Windows run as passed.**
+- ✅ [GHUB-0400] **wintest-ci.sh reports a failed Windows run as passed.**
   Found 2026-12-05 running the box on 70a57f0: ctest failed (uitest) and
   the job exited 0. ssh -tt to Windows sshd returns 0 whatever the remote
   command returned (measured: powershell exit 3 gives 0 with -tt, 3
   without). The script now tees the output and passes only on the build
   script's closing "=== Windows leg passed" line.
+  Shipped 2026-12-05 in 4e374d0. Red: 70a57f0 exited 0 with a failed
+  uitest. Green: 4e374d0 (same failing test) exited 1; 4d18966 exited 0
+  with "=== Windows leg passed".
   **Layman:** The Windows test-box check said "passed" even when a test failed there.
   Kind: fix.
   Source: session-2026-12-05.
 
 ### Fixes 3 — the hub, saves and screenshots
 
-- 📋 [GHUB-0283] **Loading a saved game checks how many pieces there are, not what they are, in several games.**
+- ✅ [GHUB-0283] **Loading a saved game checks how many pieces there are, not what they are, in several games.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - boards-08 (LOW) Restore accepts boards the game cannot reach
@@ -9133,11 +9141,21 @@ type. The review reports stay on the reviewing machine.
   src/klondike/klondiketable.cpp:270-323
   - solitaire-05 (LOW) Spider restore accepts a stock that is not a
   multiple of ten — src/spider/spidertable.cpp:219
+  Shipped 2026-12-05 in 1f95aaa, 9e860ac, 3eddbad, 4aced85, feb01f0,
+  80dcd1b, 83f0608: one commit per game, each red then green in selftest
+  or uitest. Fixed: solitaire-04, solitaire-05, puzzles-arcade-04, -08,
+  -09, boards-08, canasta-core-hearts-02, -03, -05, -16, -17, -18,
+  canasta-view-01, -13. Canasta saves are now version 12; versions 1 to
+  11 still load (a migration, versioning-overrides § 1). The 2048 check
+  sits in the view, since the self-test loads stuck boards into the core
+  on purpose. Dismissed: a Chess save of a finished game cannot count
+  its win again, since restoreState refuses a finished game and
+  saveState writes none.
   **Layman:** Loading a saved game checks how many pieces there are, not what they are, in several games.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0284] **Hub: A player who muted sound starts with an unchecked button that still reads "Sound".**
+- ✅ [GHUB-0284] **Hub: A player who muted sound starts with an unchecked button that still reads "Sound".**
   Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
   hub-01.
   Where: src/hubwindow.cpp:1165, src/hubwindow.cpp:1168,
@@ -9150,11 +9168,13 @@ type. The review reports stay on the reviewing machine.
   Test: uitest: set audio/muted=true, build HubWindow, find action
   soundAction, assert text is "🔇 Muted" and unchecked. Fails before,
   passes after.
+  Shipped 2026-12-05 in d97e5d3 (hub-01). Red then green: uitest "sound:
+  and the label says Muted, not Sound".
   **Layman:** A player who muted sound starts with an unchecked button that still reads "Sound".
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0285] **Hub: A saved game this build refuses to load is deleted or overwritten when the player leaves it without a move.**
+- ✅ [GHUB-0285] **Hub: A saved game this build refuses to load is deleted or overwritten when the player leaves it without a move.**
   Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
   hub-02.
   Where: src/hubwindow.cpp:1690, src/hubwindow.cpp:1550-1560,
@@ -9168,11 +9188,14 @@ type. The review reports stay on the reviewing machine.
   Test: uitest: store a garbage blob under saved/<id> for a game whose
   restoreState rejects it, open the game, return to menu, assert the key
   still holds the blob. Fails before (key removed or replaced).
+  Shipped 2026-12-05 in f4008de with GHUB-0288 (hub-02). Red then green:
+  uitest openingAGameDoesNotRewriteItsSave. The unreadable blob is kept
+  in place, not moved aside.
   **Layman:** A saved game this build refuses to load is deleted or overwritten when the player leaves it without a move.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0286] **Undo after a finished game lets the same win be counted again, in Chess, Draughts and Twisty Cube.**
+- ✅ [GHUB-0286] **Undo after a finished game lets the same win be counted again, in Chess, Draughts and Twisty Cube.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - boards-01 (MEDIUM) Undo after a finished game lets the same win be
@@ -9180,11 +9203,14 @@ type. The review reports stay on the reviewing machine.
   - puzzles-arcade-05 (MEDIUM) Twisty: Undo pressed during the solving
   turn leaves a scrambled puzzle locked as solved and records a best
   time — src/twisty/twistyview.cpp:429
+  Shipped 2026-12-05 in 8b5ded8 (boards-01, puzzles-arcade-05). Red then
+  green: uitest undoNeverCountsAWinTwice and the Twisty solving-turn
+  check.
   **Layman:** Undo after a finished game lets the same win be counted again, in Chess, Draughts and Twisty Cube.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0287] **Taking a screenshot can still write to your settings and best scores.**
+- ✅ [GHUB-0287] **Taking a screenshot can still write to your settings and best scores.**
   Review: Document / Codebase. Full review 2026-12-04 (tag
   review-full-2026-12-04). One line per finding: ledger row, severity,
   problem, where.
@@ -9194,11 +9220,15 @@ type. The review reports stay on the reviewing machine.
   - runners-holdline-01 (MEDIUM) Hold the Line --shot --turns writes a
   computer-played score into the real five-best table (CHANGELOG 0.6.0
   "stores nothing" is not true) — src/holdline/holdlineview.cpp:210
+  Shipped 2026-12-05 in c045108 (runners-holdline-01, docs-05). A Hold
+  the Line --shot stores no score; Ruin Runner and Lanes guarded the
+  same way, with no red run (their shot never ends a game). The 0.6.0
+  CHANGELOG line is left as released; [Unreleased] says it is now true.
   **Layman:** Taking a screenshot can still write to your settings and best scores.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0288] **Hub: Just opening a game rewrites its save within a second, so a second copy's newer position is lost.**
+- ✅ [GHUB-0288] **Hub: Just opening a game rewrites its save within a second, so a second copy's newer position is lost.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   hub-03.
   Where: src/hubwindow.cpp:1761, src/hubwindow.cpp:1577-1579.
@@ -9210,11 +9240,13 @@ type. The review reports stay on the reviewing machine.
   Test: uitest: store blob, open the game, run autosaveTick, assert the
   stored bytes are unchanged (for a game without a clock) or still equal
   after a second copy writes a newer blob in between.
+  Shipped 2026-12-05 in f4008de (hub-03). A game with a clock still
+  writes at its first tick.
   **Layman:** Just opening a game rewrites its save within a second, so a second copy's newer position is lost.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0289] **Hub: The "Settings cannot be saved" warning shows only in the status bar, which a running game overwrites at once.**
+- ✅ [GHUB-0289] **Hub: The "Settings cannot be saved" warning shows only in the status bar, which a running game overwrites at once.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   hub-04.
   Where: src/hubwindow.cpp:1542, src/hubwindow.cpp:1752-1754.
@@ -9225,11 +9257,14 @@ type. The review reports stay on the reviewing machine.
   Test: uitest: make the store read-only (unwritable XDG_CONFIG_HOME),
   trigger a write, open a game, emit statusChanged, assert a visible
   banner contains the warning text.
+  Shipped 2026-12-05 in 1abfb97 (hub-04): a banner on the play surface,
+  dismissed by a click. 4d18966 skips its read-only checks where
+  settings live in the registry (Windows); found on the wintest box.
   **Layman:** The "Settings cannot be saved" warning shows only in the status bar, which a running game overwrites at once.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0290] **Hub: 4 small bugs from the December review.**
+- ✅ [GHUB-0290] **Hub: 4 small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - hub-05 (LOW) Best-score, favourites and filter writes never check
@@ -9241,6 +9276,11 @@ type. The review reports stay on the reviewing machine.
   - hub-08 (LOW) The tile description joins pieces with English
   punctuation instead of one translatable sentence —
   src/hubwindow.cpp:262-270
+  Shipped 2026-12-05 in 7f4dc93 and 4d18966: hub-06 (announceLater),
+  hub-07 (non-numeric volume), hub-08 (whole tr() sentences, no red run:
+  wording unchanged), and the hub half of hub-05 (favourite and filter
+  writes raise the settings banner). The Scores half of hub-05 needs a
+  decision and is GHUB-0401.
   **Layman:** 4 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9253,6 +9293,19 @@ type. The review reports stay on the reviewing machine.
   with no refresh, so a second copy can lose a best score; views also
   keep a stale table after Scores::clear — src/scores.cpp:84-100
   **Layman:** 1 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0401] **Best scores: a record the settings store refused is still announced as kept.**
+  The Scores half of ledger row hub-05, split from GHUB-0290 on
+  2026-12-05. Scores::recordHigh and recordLow never check the store
+  accepted the write, and Scores has no way to tell the player. Needs a
+  choice of reporting surface. Recommended: check status() after the
+  sync, return false on failure, and set a one-shot flag the hub reads to
+  show its existing settings banner. In practice the hub banner already
+  fires on the next autosave or favourite write.
+  Where: src/scores.cpp.
+  **Layman:** If the settings cannot be saved, a new best score is still celebrated though it will be forgotten.
   Kind: fix.
   Source: full-review-2026-12-04.
 
