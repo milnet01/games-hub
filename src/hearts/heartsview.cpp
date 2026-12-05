@@ -206,6 +206,7 @@ void HeartsView::dealTable()
     m_selected.clear();
     m_awaitingCollect = false;
     m_announced = false;
+    m_newBest = false;
     update();
     refresh();
     // A hold hand starts in the play phase and may not be the player's lead.
@@ -336,6 +337,16 @@ void HeartsView::finishTrick()
     update();
     refresh();
 
+    if (m_engine.phase() == HeartsEngine::Phase::GameOver) {
+        // Recorded here, not in the announcement: that waits for the page to
+        // be shown again, and a game that ended off-screen and was then closed
+        // lost its win -- the save is already gone at GameOver (GHUB-0299).
+        // A win is recorded by the total you finished on, lower is better,
+        // and a shared low is not a win (GHUB-0160). recordLow() says "new
+        // best" only once, so the box reads the answer kept here.
+        m_newBest = !m_engine.winnerIsShared() && m_engine.winner() == 0
+            && Scores::instance().recordLow(Scores::heartsBestScore(), m_engine.total(0));
+    }
     if (m_engine.phase() == HeartsEngine::Phase::HandOver
         || m_engine.phase() == HeartsEngine::Phase::GameOver) {
         announceHand();
@@ -366,12 +377,9 @@ void HeartsView::announceHand()
         }
         m_announcePending = false;
         const bool over = m_engine.phase() == HeartsEngine::Phase::GameOver;
-        // A win is recorded by the total you finished on — lower is better.
-        // A shared low is not a win, and recording one as a best score puts a
-        // total in the book that was never won (GHUB-0160).
+        // The win was recorded as the last trick was collected (finishTrick).
         const bool shared = m_engine.winnerIsShared();
-        const bool newBest = over && !shared && m_engine.winner() == 0
-            && Scores::instance().recordLow(Scores::heartsBestScore(), m_engine.total(0));
+        const bool newBest = over && m_newBest;
 
         QString detail = scoreSummary();
 

@@ -144,6 +144,9 @@ private:
     // The hand-over box came due while the hub was on another page; activate()
     // raises it when we are back.
     bool m_announcePending = false;
+    // Whether the game just over set a new best; recorded in finishTrick() and
+    // read by the game-over box, which may open much later (GHUB-0299).
+    bool m_newBest = false;
     int m_cursor = 0;
     QString m_reason;
     // GHUB-0063. m_turnFades is false until activate() has run, so a game

@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Hearts: a game won while you were on another page still counts** (GHUB-0299)
+  If the last hand finished while the hub showed another game and the app
+  was then closed, the win never reached your best score. It is now
+  recorded the moment the game ends.
+
 - **FreeCell: a card dropped back where it was is not a move** (GHUB-0298)
   Dragging a card off a free cell or a foundation and letting go over the
   same place counted a move and added a useless Undo step. The card now

@@ -4156,6 +4156,63 @@ void spiderDealFliesFaceDown()
           "spider deal: the cards dealt face down fly face down");
 }
 
+// ---- heartsRecordsAWinWhileHidden (GHUB-0299) ----
+//
+// canasta-core-hearts-04. The best score was recorded only inside the
+// game-over announcement, which waits for the page to be shown again; a game
+// that ended off-screen and was then closed lost its win.
+void heartsRecordsAWinWhileHidden()
+{
+    const auto card = [](Suit s, int rank) { return Card { .suit = s, .rank = rank, .faceUp = true }; };
+    QByteArray blob;
+    {
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(2);
+        cardcodec::writePile(out, { card(Suit::Clubs, 3) });
+        for (int p = 1; p < 4; ++p)
+            cardcodec::writePile(out, {});
+        for (int p = 0; p < 4; ++p)
+            cardcodec::writePile(out, {});
+        // Totals, then this hand's points: the queen already with seat 1, who
+        // goes past a hundred when the hand is scored.
+        for (const int t : { 0, 90, 40, 40 })
+            out << qint32(t);
+        for (const int h : { 0, 13, 0, 0 })
+            out << qint32(h);
+        out << qint32(3);
+        out << qint8(1);
+        cardcodec::writeCard(out, card(Suit::Clubs, 4));
+        out << qint8(2);
+        cardcodec::writeCard(out, card(Suit::Clubs, 5));
+        out << qint8(3);
+        cardcodec::writeCard(out, card(Suit::Clubs, 6));
+        // Hand five, so the totals are ones four hands could reach.
+        out << qint8(HeartsEngine::Phase::Playing) << qint32(4) << qint8(0) << qint8(1)
+            << qint8(1) << qint8(12) << qint8(0);
+        cardcodec::writePile(out, {});
+        out << qint8(0) << qint8(0) << qint8(0);
+    }
+    QSettings().remove(Scores::heartsBestScore());
+    {
+        HeartsView view;   // never shown: the hub is on another page
+        view.resize(1000, 660);
+        check(view.restoreState(blob), "hearts hidden win: the last trick of the game loads");
+        pressKey(&view, Qt::Key_Space);
+        pump(2500);
+        HeartsEngine after;
+        QDataStream in(view.saveState());
+        in.setVersion(QDataStream::Qt_6_0);
+        quint32 version = 0;
+        in >> version;
+        check(view.saveState().isEmpty() || (after.load(in) && after.phase() == HeartsEngine::Phase::GameOver),
+              "hearts hidden win: your last card ends the game");
+    }
+    check(Scores::instance().has(Scores::heartsBestScore())
+              && Scores::instance().best(Scores::heartsBestScore()) == 0,
+          "hearts hidden win: the win is in the score book though no box was shown");
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -11067,6 +11124,7 @@ int main(int argc, char* argv[])
     spiderDealRowPutsTheHeldRunBack();
     canastaSaysWhyAMoveIsOutOfTurn();
     spiderDealFliesFaceDown();
+    heartsRecordsAWinWhileHidden();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;
