@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=398 -->
+<!-- ants-roadmap-id-high-water: GHUB=399 -->
 
 # Games Hub — Roadmap
 
@@ -9062,6 +9062,17 @@ type. The review reports stay on the reviewing machine.
   **Layman:** The downloads carry a Qt version a published flaw covers, though the flaw sits in a part of Qt this app never uses.
   Kind: security.
   Source: release-check-2026-10-20.
+
+- 🚧 [GHUB-0399] **CI: red on the first Qt 6.12.1 run (libva link, CR LF in the score book test).**
+  CI run 47324892637 on 82114ae. Linux build and sanitizer legs:
+  Qt 6.12.1 Multimedia links VA-API, so the link stopped at vaErrorStr;
+  ci.yml (three steps) and release.yml now install libva2 libva-drm2.
+  Windows leg: scorepad_rules found no json block in a CR LF checkout of
+  scorepad/README.md; the test now normalises line ends. Red seen with a
+  CR LF copy in scratch, then green. Flip to shipped once CI passes.
+  **Layman:** The first automatic build on the newer Qt failed on Linux and Windows; this mends both.
+  Kind: fix.
+  Source: ci-run-47324892637.
 
 ### Fixes 3 — the hub, saves and screenshots
 

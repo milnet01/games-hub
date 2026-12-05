@@ -146,7 +146,7 @@ platforms.
 binaries run headless on both runners with no workflow-side environment
 fiddling.
 The Linux runner additionally needs `libgl1-mesa-dev libxkbcommon-x11-0
-libxcb-cursor0 libpulse0` installed with `apt-get`, because the Qt that
+libxcb-cursor0 libpulse0 libva2 libva-drm2` installed with `apt-get`, because the Qt that
 `scripts/install-qt.py` unpacks there links them and finds nothing bundled
 beside it.
 

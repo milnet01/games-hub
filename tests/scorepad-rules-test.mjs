@@ -14,7 +14,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
-const readme = readFileSync(fileURLToPath(new URL("../scorepad/README.md", import.meta.url)), "utf8");
+// A Windows checkout may carry CR LF line ends; the block match wants LF.
+const readme = readFileSync(fileURLToPath(new URL("../scorepad/README.md", import.meta.url)), "utf8")
+  .replace(/\r\n/g, "\n");
 const block = readme.match(/```json\n(\{\s*"rules"[\s\S]*?)\n```/);
 if (!block) {
   console.log("FAIL  scorepad/README.md has no json block holding the rules");
