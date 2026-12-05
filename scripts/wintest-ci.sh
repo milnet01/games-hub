@@ -111,6 +111,20 @@ print(",".join(defines))
     exit 2
 }
 
+# The Qt the box builds against is ci.yml's too (GHUB-0281): QT_VERSION at
+# $REF, the line the lint job keeps equal across the workflows. A hard-coded
+# copy here stayed on 6.8.3 while CI moved on.
+QT_VERSION=$(git show "$REF:.github/workflows/ci.yml" | python3 -c '
+import re, sys, yaml
+v = str(yaml.safe_load(sys.stdin).get("env", {}).get("QT_VERSION", ""))
+if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v):
+    sys.exit("ci.yml: env.QT_VERSION is %r, not a version" % v)
+print(v)
+') || {
+    echo "could not read QT_VERSION out of .github/workflows/ci.yml at $REF" >&2
+    exit 2
+}
+
 say "== Reaching $HOST"
 # Probe with PowerShell rather than `cmd /c ver`: it is what the build script
 # is run by, so this proves the thing actually needed. And `cmd /c ver` does
@@ -148,5 +162,5 @@ win_dest=${DEST//\//\\}
 # -tt so ctest's progress arrives as it happens rather than in one lump at the
 # end; a five-minute silence reads as a hang.
 ssh -tt -o BatchMode=yes -o ServerAliveInterval=30 "$HOST" \
-    "powershell -NoProfile -ExecutionPolicy Bypass -File $DEST/scripts/wintest-build.ps1 -Src \"$win_dest\" -Defines $DEFINES" |
+    "powershell -NoProfile -ExecutionPolicy Bypass -File $DEST/scripts/wintest-build.ps1 -Src \"$win_dest\" -Defines $DEFINES -QtVersion $QT_VERSION" |
     tr -d '\r'

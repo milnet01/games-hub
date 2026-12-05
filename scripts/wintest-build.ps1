@@ -12,7 +12,7 @@
 #   jurplel/install-qt-action  -> CMAKE_PREFIX_PATH, and Qt's bin on PATH
 #
 # The toolchain it expects is what GHUB-0091 installed: MSVC x64 from VS 2022
-# Build Tools, Qt 6.8.3 msvc2022_64 under C:\Qt, and CMake + Ninja under
+# Build Tools, Qt msvc2022_64 under C:\Qt\<QtVersion>, and CMake + Ninja under
 # C:\devtools. Every one of those is checked before anything is built, because a
 # missing piece otherwise surfaces as a confusing CMake error much later.
 # -Defines is every -D flag on ci.yml's Configure line, with the Windows matrix
@@ -20,7 +20,10 @@
 # workflow; neither script restates it. A hand copy here drifted twice, each
 # time returning green for a build the runner would have built differently:
 # werror off (GHUB-0185), then the self-updater left out (GHUB-0235).
-param([string]$Src = 'C:\gameshub', [Parameter(Mandatory)][string]$Defines)
+# -QtVersion is ci.yml's QT_VERSION, read by wintest-ci.sh; a Qt the box does
+# not have refuses the run rather than building against another one.
+param([string]$Src = 'C:\gameshub', [Parameter(Mandatory)][string]$Defines,
+      [Parameter(Mandatory)][string]$QtVersion)
 $ErrorActionPreference = 'Stop'
 
 # The same shape wintest-ci.sh enforces. Checked again here because each value
@@ -32,6 +35,7 @@ $flags = foreach ($d in $Defines.Split(',')) {
     "-D$d"
 }
 $flags = $flags -join ' '
+if ($QtVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { Write-Error "not a Qt version: '$QtVersion'"; exit 2 }
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 if (-not (Test-Path $vswhere)) { Write-Error "vswhere not found -- no Visual Studio installer on this box"; exit 2 }
@@ -45,7 +49,7 @@ $cmakeExe = Get-ChildItem 'C:\devtools\cmake' -Filter 'cmake.exe' -Recurse -Erro
 if (-not $cmakeExe) { Write-Error "cmake not found under C:\devtools\cmake"; exit 2 }
 $cmakeBin = $cmakeExe.DirectoryName
 $ninjaBin = 'C:\devtools\ninja'
-$qt = 'C:\Qt\6.8.3\msvc2022_64'
+$qt = "C:\Qt\$QtVersion\msvc2022_64"
 
 foreach ($p in @($vcvars, "$ninjaBin\ninja.exe", "$qt\bin\Qt6Core.dll", $Src)) {
     if (-not (Test-Path $p)) { Write-Error "missing: $p"; exit 2 }
