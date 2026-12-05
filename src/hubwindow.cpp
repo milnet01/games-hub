@@ -1320,8 +1320,23 @@ void HubWindow::buildChrome()
     m_resumeNoticeTimer->setSingleShot(true);
     m_resumeNoticeTimer->setInterval(6000);
     connect(m_resumeNoticeTimer, &QTimer::timeout, m_resumeNotice, &QWidget::hide);
+    // The settings warning, along the bottom. It stays until clicked: the
+    // status line it was first put in is overwritten by a running game, and a
+    // problem that costs the player their saves must not pass unread.
+    m_troubleNotice = new QLabel(m_stack);
+    m_troubleNotice->setObjectName(QStringLiteral("settingsTroubleNotice"));
+    m_troubleNotice->setWordWrap(true);
+    m_troubleNotice->setAlignment(Qt::AlignCenter);
+    m_troubleNotice->setCursor(Qt::PointingHandCursor);
+    m_troubleNotice->setStyleSheet(QStringLiteral(
+        "QLabel { background: rgba(60, 20, 20, 235); color: #ffd9d0;" // untranslated: style sheet
+        " border: 2px solid #ff8a70; border-radius: 10px; padding: 10px 22px; }")); // untranslated: style sheet
+    m_troubleNotice->installEventFilter(this);
+    m_troubleNotice->hide();
     m_stack->installEventFilter(this);
     connect(&Legibility::instance(), &Legibility::changed, this, [this] {
+        if (!m_troubleNotice->isHidden())
+            layOutTroubleNotice();
         if (!m_resumeNotice->isHidden())
             layOutResumeNotice();
     });
@@ -1473,10 +1488,32 @@ void HubWindow::layOutResumeNotice()
     m_resumeNotice->move((m_stack->width() - size.width()) / 2, 24);
 }
 
+void HubWindow::layOutTroubleNotice()
+{
+    QFont f = font();
+    f.setBold(true);
+    f.setPointSizeF(f.pointSizeF() + (Legibility::instance().enabled() ? 6 : 3));
+    m_troubleNotice->setFont(f);
+    const int width = qMax(200, qMin(900, m_stack->width() - 48));
+    m_troubleNotice->setFixedWidth(width);
+    m_troubleNotice->setFixedHeight(m_troubleNotice->heightForWidth(width));
+    m_troubleNotice->move((m_stack->width() - width) / 2,
+                          m_stack->height() - m_troubleNotice->height() - 24);
+    m_troubleNotice->raise();
+}
+
 bool HubWindow::eventFilter(QObject* watched, QEvent* event)
 {
-    if (watched == m_stack && event->type() == QEvent::Resize && !m_resumeNotice->isHidden())
-        layOutResumeNotice();
+    if (watched == m_troubleNotice && event->type() == QEvent::MouseButtonPress) {
+        m_troubleNotice->hide();
+        return true;
+    }
+    if (watched == m_stack && event->type() == QEvent::Resize) {
+        if (!m_troubleNotice->isHidden())
+            layOutTroubleNotice();
+        if (!m_resumeNotice->isHidden())
+            layOutResumeNotice();
+    }
     return QMainWindow::eventFilter(watched, event);
 }
 
@@ -1535,11 +1572,17 @@ void HubWindow::checkSettingsWritable(QSettings& s)
     if (m_settingsTroubleReported)
         return;
 
-    // Said once. The status bar is where it can still be acted on; by the close
-    // path the window is going away and there is nowhere left to say it.
+    // Said once, on the play surface where it is read, and left up until the
+    // player clicks it away: the status bar is rewritten by a running game at
+    // once (GHUB-0289). By the close path the window is going away and there
+    // is nowhere left to say it.
     m_settingsTroubleReported = true;
-    m_status->setText(
-        tr("Settings cannot be saved — games and window sizes will not be remembered."));
+    const QString warning =
+        tr("Settings cannot be saved — games and window sizes will not be remembered.");
+    m_status->setText(warning);
+    m_troubleNotice->setText(tr("%1\nClick here to hide this message.").arg(warning));
+    m_troubleNotice->show();
+    layOutTroubleNotice();
 }
 
 bool HubWindow::writeIfChanged(QSettings& s, const QString& key, const QByteArray& value)

@@ -59,6 +59,7 @@
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QMouseEvent>
 #include <QSettings>
 #include <QLabel>
 #include <QMenu>
@@ -844,6 +845,48 @@ QString corpusDir()
 //    removed outright when the fresh deal was not worth keeping;
 //  - a save that DID load was written back within a second, over a newer one
 //    a second copy of the app had stored meanwhile.
+// GHUB-0289: the "settings cannot be saved" warning was put in the status bar
+// only, and a running game rewrites that line at once. It must sit on the play
+// surface and survive both the game's status text and opening another game.
+void settingsWarningStaysOnThePlaySurface()
+{
+    QSettings probe;
+    probe.setValue(QStringLiteral("probe"), 1);
+    probe.sync();
+    const QFileInfo dir(QFileInfo(probe.fileName()).absolutePath());
+    const QString dirPath = dir.absoluteFilePath();
+    const QFile::Permissions was = QFile::permissions(dirPath);
+    check(QFile::setPermissions(dirPath, QFile::ReadOwner | QFile::ExeOwner),
+          "settings warning: the test store can be made read-only");
+    {
+        HubWindow hub;
+        hub.show();
+        hub.openGameNamed(QStringLiteral("Reversi"));
+        pump(1400); // past the autosave interval, so a write is tried and fails
+        GameView* view = hub.findChild<GameView*>();
+        if (view != nullptr)
+            emit view->statusChanged(QStringLiteral("a running game's own line"));
+        pump(20);
+        auto* banner = hub.findChild<QLabel*>(QStringLiteral("settingsTroubleNotice"));
+        check(banner != nullptr && banner->isVisible()
+                  && banner->text().contains(QStringLiteral("cannot be saved")),
+              "settings warning: a store that cannot be written shows a banner on the play surface");
+        hub.openGameNamed(QStringLiteral("Chess"));
+        pump(20);
+        check(banner != nullptr && banner->isVisible(),
+              "settings warning: and opening another game does not clear it");
+        if (banner != nullptr) {
+            QMouseEvent press(QEvent::MouseButtonPress, QPointF(5, 5), QPointF(5, 5),
+                              Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QApplication::sendEvent(banner, &press);
+            pump(10);
+            check(!banner->isVisible(), "settings warning: clicking it dismisses it");
+        }
+    }
+    QFile::setPermissions(dirPath, was);
+    QSettings().remove(QStringLiteral("probe"));
+}
+
 void openingAGameDoesNotRewriteItsSave()
 {
     // Reversi has no clock, so its saveState() holds still while nobody moves.
@@ -10304,6 +10347,7 @@ int main(int argc, char* argv[])
 
     aGameIsBankedWhileItIsBeingPlayed();
     openingAGameDoesNotRewriteItsSave();
+    settingsWarningStaysOnThePlaySurface();
 
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));
     anInterruptedDragPutsTheRunBack<SpiderView>(QStringLiteral("Spider"));

@@ -135,6 +135,7 @@ private:
     void showResumeNotice();
     // Sizes it for the large-play switch and centres it over the board.
     void layOutResumeNotice();
+    void layOutTroubleNotice();
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -178,6 +179,9 @@ private:
     // Over the top of the board for a few seconds after a game resumes.
     QLabel* m_resumeNotice = nullptr;
     QTimer* m_resumeNoticeTimer = nullptr;
+    // The "settings cannot be saved" warning. Stays until clicked, because the
+    // status bar it used to sit in is rewritten by a running game at once.
+    QLabel* m_troubleNotice = nullptr;
     // Which page is on screen: a game's name, or empty for the tile menu.
     QString m_page;
     bool m_geometryReady = false;

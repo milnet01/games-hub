@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Hub: the "Settings cannot be saved" warning stays on screen** (GHUB-0289)
+  It now sits on the play surface until you click it away, instead of only
+  in the status bar, where a running game overwrote it at once.
+
 - **Hub: opening a saved game no longer rewrites its save** (GHUB-0285, GHUB-0288)
   A save this version cannot read was replaced by a fresh deal, or
   deleted, when you opened the game and left without a move. Now it is
