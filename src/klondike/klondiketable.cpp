@@ -153,6 +153,12 @@ void KlondikeTable::revealSource()
 
 bool KlondikeTable::dropOnFoundation(int foundation)
 {
+    // Never from one foundation to another: the only legal such drop is an Ace
+    // onto an empty pile, which changes nothing, and dropping a top card back
+    // on its own pile scored kScoreToFoundation again (GHUB-0293). Refusing
+    // sends the view down its putBack() path, as dropOnTableau() does.
+    if (m_heldFrom == PileKind::Foundation)
+        return false;
     if (m_held.size() != 1 || !canPlaceOnFoundation(m_held.front(), foundation))
         return false;
     m_foundations[std::size_t(foundation)].push_back(m_held.front());

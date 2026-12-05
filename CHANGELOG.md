@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Klondike: a foundation card dropped back where it was no longer scores** (GHUB-0293)
+  Dragging the top card of a foundation and letting go over the same
+  foundation added ten points every time. The card now just goes back.
+
 - **Hearts: a computer now leads a Hold hand** (GHUB-0292)
   On every fourth hand, where nobody passes, a computer holding the two of
   clubs never played it, and the table sat still. It now leads once the

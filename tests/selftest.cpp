@@ -5641,6 +5641,36 @@ void klondikeDealsAWholePack()
     check(onlyTheLastFaceUp, "klondike: with only the last card of each turned up");
 }
 
+// GHUB-0293 (solitaire-01). A foundation card dropped back on its own
+// foundation scored kScoreToFoundation again, as often as you liked.
+void klondikeFoundationCardCannotScoreTwice()
+{
+    std::array<std::vector<Card>, KT::kColumns> tableau;
+    std::array<std::vector<Card>, KT::kFoundations> foundations;
+    std::vector<Card> stock = makeDeck(1, 4);
+    for (const int rank : { kAce, 2 }) {
+        const auto it = std::find_if(stock.begin(), stock.end(), [rank](const Card& c) {
+            return c.suit == Suit::Clubs && c.rank == rank;
+        });
+        Card c = *it;
+        stock.erase(it);
+        c.faceUp = true;
+        foundations[0].push_back(c);
+    }
+    KT table;
+    check(table.restore(stock, {}, foundations, tableau, 1, 0),
+          "klondike: two clubs up on a foundation is a reachable position");
+    const std::size_t depth = table.undoDepth();
+    check(!table.lift(KT::PileKind::Foundation, 0, 1).empty(),
+          "klondike: the foundation's top card lifts");
+    check(!table.dropOnFoundation(0),
+          "klondike: and dropping it back on its own foundation is refused");
+    table.putBack();
+    check(table.score() == 0 && table.undoDepth() == depth
+              && table.foundations()[0].size() == 2,
+          "klondike: so the score and the undo history are unchanged");
+}
+
 void klondikeStackingRules()
 {
     KT table;
@@ -11343,6 +11373,7 @@ int main()
 
     klondikeDealsAWholePack();
     klondikeStackingRules();
+    klondikeFoundationCardCannotScoreTwice();
     savedGamesRefuseTheImpossible();
     klondikeRefusesMovesThatChangeNothing();
     klondikeScoreCannotBePumped();
