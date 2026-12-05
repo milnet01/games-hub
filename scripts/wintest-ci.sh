@@ -161,6 +161,16 @@ win_dest=${DEST//\//\\}
 # arrives complete with the quotes and every Test-Path on it fails.
 # -tt so ctest's progress arrives as it happens rather than in one lump at the
 # end; a five-minute silence reads as a hang.
+# -tt costs the exit status: Windows sshd hands back 0 under a forced tty
+# whatever the remote command returned, so a failed ctest read as a pass here.
+# The build script's last line is the verdict instead -- it prints it only when
+# every step before it succeeded.
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
 ssh -tt -o BatchMode=yes -o ServerAliveInterval=30 "$HOST" \
     "powershell -NoProfile -ExecutionPolicy Bypass -File $DEST/scripts/wintest-build.ps1 -Src \"$win_dest\" -Defines $DEFINES -QtVersion $QT_VERSION" |
-    tr -d '\r'
+    tr -d '\r' | tee "$log"
+if ! grep -q '=== Windows leg passed' "$log"; then
+    say "== Windows leg FAILED on $HOST ($sha)"
+    exit 1
+fi

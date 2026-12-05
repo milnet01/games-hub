@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=399 -->
+<!-- ants-roadmap-id-high-water: GHUB=400 -->
 
 # Games Hub — Roadmap
 
@@ -9073,6 +9073,16 @@ type. The review reports stay on the reviewing machine.
   **Layman:** The first automatic build on the newer Qt failed on Linux and Windows; this mends both.
   Kind: fix.
   Source: ci-run-47324892637.
+
+- 🚧 [GHUB-0400] **wintest-ci.sh reports a failed Windows run as passed.**
+  Found 2026-12-05 running the box on 70a57f0: ctest failed (uitest) and
+  the job exited 0. ssh -tt to Windows sshd returns 0 whatever the remote
+  command returned (measured: powershell exit 3 gives 0 with -tt, 3
+  without). The script now tees the output and passes only on the build
+  script's closing "=== Windows leg passed" line.
+  **Layman:** The Windows test-box check said "passed" even when a test failed there.
+  Kind: fix.
+  Source: session-2026-12-05.
 
 ### Fixes 3 — the hub, saves and screenshots
 
