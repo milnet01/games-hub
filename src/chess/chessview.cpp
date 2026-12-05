@@ -30,6 +30,9 @@ constexpr int kFrameWidth = 18;
 // restores and leaves the cursor where a fresh game puts it -- the corpus in
 // tests/saves/ is version 1, and this is what keeps it readable.
 constexpr quint32 kBlobVersion = 2;
+// The longest game the automatic fifty-move draw allows is about 5,950
+// moves, so no game the board can play runs past this many plies.
+constexpr qint32 kMaxSavedPlies = 12000;
 constexpr int kThinkDelayMs = 260;
 
 // A function rather than a file-scope constant, which is the shape scores.h
@@ -339,10 +342,10 @@ bool ChessView::restoreState(const QByteArray& blob)
     qint32 level = 0;
     qint32 count = 0;
     in >> version >> level >> count;
-    // 1024 plies is far beyond any real game; a count from a corrupt file must
-    // not be trusted into a loop.
+    // A count from a corrupt file must not be trusted into a loop, but the
+    // bound has to hold any game saveState() writes.
     if (version < 1 || version > kBlobVersion || in.status() != QDataStream::Ok || count < 0
-        || count > 1024)
+        || count > kMaxSavedPlies)
         return false;
     // A level the menu does not offer is a damaged save: refused, as Reversi
     // refuses one, rather than clamped into a level nobody chose.
@@ -893,8 +896,17 @@ void ChessView::mousePressEvent(QMouseEvent* event)
         return;
 
     const std::optional<Square> clicked = squareAt(event->position());
-    if (!clicked)
+    if (!clicked) {
+        // Off the board: the rules text promises "click anywhere else" puts
+        // a lifted piece back down, the margin included.
+        if (m_selected) {
+            m_selected.reset();
+            m_selectedMoves.clear();
+            refresh();
+            update();
+        }
         return;
+    }
 
     // The cursor follows the mouse, so the two ways of playing never disagree
     // about where you are on the board.

@@ -4349,6 +4349,48 @@ void sudokuClockStopsWhenSolved()
           "sudoku: the clock shows the solving time, not a later one");
 }
 
+// GHUB-0308 (boards-04): a save holding more than 1024 plies is one
+// saveState() writes, so restoreState() takes it back.
+void chessRestoresALongGame()
+{
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    // 1024 plies of knights going out and back, then e2-e4: past the old
+    // bound, and the pawn move leaves a position no draw rule has reached.
+    const qint8 shuffle[4][4] = { { 7, 6, 5, 5 }, { 0, 6, 2, 5 }, { 5, 5, 7, 6 }, { 2, 5, 0, 6 } };
+    constexpr qint32 kPlies = 1025;
+    out << quint32(2) << qint32(chess::Level::Easy) << kPlies;
+    for (int i = 0; i < kPlies - 1; ++i) {
+        const qint8* m = shuffle[i % 4];
+        out << m[0] << m[1] << m[2] << m[3] << qint8(chess::PieceType::None);
+    }
+    out << qint8(6) << qint8(4) << qint8(4) << qint8(4) << qint8(chess::PieceType::None);
+    out << qint8(6) << qint8(4);
+
+    ChessView view;
+    check(view.restoreState(blob), "chess: a saved game longer than 1024 plies reads back");
+}
+
+// GHUB-0308 (boards-17): "click anywhere else to put the piece back down"
+// includes the margin round the board.
+void chessClickOffTheBoardPutsThePieceDown()
+{
+    ChessProbe view;
+    view.resize(1000, 600);
+    const QRect r = view.boardRect();
+    const double cell = r.width() / 8.0;
+    const auto at = [&](int row, int col) {
+        return QPointF(r.x() + (col + 0.5) * cell, r.y() + (row + 0.5) * cell);
+    };
+    check(r.x() > 10, "chess: a wide window leaves a margin beside the board");
+    clickAt(&view, at(6, 4), Qt::LeftButton);                         // lift e2
+    clickAt(&view, QPointF(r.x() / 2.0, r.center().y()), Qt::LeftButton); // the margin
+    clickAt(&view, at(4, 4), Qt::LeftButton);                         // e4
+    check(view.saveState().isEmpty(),
+          "chess: a click off the board puts a lifted piece back down");
+}
+
 void solitaireSmallFixes()
 {
     flightsLandOnResize<SpiderView>("spider");
@@ -11354,6 +11396,8 @@ int main(int argc, char* argv[])
     canastaRestoreChecksTheTarget();
     solitaireSmallFixes();
     sudokuClockStopsWhenSolved();
+    chessRestoresALongGame();
+    chessClickOffTheBoardPutsThePieceDown();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;
