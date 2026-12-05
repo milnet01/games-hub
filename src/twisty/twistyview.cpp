@@ -427,6 +427,10 @@ void TwistyView::undo()
     if (m_solved || m_paused || m_reveal)
         return;
     settle();
+    // Settling can land the solving turn, and a solved puzzle stays solved:
+    // taking that turn back would leave it scrambled but locked (GHUB-0286).
+    if (m_solved)
+        return;
     twisty::Move undone;
     if (!m_puzzle.undo(&undone))
         return;

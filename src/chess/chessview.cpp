@@ -247,6 +247,7 @@ void ChessView::newGame()
     m_lastMove.reset();
     m_thinking = false;
     m_finished = false;
+    m_winCounted = false;
     m_undoAction->setEnabled(false);
     advance();
 }
@@ -402,6 +403,7 @@ bool ChessView::restoreState(const QByteArray& blob)
                                           : std::optional<chess::Move> { m_game.history().back() };
     m_thinking = false;
     m_finished = false;
+    m_winCounted = false;
     m_undoAction->setEnabled(m_game.canUndo());
     // Not refresh(): if it is the engine's move, the game has to carry on from
     // where it stopped rather than sit waiting for a click that does nothing.
@@ -615,9 +617,10 @@ void ChessView::announceResult()
         Sound::instance().play(jingle);
 
     int wins = Scores::instance().best(winsKey());
-    if (playerWon) {
+    if (playerWon && !m_winCounted) {
         ++wins;
         Scores::instance().recordHigh(winsKey(), wins);
+        m_winCounted = true;
     }
 
     QMessageBox box(this);

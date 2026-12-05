@@ -184,6 +184,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Undo no longer counts the same win twice** (GHUB-0286)
+  In Chess and Draughts, undoing a won game and winning it again added a
+  second win to "Games won". A game now counts its win once; a new game
+  starts the count afresh. In Twisty Cube, pressing Undo while the solving
+  turn was still turning left a scrambled puzzle locked as solved, with a
+  best time recorded. Undo now leaves the solved puzzle solved.
+
 - **A Hold the Line screenshot no longer writes a best score** (GHUB-0287)
   Photographing the game with `--turns` played it to the end and stored
   the pilot's score in your five best. A screenshot run now shows its

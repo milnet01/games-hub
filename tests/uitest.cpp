@@ -64,6 +64,7 @@
 #include <QLabel>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QFontDatabase>
 #include <QFontMetricsF>
 #include <QImage>
@@ -3748,6 +3749,147 @@ void twistyTurnsByDragAndKey()
     check(game.puzzle().moveCount() == before, "twisty: a solved puzzle takes no more turns");
     game.deactivate();
     QSettings().remove(QStringLiteral("twisty"));
+}
+
+// ---- undoNeverCountsAWinTwice (GHUB-0286) ----
+//
+// Undo after a finished game reopens it, and winning it again must not count
+// the same win twice (Chess, Draughts). In Twisty Cube, Undo pressed while the
+// solving turn is still turning must not lock a scrambled puzzle as solved.
+void undoNeverCountsAWinTwice()
+{
+    // The result box is modal; this closes each one as it opens.
+    QTimer closer;
+    closer.setInterval(10);
+    QObject::connect(&closer, &QTimer::timeout, [] {
+        if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget()))
+            box->reject();
+    });
+    closer.start();
+    // cursorCell() is (column, row).
+    const auto goTo = [](auto* view, int row, int col) {
+        for (int i = 0; i < 8 && view->cursorCell().y() > row; ++i)
+            pressKey(view, Qt::Key_Up);
+        for (int i = 0; i < 8 && view->cursorCell().y() < row; ++i)
+            pressKey(view, Qt::Key_Down);
+        for (int i = 0; i < 8 && view->cursorCell().x() > col; ++i)
+            pressKey(view, Qt::Key_Left);
+        for (int i = 0; i < 8 && view->cursorCell().x() < col; ++i)
+            pressKey(view, Qt::Key_Right);
+    };
+    const auto undoOf = [](GameView* view) {
+        QAction* undo = nullptr;
+        for (QAction* a : view->gameActions())
+            if (a->shortcut() == QKeySequence(QKeySequence::Undo))
+                undo = a;
+        return undo;
+    };
+
+    Scores::instance().clear();
+    {
+        // 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6: White mates with Qxf7.
+        using Ply = std::array<int, 4>;
+        const std::vector<Ply> plies { { 6, 4, 4, 4 }, { 1, 4, 3, 4 }, { 7, 5, 4, 2 },
+                                       { 0, 1, 2, 2 }, { 7, 3, 3, 7 }, { 0, 6, 2, 5 } };
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(2) << qint32(0) << qint32(plies.size());
+        for (const Ply& p : plies)
+            out << qint8(p[0]) << qint8(p[1]) << qint8(p[2]) << qint8(p[3]) << qint8(0);
+        out << qint8(3) << qint8(7); // the cursor on the queen
+
+        ChessProbe v;
+        v.resize(700, 700);
+        v.show();
+        pump(20);
+        QAction* undo = undoOf(&v);
+        const auto mate = [&] {
+            goTo(&v, 3, 7);
+            pressKey(&v, Qt::Key_Space);
+            goTo(&v, 1, 5);
+            pressKey(&v, Qt::Key_Space);
+            settle(&v, 5000);
+            pump(50);
+        };
+        check(v.restoreState(blob), "chess: a position one move from mate loads");
+        mate();
+        check(Scores::instance().best(QStringLiteral("chess/wins")) == 1, "chess: the mate counts one win");
+        check(undo != nullptr, "chess: the view offers Undo");
+        if (undo != nullptr)
+            undo->trigger();
+        settle(&v, 5000);
+        mate();
+        check(Scores::instance().best(QStringLiteral("chess/wins")) == 1,
+              "chess: undoing the mate and playing it again counts no second win");
+    }
+    {
+        // A red man takes the last white one, which ends the game.
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        // Version 3, Red to move, you are Red, Easy, no last move.
+        out << quint32(3) << qint8(0) << qint8(0) << qint8(0) << qint8(0);
+        std::array<qint8, 64> board {};
+        board[5 * 8 + 2] = 1;   // RedMan
+        board[4 * 8 + 3] = 3;   // WhiteMan
+        for (qint8 c : board)
+            out << c;
+        out << qint8(0) << qint8(5) << qint8(2); // no moves since progress; the cursor on the red man
+
+        DraughtsProbe v;
+        v.resize(700, 700);
+        v.show();
+        pump(20);
+        QAction* undo = undoOf(&v);
+        const auto take = [&] {
+            goTo(&v, 5, 2);
+            pressKey(&v, Qt::Key_Space);
+            goTo(&v, 3, 4);
+            pressKey(&v, Qt::Key_Space);
+            settle(&v, 5000);
+            pump(50);
+        };
+        check(v.restoreState(blob), "draughts: a position one capture from winning loads");
+        take();
+        check(Scores::instance().best(QStringLiteral("draughts/wins")) == 1,
+              "draughts: the winning capture counts one win");
+        check(undo != nullptr, "draughts: the view offers Undo");
+        if (undo != nullptr)
+            undo->trigger();
+        settle(&v, 5000);
+        take();
+        check(Scores::instance().best(QStringLiteral("draughts/wins")) == 1,
+              "draughts: undoing the win and playing it again counts no second win");
+    }
+    closer.stop();
+    Scores::instance().clear();
+
+    {
+        QSettings().remove(QStringLiteral("twisty"));
+        TwistyView game;
+        game.resize(800, 700);
+        game.show();
+        pump(20);
+        game.activate();
+        game.settle();
+        const auto& scramble = game.puzzle().scrambleMoves();
+        const std::vector<twisty::Move> back(scramble.rbegin(), scramble.rend());
+        for (std::size_t i = 0; i + 1 < back.size(); ++i)
+            game.playTurn({ back[i].layer, !back[i].clockwise });
+        game.settle();
+        game.playTurn({ back.back().layer, !back.back().clockwise });
+        check(game.animating(), "twisty: the solving turn is still turning");
+        QAction* undo = undoOf(&game);
+        if (undo != nullptr)
+            undo->trigger();
+        game.settle();
+        check(game.puzzle().solved(),
+              "twisty: Undo pressed during the solving turn does not unsolve a puzzle it has just locked");
+        game.hide();
+        QSettings().remove(QStringLiteral("twisty"));
+        Scores::instance().clear();
+    }
 }
 
 // ---- laneRunnerSteersAndSharesTheTable (GHUB-0241) ----
@@ -10472,6 +10614,7 @@ int main(int argc, char* argv[])
     runnerKeepsRealTime<RunnerView>("runner");
     runnerSeasonsComeInTurn();
     twistyTurnsByDragAndKey();
+    undoNeverCountsAWinTwice();
 
     turnLightFollowsTheTurn();
     turnLightComesUpAndHolds();

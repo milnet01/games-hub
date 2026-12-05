@@ -166,6 +166,10 @@ private:
     // the fault GHUB-0073 recorded for Pinball in another form.
     bool m_paused = false;
     bool m_finished = false;
+    // This game's win is already in the score. Undo reopens a finished game,
+    // and winning it again must not count it twice (GHUB-0286); only a new
+    // game or a restored one clears it.
+    bool m_winCounted = false;
     QString m_caption;
     // GHUB-0063. m_turnFades is false until activate() has run, so a game
     // opened, restored or photographed shows its light at once instead of

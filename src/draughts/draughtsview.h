@@ -168,6 +168,10 @@ private:
     // treats as "delete the stored game". This says the position is worth keeping.
     bool m_resumed = false;
     bool m_finished = false;
+    // This game's win is already in the score. Undo reopens a finished game,
+    // and winning it again must not count it twice (GHUB-0286); only a new
+    // game or a restored one clears it.
+    bool m_winCounted = false;
     // GHUB-0063. m_turnFades is false until activate() has run, so a game
     // opened, restored or photographed shows its light at once instead of
     // fading it in.

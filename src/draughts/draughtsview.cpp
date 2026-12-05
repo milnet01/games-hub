@@ -190,6 +190,7 @@ void DraughtsView::newGame()
     m_history.clear();
     m_thinking = false;
     m_finished = false;
+    m_winCounted = false;
     m_undoAction->setEnabled(false);
     advance();
 }
@@ -350,9 +351,10 @@ void DraughtsView::announceResult(std::optional<Side> winner)
         Sound::instance().play(playerWon ? Sound::kWin : Sound::kLose);
 
     int wins = Scores::instance().best(winsKey());
-    if (playerWon) {
+    if (playerWon && !m_winCounted) {
         ++wins;
         Scores::instance().recordHigh(winsKey(), wins);
+        m_winCounted = true;
     }
 
     QMessageBox box(this);
@@ -1009,6 +1011,7 @@ bool DraughtsView::restoreState(const QByteArray& blob)
     m_history.clear();
     m_thinking = false;
     m_finished = false;
+    m_winCounted = false;
     if (cursorRow >= 0) {
         m_cursorRow = cursorRow;
         m_cursorCol = cursorCol;
