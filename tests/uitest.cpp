@@ -4213,6 +4213,36 @@ void heartsRecordsAWinWhileHidden()
           "hearts hidden win: the win is in the score book though no box was shown");
 }
 
+// ---- canastaRestoreChecksTheTarget (GHUB-0300) ----
+//
+// canasta-view-04. The target score came back from a save unchecked, though
+// the stored setting is held to the toolbar's four; a bad one reached the
+// rules on the next rule switch.
+void canastaRestoreChecksTheTarget()
+{
+    canasta::Engine e;
+    e.newGame(5u);
+    const auto blobWith = [&e](int target) {
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(11);
+        e.save(out);
+        out << qint32(1) << false << qint32(target) << true;
+        for (int seat = 0; seat < canasta::kSeats; ++seat)
+            out << qint32(0) << qint32(-1);
+        out << qint8(CanastaView::kHandRow) << qint8(0);
+        return blob;
+    };
+    const auto loads = [](const QByteArray& blob) {
+        CanastaView view;
+        return view.restoreState(blob);
+    };
+    check(loads(blobWith(2000)), "canasta target: a save playing to 2000 loads");
+    check(!loads(blobWith(0)), "canasta target: a save playing to 0 is refused");
+    check(!loads(blobWith(4000)), "canasta target: and one playing to a target the toolbar lacks");
+}
+
 // ---- undoNeverCountsAWinTwice (GHUB-0286) ----
 //
 // Undo after a finished game reopens it, and winning it again must not count
@@ -11125,6 +11155,7 @@ int main(int argc, char* argv[])
     canastaSaysWhyAMoveIsOutOfTurn();
     spiderDealFliesFaceDown();
     heartsRecordsAWinWhileHidden();
+    canastaRestoreChecksTheTarget();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;

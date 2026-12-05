@@ -221,15 +221,21 @@ QString ruleSetName(const ca::Rules& rules)
     return QCoreApplication::translate("canasta::Rules", rules.name.toUtf8().constData());
 }
 
+// The targets the toolbar offers, and so the only ones a setting or a save
+// may hold (GHUB-0300).
+constexpr std::array<int, 4> kTargets { 1000, 2000, 3000, 5000 };
+
+bool isTarget(int t)
+{
+    return std::find(kTargets.begin(), kTargets.end(), t) != kTargets.end();
+}
+
 int loadTarget()
 {
     const int t = QSettings().value(QStringLiteral("canasta/target"), 5000).toInt();
     // Anything else in the file is somebody's hand edit; fall back rather than
     // deal a game that can never end.
-    for (const int allowed : { 1000, 2000, 3000, 5000 })
-        if (t == allowed)
-            return t;
-    return 5000;
+    return isTarget(t) ? t : 5000;
 }
 
 // --- house rules, saved between sessions -----------------------------------
@@ -814,7 +820,7 @@ void CanastaView::buildActions()
 
     auto* targets = new QActionGroup(this);
     targets->setExclusive(true);
-    for (const int score : { 1000, 2000, 3000, 5000 }) {
+    for (const int score : kTargets) {
         auto* a = new QAction(tr("Play to %1").arg(score), this);
         a->setObjectName(QStringLiteral("canasta-target-%1").arg(score));
         a->setCheckable(true);
@@ -1093,7 +1099,9 @@ bool CanastaView::readSave(const QByteArray& blob, SavedGame& into) const
         return false;
 
     in >> into.level >> into.useHouse >> into.target >> into.sortHand;
-    if (in.status() != QDataStream::Ok)
+    // A target the toolbar does not offer is a damaged save, as loadTarget()
+    // treats the stored setting (GHUB-0300).
+    if (in.status() != QDataStream::Ok || !isTarget(into.target))
         return false;
     // An older save predates the budget and its seats start fresh, which is
     // the behaviour it was written under.
