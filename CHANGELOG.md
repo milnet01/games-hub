@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Sudoku: the clock stops when the puzzle is solved** (GHUB-0307)
+  The time on the status line stays at your solving time instead of
+  creeping on after the last digit.
+
 - **Pinball: Play Again starts with both flippers down** (GHUB-0306)
   A flipper key let go of while the game-over box was open no longer keeps
   that flipper raised in the next game.

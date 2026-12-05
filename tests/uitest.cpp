@@ -4283,6 +4283,72 @@ QByteArray freecellBlob(const std::array<std::vector<Card>, FreeCellView::kColum
 }
 } // namespace
 
+// Fills a fresh Sudoku in from the keyboard, solving it here first. The view
+// is never shown, so the "Solved" box never opens.
+void solveSudokuByKeys(SudokuView& view)
+{
+    std::array<int, SudokuGrid::kCells> cells {};
+    for (int i = 0; i < SudokuGrid::kCells; ++i)
+        cells[i] = view.isClueAt(i / 9, i % 9) ? view.valueAt(i / 9, i % 9) : 0;
+    const auto fits = [&cells](int at, int d) {
+        const int r = at / 9, c = at % 9;
+        for (int k = 0; k < 9; ++k) {
+            if (cells[r * 9 + k] == d || cells[k * 9 + c] == d)
+                return false;
+            if (cells[(r / 3 * 3 + k / 3) * 9 + c / 3 * 3 + k % 3] == d)
+                return false;
+        }
+        return true;
+    };
+    std::function<bool(int)> solve = [&](int at) {
+        if (at == SudokuGrid::kCells)
+            return true;
+        if (cells[at] != 0)
+            return solve(at + 1);
+        for (int d = 1; d <= 9; ++d) {
+            if (fits(at, d)) {
+                cells[at] = d;
+                if (solve(at + 1))
+                    return true;
+            }
+        }
+        cells[at] = 0;
+        return false;
+    };
+    solve(0);
+    for (int i = 0; i < 8; ++i) {
+        pressKey(&view, Qt::Key_Up);
+        pressKey(&view, Qt::Key_Left);
+    }
+    for (int r = 0; r < 9; ++r) {
+        for (int c = 0; c < 9; ++c) {
+            const int col = r % 2 == 0 ? c : 8 - c;
+            if (!view.isClueAt(r, col))
+                pressKey(&view, Qt::Key(Qt::Key_0 + cells[r * 9 + col]));
+            if (c < 8)
+                pressKey(&view, r % 2 == 0 ? Qt::Key_Right : Qt::Key_Left);
+        }
+        // Snake down the rows, so the next row runs the other way.
+        pressKey(&view, Qt::Key_Down);
+    }
+}
+
+// GHUB-0307. The clock stops on the solving move, so the time shown later
+// is the time recorded.
+void sudokuClockStopsWhenSolved()
+{
+    SudokuView view;
+    view.resize(560, 600);
+    solveSudokuByKeys(view);
+    check(view.lastStatus().contains(QStringLiteral("Solved!")),
+          "sudoku: the keyboard solves the puzzle");
+    const QString atSolve = view.lastStatus();
+    pump(1200);
+    view.activate();
+    check(view.lastStatus() == atSolve,
+          "sudoku: the clock shows the solving time, not a later one");
+}
+
 void solitaireSmallFixes()
 {
     flightsLandOnResize<SpiderView>("spider");
@@ -11287,6 +11353,7 @@ int main(int argc, char* argv[])
     heartsRecordsAWinWhileHidden();
     canastaRestoreChecksTheTarget();
     solitaireSmallFixes();
+    sudokuClockStopsWhenSolved();
 
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;

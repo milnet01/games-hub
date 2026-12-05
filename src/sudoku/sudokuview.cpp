@@ -272,7 +272,10 @@ QString SudokuView::rulesText() const
 
 qint64 SudokuView::elapsedMs() const
 {
-    return m_elapsedMs + ((m_paused || m_suspended) ? 0 : m_clock.elapsed());
+    // Solved: the time was banked on the solving move and stays put.
+    if (m_solved || m_paused || m_suspended)
+        return m_elapsedMs;
+    return m_elapsedMs + m_clock.elapsed();
 }
 
 void SudokuView::newGame(SudokuGrid::Level level)
@@ -491,9 +494,10 @@ void SudokuView::checkSolved()
     if (!m_grid.solved() || m_solved)
         return;
 
+    m_elapsedMs = elapsedMs(); // bank it before the clock stops being read
     m_solved = true;
     m_tick->stop();
-    const int seconds = int(elapsedMs() / 1000);
+    const int seconds = int(m_elapsedMs / 1000);
     Sound::instance().play(Sound::kWin);
     const bool newBest = Scores::instance().recordLow(levelKey(m_level), seconds);
     refresh();
