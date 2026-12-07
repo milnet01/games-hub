@@ -26,6 +26,9 @@ public:
     QList<QAction*> gameActions() override { return m_actions; }
     QString rulesText() const override;
     double smallestCardWidth() const override { return cardWidth(); }
+    // The word drawn on the empty stock when a redeal is left; the one string
+    // the view hands to paintSlot, so a test measures what is drawn.
+    static QString redealCue() { return tr("Redeal"); }
     void activate() override;
     // The flight timer is a QTimer, so leaving the game stops it (GHUB-0046).
     void deactivate() override;

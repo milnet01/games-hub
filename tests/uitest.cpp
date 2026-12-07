@@ -215,6 +215,18 @@ void pump(int ms)
         QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
 }
 
+// Everything already queued, and nothing more: for a loop that opens a game only
+// to read what it did on opening. A fixed pump(30) there is a sleep of 30 ms per
+// game that waits for nothing (GHUB-0342, tests-33); a game that needs real time
+// to settle says so with hasPendingAnimation() and is waited on with settle().
+void drain()
+{
+    for (int i = 0; i < 3; ++i) {
+        QCoreApplication::sendPostedEvents();
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    }
+}
+
 // Painting into a pixmap is the cheapest way to prove a view's paintEvent runs
 // end to end without a display attached.
 bool paints(QWidget* w)
@@ -553,11 +565,18 @@ void frameCost()
     std::printf("        hub, fourteen tiles           %6.2f\n",
                 msPerFrame(&hub, frames));
 
-    // The one honest assertion, because it is a property of the code
-    // rather than of the machine: a view the hub has left asks for no
-    // repaints at all. The positive control is what makes it mean
-    // anything — without it, a counter that never fires under the
-    // offscreen platform would pass the deactivated half for free.
+}
+
+// What frameCost's own comment says belongs to --bench is the timing; this
+// is the one assertion in that block, and it is a property of the code rather
+// than of the machine, so it stays in the default run without the sixty-frame
+// renders of a dozen subjects round it (GHUB-0342, tests-27).
+//
+// A view the hub has left asks for no repaints at all. The positive control
+// is what makes it mean anything — without it, a counter that never fires
+// under the offscreen platform would pass the deactivated half for free.
+void deactivatedGameAsksForNoRepaints()
+{
     CanastaView watched;
     watched.resize(1000, 740);
     watched.show();
@@ -1127,7 +1146,8 @@ void theRedealCueFitsItsSlot()
 
     const double w = view->smallestCardWidth();
     const QRectF slot(0, 0, w, w * CardArt::kAspect);
-    const QString label = QStringLiteral("Redeal");
+    // The string the view itself draws, not a copy of it (GHUB-0341, tests-21).
+    const QString label = PyramidView::redealCue();
     const double drawn = CardArt::slotLabelWidth(view->font(), slot, label);
     const double pt = CardArt::slotLabelPointSize(view->font(), slot, label);
     std::printf("      redeal cue: %.1f px of a %.1f px slot at %.1f pt\n", drawn, w, pt);
@@ -1597,6 +1617,7 @@ void fuzzSavedGames(int rounds)
     QStringList halfLoaded;
     QStringList inconsistent;
     QStringList unplayable;
+    QStringList fuzzed;
     int gamesFuzzed = 0;
     int gamesWithoutASave = 0;
     int totalMutants = 0;
@@ -1622,6 +1643,7 @@ void fuzzSavedGames(int rounds)
             continue;
         }
         ++gamesFuzzed;
+        fuzzed << name;
 
         int accepted = 0;
         int renders = 0;
@@ -1681,6 +1703,25 @@ void fuzzSavedGames(int rounds)
                     qPrintable(inconsistent.join(QStringLiteral(", "))));
 
     check(gamesFuzzed > 0, "at least one game offers a save to fuzz");
+    // Which games offer no save is known: these five by design (tests.md). Any
+    // other game that nudgeIntoPlay cannot start is a hole in the fuzz, which one
+    // game fuzzed used to hide (GHUB-0342, tests-22).
+    {
+        QStringList expected { QStringLiteral("Snake"), QStringLiteral("Pinball"),
+                               QStringLiteral("Hold the Line"), QStringLiteral("Ruin Runner"),
+                               QStringLiteral("Ruin Runner Lanes") };
+        QStringList got = unplayable;
+        expected.sort();
+        got.sort();
+        check(got == expected, "the games with no save to fuzz are exactly the ones that offer none");
+        QStringList noCorpus;
+        for (const QString& name : fuzzed)
+            if (!QFile::exists(corpusDir() + QLatin1Char('/') + name + QStringLiteral(".bin")))
+                noCorpus << name;
+        if (!noCorpus.isEmpty())
+            std::printf("      NO CORPUS FILE: %s\n", qPrintable(noCorpus.join(QStringLiteral(", "))));
+        check(noCorpus.isEmpty(), "every game that saves has a file in the saved-games corpus");
+    }
     check(halfLoaded.isEmpty(), "a refused save leaves the game exactly as it was");
     check(inconsistent.isEmpty(), "an accepted save is one the game can store and load again");
     // Reported rather than asserted: how many mutants a parser accepts is a
@@ -4382,7 +4423,18 @@ void heartsRecordsAWinWhileHidden()
         view.resize(1000, 660);
         check(view.restoreState(blob), "hearts hidden win: the last trick of the game loads");
         pressKey(&view, Qt::Key_Space);
-        pump(2500);
+        // Until the game is over, not a fixed 2.5 s (GHUB-0342, tests-28): the
+        // check below is what the wait is for.
+        pumpUntil([&view] {
+            if (view.saveState().isEmpty())
+                return true;
+            HeartsEngine probe;
+            QDataStream peek(view.saveState());
+            peek.setVersion(QDataStream::Qt_6_0);
+            quint32 v = 0;
+            peek >> v;
+            return probe.load(peek) && probe.phase() == HeartsEngine::Phase::GameOver;
+        }, 2500);
         HeartsEngine after;
         QDataStream in(view.saveState());
         in.setVersion(QDataStream::Qt_6_0);
@@ -5452,6 +5504,7 @@ void turnLightAnswersTheSwitch()
 
     // INV-5: the switch is read at paint time, so it must not disturb the
     // cross-fade it is read during. A level already at 1 would hide that.
+    int partWay = 0;
     for (const LitGame& game : litGames()) {
         std::unique_ptr<GameView> view(game.make());
         view->resize(900, 700);
@@ -5459,10 +5512,21 @@ void turnLightAnswersTheSwitch()
         view->activate();
         pump(40);
         nudgeIntoPlay(view.get());
-        tickTurnLight(view.get());
+        const bool stepped = tickTurnLight(view.get());
         view->deactivate();
 
         const TurnLight before = view->turnLight();
+        // Part-way, as the comment above requires: a level already at 1 would
+        // pass whether or not the switch disturbs it (GHUB-0342, tests-26).
+        // Hearts and Canasta wait on a pass or a deal that nudgeIntoPlay cannot
+        // make, so their light never moves here: said, not passed over in
+        // silence, and the four boards are required to be part-way.
+        if (stepped && before.level < 1.0) {
+            ++partWay;
+        } else {
+            std::printf("SKIP  %s: the turn light is not part-way when the switch is thrown\n",
+                        qPrintable(game.name));
+        }
         const QImage shot = renderOf(view.get());
         Legibility::instance().setEnabled(true);
         Legibility::instance().setEnabled(false);
@@ -5480,6 +5544,7 @@ void turnLightAnswersTheSwitch()
             check(renderOf(view.get()) == shot,
                   qPrintable(game.name + QStringLiteral(": and the picture comes back the same")));
     }
+    check(partWay >= 4, "the switch is thrown mid-fade on at least the four board games");
 }
 
 #ifdef GAMESHUB_UPDATER
@@ -6188,8 +6253,18 @@ int main(int argc, char* argv[])
 
     // A test-only settings identity, so running the suite never touches the
     // player's real best scores.
-    QCoreApplication::setOrganizationName(QStringLiteral("GamesHubTest"));
+    //
+    // One store per RUN (GHUB-0342, tests-32). A fixed name was shared by two
+    // runs at once (build/ and build-asan/) and kept whatever the last run left,
+    // so a check could read a key the other run wrote. The organisation carries
+    // the process id, which separates the registry keys Windows uses; where the
+    // store is a file the folder is a scratch one, removed when main returns.
+    QCoreApplication::setOrganizationName(
+        QStringLiteral("GamesHubTest-%1").arg(QCoreApplication::applicationPid()));
     QCoreApplication::setApplicationName(QStringLiteral("GamesSelfTest"));
+    QTemporaryDir settingsDir;
+    if (settingsDir.isValid())
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsDir.path());
 
     // `--bench` runs the frame-cost figures alone. The rest of this suite takes
     // half a minute, and a painting change wants the numbers taken twice — so
@@ -6203,6 +6278,7 @@ int main(int argc, char* argv[])
             return writeSaveCorpus();
         if (std::strcmp(argv[i], "--bench") == 0) {
             frameCost();
+            deactivatedGameAsksForNoRepaints();
             std::printf("\n%s\n", g_failures == 0 ? "Bench complete." : "FAILURES PRESENT.");
             return g_failures == 0 ? 0 : 1;
         }
@@ -6813,9 +6889,9 @@ int main(int argc, char* argv[])
             HubWindow one;
             one.openGameNamed(name);
             one.show();
-            pump(30);
+            drain();
             one.resize(one.minimumSizeHint());
-            pump(30);
+            drain();
 
             GameView* view = one.findChild<GameView*>();
             if (view == nullptr) {
@@ -6844,6 +6920,14 @@ int main(int argc, char* argv[])
             int settling = 0;
             for (; settling < 80 && view->hasPendingAnimation(); ++settling)
                 pump(50);
+            // Still dealing after four seconds: comparing an unsettled board would
+            // blame the switch for a card in flight, so say so and leave it out
+            // (GHUB-0342, tests-31).
+            if (view->hasPendingAnimation()) {
+                std::printf("SKIP  %s: still animating after %d ms, not compared\n", qPrintable(name),
+                            settling * 50);
+                continue;
+            }
             if (settling > 0)
                 std::printf("      %s settled after %d ms of dealing\n",
                             qPrintable(name), settling * 50);
@@ -7135,7 +7219,13 @@ int main(int argc, char* argv[])
                                  [&said](const QString& text) { said = text; });
                 first.activate();
                 pressKey(&first, Qt::Key_Right);
-                pump(190);
+                // Wait for the first step to show on the board, not for a
+                // guessed 190 ms: a negative check on a step that never ran
+                // passes over any defect. The wait ends the moment the board
+                // changes, so it stays well short of the 200 ms dialog.
+                const QImage started = renderOf(&first);
+                check(pumpUntil([&] { return renderOf(&first) != started; }, 190),
+                      "snake: the first step runs once Right is pressed");
                 check(!said.contains(QStringLiteral("Game over")),
                       "snake: pressing Right to start does not run the snake into itself");
                 first.deactivate();
@@ -7207,12 +7297,12 @@ int main(int argc, char* argv[])
             HubWindow one;
             one.openGameNamed(name);
             one.show();
-            pump(40);
+            drain();
             GameView* view = one.findChild<GameView*>();
             if (view == nullptr)
                 continue;
             view->deactivate();
-            pump(20);
+            drain();
             if (activeTimers(view) > 0)
                 ticking << name;
         }
@@ -7244,12 +7334,12 @@ int main(int argc, char* argv[])
             HubWindow one;
             one.openGameNamed(name);
             one.show();
-            pump(20);
+            drain();
             GameView* view = one.findChild<GameView*>();
             if (view == nullptr)
                 continue;
             one.resize(one.minimumSizeHint());
-            pump(20);
+            drain();
             // -1 is "nobody answered". A game that forgot to override this used
             // to answer the base's 0 and be skipped in silence, which is the
             // whole hole: the six that DO answer already satisfy the floor
@@ -7379,7 +7469,7 @@ int main(int argc, char* argv[])
             one.openGameNamed(name);
             one.show();
             one.resize(one.minimumSizeHint());
-            pump(20);
+            drain();
             GameView* view = one.findChild<GameView*>();
             if (view == nullptr)
                 continue;
@@ -8226,6 +8316,9 @@ int main(int argc, char* argv[])
         const double share = 100.0 * red / (shot.width() * shot.height());
         std::printf("      flag red covers %.2f%% of the board\n", share);
         check(share < 2.0, "minesweeper: flag red does not bleed into dug squares");
+        // And the flags are there to be red at all: with the clicks landing on
+        // nothing, no red at all passed the bound above (GHUB-0342, tests-36).
+        check(red > 0, "minesweeper: and the flags themselves are drawn in red");
 
         // GHUB-0225: a dig on a flag does nothing, so it must not start the
         // clock either -- before the fix it did, timing a game whose mines
@@ -9117,7 +9210,9 @@ int main(int argc, char* argv[])
             // — which is what reddened both CI legs. So prove it rises here.
             check(canasta.hasPendingAnimation(),
                   "canasta: the table reports cards in flight while it is dealing");
-            pump(2500);
+            // Until the picture has changed, which is all the check below asks
+            // of the deal (GHUB-0342, tests-28); a fixed 2.5 s was a guess.
+            pumpUntil([&canasta, &dealing] { return renderOf(&canasta) != dealing; }, 2500);
             const QImage dealt = renderOf(&canasta);
             check(dealing != dealt, "canasta: the deal animates rather than appearing at once");
             // A bounded wait for the FALLING edge, not an assertion at a fixed
@@ -11370,8 +11465,13 @@ int main(int argc, char* argv[])
                 // Staggered, so it reads as a sequence rather than one smear —
                 // which means it must still be going after a tick that would
                 // have finished a single unstaggered card.
-                pump(200);
-                check(v.flightsInTheAir() > 0, "spider: and they leave in order rather than at once");
+                // Waited for the first card to land, not a guessed 200 ms: one flight
+                // takes about 455 ms, so a fixed pump found cards still flying
+                // whether they were staggered or not (GHUB-0342, tests-39).
+                const bool firstLanded =
+                    pumpUntil([&v] { return v.flightsInTheAir() < SpiderTable::kRunLength; }, 20000);
+                check(firstLanded && v.flightsInTheAir() > 0,
+                      "spider: and they leave in order rather than at once");
                 // Flights advance a fixed step per timer tick, so a busy
                 // machine delivers fewer ticks and a fixed 3 s missed the
                 // landing (GHUB-0204). Wait for the landing, with a ceiling.
@@ -11832,7 +11932,7 @@ int main(int argc, char* argv[])
 
     fuzzSavedGames(150);
 
-    frameCost();
+    deactivatedGameAsksForNoRepaints();
 
 #ifdef GAMESHUB_UPDATER
     updaterAsksBeforeItChecks();
@@ -11869,6 +11969,8 @@ int main(int argc, char* argv[])
     chessRestoresALongGame();
     chessClickOffTheBoardPutsThePieceDown();
 
+    // Nothing is left behind where the store is the registry.
+    QSettings().clear();
     std::printf("\n%s\n", g_failures == 0 ? "All UI checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;
 }

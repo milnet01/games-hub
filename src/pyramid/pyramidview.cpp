@@ -615,7 +615,7 @@ void PyramidView::paintEvent(QPaintEvent*)
     const std::vector<Card>& stock = m_table.stock();
     if (stock.empty() || cardflight::suppressAt(m_flights, m_flightConsumed, kStockKey, stock.back()))
         CardArt::paintSlot(p, stockRect(),
-                           m_table.redealsLeft() ? tr("Redeal") : QString());
+                           m_table.redealsLeft() ? redealCue() : QString());
     else
         CardArt::paintBack(p, stockRect());
 
