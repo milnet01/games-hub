@@ -184,8 +184,8 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
-- **Score book: four small fixes** (GHUB-0329)
-  The score book no longer clears other websites' saved files when it
+- **Score book: four small fixes**
+  Four of the five findings in GHUB-0329; one is still open. The score book no longer clears other websites' saved files when it
   updates. Two phones with storage blocked are no longer mistaken for one
   when scoring is taken over. A phone that cannot save the book now says
   so on the game screen, rather than losing it when the page closes.
