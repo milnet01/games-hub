@@ -10214,6 +10214,9 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: the README rules now allow firstDealer on a past game. The
   owner must publish them in the Firebase console before the scorepad-08
   code fix is pushed.
+  2026-12-07: the owner published the rules in the Firebase console
+  (screenshot shows firstDealer under history/$g). The scorepad-08 code
+  fix is unblocked.
   **Layman:** 5 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10676,6 +10679,10 @@ type. The review reports stay on the reviewing machine.
   the remedy changes how the shadow looks.
   2026-12-07: owner accepted trying the simpler Twisty shadow
   (puzzles-arcade-21), kept only after a before/after shot at 4K.
+  2026-12-07 (Fixes 10 run C): puzzles-arcade-21 tried and reverted: the
+  shadow is 1.6 ms of a 33.2 ms frame (stickers 26.4 ms); the cheaper
+  shadow saved 1 ms and left a hard edge. Shots and patch in the
+  scratchpad twisty-shadow folder. Sticker cost needs an owner decision.
   **Layman:** Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -10821,11 +10828,16 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: measure first: Hard chess on 10
   FENs (nodes and completed depth), draughts Hard on the opening and 3K
   v 3K. A rewrite or node budget after the numbers is the owner's.
+  2026-12-07 (Fixes 10 run C): -26, -27, -28 dismissed (Draughts Hard
+  worst 48.6 ms, Chess Hard worst 0.30 s, Noughts 1.6 ms). Needs the
+  owner: -18 (58% of Hard time is a final pass that is thrown away;
+  stopping early may change the move) and -19 (legality check is 39% of
+  the search).
   **Layman:** 5 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0354] **Hub: 4 possible speed checks from the December review.**
+- ✅ [GHUB-0354] **Hub: 4 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10841,11 +10853,15 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: -10, -11, -14 (strace write
   counts over 30 s of Minesweeper and one slider drag; paint events per
   mouse move). -13 needs real audio hardware.
+  2026-12-07 (Fixes 10 run C): 59f7f41: hub-10 fixed (a volume drag
+  wrote settings 101 times, now once on release; red then green). hub-11
+  kept by design (one write a second keeps the crash-loss limit). hub-14
+  dismissed (0.088 ms per tile paint). hub-13 was not planned (owner's).
   **Layman:** 4 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0355] **Mahjong: 6 possible speed checks from the December review.**
+- 🚫 [GHUB-0355] **Mahjong: 6 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10866,11 +10882,14 @@ type. The review reports stay on the reviewing machine.
   whole game each second — src/mahjong/mahjongtableview.cpp:2280
   2026-12-05 triage, moved to planned: measure first: replay timing on a
   long seeded Riichi game; seeded games must play out unchanged.
+  2026-12-07 (Fixes 10 run C): dismissed on the numbers: a full replay
+  9.4 ms, worst computer choice 0.6 ms, end-of-hand font search at most
+  1.8 ms of a 15.1 ms frame.
   **Layman:** 6 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0356] **Puzzle and arcade games: 4 possible speed checks from the December review.**
+- 🚫 [GHUB-0356] **Puzzle and arcade games: 4 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10886,6 +10905,8 @@ type. The review reports stay on the reviewing machine.
   again on every paint — src/sudoku/sudokuview.cpp:605
   2026-12-05 triage, moved to planned: measure first: generate(Hard),
   worst of 100 seeds; -18 follows from it.
+  2026-12-07 (Fixes 10 run C): dismissed on the numbers: worst Hard
+  Sudoku over 100 seeds 20.4 ms to generate; pencil-mark font 4 us.
   **Layman:** 4 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -10922,11 +10943,15 @@ type. The review reports stay on the reviewing machine.
   src/holdline/holdlineview.cpp:533
   2026-12-05 triage, moved to planned: measure first: runner bench
   inside and outside a season change; /proc CPU after game over (-34).
+  2026-12-07 (Fixes 10 run C): all dismissed on the numbers except -34:
+  Hold the Line keeps a core busy behind the game-over panel.
+  Recommended: stop the clock once the effects finish, as Pinball does;
+  owner to say.
   **Layman:** 9 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0358] **Score book: 2 possible memory and CPU checks from the December review.**
+- 🚫 [GHUB-0358] **Score book: 2 possible memory and CPU checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10938,11 +10963,13 @@ type. The review reports stay on the reviewing machine.
   joined — scorepad/index.html:385
   2026-12-07: moved to planned at the owner's request to plan what can be
   built now; needs no decision. Measure first; fix only what the numbers show.
+  2026-12-07 (Fixes 10 run C): dismissed on the numbers: 90 KB per save
+  at 50 filed games; at most 4 phones against a 100-connection cap.
   **Layman:** 2 possible memory and CPU checks from the December review.
   Kind: optimize.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0359] **Solitaire games: 1 possible speed checks from the December review.**
+- 🚫 [GHUB-0359] **Solitaire games: 1 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10951,11 +10978,13 @@ type. The review reports stay on the reviewing machine.
   is on — src/gameview.cpp:65-82
   2026-12-05 triage, moved to planned: measure first: --bench with Large
   play on and Spider with long columns, before and after.
+  2026-12-07 (Fixes 10 run C): dismissed on the numbers: microseconds
+  per call.
   **Layman:** 1 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0360] **Updater and build: 1 possible speed checks from the December review.**
+- 🚫 [GHUB-0360] **Updater and build: 1 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10964,11 +10993,13 @@ type. The review reports stay on the reviewing machine.
   freezing the window — src/update/updater.cpp:350
   2026-12-05 triage, moved to planned: measure first: perf stat of
   signatureMatches on a 50 MB file.
+  2026-12-07 (Fixes 10 run C): dismissed on the numbers: checking the 49
+  MB download takes 0.11 s, once per update.
   **Layman:** 1 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0361] **Canasta and Hearts: 4 possible speed checks from the December review.**
+- 🚫 [GHUB-0361] **Canasta and Hearts: 4 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10991,11 +11022,13 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: -07 and -32 (paint paths; --bench
   Canasta with a selection, perf during a Hearts deal). -30 and -31 are
   microseconds by arithmetic: not worth it.
+  2026-12-07 (Fixes 10 run C): -07 and -32 dismissed (microseconds). -30
+  and -31 were not planned (owner's).
   **Layman:** 4 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0362] **Canasta: 1 possible speed checks from the December review.**
+- 🚫 [GHUB-0362] **Canasta: 1 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11004,11 +11037,13 @@ type. The review reports stay on the reviewing machine.
   src/canasta/canastaview.cpp:1707
   2026-12-05 triage, moved to planned: measure first: --bench on a
   late-hand Canasta table, before and after.
+  2026-12-07 (Fixes 10 run C): dismissed on the numbers: microseconds
+  per call.
   **Layman:** 1 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0363] **Ruin Runner and Hold the Line: 1 possible memory and CPU checks from the December review.**
+- ✅ [GHUB-0363] **Ruin Runner and Hold the Line: 1 possible memory and CPU checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11018,11 +11053,13 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: measure first with valgrind
   massif (heaptrack is not installed): peak heap over a 3-minute Lanes
   run.
+  2026-12-07 (Fixes 10 run C): f1c7123: Lanes haze cache 119 MB -> 28.7
+  MB after a 3-minute 4K run; red then green in laneHazeLetGoOutOfSight.
   **Layman:** 1 possible memory and CPU checks from the December review.
   Kind: optimize.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0364] **Score book: 1 possible speed checks from the December review.**
+- 🚫 [GHUB-0364] **Score book: 1 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11030,6 +11067,8 @@ type. The review reports stay on the reviewing machine.
   whole book on every remote update — scorepad/index.html:319
   2026-12-07: moved to planned at the owner's request to plan what can be
   built now; needs no decision. Measure first; fix only what the numbers show.
+  2026-12-07 (Fixes 10 run C): dismissed on the numbers: 1.9 ms per
+  update with 50 filed games.
   **Layman:** 1 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -11092,6 +11131,9 @@ type. The review reports stay on the reviewing machine.
   should be torn down and rebuilt from its saved state -- which the save/restore
   machinery already makes possible, since every game that keeps anything worth
   keeping can already serialise itself and come back.
+  2026-12-07 (Fixes 10 run C): measured at 4K: all 21 games opened hold
+  589 MB; the two Ruin Runners about 310 MB of it. Recommended: let go
+  of the runners' art on leaving them; owner to say.
   **Layman:** Every game you try stays in memory for the rest of the session, even if you never go back to it.
   Kind: investigate.
   Source: in-session-2026-08-20.
