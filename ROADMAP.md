@@ -10065,7 +10065,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 8 — the score book
 
-- 📋 [GHUB-0324] **Score book: Joining a shared game replaces this phone's whole book, wiping its own past games and the game just filed.**
+- ✅ [GHUB-0324] **Score book: Joining a shared game replaces this phone's whole book, wiping its own past games and the game just filed.**
   Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
   scorepad-01.
   Where: scorepad/index.html:319, scorepad/index.html:379,
@@ -10079,11 +10079,14 @@ type. The review reports stay on the reviewing machine.
   files one game, joins phone A's room holding a different history, then
   Past games on B; before: B's game is gone; after: it is back after
   Stop sharing.
+  Shipped 2026-12-07 in 6788286 (scorepad-01): joining puts this
+  phone's own book aside, kept on the phone; Stop sharing asks before
+  putting it back. Red then green: node tests/scorepad-book-test.mjs.
   **Layman:** Joining a shared game replaces this phone's whole book, wiping its own past games and the game just filed.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0325] **Score book: A scorer that is replaced (stale take-over or a stranger's write) loses its own book, the only full copy.**
+- ✅ [GHUB-0325] **Score book: A scorer that is replaced (stale take-over or a stranger's write) loses its own book, the only full copy.**
   Review: Codebase. Severity HIGH. Full review 2026-12-04, ledger row
   scorepad-02.
   Where: scorepad/index.html:312, scorepad/index.html:319,
@@ -10097,11 +10100,14 @@ type. The review reports stay on the reviewing machine.
   room; scorer records 3 hands while the watcher is offline, watcher
   reconnects and taps Take over; before: the 3 hands vanish from both;
   after: the old scorer's phone still holds them.
+  Shipped 2026-12-07 in f1e165c (scorepad-02): a replaced scorer puts
+  its book aside, and Take over scoring always asks first. Red then
+  green: scorepad-book-test.mjs.
   **Layman:** A scorer that is replaced (stale take-over or a stranger's write) loses its own book, the only full copy.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0326] **Score book: When the scorer opens Players & settings, watchers are shown an editable setup screen.**
+- ✅ [GHUB-0326] **Score book: When the scorer opens Players & settings, watchers are shown an editable setup screen.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   scorepad-05.
   Where: scorepad/index.html:784, scorepad/index.html:523,
@@ -10112,11 +10118,13 @@ type. The review reports stay on the reviewing machine.
   Test: no red run: no JS test harness. Manual: scorer taps Players &
   settings and types a letter; before: the watcher shows Seat 1-4 inputs
   and Start; after: it shows the board and the note.
+  Shipped 2026-12-07 in e67e8d7 (scorepad-05). Red then green:
+  scorepad-book-test.mjs.
   **Layman:** When the scorer opens Players & settings, watchers are shown an editable setup screen.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0327] **Score book: After a reload the scorer never re-sends its book, so edits made just before closing the page never reach the table.**
+- ✅ [GHUB-0327] **Score book: After a reload the scorer never re-sends its book, so edits made just before closing the page never reach the table.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   scorepad-06.
   Where: scorepad/index.html:305, scorepad/index.html:927,
@@ -10128,11 +10136,13 @@ type. The review reports stay on the reviewing machine.
   DevTools, records a hand, reloads, goes online; before: the watcher
   never gets the hand until the next edit; after: it arrives within a
   second.
+  Shipped 2026-12-07 in fbec25c (scorepad-06). Red then green:
+  scorepad-book-test.mjs.
   **Layman:** After a reload the scorer never re-sends its book, so edits made just before closing the page never reach the table.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0328] **Score book: Initials are not trimmed when typed, so 'A ' and 'A' count as two people in the Players record.**
+- ✅ [GHUB-0328] **Score book: Initials are not trimmed when typed, so 'A ' and 'A' count as two people in the Players record.**
   Review: Debt. Severity MEDIUM. Full review 2026-12-04, ledger row
   scorepad-22.
   Where: scorepad/index.html:752, scorepad/index.html:437,
@@ -10142,6 +10152,8 @@ type. The review reports stay on the reviewing machine.
   merge too.
   Test: no red run: no JS test harness. Manual: file one game with 'A '
   and one with 'A'; Players shows two A rows before, one after.
+  Shipped 2026-12-07 in 926e50f (scorepad-22). Red then green:
+  scorepad-book-test.mjs. The setup screen's trim checked by eye only.
   **Layman:** Initials are not trimmed when typed, so 'A ' and 'A' count as two people in the Players record.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10165,6 +10177,12 @@ type. The review reports stay on the reviewing machine.
   - scorepad-28 (LOW) Cancelling 'Start a new game' on Past games still
   switches the view, so the next sync update jumps off the screen —
   scorepad/index.html:806
+  2026-12-07: scorepad-09, -10, -11 and -28 fixed in eb64579, each red
+  then green in scorepad-book-test.mjs. scorepad-08 needs the owner's
+  decision: storing the first dealer on a past game is refused by the
+  database rules in scorepad/README.md, so the console rules need a
+  firstDealer line first. Recommended: add the rule, then the code fix
+  is about three lines.
   **Layman:** 5 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
