@@ -227,7 +227,9 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   for every frame. It is now painted once, and a card game's frame takes
   about half the time it did. Mahjong Solitaire's hint and the pair you take
   no longer redraw the whole heap, Twisty Cube's clock no longer redraws the
-  puzzle twice a second, and both Ruin Runners draw a little faster.
+  puzzle twice a second, and both Ruin Runners draw a little faster. A
+  chess piece sliding home redraws only the squares it crosses, about a
+  seventh of the work.
 
 - **Reversi and Draughts: the computer thinks faster** (GHUB-0346, GHUB-0175)
   On Hard, Reversi's computer takes about a third of the time it did to

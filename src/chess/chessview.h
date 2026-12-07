@@ -6,6 +6,7 @@
 #include "gameview.h"
 
 #include <QFutureWatcher>
+#include <QRegion>
 #include <QTimer>
 
 #include <optional>
@@ -79,6 +80,9 @@ protected:
     // had nothing to do with what they assert. Same reason HeartsView exposes
     // handCardRect().
     QRect boardRect() const;
+    // What one tick of a slide, or of the turn light, repaints.
+    QRegion slideRegion() const;
+    QRegion turnLightRegion() const;
 
 private:
     void buildActions();

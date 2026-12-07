@@ -149,6 +149,8 @@ class ChessProbe : public ChessView
 public:
     using ChessView::boardRect;
     using ChessView::cursorCell;
+    using ChessView::slideRegion;
+    using ChessView::turnLightRegion;
 };
 class ReversiProbe : public ReversiView
 {
@@ -707,7 +709,37 @@ void frameCost4K()
     { FreeCellView v; feltRow("freecell", v); }
     { PyramidView v; feltRow("pyramid", v); }
     { HeartsView v; feltRow("hearts", v); }
-    { ChessView v; row("chess", v); }
+    {
+        ChessProbe v;
+        row("chess", v);
+        // What one tick of a move sliding home, and of the turn light,
+        // repaints, against the whole window above (GHUB-0345, boards-21).
+        const QRect r = v.boardRect();
+        const double cell = r.width() / 8.0;
+        const auto at = [&](int rank, int file) {
+            return QPointF(r.x() + (file + 0.5) * cell, r.y() + (rank + 0.5) * cell);
+        };
+        clickAt(&v, at(6, 4), Qt::LeftButton);   // e2
+        clickAt(&v, at(4, 4), Qt::LeftButton);   // e4
+        QElapsedTimer wait;
+        wait.start();
+        while (v.flightsInTheAir() == 0 && wait.elapsed() < 10000)
+            pump(5);
+        const auto regionRow = [&](const char* name, const QRegion& region) {
+            QPixmap canvas(v.size());
+            canvas.fill(Qt::black);
+            QElapsedTimer clock;
+            clock.start();
+            for (int i = 0; i < frames; ++i)
+                v.render(&canvas, region.boundingRect().topLeft(), region);
+            std::printf("        %-30s%6.2f\n", name, double(clock.nsecsElapsed()) / 1.0e6 / frames);
+        };
+        if (v.flightsInTheAir() > 0)
+            regionRow("chess, a move sliding", v.slideRegion());
+        else
+            std::printf("        chess, a move sliding          (nothing slid)\n");
+        regionRow("chess, turn light tick", v.turnLightRegion());
+    }
     { ReversiView v; feltRow("reversi", v); }
     { DraughtsView v; row("draughts", v); }
     { NoughtsView v; feltRow("noughts and crosses", v); }
@@ -5090,6 +5122,54 @@ void chessClickOffTheBoardPutsThePieceDown()
     clickAt(&view, at(4, 4), Qt::LeftButton);                         // e4
     check(view.saveState().isEmpty(),
           "chess: a click off the board puts a lifted piece back down");
+}
+
+// GHUB-0345 (boards-21): a slide tick repaints only the board the moving
+// piece crosses, and the turn light only its bands. What the window then
+// shows must be what a whole-window repaint would have drawn.
+void chessSlideRepaintsOnlyWhatMoves()
+{
+    ChessProbe view;
+    view.resize(1000, 700);
+    view.show();
+    view.activate();
+    const QRect r = view.boardRect();
+    const double cell = r.width() / 8.0;
+    const auto at = [&](int row, int col) {
+        return QPointF(r.x() + (col + 0.5) * cell, r.y() + (row + 0.5) * cell);
+    };
+    clickAt(&view, at(6, 4), Qt::LeftButton);   // e2
+    clickAt(&view, at(4, 4), Qt::LeftButton);   // e4
+    QElapsedTimer wait;
+    wait.start();
+    while (view.flightsInTheAir() == 0 && wait.elapsed() < 10000)
+        pump(2);
+    check(view.flightsInTheAir() > 0, "chess slide: a move is sliding");
+    const QRegion first = view.slideRegion();
+    check(!first.isEmpty() && first.boundingRect().width() < view.width() / 2,
+          "chess slide: a tick repaints part of the window, not all of it");
+
+    bool same = true;
+    int compared = 0;
+    for (int step = 0; step < 6 && view.flightsInTheAir() > 0; ++step) {
+        const QImage before = view.grab().toImage();
+        const QRegion slide = view.slideRegion();
+        const QRegion dirty = slide + view.turnLightRegion();
+        pump(40);
+        // A slide that lands, or a new one launched, repaints the whole
+        // window through clearFlights(); only the ticks of one slide compare.
+        if (view.flightsInTheAir() == 0 || view.slideRegion() != slide)
+            continue;
+        ++compared;
+        QPixmap patched = QPixmap::fromImage(before);
+        // render() draws the region's corner at the offset it is given.
+        view.render(&patched, dirty.boundingRect().topLeft(), dirty);
+        if (patched.toImage() != view.grab().toImage())
+            same = false;
+    }
+    check(compared >= 3 && same,
+          "chess slide: repainting the slide and the turn light alone draws the whole picture");
+    view.deactivate();
 }
 
 // GHUB-0308 (boards-05): a drawn Reversi game plays no jingle, as Chess
@@ -12521,6 +12601,7 @@ int main(int argc, char* argv[])
     laneHazeLetGoOutOfSight();
     bestScoreFollowsTheTable();
     holdLineBannerStaysOffThePause();
+    chessSlideRepaintsOnlyWhatMoves();
     runnersLetGoOfTheirArt();
     pitScenerySitsStill();
     runnerKeepsRealTime<LaneView>("lane runner");

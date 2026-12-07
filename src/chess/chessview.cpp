@@ -568,9 +568,11 @@ void ChessView::launchMove(const Move& move, const Board& before)
         // 16ms is the frame budget the bench in gameshub_uitest measures.
         m_flightTimer->setInterval(16);
         connect(m_flightTimer, &QTimer::timeout, this, [this] {
+            // Only the stretch of board a slide crosses changes; a whole 4K
+            // window a tick cost 12.7 ms (GHUB-0345, boards-21).
+            update(slideRegion());
             if (!cardflight::advance(m_flights, 0.016))
                 clearFlights();
-            update();
         });
     }
     m_flightTimer->start();
@@ -699,7 +701,31 @@ void ChessView::stepTurnLight()
 {
     if (!m_turn.step(Theme::kTurnLightTickMs))
         m_turnTimer->stop();
-    update();
+    update(turnLightRegion());
+}
+
+QRegion ChessView::slideRegion() const
+{
+    // Each slide's two squares and the board between them, with half a square
+    // round it for the piece's shadow, which reaches below its square.
+    const QRect r = boardRect();
+    const double cell = r.width() / double(kFiles);
+    QRegion dirty;
+    for (const cardflight::Flight& f : m_flights) {
+        const QRectF from(r.x() + f.from.x() * cell, r.y() + f.from.y() * cell, cell, cell);
+        const QRectF to(r.x() + f.to.x() * cell, r.y() + f.to.y() * cell, cell, cell);
+        const double room = cell * 0.5;
+        dirty += from.united(to).adjusted(-room, -room, room, room).toAlignedRect();
+    }
+    return dirty;
+}
+
+QRegion ChessView::turnLightRegion() const
+{
+    QRegion dirty;
+    for (int seat : { 0, 1 })
+        dirty += turnBand(seat).toAlignedRect().adjusted(-1, -1, 1, 1);
+    return dirty;
 }
 
 QRectF ChessView::turnBand(int seat) const
