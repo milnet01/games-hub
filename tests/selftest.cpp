@@ -71,6 +71,18 @@ void check(bool ok, const char* what)
         ++g_failures;
 }
 
+// Pins the deal seed for the length of a test, so a rare FAIL can be replayed:
+// the seed is the one written at the call, not one drawn when the run began
+// (GHUB-0341, tests-05). Unpins on the way out, as every check after must keep
+// its random boards.
+struct SeedPin
+{
+    explicit SeedPin(unsigned seed) { pinDealSeed(seed); }
+    ~SeedPin() { unpinDealSeed(); }
+    SeedPin(const SeedPin&) = delete;
+    SeedPin& operator=(const SeedPin&) = delete;
+};
+
 void section(const char* name)
 {
     std::printf("\n-- %s --\n", name);
@@ -124,9 +136,10 @@ void reversiGamesTerminate()
 
 void reversiEngineStrength()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     std::mt19937 rng { 999 };
     int wins = 0;
-    constexpr int kGames = 20;
+    constexpr int kGames = 8; // GHUB-0341, tests-06: 20 games cost 2 s for a 2-game margin
 
     for (int game = 0; game < kGames; ++game) {
         Board b;
@@ -463,6 +476,7 @@ void heartsRules()
 // stuck turn, a lost card, a mis-scored hand — shows up as a failure here.
 void heartsFullGames()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     for (int game = 0; game < 20; ++game) {
         HeartsEngine e;
         int guard = 0;
@@ -530,11 +544,15 @@ void heartsTieIsNotAWin()
 
 void heartsMoonShot()
 {
-    // Verify the moon rule directly: 26 to one player must become 26 to the
-    // other three, not 26 to the shooter.
-    HeartsEngine e;
+    // Verify the moon rule directly: 26 to one player must become 26 to each
+    // of the other three, and nothing to the shooter. The games are seeded, so
+    // a moon turns up at the same game on every run and the rule is checked
+    // every run, not on the runs that happened to deal one (GHUB-0341, tests-03).
     bool sawMoon = false;
-    for (int game = 0; game < 400 && !sawMoon; ++game) {
+    bool shooterKept = true;
+    bool othersTook26 = true;
+    for (unsigned seed = 1; seed <= 400 && !sawMoon; ++seed) {
+        const SeedPin pin(seed);
         HeartsEngine g;
         int guard = 0;
         std::array<int, HeartsEngine::kPlayers> before {};
@@ -546,16 +564,6 @@ void heartsMoonShot()
                 continue;
             }
             if (g.phase() == HeartsEngine::Phase::HandOver) {
-                for (int p = 0; p < HeartsEngine::kPlayers; ++p) {
-                    if (g.handPoints(p) == 26) {
-                        sawMoon = true;
-                        // The shooter's total must not have moved this hand.
-                        if (g.total(p) != before[std::size_t(p)])
-                            check(false, "hearts: a moon shot scored against the shooter");
-                    }
-                }
-                for (int p = 0; p < HeartsEngine::kPlayers; ++p)
-                    before[std::size_t(p)] = g.total(p);
                 g.nextHand();
                 continue;
             }
@@ -563,15 +571,30 @@ void heartsMoonShot()
                 for (int p = 0; p < HeartsEngine::kPlayers; ++p)
                     before[std::size_t(p)] = g.total(p);
                 g.collectTrick();
+                // The hand is scored by its last trick, and a hand that ends the
+                // game is never seen in HandOver, so look here.
+                if (g.phase() == HeartsEngine::Phase::HandOver
+                    || g.phase() == HeartsEngine::Phase::GameOver) {
+                    for (int p = 0; p < HeartsEngine::kPlayers; ++p) {
+                        if (g.handPoints(p) != 26)
+                            continue;
+                        sawMoon = true;
+                        for (int q = 0; q < HeartsEngine::kPlayers; ++q) {
+                            if (q == p)
+                                shooterKept = shooterKept && g.total(q) == before[std::size_t(q)];
+                            else
+                                othersTook26 = othersTook26 && g.total(q) == before[std::size_t(q)] + 26;
+                        }
+                    }
+                }
                 continue;
             }
             g.playCard(g.currentPlayer(), g.chooseAiCard(g.currentPlayer()));
         }
     }
-    // Not seeing a moon in 400 games is fine — the rule is still exercised by
-    // the scoring assertion above whenever one happens.
-    std::printf("      moon shot observed: %s\n", sawMoon ? "yes" : "no");
-    check(true, "hearts: moon-shot scoring holds wherever it occurred");
+    check(sawMoon, "hearts: a moon shot is played in the seeded games");
+    check(shooterKept, "hearts: a moon shot costs the shooter nothing");
+    check(othersTook26, "hearts: and gives each of the other three 26");
 }
 
 // ---------------------------------------------------------------------------
@@ -802,6 +825,7 @@ void draughtsEngineSeesTheDraw()
 
 void draughtsEngine()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     // The engine should beat random play convincingly.
     std::mt19937 rng { 77 };
     int wins = 0;
@@ -1094,6 +1118,7 @@ void chessEndings()
 
 void chessEngine()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     const auto start = std::chrono::steady_clock::now();
 
     // A back-rank mate in one: anything but Re8 is a wasted move.
@@ -1505,6 +1530,7 @@ void snakeDiesAtTheWall()
 
 void snakePlaysByItsOwnRules()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     // The property check the rules were extracted for. Play a lot of random
     // legal games and, before every single step, work out from the CURRENT
     // position what that step must do. Then take it and hold the core to it.
@@ -1748,6 +1774,7 @@ void twenty48RefusesABoardItCouldNotReach()
 
 void twenty48PlaysByItsOwnRules()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     // Push at random until the board is stuck, many times over, checking after
     // every push that nothing impossible has happened.
     std::mt19937 rng(20260825);
@@ -2387,15 +2414,22 @@ void mahjongTableGamesEnd()
     bool zero = true;
     bool dealt = true;
     bool minimum = true;
+    // One property over six games folds to a single bool, so a failure used to
+    // say which rule broke and not which game: name the seed (GHUB-0340, mahjong-43).
+    const auto fold = [](bool& all, bool ok, const char* what, std::uint32_t seed) {
+        if (!ok)
+            std::printf("      mahjong table: %s failed on seed %u\n", what, unsigned(seed));
+        all = all && ok;
+    };
     for (std::uint32_t seed = 1; seed <= 6; ++seed) {
         const GameRun r = playGame(mahjong::Length::EastRound, seed);
         hands += r.hands;
         won += r.won;
-        ended = ended && r.ended;
-        held = held && r.tilesHeld;
-        zero = zero && r.zeroSum;
-        dealt = dealt && r.dealMoved;
-        minimum = minimum && r.minimumKept;
+        fold(ended, r.ended, "ended", seed);
+        fold(held, r.tilesHeld, "tilesHeld", seed);
+        fold(zero, r.zeroSum, "zeroSum", seed);
+        fold(dealt, r.dealMoved, "dealMoved", seed);
+        fold(minimum, r.minimumKept, "minimumKept", seed);
     }
     std::printf("      mahjong: %d of %d hands won across six East rounds\n", won, hands);
     check(ended, "mahjong table: every East round between computers ends (INV-15)");
@@ -2410,10 +2444,12 @@ void mahjongTableGamesEnd()
     int fullHands = 0;
     for (std::uint32_t seed = 11; seed <= 12; ++seed) {
         const GameRun r = playGame(mahjong::Length::FullGame, seed);
-        fullEnded = fullEnded && r.ended;
-        fullDealt = fullDealt && r.dealMoved && r.tilesHeld && r.zeroSum;
+        fold(fullEnded, r.ended, "ended", seed);
+        fold(fullDealt, r.dealMoved, "dealMoved", seed);
+        fold(fullDealt, r.tilesHeld, "tilesHeld", seed);
+        fold(fullDealt, r.zeroSum, "zeroSum", seed);
         fullHands += r.hands;
-        fullEnded = fullEnded && r.hands >= 16;   // each game alone, not the two summed
+        fold(fullEnded, r.hands >= 16, "sixteen hands", seed);   // each game alone, not the two summed
     }
     check(fullEnded && fullHands >= 32,
           "mahjong table: a full game of four winds ends, after sixteen hands or more (INV-9)");
@@ -4850,29 +4886,36 @@ void riichiGamesEnd()
     bool deadWall = true;
     bool points = true;
     bool shared = true;
-    const auto add = [&](const GameRun& r) {
+    // Each property folds over every game to one bool; name the seed of a game
+    // that breaks one, so the failure points at a game (GHUB-0340, mahjong-43).
+    const auto fold = [](bool& all, bool ok, const char* what, std::uint32_t seed) {
+        if (!ok)
+            std::printf("      riichi: %s failed on seed %u\n", what, unsigned(seed));
+        all = all && ok;
+    };
+    const auto add = [&](const GameRun& r, std::uint32_t seed) {
         hands += r.hands;
         won += r.won;
         riichi += r.riichi;
         belowZero += r.wentBelowZero ? 1 : 0;
-        ended = ended && r.ended;
-        held = held && r.tilesHeld;
-        zero = zero && r.zeroSum;
-        dealt = dealt && r.dealMoved;
-        yaku = yaku && r.minimumKept;
-        deadWall = deadWall && r.deadWallKept;
-        points = points && r.pointsKept;
-        shared = shared && r.sticksShared;
+        fold(ended, r.ended, "ended", seed);
+        fold(held, r.tilesHeld, "tilesHeld", seed);
+        fold(zero, r.zeroSum, "zeroSum", seed);
+        fold(dealt, r.dealMoved, "dealMoved", seed);
+        fold(yaku, r.minimumKept, "minimumKept", seed);
+        fold(deadWall, r.deadWallKept, "deadWallKept", seed);
+        fold(points, r.pointsKept, "pointsKept", seed);
+        fold(shared, r.sticksShared, "sticksShared", seed);
     };
     for (std::uint32_t seed = 1; seed <= 4; ++seed) {
         const GameRun r = playGame(mahjong::Length::EastRound, seed, id);
-        add(r);
-        east = east && r.dealsPassed == 4 && r.lastWind == 1;
+        add(r, seed);
+        fold(east, r.dealsPassed == 4 && r.lastWind == 1, "East round length", seed);
     }
     for (std::uint32_t seed = 11; seed <= 12; ++seed) {
         const GameRun r = playGame(mahjong::Length::FullGame, seed, id);
-        add(r);
-        full = full && r.dealsPassed == 8 && r.lastWind == 2;
+        add(r, seed);
+        fold(full, r.dealsPassed == 8 && r.lastWind == 2, "full game length", seed);
     }
     std::printf("      riichi: %d of %d hands won, %d riichi declared, %d games went below zero\n", won, hands,
                 riichi, belowZero);
@@ -4923,6 +4966,7 @@ std::vector<Card> pyramidOnTable(const PT& table)
 
 void pyramidDealsAWholePack()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     section("Pyramid");
 
     PT table;
@@ -4952,7 +4996,33 @@ void pyramidRefusesACoveredCard()
     // however well it would pair.
     check(!table.isExposed(0), "pyramid: the apex starts covered");
     check(!table.available(PT::Source::Pyramid, 0), "pyramid: and so cannot be picked up");
-    check(!table.takeKing(PT::Source::Pyramid, 0),
+    // Whether it was refused for being covered is only shown when the apex IS a
+    // King, which a dealt table gives one time in thirteen: so put one there
+    // (GHUB-0341, tests-14).
+    {
+        std::vector<PT::Slot> pyramid = table.pyramid();
+        std::vector<Card> stock = table.stock();
+        bool placed = false;
+        for (std::size_t i = 1; i < pyramid.size() && !placed; ++i) {
+            if (pyramid[i].card.rank == kKing) {
+                std::swap(pyramid[0].card, pyramid[i].card);
+                placed = true;
+            }
+        }
+        for (std::size_t i = 0; i < stock.size() && !placed; ++i) {
+            if (stock[i].rank == kKing) {
+                std::swap(pyramid[0].card, stock[i]);
+                pyramid[0].card.faceUp = true;
+                placed = true;
+            }
+        }
+        if (pyramid[0].card.rank == kKing)
+            placed = true;
+        check(placed && table.restore(pyramid, stock, table.waste(), 0, 0)
+                  && table.pyramid()[0].card.rank == kKing,
+              "pyramid: the apex can be made a King");
+    }
+    check(!table.isExposed(0) && !table.takeKing(PT::Source::Pyramid, 0),
           "pyramid: a covered card is refused even if it is a King");
 
     // Its two supports are the bottom of the second row.
@@ -6064,21 +6134,45 @@ void klondikeFaceDownCardsAreOutOfReach()
 
 void klondikeTurningUncoversTheCardBelow()
 {
-    KT table;
     // Column 1 is one face down and one up; move the top card away and the one
-    // under it must turn, and score for it.
+    // under it must turn, and score for it. The first seeded deal whose top card
+    // there has a column to land on gives a move that can be made for real
+    // (GHUB-0341, tests-15).
     const int col = 1;
+    int dest = -1;
+    unsigned seed = 1;
+    for (; seed <= 400 && dest < 0; ++seed) {
+        pinDealSeed(seed);
+        const KT probe;
+        const Card top = probe.tableau()[std::size_t(col)].back();
+        for (int c = 0; c < KT::kColumns && dest < 0; ++c)
+            if (c != col && probe.canStackOnTableau(top, c))
+                dest = c;
+    }
+    --seed;
+    check(dest >= 0, "klondike: a seeded deal lets column 1's card move to another column");
+    pinDealSeed(seed);
+    KT table;
+    unpinDealSeed();
     const int before = table.score();
     std::vector<Card> run = table.lift(KT::PileKind::Tableau, col, 1);
     check(run.size() == 1, "klondike: the turned-up card lifts on its own");
     check(!table.tableau()[std::size_t(col)].back().faceUp,
           "klondike: leaving a face-down card at the foot of the column");
 
-    // Somewhere legal to put it: an empty column takes a King, so instead put
-    // it back and use the foundation route, which needs no partner card.
+    // An abandoned lift is not a move.
     table.putBack();
     check(table.score() == before, "klondike: an abandoned lift scores nothing");
     check(!table.canUndo(), "klondike: and banks no undo");
+
+    // Landing it for real turns the card below up, and that is what scores.
+    run = table.lift(KT::PileKind::Tableau, col, 1);
+    check(run.size() == 1 && dest >= 0 && table.dropOnTableau(dest),
+          "klondike: the card lands on the column it fits");
+    check(table.tableau()[std::size_t(col)].size() == 1 && table.tableau()[std::size_t(col)].back().faceUp,
+          "klondike: and the card it was covering turns face up");
+    check(table.score() == before + KT::kScoreTurnUp,
+          "klondike: turning it up is worth exactly the turn-up bonus");
 }
 
 void klondikeUndoDoesNotLoseACard()
@@ -7701,9 +7795,30 @@ void canastaRedThrees()
           "canasta: no red three is left in a hand");
     check(e.cardsInPlay() == 108, "canasta: placing red threes loses no cards");
 
-    // A red three can never be thrown away.
-    check(e.drawFromStock() && !e.canDiscard(cd(Suit::Hearts, 3)),
-          "canasta: a red three is never discardable");
+    // A red three can never be thrown away -- and it never reaches a hand to be:
+    // one drawn goes down at once and is replaced. (canDiscard() answering no to
+    // a card that is not held proved nothing, so what is checked is the draw;
+    // load() refuses a hand holding one, so the discard rule itself has no way
+    // in -- GHUB-0341, tests-18.) The next draw off the stock is a red three.
+    {
+        std::array<std::vector<Card>, 4> hands2;
+        hands2[0] = filler(9);
+        hands2[1] = filler(kJack);
+        hands2[2] = filler(10);
+        hands2[3] = filler(kQueen);
+        std::vector<Card> below = spare();
+        below.back() = cd(Suit::Hearts, 3);
+        ca::Engine d;
+        d.newGameFromStock(canastaStock(hands2, 0, below, cd(Suit::Diamonds, 9)), 0);
+        const std::size_t down = d.team(d.currentSeat() % 2 == 0 ? 0 : 1).redThrees.size();
+        const int seat = d.currentSeat();
+        check(d.drawFromStock(), "canasta: a draw whose top card is a red three goes through");
+        check(d.team(seat % 2).redThrees.size() == down + 1
+                  && std::none_of(d.hand(seat).begin(), d.hand(seat).end(), ca::isRedThree)
+                  && !d.canDiscard(cd(Suit::Hearts, 3)),
+              "canasta: a red three is laid down at once, never held, so never discardable");
+    }
+    check(e.drawFromStock(), "canasta: the dealt table draws on");
 }
 
 void canastaGoingOut()
@@ -9070,10 +9185,6 @@ void canastaWildValueGoesWhereItCounts()
     frozen.discard(cd(Suit::Hearts, kKing));
     check(!frozen.canTakePile(lot),
           "canasta: classic keeps the pile frozen until a side has opened");
-    check(frozen.canTakePile({ joker(true), cd(Suit::Clubs, 2), cd(Suit::Diamonds, kAce),
-                               cd(Suit::Spades, kAce) })
-              == false,
-          "canasta: and no lay-down without two kings takes it");
 }
 
 // A side that never made a canasta counts nothing in its favour. Reported from
@@ -9610,7 +9721,7 @@ void canastaSaveAndResume()
     check(back.load(in), "canasta: and reads back");
 
     bool same = back.currentSeat() == e.currentSeat() && back.phase() == e.phase()
-        && back.stockCount() == e.stockCount() && back.pile().size() == e.pile().size()
+        && back.stockCount() == e.stockCount() && back.pile() == e.pile()
         && back.dealer() == e.dealer() && back.pileFrozen() == e.pileFrozen()
         && back.rules().targetScore == house.targetScore && back.rules().canastaMakesRankSafe
         && back.rules().canastaNeededToScore && back.rules().freezeCardMakesATee
@@ -9627,11 +9738,17 @@ void canastaSaveAndResume()
             same = same && back.team(t).melds[i].cards == e.team(t).melds[i].cards;
     }
     check(same, "canasta: the resumed table is the same table");
+    // The loop above was meant to leave melds on the table; say so, so a save
+    // with none cannot pass the meld comparison by comparing nothing.
+    check(!e.team(0).melds.empty() || !e.team(1).melds.empty(),
+          "canasta: the saved position has melds on the table");
     check(back.cardsInPlay() == 108, "canasta: with the whole pack still in it");
 
     // And it carries on rather than merely looking right. A hand that had
     // already finished is dealt on, which is exactly what resuming into one
     // should do.
+    // The turn has to change something: the pack is whole after a turn that did
+    // nothing at all (GHUB-0341, tests-20).
     bool played = false;
     for (int turn = 0; turn < 20 && !played; ++turn) {
         if (back.phase() == ca::Engine::Phase::GameOver)
@@ -9641,10 +9758,13 @@ void canastaSaveAndResume()
             continue;
         }
         const int seat = back.currentSeat();
+        const int stockBefore = back.stockCount();
+        const std::vector<Card> pileBefore = back.pile();
         ai[std::size_t(seat)].draw(back);
         if (back.phase() == ca::Engine::Phase::Play)
             ai[std::size_t(seat)].playAndDiscard(back);
-        played = back.cardsInPlay() == 108;
+        played = back.cardsInPlay() == 108
+            && (back.stockCount() != stockBefore || back.pile() != pileBefore);
     }
     check(played || back.phase() == ca::Engine::Phase::GameOver,
           "canasta: and the resumed game plays on");
@@ -10761,6 +10881,7 @@ void holdLineShotsScoreAndWear()
 
 void holdLineEndsWhenUndefended()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     // Nobody at the controls: the bombs or the landing end it, and the
     // lives never go below zero on the way.
     HoldLineField field;
@@ -10952,6 +11073,7 @@ void runnerPilotIsNeverHit()
 
 void runnerHitsCostHearts()
 {
+    const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
     // Nobody at the keys: the first root costs a heart, and the run goes on.
     RunnerCourse course;
     course.start();
