@@ -45,6 +45,10 @@ constexpr double kPickedRise = 0.1;
 // gigabytes. A full game runs to a few dozen hands of a few hundred moves.
 constexpr quint32 kMostHands = 512;
 constexpr quint32 kMostMoves = 4096;
+// The slots a riichi seat's pool keeps back for the tile thrown sideways: it
+// lies along the row, so it takes about two. poolTileWidth() fits the pools
+// with them counted and paintPool() reserves them, both from this one figure.
+constexpr int kSidewaysSlots = 2;
 
 // How the dora's words are laid beside the indicators.
 constexpr int kDoraFlags = Qt::AlignLeft | Qt::AlignVCenter | Qt::TextWordWrap;
@@ -1648,8 +1652,8 @@ double MahjongTableView::poolTileWidth() const
     std::size_t longest = 12;
     if (h != nullptr)
         for (int seat = 0; seat < mahjong::kSeats; ++seat)
-            // A riichi's sideways tile takes about a slot more.
-            longest = std::max(longest, h->seat(seat).pool.size() + (h->riichi(seat) ? 1 : 0));
+            // A riichi's sideways tile takes the slots kSidewaysSlots names.
+            longest = std::max(longest, h->seat(seat).pool.size() + (h->riichi(seat) ? kSidewaysSlots : 0));
     const double floor = Legibility::instance().enabled() ? mahjong::kTileMinWidth : 10.0;
     double pw = handTileWidth() * 0.7;
     for (; pw > floor; pw -= 1.0) {
@@ -1865,6 +1869,33 @@ void MahjongTableView::paintDora(QPainter& p, const QRectF& row, double w) const
     p.drawText(words, kDoraFlags, text);
 }
 
+std::size_t MahjongTableView::poolHiddenIn(int seat, const QRectF& strip, double label) const
+{
+    const mahjong::Hand* h = m_game.hand();
+    const std::vector<Face>& pool = h->seat(seat).pool;
+    const double pw = poolTileWidth();
+    const double ph = pw * kTileAspect;
+    // The tile thrown with a riichi lies sideways, as the book lays it, so
+    // its row holds one tile fewer; slots are kept back for it.
+    const std::size_t sideways = h->riichi(seat) ? h->riichiAt(seat) : pool.size();
+    const int perLine = std::max(1, int((strip.width() - label) / pw));
+    const int lines = std::max(1, int((strip.height() - 1.0) / (ph + 3.0)));
+    const std::size_t room = std::size_t(std::max(1, perLine * lines - (sideways < pool.size() ? kSidewaysSlots : 0)));
+    // Too many to show at this size: the first slot says how many earlier
+    // tiles are not drawn, and the latest fill the rest.
+    return pool.size() > room ? pool.size() - room + 1 : 0;
+}
+
+std::size_t MahjongTableView::poolHidden(int seat) const
+{
+    if (m_game.hand() == nullptr)
+        return 0;
+    const QRectF pools = poolsRect();
+    const double stripH = pools.height() / mahjong::kSeats;
+    return poolHiddenIn(seat, QRectF(pools.left(), pools.top() + seat * stripH, pools.width(), stripH),
+                        poolLabelWidth());
+}
+
 void MahjongTableView::paintPool(QPainter& p, int seat, const QRectF& strip, double label) const
 {
     const mahjong::Hand* h = m_game.hand();
@@ -1872,15 +1903,8 @@ void MahjongTableView::paintPool(QPainter& p, int seat, const QRectF& strip, dou
     const double pw = poolTileWidth();
     const double ph = pw * kTileAspect;
     const double across = strip.width() - label;
-    // The tile thrown with a riichi lies sideways, as the book lays it, so
-    // its row holds one tile fewer; a slot or two is kept back for it.
     const std::size_t sideways = h->riichi(seat) ? h->riichiAt(seat) : pool.size();
-    const int perLine = std::max(1, int(across / pw));
-    const int lines = std::max(1, int((strip.height() - 1.0) / (ph + 3.0)));
-    const std::size_t room = std::size_t(std::max(1, perLine * lines - (sideways < pool.size() ? 2 : 0)));
-    // Too many to show at this size: the first slot says how many earlier
-    // tiles are not drawn, and the latest fill the rest.
-    const std::size_t hidden = pool.size() > room ? pool.size() - room + 1 : 0;
+    const std::size_t hidden = poolHiddenIn(seat, strip, label);
     double x = 0.0;
     int line = 0;
     const auto place = [&](double width) {

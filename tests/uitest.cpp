@@ -184,6 +184,8 @@ public:
     using MahjongTableView::furitenSentence;
     using MahjongTableView::pickedTile;
     using MahjongTableView::scoreSheetHtml;
+    using MahjongTableView::poolHidden;
+    using MahjongTableView::poolTileSize;
 };
 class DraughtsProbe : public DraughtsView
 {
@@ -3576,6 +3578,43 @@ void mahjongTableRiichi()
         check(whole.game().over() && lastRow(whole.scoreSheetHtml()) == whole.game().totals(),
               "mahjong riichi: the finished game's score sheet ends on the plates' totals, sticks included (GHUB-0312)");
         whole.deactivate();
+    }
+
+    // GHUB-0316 (mahjong-36): a pool whose width was judged to fit is never
+    // cut short with a "+N" because the riichi tile lies sideways. Held at
+    // each size where the tiles are above the smallest the table draws.
+    {
+        std::vector<QByteArray> blobs;
+        for (int k = 12; k <= 22; ++k) {
+            const QByteArray blob = mahjongSaveWhere(
+                [k](const mahjong::Hand& h) {
+                    for (int s = 0; s < mahjong::kSeats; ++s)
+                        if (h.riichi(s) && int(h.seat(s).pool.size()) >= k && h.riichiAt(s) + 1 < h.seat(s).pool.size())
+                            return true;
+                    return false;
+                },
+                RuleSetId::JapaneseRiichi);
+            if (!blob.isEmpty())
+                blobs.push_back(blob);
+        }
+        bool fits = !blobs.empty();
+        int cut = 0;
+        for (const QSize size : { QSize(3840, 2160), QSize(2560, 1440), QSize(1920, 1080), QSize(1600, 900), QSize(1200, 820) })
+            for (const QByteArray& blob : blobs) {
+                MahjongTableProbe view;
+                view.resize(size);
+                if (!view.restoreState(blob)) {
+                    fits = false;
+                    continue;
+                }
+                if (view.poolTileSize() > 10.0 + 1e-6)
+                    for (int s = 0; s < mahjong::kSeats; ++s)
+                        if (view.poolHidden(s) > 0)
+                            ++cut;
+                view.deactivate();
+            }
+        std::printf("     (mahjong-36: pools cut short though judged to fit: %d)\n", cut);
+        check(fits && cut == 0, "mahjong riichi: a pool judged to fit is not cut short by the sideways tile (GHUB-0316)");
     }
 
     // GHUB-0313: after a kong the pick lands on the replacement tile, not on

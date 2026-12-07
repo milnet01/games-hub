@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Mahjong: a long discard pool under Riichi is no longer cut short early** (GHUB-0316)
+  A pool that had been sized to show every tile could still hide the
+  first two behind a "+2" when a riichi tile lay sideways in it. The
+  tiles are now sized with that room counted.
+
 - **Mahjong: small save and recovery fixes** (GHUB-0314)
   Mahjong Solitaire refuses a save with extra bytes on the end, as the
   table does. A table game too long to be restored is no longer saved, and

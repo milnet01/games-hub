@@ -90,6 +90,10 @@ protected:
     QString furitenSentence() const;
     // The score sheet's table, as the dialog shows it.
     QString scoreSheetHtml() const;
+    // How many of a seat's earlier discards its strip counts instead of
+    // drawing, and the tile width the pools are drawn at (GHUB-0316).
+    std::size_t poolHidden(int seat) const;
+    double poolTileSize() const { return poolTileWidth(); }
     mahjong::RuleSetId ruleSetInForce() const { return m_game.ruleSetId(); }
     // A setting changed mid-game, said on the table until the next game.
     QString pendingNote() const;
@@ -207,6 +211,7 @@ private:
     void paintPools(QPainter& p) const;
     // One seat's thrown tiles in its strip; a riichi's tile lies sideways.
     void paintPool(QPainter& p, int seat, const QRectF& strip, double label) const;
+    std::size_t poolHiddenIn(int seat, const QRectF& strip, double label) const;
     void paintHand(QPainter& p) const;
     void paintButtons(QPainter& p) const;
     void paintEndOfHand(QPainter& p) const;
