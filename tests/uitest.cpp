@@ -3918,6 +3918,43 @@ QByteArray heartsViewBlob(const std::array<std::vector<Card>, 4>& hands,
 }
 } // namespace
 
+// GHUB-0291 (hub-17). Scores reads the stored file before it records, so a
+// best written by another copy of the hub is not overwritten by a lower one.
+void scoresReadTheFileBeforeRecording()
+{
+    const QString key = QStringLiteral("scorestest/best_points");
+    QSettings().remove(key);
+    check(Scores::instance().recordHigh(key, 300), "scores: a first result is a best");
+    // Another copy of the hub writes 900. Settings objects in one process
+    // share one cache, so the other copy is played by editing the file itself.
+    const QString path = QSettings().fileName();
+    QFile f(path);
+    if (!f.exists()) {
+        // Windows keeps settings in the registry: there is no file to edit.
+        std::printf("      scores: no settings file here, the other copy is not played\n");
+        QSettings().remove(key);
+        return;
+    }
+    check(f.open(QIODevice::ReadOnly), "scores: the settings file opens");
+    QByteArray text = f.readAll();
+    f.close();
+    check(text.contains("best_points=300"), "scores: the file holds the 300");
+    text.replace("best_points=300", "best_points=900");
+    check(f.open(QIODevice::WriteOnly | QIODevice::Truncate) && f.write(text) == text.size(),
+          "scores: the other copy's 900 is written");
+    f.close();
+    // A later time, so the change is seen however coarse the clock is.
+    check(f.open(QIODevice::ReadWrite)
+              && f.setFileTime(QDateTime::currentDateTime().addSecs(5),
+                               QFileDevice::FileModificationTime),
+          "scores: the file's time moves on");
+    f.close();
+    check(!Scores::instance().recordHigh(key, 600),
+          "scores: 600 is not a best over the 900 another copy stored");
+    check(QSettings().value(key).toInt() == 900, "scores: and the 900 survives");
+    QSettings().remove(key);
+}
+
 void heartsRestoreTrustsTheTableNotTheFlags()
 {
     std::array<std::vector<Card>, 4> hands;
@@ -11567,6 +11604,7 @@ int main(int argc, char* argv[])
     // checks because each builds games, and so draws deal seeds that the
     // deal-sensitive Canasta play check above was tuned without.
     heartsRestoreTrustsTheTableNotTheFlags();
+    scoresReadTheFileBeforeRecording();
     twenty48RefusesAStuckSave();
     twenty48EveryTileNumberFits();
     canastaSavesCarryTheirOwnLayout();

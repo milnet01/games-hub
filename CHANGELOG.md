@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Best scores survive two copies of the hub** (GHUB-0291)
+  With two copies open, a best score saved by one is no longer replaced by
+  a lower score from the other.
+
 - **2048: the largest numbers fit their tiles** (GHUB-0311)
   Tiles of 16384 and up are drawn small enough to fit, where 131072 used
   to run off both edges of its tile.

@@ -82,6 +82,9 @@ int Scores::best(const QString& key, int fallback) const
 
 bool Scores::recordHigh(const QString& key, int value)
 {
+    // Re-read the file first: another copy of the hub may have stored a
+    // better score since this one last looked, and writing over it loses it.
+    settings().sync();
     if (has(key) && value <= best(key))
         return false;
     settings().setValue(key, value);
@@ -91,6 +94,7 @@ bool Scores::recordHigh(const QString& key, int value)
 
 bool Scores::recordLow(const QString& key, int value)
 {
+    settings().sync(); // as recordHigh: never write over a newer best
     if (has(key) && value >= best(key))
         return false;
     settings().setValue(key, value);
