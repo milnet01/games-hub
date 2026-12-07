@@ -50,9 +50,11 @@ public:
     bool muted() const { return m_muted; }
     void setMuted(bool muted);
 
-    // 0.0 to 1.0, set from Preferences and stored under audio/volume.
+    // 0.0 to 1.0, set from Preferences and stored under audio/volume. With
+    // `store` false it is heard and not stored: a slider drag stores once,
+    // when it is let go, since each store rewrites the whole settings file.
     double volume() const { return m_volume; }
-    void setVolume(double volume);
+    void setVolume(double volume, bool store = true);
 
     // The volume a stored value stands for: `fallback` when it is not a number.
     static double volumeFrom(const QVariant& stored, double fallback);

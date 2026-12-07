@@ -72,10 +72,11 @@ void Sound::setMuted(bool muted)
     QSettings().setValue(mutedKey(), muted);
 }
 
-void Sound::setVolume(double volume)
+void Sound::setVolume(double volume, bool store)
 {
     m_volume = qBound(0.0, volume, 1.0);
-    QSettings().setValue(volumeKey(), m_volume);
+    if (store)
+        QSettings().setValue(volumeKey(), m_volume);
     for (Voices& voices : m_effects)
         for (QSoundEffect* effect : voices.players)
             effect->setVolume(float(m_volume));

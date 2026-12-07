@@ -184,6 +184,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **The volume slider no longer rewrites the settings file at every step**
+  Dragging it from silent to full wrote the whole settings file 101 times,
+  each write waiting on the disk, so a drag could stutter. The sound now
+  changes as you drag and the level is stored once, when you let go
+  (GHUB-0354).
+
 - **Smoother animation on a 4K screen** (GHUB-0345)
   At 3840 by 2160, dealing, dragging and sliding cards drew slower than the
   screen refreshes in most card games, because the cloth was painted again

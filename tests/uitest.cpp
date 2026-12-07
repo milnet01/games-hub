@@ -10738,6 +10738,16 @@ int main(int argc, char* argv[])
                       "preferences: the slider sets the volume");
                 check(std::abs(QSettings().value(QStringLiteral("audio/volume")).toDouble() - 0.3) < 1e-9,
                       "preferences: and the volume is kept for next time");
+                // A drag is heard at every step and stored once, when it is let
+                // go: each store rewrites the whole settings file (GHUB-0354).
+                volume->setSliderDown(true);
+                volume->setValue(55);
+                check(std::abs(Sound::instance().volume() - 0.55) < 1e-9
+                          && std::abs(QSettings().value(QStringLiteral("audio/volume")).toDouble() - 0.3) < 1e-9,
+                      "preferences: dragging the volume sets it at once and stores nothing yet");
+                volume->setSliderDown(false);
+                check(std::abs(QSettings().value(QStringLiteral("audio/volume")).toDouble() - 0.55) < 1e-9,
+                      "preferences: letting go of the volume stores where it stopped");
                 sound->setChecked(false);
                 check(Sound::instance().muted(), "preferences: unticking sound mutes it");
                 check(!volume->isEnabled(), "preferences: and greys out the volume");

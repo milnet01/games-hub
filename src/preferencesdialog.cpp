@@ -81,15 +81,17 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     });
     m_volume->setEnabled(m_sound->isChecked());
     connect(m_volume, &QSlider::valueChanged, this, [this](int percent) {
-        Sound::instance().setVolume(percent / 100.0);
+        Sound::instance().setVolume(percent / 100.0, !m_volume->isSliderDown());
         showVolume(percent);
         // A click at the new level, so the player hears what they chose. Not
         // while dragging, which would rattle out a click per step.
         if (!m_volume->isSliderDown())
             Sound::instance().play(Sound::kClick);
     });
-    connect(m_volume, &QSlider::sliderReleased, this,
-            [] { Sound::instance().play(Sound::kClick); });
+    connect(m_volume, &QSlider::sliderReleased, this, [this] {
+        Sound::instance().setVolume(m_volume->value() / 100.0);
+        Sound::instance().play(Sound::kClick);
+    });
 
     auto* legible = new QCheckBox(tr("Large play: bigger cards and higher contrast"), this);
     legible->setObjectName(QStringLiteral("prefLegible"));
