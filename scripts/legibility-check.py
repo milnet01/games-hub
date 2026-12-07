@@ -279,12 +279,13 @@ def threshold_pattern(value: str) -> re.Pattern[str]:
     return re.compile(rf"(^|[^0-9A-Fa-fx.]){re.escape(value)}(\.0)?([^0-9A-Fa-f]|$)")
 
 
-def check_thresholds() -> int:
-    try:
-        lines = read_source(CARDART).splitlines()
-    except NotFound as missing:
-        print(f"FAIL  {missing}")
+def check_thresholds(src: Path = SRC) -> int:
+    root = src.parent
+    cardart = src / CARDART
+    if not cardart.exists():
+        print(f"FAIL  src/{CARDART} does not exist")
         return 1
+    lines = cardart.read_text(encoding="utf-8").splitlines()
     definitions = [(n, m) for n, line in enumerate(lines, 1)
                    if (m := DEFINITION_RE.search(line))]
     if len(definitions) != 1:
@@ -294,15 +295,15 @@ def check_thresholds() -> int:
     home_line, home = definitions[0]
     value = home.group(1)
     threshold_re = threshold_pattern(value)
-    home_rel = (SRC / CARDART).relative_to(ROOT).as_posix()
+    home_rel = cardart.relative_to(root).as_posix()
 
     hits = []
     scanned = 0
-    for path in sorted(SRC.rglob("*")):
+    for path in sorted(src.rglob("*")):
         if path.suffix not in (".cpp", ".h"):
             continue
         scanned += 1
-        rel = path.relative_to(ROOT).as_posix()
+        rel = path.relative_to(root).as_posix()
         for number, line in enumerate(path.read_text(encoding="utf-8",
                                                      errors="replace").splitlines(), 1):
             if rel == home_rel and number == home_line:
@@ -328,13 +329,48 @@ def check_thresholds() -> int:
     return 0
 
 
+# Known-bad fixtures (tests-50). A scanner that stops finding anything exits 0
+# exactly as a clean tree does, so the scan is shown to catch a planted
+# violation, and to pass a clean tree, before its verdict on src/ is believed.
+FIXTURE_DEFINITION = "inline constexpr int kFaceMinWidth = 46;\n"
+FIXTURE_CLEAN = {CARDART: FIXTURE_DEFINITION, "a.cpp": "// 46 in a comment\nint a = 1;\n"}
+FIXTURE_BAD = {CARDART: FIXTURE_DEFINITION,
+               "b.cpp": "constexpr int kFaceMinWidth = 46;\nif (w < 46) {}\n"}
+
+
+def _fixture_status(files: dict[str, str]) -> int:
+    import contextlib
+    import io
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "src"
+        for name, text in files.items():
+            (src / name).parent.mkdir(parents=True, exist_ok=True)
+            (src / name).write_text(text, encoding="utf-8")
+        with contextlib.redirect_stdout(io.StringIO()):
+            return check_thresholds(src)
+
+
+def check_scanner_catches_known_bad() -> int:
+    if _fixture_status(FIXTURE_CLEAN) != 0:
+        print("FAIL  the threshold scan rejects a clean fixture")
+        return 1
+    if _fixture_status(FIXTURE_BAD) != 1:
+        print("FAIL  the threshold scan passes a fixture with a second "
+              "definition and a hard-coded 46: the scanner has regressed")
+        return 1
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--thresholds", action="store_true",
                         help="run INV-4's grep instead of the contrast pairs")
     args = parser.parse_args()
-    return check_thresholds() if args.thresholds else check_contrast()
+    if args.thresholds:
+        return check_scanner_catches_known_bad() or check_thresholds()
+    return check_contrast()
 
 
 if __name__ == "__main__":

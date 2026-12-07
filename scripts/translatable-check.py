@@ -304,7 +304,36 @@ class Scanner:
         return sorted(out, key=lambda s: (s.split(":")[0], int(s.split(":")[1])))
 
 
+# A known-bad fixture (tests-50): a scanner that stops recognising anything
+# prints nothing and exits 0, exactly as a clean tree does. Each defect the
+# scanner exists to find is planted once, and each must be reported.
+FIXTURE = '''void f() {
+    label->setText("Bare words");
+    label->setText(tr("Score") + QString::number(3));
+    foo("x"); // untranslated:
+    label->setText(tr("Fine"));
+}
+'''
+FIXTURE_EXPECTED = (
+    "fix.cpp:2:",   # the bare literal
+    "fix.cpp:3:",   # tr() joined with +
+    "fix.cpp:4: '// untranslated:' carries no reason",
+)
+
+
+def scanner_catches_known_bad() -> bool:
+    scanner = Scanner("fix.cpp", FIXTURE)
+    scanner.scan()
+    found = scanner.verdict()
+    return (len(found) == 4
+            and all(any(f.startswith(want) for f in found) for want in FIXTURE_EXPECTED)
+            and not any(f.startswith("fix.cpp:5:") for f in found))
+
+
 def main() -> int:
+    if not scanner_catches_known_bad():
+        print("FAIL  the scanner no longer reports its known-bad fixture")
+        return 1
     sources = sorted(p for p in SRC.rglob("*") if p.suffix in (".cpp", ".h"))
     # A renamed or empty src/ produces no findings, exactly like a clean tree.
     if not sources:
