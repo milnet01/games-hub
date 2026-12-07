@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <vector>
 
@@ -68,6 +69,9 @@ public:
     // Every legal move for `side`. When any capture exists, only captures are
     // returned — taking is compulsory.
     std::vector<DraughtsMove> legalMoves(Side side) const;
+    // Whether legalMoves(side) would be non-empty, without building it: a
+    // search leaf needs only that, and leaves are most of the nodes.
+    bool hasAnyMove(Side side) const;
 
     void apply(const DraughtsMove& move);
 
@@ -80,8 +84,9 @@ public:
     int pliesWithoutProgress() const { return m_sinceProgress; }
     bool drawn() const { return m_sinceProgress >= kDrawPlies; }
 
-    // The whole board, for saving a game in progress.
-    const std::vector<Piece>& cells() const { return m_cells; }
+    // The whole board, for saving a game in progress. A copy, so the storage
+    // can stay a std::array that a search node copies without allocating.
+    std::vector<Piece> cells() const { return { m_cells.begin(), m_cells.end() }; }
     // Takes a board back, with how long it has gone without progress. Refuses
     // one that is the wrong size, holds something that is not a piece, stands a
     // piece on a light square, leaves a side with nothing at all, or carries a
@@ -100,7 +105,7 @@ private:
                       const std::vector<Square>& captured, const DraughtsBoard& working,
                       std::vector<DraughtsMove>& out) const;
 
-    std::vector<Piece> m_cells;
+    std::array<Piece, kBoardCells> m_cells {};
     int m_sinceProgress = 0;
 };
 

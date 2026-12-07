@@ -37,7 +37,7 @@ bool isKing(Piece p)
 void DraughtsBoard::reset()
 {
     m_sinceProgress = 0;
-    m_cells.assign(kBoardCells, Piece::Empty);
+    m_cells.fill(Piece::Empty);
     // Three rows each, on the dark squares only.
     for (int row = 0; row < 3; ++row)
         for (int col = 0; col < kBoardSize; ++col)
@@ -82,7 +82,7 @@ bool DraughtsBoard::restore(const std::vector<Piece>& cells, int pliesWithoutPro
     if (reds < 1 || reds > 12 || whites < 1 || whites > 12)
         return false;
 
-    m_cells = cells;
+    std::copy(cells.begin(), cells.end(), m_cells.begin());
     m_sinceProgress = pliesWithoutProgress;
     return true;
 }
@@ -172,7 +172,7 @@ std::vector<DraughtsMove> DraughtsBoard::legalMoves(Side side) const
             collectJumps(side, { row, col }, p, {}, {}, *this, found);
             for (DraughtsMove& m : found) {
                 m.from = { row, col };
-                captures.push_back(m);
+                captures.push_back(std::move(m));
             }
 
             // Simple steps.
@@ -189,8 +189,40 @@ std::vector<DraughtsMove> DraughtsBoard::legalMoves(Side side) const
         }
     }
 
-    // Taking is compulsory.
-    return captures.empty() ? quiet : captures;
+    // Taking is compulsory. Two returns rather than one conditional, which
+    // would copy whichever vector it picked.
+    if (captures.empty())
+        return quiet;
+    return captures;
+}
+
+bool DraughtsBoard::hasAnyMove(Side side) const
+{
+    // legalMoves() is non-empty exactly when some piece has a step or a first
+    // jump: a chain only ever extends a jump that was already there.
+    for (int row = 0; row < kBoardSize; ++row) {
+        for (int col = 0; col < kBoardSize; ++col) {
+            const Piece p = at(row, col);
+            if (!belongsTo(p, side))
+                continue;
+            for (int dc : { -1, 1 }) {
+                for (int dr : { -1, 1 }) {
+                    if (!isKing(p) && dr != kForward[int(side)])
+                        continue;
+                    const int r = row + dr;
+                    const int c = col + dc;
+                    if (!inBounds(r, c))
+                        continue;
+                    if (at(r, c) == Piece::Empty)
+                        return true;
+                    if (belongsTo(at(r, c), other(side)) && inBounds(r + dr, c + dc)
+                        && at(r + dr, c + dc) == Piece::Empty)
+                        return true;
+                }
+            }
+        }
+    }
+    return false;
 }
 
 void DraughtsBoard::apply(const DraughtsMove& move)
@@ -258,8 +290,12 @@ int evaluate(const DraughtsBoard& b)
 
 int negamax(const DraughtsBoard& board, Side side, int depth, int alpha, int beta)
 {
-    const std::vector<DraughtsMove> moves = board.legalMoves(side);
-    if (moves.empty()) {
+    // A leaf asks only whether a move exists; building the list there was
+    // most of the search's allocation (GHUB-0346).
+    std::vector<DraughtsMove> moves;
+    const bool any = depth <= 0 ? board.hasAnyMove(side)
+                                : !(moves = board.legalMoves(side)).empty();
+    if (!any) {
         // No move at all is a loss for the side to play.
         return -100000 - depth;
     }
@@ -310,7 +346,12 @@ bool chooseDraughtsMove(const DraughtsBoard& board, Side side, DraughtsLevel lev
     for (const DraughtsMove& m : moves) {
         DraughtsBoard next = board;
         next.apply(m);
-        const int score = -negamax(next, other(side), depth - 1, INT_MIN + 1, INT_MAX - 1);
+        // A window just below the best so far: a worse move fails low cheaply,
+        // and one that ties still comes back exact, so the tied set the seed
+        // picks from is what a full window gives (GHUB-0346). Clamped, since
+        // best starts at the floor.
+        const int alpha = std::max(best - 1, INT_MIN + 1);
+        const int score = -negamax(next, other(side), depth - 1, -(INT_MAX - 1), -alpha);
         if (score > best) {
             best = score;
             bestMoves = { m };

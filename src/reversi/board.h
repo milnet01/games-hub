@@ -40,6 +40,8 @@ public:
     }
 
     std::vector<Move> legalMoves(Player p) const;
+    // legalMoves(p).size() without building the list, for the evaluation.
+    int mobility(Player p) const;
     bool isLegal(Player p, Move m) const { return flipCount(p, m) > 0; }
 
     // Discs that would flip if p played m. 0 means the move is illegal.

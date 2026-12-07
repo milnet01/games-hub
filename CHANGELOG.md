@@ -192,6 +192,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   no longer redraw the whole heap, Twisty Cube's clock no longer redraws the
   puzzle twice a second, and both Ruin Runners draw a little faster.
 
+- **Reversi and Draughts: the computer thinks faster** (GHUB-0346, GHUB-0175)
+  On Hard, Reversi's computer takes about a third of the time it did to
+  choose a move, and Draughts' about a fifth. It plays exactly the same
+  moves as before.
+
 - **Score book: four small fixes**
   Four of the five findings in GHUB-0329; one is still open. The score book no longer clears other websites' saved files when it
   updates. Two phones with storage blocked are no longer mistaken for one

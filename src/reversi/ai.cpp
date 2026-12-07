@@ -50,8 +50,8 @@ int evaluate(const Board& b, Player p)
     }
 
     // Mobility: keeping options open matters more than owning discs early on.
-    const int mine = static_cast<int>(b.legalMoves(p).size());
-    const int theirs = static_cast<int>(b.legalMoves(o).size());
+    const int mine = b.mobility(p);
+    const int theirs = b.mobility(o);
     const int mobility = (mine + theirs) ? 100 * (mine - theirs) / (mine + theirs) : 0;
 
     return positional + mobility * 8;
@@ -114,7 +114,12 @@ std::optional<Move> chooseMove(const Board& b, Player p, Difficulty d, unsigned 
     for (Move m : moves) {
         Board next = b;
         next.play(p, m);
-        const int score = -negamax(next, opponent(p), depth - 1, INT_MIN + 1, INT_MAX - 1);
+        // A window just below the best so far: a worse move fails low cheaply,
+        // and one that ties still comes back exact, so the tied set the seed
+        // picks from is what a full window gives (GHUB-0346). Clamped, since
+        // best starts at the floor.
+        const int alpha = std::max(best - 1, INT_MIN + 1);
+        const int score = -negamax(next, opponent(p), depth - 1, -(INT_MAX - 1), -alpha);
         if (score > best) {
             best = score;
             bestMoves = { m };

@@ -78,6 +78,25 @@ std::vector<Move> Board::legalMoves(Player p) const
     return moves;
 }
 
+int Board::mobility(Player p) const
+{
+    int n = 0;
+    for (int r = 0; r < kSize; ++r) {
+        for (int c = 0; c < kSize; ++c) {
+            if (at(r, c) != Cell::Empty)
+                continue;
+            // One bracketed ray makes the square legal; the rest need not be walked.
+            for (const auto& d : kDirs) {
+                if (ray(p, { r, c }, d[0], d[1]) > 0) {
+                    ++n;
+                    break;
+                }
+            }
+        }
+    }
+    return n;
+}
+
 int Board::count(Player p) const
 {
     const Cell mine = static_cast<Cell>(p);

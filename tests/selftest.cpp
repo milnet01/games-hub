@@ -867,6 +867,111 @@ void draughtsEngine()
     check(wins >= kGames - 1, "draughts: the engine beats random play");
 }
 
+// GHUB-0346 and GHUB-0175 made the Reversi and Draughts searches faster: a
+// narrow window at the root, counting moves without listing them, and a board
+// that copies without allocating. None of that may change a single move, so
+// these are games the computer plays against itself at every level, hashed
+// move by move, with the hashes recorded from the code before the change. A
+// different hash means the computer now plays differently.
+std::uint64_t engineHashMix(std::uint64_t h, int v)
+{
+    h ^= std::uint64_t(std::uint32_t(v));
+    return h * 1099511628211ull;
+}
+
+std::uint64_t reversiSelfPlayHash(Difficulty level, int plies)
+{
+    std::uint64_t h = 1469598103934665603ull;
+    Board b;
+    Player p = Player::Black;
+    for (int ply = 0; ply < plies && !b.gameOver(); ++ply) {
+        const std::optional<Move> m = chooseMove(b, p, level, 7u + unsigned(ply));
+        if (m) {
+            b.play(p, *m);
+            h = engineHashMix(h, m->row * kSize + m->col);
+        } else {
+            h = engineHashMix(h, -1);
+        }
+        p = opponent(p);
+    }
+    return h;
+}
+
+std::uint64_t draughtsSelfPlayHash(DraughtsBoard b, DraughtsLevel level, int plies)
+{
+    std::uint64_t h = 1469598103934665603ull;
+    Side side = Side::Red;
+    for (int ply = 0; ply < plies && !b.drawn(); ++ply) {
+        DraughtsMove m;
+        if (!chooseDraughtsMove(b, side, level, m, 3u + unsigned(ply)))
+            break;
+        b.apply(m);
+        h = engineHashMix(h, m.from.row * kBoardSize + m.from.col);
+        for (const Square& s : m.steps)
+            h = engineHashMix(h, s.row * kBoardSize + s.col);
+        side = other(side);
+    }
+    return h;
+}
+
+DraughtsBoard threeKingsEach()
+{
+    std::vector<Piece> cells(kBoardCells, Piece::Empty);
+    for (int at : { 5 * 8 + 2, 6 * 8 + 5, 7 * 8 + 0 })
+        cells[std::size_t(at)] = Piece::RedKing;
+    for (int at : { 0 * 8 + 1, 1 * 8 + 4, 2 * 8 + 7 })
+        cells[std::size_t(at)] = Piece::WhiteKing;
+    DraughtsBoard b;
+    b.restore(cells);
+    return b;
+}
+
+void boardEnginesPlayTheRecordedGames()
+{
+    check(reversiSelfPlayHash(Difficulty::Easy, 70) == 0xde37c5785c7480b4ull
+              && reversiSelfPlayHash(Difficulty::Medium, 70) == 0xfbcabd3f9429d12eull
+              && reversiSelfPlayHash(Difficulty::Hard, 20) == 0x6f1b78ae3a2caf76ull,
+          "reversi: the engine plays the recorded games at every level");
+    check(draughtsSelfPlayHash(DraughtsBoard {}, DraughtsLevel::Easy, 150) == 0xd4ac618da733a6bfull
+              && draughtsSelfPlayHash(DraughtsBoard {}, DraughtsLevel::Medium, 150) == 0x891b8d09d483577aull
+              && draughtsSelfPlayHash(DraughtsBoard {}, DraughtsLevel::Hard, 30) == 0xe7be8218c91d9043ull
+              && draughtsSelfPlayHash(threeKingsEach(), DraughtsLevel::Hard, 8) == 0x2cd97f592e517af5ull,
+          "draughts: the engine plays the recorded games at every level");
+
+    // The counts the searches now take in place of building a list must
+    // agree with the list, over positions random play reaches.
+    std::mt19937 rng { 2346 };
+    bool mobilityAgrees = true;
+    bool anyMoveAgrees = true;
+    for (int game = 0; game < 40; ++game) {
+        Board rb;
+        Player p = Player::Black;
+        for (int ply = 0; ply < 70 && !rb.gameOver(); ++ply) {
+            for (Player q : { Player::Black, Player::White })
+                if (rb.mobility(q) != int(rb.legalMoves(q).size()))
+                    mobilityAgrees = false;
+            const std::vector<Move> moves = rb.legalMoves(p);
+            if (!moves.empty())
+                rb.play(p, moves[std::size_t(rng() % moves.size())]);
+            p = opponent(p);
+        }
+        DraughtsBoard db;
+        Side side = Side::Red;
+        for (int ply = 0; ply < 200; ++ply) {
+            for (Side s : { Side::Red, Side::White })
+                if (db.hasAnyMove(s) == db.legalMoves(s).empty())
+                    anyMoveAgrees = false;
+            const std::vector<DraughtsMove> moves = db.legalMoves(side);
+            if (moves.empty())
+                break;
+            db.apply(moves[std::size_t(rng() % moves.size())]);
+            side = other(side);
+        }
+    }
+    check(mobilityAgrees, "reversi: mobility() counts exactly the legal moves");
+    check(anyMoveAgrees, "draughts: hasAnyMove() says whether a legal move exists");
+}
+
 // ---------------------------------------------------------------------------
 // Chess
 // ---------------------------------------------------------------------------
@@ -11811,6 +11916,7 @@ int main()
     draughtsFortyQuietMovesDraw();
     draughtsEngineSeesTheDraw();
     draughtsEngine();
+    boardEnginesPlayTheRecordedGames();
 
     section("Saved boards");
     savedBoardsAreRechecked();
