@@ -45,6 +45,9 @@ public:
     // in mahjongtablewords.cpp.
     static QString fanName(mahjong::Fan fan);
     static QString fanMeaning(mahjong::Fan fan);
+    // Whether restoreState will take a game of these records: a save past the
+    // ceilings is not written, so a save and its restore agree (GHUB-0314).
+    static bool fitsInSave(const std::vector<mahjong::HandRecord>& records);
     // The save's bytes for a game's records. Public so a test can write a
     // save holding a move that is not legal, and see it refused.
     static QByteArray encodeSave(mahjong::RuleSetId rules, mahjong::Length length, int firstDealer,

@@ -810,9 +810,15 @@ void MahjongTableView::playComputer(int seat)
     if (apply(mahjong::chooseMove(h, seat)))
         return;
     qWarning("Mahjong: the rules refused seat %d's chosen move", seat);
+    // The last legal move first; should the rules refuse that too, each of
+    // the others in turn, so the table is never left with nothing played
+    // and nothing scheduled (GHUB-0314).
     const std::vector<Move> legal = h.legalMoves(seat);
+    for (auto it = legal.rbegin(); it != legal.rend(); ++it)
+        if (apply(*it))
+            return;
     if (!legal.empty())
-        apply(legal.back());
+        qWarning("Mahjong: the rules refused every legal move of seat %d", seat);
 }
 
 bool MahjongTableView::apply(const Move& move, bool loud)
@@ -2274,6 +2280,14 @@ void MahjongTableView::keyPressEvent(QKeyEvent* event)
 // Saving
 // ---------------------------------------------------------------------------
 
+bool MahjongTableView::fitsInSave(const std::vector<mahjong::HandRecord>& records)
+{
+    if (records.size() > kMostHands)
+        return false;
+    return std::all_of(records.begin(), records.end(),
+                       [](const mahjong::HandRecord& r) { return r.moves.size() <= kMostMoves; });
+}
+
 QByteArray MahjongTableView::encodeSave(mahjong::RuleSetId rules, mahjong::Length length, int firstDealer,
                                         const std::vector<mahjong::HandRecord>& records)
 {
@@ -2299,6 +2313,8 @@ QByteArray MahjongTableView::saveState() const
     const bool moved = std::any_of(records.begin(), records.end(),
                                    [](const mahjong::HandRecord& r) { return !r.moves.empty(); });
     if (!moved && !m_resumed)
+        return {};
+    if (!fitsInSave(records))
         return {};
     return encodeSave(m_game.ruleSetId(), m_game.length(), m_game.firstDealer(), records);
 }

@@ -184,6 +184,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Mahjong: small save and recovery fixes** (GHUB-0314)
+  Mahjong Solitaire refuses a save with extra bytes on the end, as the
+  table does. A table game too long to be restored is no longer saved, and
+  a computer seat whose chosen and fallback moves are both refused tries
+  its other legal moves instead of stalling the table.
+
 - **Mahjong: after a kong, the tile picked is the one you drew** (GHUB-0313)
   The pick used to stay on the same place in your hand, which after a kong
   was a different tile.

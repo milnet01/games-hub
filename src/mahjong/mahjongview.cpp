@@ -689,7 +689,7 @@ bool MahjongView::restoreState(const QByteArray& blob)
     }
     qint16 cursor = -1;
     in >> cursor;
-    if (in.status() != QDataStream::Ok)
+    if (in.status() != QDataStream::Ok || !in.atEnd())
         return false;
 
     // Into a board of its own, so a refused blob leaves the heap on screen

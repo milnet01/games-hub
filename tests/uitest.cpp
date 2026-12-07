@@ -2858,6 +2858,7 @@ void mahjongPlaysAndKeepsItsPlace()
     check(resumed.board().faces() == game.board().faces(), "mahjong: onto the very same heap");
     check(renderOf(&resumed) == renderOf(&game), "mahjong: drawn the same");
     check(!resumed.restoreState(saved.left(saved.size() - 3)), "mahjong: a cut-short save is refused");
+    check(!resumed.restoreState(saved + QByteArray(1, '\0')), "mahjong: a save with a byte left over is refused (GHUB-0314)");
 
     // A tile with nothing on it but a tile either side: held by its sides
     // alone, and with its face in plain view to be clicked.
@@ -3610,6 +3611,18 @@ void mahjongTableRiichi()
         }
         check(landed, "mahjong table: after a kong the picked tile is the replacement you drew (GHUB-0313)");
         view.deactivate();
+    }
+
+    // GHUB-0314: a game past the restore's ceilings is not saved at all.
+    {
+        std::vector<mahjong::HandRecord> records(512);
+        const bool atTheCeiling = MahjongTableView::fitsInSave(records);
+        records.emplace_back();
+        const bool pastHands = MahjongTableView::fitsInSave(records);
+        records.resize(1);
+        records[0].moves.resize(4097);
+        check(atTheCeiling && !pastHands && !MahjongTableView::fitsInSave(records),
+              "mahjong table: a game past the restore's ceilings is not saved (GHUB-0314)");
     }
 
     // The end of the game gives each total and its final score.
