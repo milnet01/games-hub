@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=404 -->
+<!-- ants-roadmap-id-high-water: GHUB=405 -->
 
 # Games Hub — Roadmap
 
@@ -9787,7 +9787,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 6 — Mahjong
 
-- 📋 [GHUB-0312] **Mahjong: Score sheet's running totals start at 0 and omit end-of-game riichi sticks, so they disagree with the plates under Riichi.**
+- ✅ [GHUB-0312] **Mahjong: Score sheet's running totals start at 0 and omit end-of-game riichi sticks, so they disagree with the plates under Riichi.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   mahjong-02.
   Where: src/mahjong/mahjongtableview.cpp:1316.
@@ -9796,11 +9796,13 @@ type. The review reports stay on the reviewing machine.
   m_game.totals() when over so sticks show.
   Test: uitest/selftest: Riichi game after one hand, assert the sheet
   last row equals m_game.totals() (fails before: shows 0-based).
+  Shipped 2026-12-07 in 9bbe515 (mahjong-02). Red then green: two
+  uitest checks on the score sheet's start and its Final row.
   **Layman:** Score sheet's running totals start at 0 and omit end-of-game riichi sticks, so they disagree with the plates under Riichi.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0313] **Mahjong: After a kong, the picked tile index silently points at a different tile.**
+- ✅ [GHUB-0313] **Mahjong: After a kong, the picked tile index silently points at a different tile.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   mahjong-03.
   Where: src/mahjong/mahjongtableview.cpp:778,
@@ -9809,11 +9811,13 @@ type. The review reports stay on the reviewing machine.
   re-lands on the drawn tile.
   Test: uitest: pick tile, press Kong, assert picked tile equals the
   drawn replacement not the old index.
+  Shipped 2026-12-07 in 9612db1 (mahjong-03). Red then green: uitest
+  "after a kong the picked tile is the replacement you drew".
   **Layman:** After a kong, the picked tile index silently points at a different tile.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0314] **Mahjong: 3 small bugs from the December review.**
+- ✅ [GHUB-0314] **Mahjong: 3 small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - mahjong-04 (LOW) A game longer than 512 hands is saved but refused
@@ -9823,6 +9827,10 @@ type. The review reports stay on the reviewing machine.
   - mahjong-06 (LOW) If the rules also refuse the fallback move, the
   table stalls with only a log line —
   src/mahjong/mahjongtableview.cpp:815
+  Shipped 2026-12-07 in 4588d0d. mahjong-04: a game past the restore's
+  ceilings is not saved (uitest). mahjong-05: trailing bytes refused
+  (uitest, red then green). mahjong-06: every legal move tried before
+  stalling; no red run, it needs a core that refuses every move.
   **Layman:** 3 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9843,7 +9851,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0316] **Mahjong: 4 possible small bugs from the December review.**
+- ✅ [GHUB-0316] **Mahjong: 4 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -9861,20 +9869,37 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: mahjong-36, -37, -38 (4K Riichi
   shot; max buttons() size; a hand with every throw barred). -39 (Riichi
   wall minimum) stays the owner's rule.
+  Shipped 2026-12-07 in 8872cce. mahjong-36 measured (at 1920x1080
+  seat 2 hid 2 of 18 tiles), fixed with one shared kSidewaysSlots; red
+  then green, 10 cut pools to 0. -37 dismissed: at most 7 buttons over
+  about 1.1 million seat decisions. -38 dismissed: no turn offered no
+  throw. -39 moved to GHUB-0405, the owner's.
   **Layman:** 4 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0257] **Mahjong: Concealed hand's sentence says "no set laid down", but a concealed kong is laid down.**
+- ✅ [GHUB-0257] **Mahjong: Concealed hand's sentence says "no set laid down", but a concealed kong is laid down.**
   `ConcealedHand`'s sentence in `src/mahjong/mahjongtablewords.cpp` reads
   "No set laid down, and won on a tile another player threw." A hand
   holding a concealed kong still scores it, and that kong is laid down.
   GHUB-0244's review fixed the same wording in `FullyConcealed`'s
   sentence ("No set claimed"). This is the matching fix, here and in
   GHUB-0243 § 4.4.
+  Shipped 2026-12-07 in 520571e: "No set claimed" in the words and in
+  GHUB-0243 § 4.4. No red run: no test reads the sentence.
   **Layman:** The rules screen's description of a concealed hand is slightly wrong; it should say no set was claimed from another player.
   Kind: review-fix.
   Source: review-contract-GHUB-0244-2026-11-18.
+
+- 💭 [GHUB-0405] **Mahjong: Riichi is offered with one wall tile left.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  - mahjong-39 (LOW, measure) Riichi is offered with one wall tile left
+  — src/mahjong/mahjongtable.cpp:358
+  Moved out of GHUB-0316 when that shipped: the 2026-12-05 triage left
+  the Riichi wall minimum the owner's rule.
+  **Layman:** Whether Riichi may be declared with almost no tiles left is a rule for you to decide.
+  Kind: fix.
+  Source: full-review-2026-12-04.
 
 ### Fixes 7 — Ruin Runner and Hold the Line
 
