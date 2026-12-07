@@ -197,11 +197,11 @@ bool firstClickSafe(const Minefield& field, int row, int col)
 // shuffles by hand. It used std::shuffle when this check was first written,
 // and the seed picked then won on Linux and not on the Windows runner.
 //
-// Called LAST from main(): pinDealSeed() is process-wide, and every check
-// after this one would otherwise lose its random boards.
+// The pin is released on return (tests-08), so the order in main() no longer
+// matters to the checks after it.
 void minesweeperFirstClickMayWin()
 {
-    pinDealSeed(127920);
+    const SeedPin pin(127920); // released on return, so nothing after it is pinned
     Minefield g(9, 9, 10);
     g.reveal(4, 4);
     // The fixture first: if placement or the shuffle ever changes, this seed
@@ -337,8 +337,10 @@ void deckRules()
     std::map<int, int> suits;
     for (const Card& c : two)
         ++suits[int(c.suit)];
-    check(suits.size() == 2 && suits.begin()->second == 52,
-          "cards: a two-suit deck splits evenly");
+    bool evenSplit = suits.size() == 2;
+    for (const auto& entry : suits)
+        evenSplit = evenSplit && entry.second == 52;
+    check(evenSplit, "cards: a two-suit deck splits evenly, 52 of each");
 }
 
 // The codec the four solitaires save through. A solitaire has no move log to
@@ -454,7 +456,9 @@ void heartsRules()
         cards += int(e.hand(p).size());
     check(cards == 52, "hearts: the deal uses all 52 cards");
     check(e.hand(0).size() == 13, "hearts: each player holds 13 cards");
-    check(e.phase() == HeartsEngine::Phase::Passing, "hearts: the first hand passes left");
+    check(e.phase() == HeartsEngine::Phase::Passing
+              && e.passDirection() == HeartsEngine::PassDirection::Left,
+          "hearts: the first hand passes left");
 
     for (int p = 0; p < HeartsEngine::kPlayers; ++p)
         e.setPass(p, e.chooseAiPass(p));
@@ -1860,20 +1864,24 @@ void noughtsSeesEveryLine()
     using noughts::Mark;
     bool everyLine = true;
     for (const noughts::Line& line : noughts::kLines) {
-        noughts::Board board;
         // Crosses on the line, and noughts on two cells off it so the counts
-        // are ones a game could reach.
-        int placed = 0;
+        // are ones a game could reach: three crosses, two noughts. Placed in
+        // ONE restore, whose answer is checked (tests-07): a lead of two is
+        // refused, and ignoring the refusal left no noughts on the board.
+        std::array<Mark, noughts::kCells> cells {};
+        cells.fill(Mark::Empty);
         for (int cell : line)
-            board.play(cell, Mark::Cross);
+            cells[std::size_t(cell)] = Mark::Cross;
+        int placed = 0;
         for (int cell = 0; cell < noughts::kCells && placed < 2; ++cell) {
-            if (board.at(cell) == Mark::Empty) {
-                std::array<Mark, noughts::kCells> cells = board.cells();
+            if (cells[std::size_t(cell)] == Mark::Empty) {
                 cells[std::size_t(cell)] = Mark::Nought;
-                board.restore(cells, Mark::Cross);
                 ++placed;
             }
         }
+        noughts::Board board;
+        if (!board.restore(cells, Mark::Cross))
+            everyLine = false;
         if (board.winner() != Mark::Cross || board.winningLine() != line)
             everyLine = false;
     }
@@ -2902,8 +2910,12 @@ void mahjongTableDrawnHand()
         }
         g.play(m);
     }
+    check(!g.handInPlay() && !g.results().empty(),
+          "mahjong table: the declined-win hand ended and was recorded");
+    if (g.results().empty())
+        return;
     const mahjong::HandResult& r = g.results().back();
-    check(!g.handInPlay() && r.drawn && g.hand()->wallLeft() == 0,
+    check(r.drawn && g.hand()->wallLeft() == 0,
           "mahjong table: with every win declined the wall runs out and the hand is drawn");
     check(r.payments == std::array<int, 4> {} && g.totals() == std::array<int, 4> {},
           "mahjong table: no points move on a drawn hand (INV-8)");
@@ -5243,8 +5255,15 @@ void pyramidPlaysOutWithoutLosingACard()
             // turning is the only thing left; when that fails too the game is
             // stuck and this deal is over.
             if (moves.empty() || (rng() % 2) == 0) {
-                if (table.drawFromStock())
+                if (table.drawFromStock()) {
+                    // A draw or a redeal moves cards too, and loses one just as
+                    // easily as a take does (tests-17).
+                    std::vector<Card> afterDraw = pyramidOnTable(table);
+                    cardcodec::gather(afterDraw, taken);
+                    if (!cardcodec::matchesPack(afterDraw, 1, 4))
+                        packAlwaysWhole = false;
                     continue;
+                }
                 if (moves.empty())
                     break;
                 // Nothing left to turn, but there is still a take: fall through.
@@ -10232,10 +10251,18 @@ void savedBoardsAreRechecked()
     check(!Minefield(9, 9, 10).restore(std::vector<Minefield::Square>(80)),
           "saves: a minefield of the wrong size is refused");
 
+    // A square that is NOT a mine, so the mine count stays right and the only
+    // thing wrong with the save is "dug and flagged" (tests-16). Square 0 was
+    // a mine about one run in eight, and then the count refused it instead.
     std::vector<Minefield::Square> contradictory = squares;
-    contradictory[0].revealed = true;
-    contradictory[0].flagged = true;
-    contradictory[0].mine = false;
+    std::size_t safe = 0;
+    while (safe < contradictory.size() && contradictory[safe].mine)
+        ++safe;
+    check(safe < contradictory.size(), "saves: the minefield has a square that is not a mine");
+    if (safe < contradictory.size()) {
+        contradictory[safe].revealed = true;
+        contradictory[safe].flagged = true;
+    }
     check(!Minefield(9, 9, 10).restore(contradictory),
           "saves: a square both dug and flagged is refused");
 
@@ -10479,13 +10506,15 @@ void updateSignaturesNameTheirFile()
 void updateVersionsAreStrict()
 {
     const auto v = update::parseTag(QStringLiteral("v1.4.0"));
+    const auto v10 = update::parseTag(QStringLiteral("v1.10.0"));
+    const auto v9 = update::parseTag(QStringLiteral("v1.9.0"));
     check(v && v->major == 1 && v->minor == 4 && v->patch == 0, "update: v1.4.0 is a version");
     bool refused = true;
     for (const char* tag : { "v1.4", "v1.4.0-rc.1", "latest", "1.4.0", "v01.4.0", "v1.4.0.1",
                              "v-1.4.0", "v1.4.0 ", "" })
         refused = refused && !update::parseTag(QString::fromLatin1(tag));
     check(refused, "update: anything else is not a version, never a guess");
-    check(*update::parseTag(QStringLiteral("v1.10.0")) > *update::parseTag(QStringLiteral("v1.9.0")),
+    check(v10 && v9 && *v10 > *v9,
           "update: 1.10.0 is newer than 1.9.0");
 }
 
@@ -10516,10 +10545,12 @@ std::optional<update::Offer> offerFrom(const QStringList& releases, const char* 
 {
     const auto parsed = update::parseReleases(
         (QLatin1Char('[') + releases.join(QLatin1Char(',')) + QLatin1Char(']')).toUtf8());
-    if (!parsed)
+    const auto version = update::parseVersion(QString::fromLatin1(running));
+    // A fixture version that does not parse is a broken test, not an offer.
+    check(version.has_value(), "update: the fixture's running version parses");
+    if (!parsed || !version)
         return std::nullopt;
-    return update::chooseOffer(*parsed, *update::parseVersion(QString::fromLatin1(running)),
-                               install, skipped, automatic);
+    return update::chooseOffer(*parsed, *version, install, skipped, automatic);
 }
 
 // INV-3: only a strictly newer, well-formed, signed release is offered.
@@ -12010,8 +12041,7 @@ int main()
     updateChecksAtMostDaily();
     updateOpensOnlyGitHubPages();
 
-    // LAST, and it must stay last: it pins the deal seed for the rest of the
-    // process, which would turn every random board after it into a fixed one.
+    // Pins its seed through a SeedPin, so it is released on return.
     section("Minesweeper, pinned");
     minesweeperFirstClickMayWin();
 
