@@ -8,6 +8,7 @@
  * Bump CACHE when any file below changes, or the old copy is served forever.
  */
 const CACHE = "canasta-scorebook-v5";
+const OURS = "canasta-scorebook-";   // every CACHE this file has ever named starts so
 const SHELL = [
   "./",
   "./index.html",
@@ -24,7 +25,10 @@ self.addEventListener("install", (e) => {
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // Only this app's own old caches: a GitHub Pages origin is shared by
+      // every project site on it, and theirs are not ours to clear.
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith(OURS) && k !== CACHE)
+                                      .map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

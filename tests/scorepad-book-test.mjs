@@ -46,7 +46,7 @@ function storage(broken = false) {
 // can set them up and read them back; every function named is the page's own.
 function page(names, stubs = {}) {
   const sandbox = Object.assign({
-    S: null, room: null, view: "game", sync: "off", gotBook: false, scorerHere: "", heardAt: 0, firstValue: false,
+    S: null, room: null, view: "game", sync: "off", gotBook: false, scorerHere: "", heardAt: 0, firstValue: false, storageBroken: false,
     deviceId: "", aside: null, pushTimer: 0, unlisten: null, fb: null, db: null, scale: 1,
     localStorage: storage(), confirm: () => true, Date, Math, JSON,
     setTimeout: () => 0, clearTimeout: () => {},
@@ -180,7 +180,7 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
 
   const view = ["OPENING_BANDS", "EXACT_CUT_BONUS", "openingFor", "esc", "teamOfSeat", "seatsOf", "cleanName", "nameOf",
                 "teamName", "dealerOf", "handPoints", "totalsAfter", "totals", "winner", "gameView",
-                "ASIDE", "asideBooks", "sharePanel", "asidePanel"];
+                "ASIDE", "asideBooks", "sharePanel", "asidePanel", "storageNote"];
   const g = page(view, { room: { code: "BCDF", scorer: false }, gotBook: true });
   g.S.started = false;
   const html = String(attempt(() => g.gameView()));
@@ -229,6 +229,58 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   p.S.players = [" x", "", "  ", "Y"];
   check([0, 1, 2, 3].map((i) => attempt(() => p.get(`nameOf(${i})`))).join() === "X,?,?,Y",
         "the game in play reads the same way, blanks as ?");
+}
+
+// ---- GHUB-0329: four small fixes from the December review.
+{
+  // scorepad-09: the service worker clears only its own old caches. A GitHub
+  // Pages origin is shared by every project site on it.
+  const listeners = {};
+  const deleted = [];
+  const sw = { self: { addEventListener: (k, f) => { listeners[k] = f; }, location: { origin: "https://x.github.io" },
+                       skipWaiting() {}, clients: { claim: () => Promise.resolve() } },
+               caches: { keys: async () => ["other-site", "canasta-scorebook-v1", "CURRENT"],
+                         delete: async (k) => { deleted.push(k); return true; } },
+               URL };
+  vm.createContext(sw);
+  vm.runInContext(read("../scorepad/sw.js").replace(/^const CACHE = .*$/m, 'const CACHE = "CURRENT";'), sw);
+  let waited = null;
+  listeners.activate?.({ waitUntil: (p) => { waited = p; } });
+  await waited;
+  check(deleted.join() === "canasta-scorebook-v1", "the service worker deletes its own old cache and nothing else on the site");
+
+  // scorepad-10: two phones with storage blocked get two ids.
+  const one = page(["myId"], { localStorage: storage(true) });
+  const two = page(["myId"], { localStorage: storage(true) });
+  const a = attempt(() => one.myId()), b = attempt(() => two.myId());
+  check(typeof a === "string" && a !== b, "two phones with blocked storage are told apart");
+  check(attempt(() => one.myId()) === a, "and each keeps its id for as long as the page is open");
+
+  // scorepad-11: a phone that cannot save says so on the game screen.
+  const view = ["OPENING_BANDS", "EXACT_CUT_BONUS", "openingFor", "esc", "teamOfSeat", "seatsOf", "cleanName",
+                "nameOf", "teamName", "dealerOf", "handPoints", "totalsAfter", "totals", "winner", "gameView",
+                "ASIDE", "asideBooks", "sharePanel", "asidePanel", "saveLocal", "save", "storageNote"];
+  const f = page(view, { localStorage: storage(true), pushBook() {}, storageBroken: false });
+  f.S.started = true;
+  check(!/not keeping the book/.test(String(attempt(() => f.gameView()))), "no warning while nothing has failed");
+  attempt(() => f.save());
+  check(/not keeping the book/.test(String(attempt(() => f.gameView()))),
+        "after a save fails, the game screen says this phone is not keeping the book");
+
+  // scorepad-28: Cancel on Past games' Start a new game stays on Past games.
+  const els = {};
+  const doc = { getElementById: (id) => (els[id] = els[id] || {}) };
+  const d = page(["fileCurrentGame", "startNewGame", "wireDashboard"],
+                 { document: doc, app: { querySelectorAll: () => [] }, save() {}, view: "dashboard",
+                   confirm: () => false });
+  d.S.started = true;
+  d.S.hands = [{ a: 5, b: 5, outSeat: null, outBonus: 0, cutTeam: null }];
+  attempt(() => d.wireDashboard());
+  attempt(() => els.startnew.onclick());
+  check(d.view === "dashboard" && d.S.hands.length === 1, "Cancel on Start a new game leaves Past games on screen");
+  d.confirm = () => true;
+  attempt(() => els.startnew.onclick());
+  check(d.view === "game" && d.S.hands.length === 0, "and yes files the game and goes to the new one");
 }
 
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");

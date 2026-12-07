@@ -216,17 +216,24 @@ function myId() {
       deviceId = Math.random().toString(36).slice(2) + Date.now().toString(36);
       localStorage.setItem(KEY + "-device", deviceId);
     }
-  } catch (e) { deviceId = "this-device"; }
+  } catch (e) {
+    // Not one fixed name: two phones with storage blocked would then both be
+    // "this-device", and a take-over could not tell them apart.
+    deviceId = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  }
   return deviceId;
 }
 const newCode = () => Array.from({ length: 4 },
   () => CODE_LETTERS[Math.floor(Math.random() * CODE_LETTERS.length)]).join("");
 
 
+// Private mode, blocked or full storage: the book still works, but it goes
+// when the page closes, and the reader is told so rather than finding out.
+let storageBroken = false;
 function saveLocal() {
   try {
     localStorage.setItem(KEY, JSON.stringify(S));
-  } catch (e) { /* private mode, blocked storage — the book still works */ }
+  } catch (e) { storageBroken = true; }
 }
 function save() {
   pushBook();
@@ -234,8 +241,10 @@ function save() {
     localStorage.setItem(KEY, JSON.stringify(S));
     localStorage.setItem(KEY + "-scale", String(scale));
     localStorage.setItem(KEY + "-room", room ? JSON.stringify(room) : "");
-  } catch (e) { /* private mode, blocked storage — the game still works */ }
+  } catch (e) { storageBroken = true; }
 }
+const storageNote = () => storageBroken
+  ? `<p class="err" role="status">This phone is not keeping the book. It will be lost when the page closes.</p>` : "";
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
@@ -458,7 +467,7 @@ function keepAside() {
   try {
     if (asideBooks().length) localStorage.setItem(ASIDE, JSON.stringify(asideBooks()));
     else localStorage.removeItem(ASIDE);
-  } catch (e) { /* still held in memory while the page is open */ }
+  } catch (e) { storageBroken = true; /* still held in memory while the page is open */ }
 }
 // The same book, whether or not it was on the setup screen at the time.
 const sameBook = (x, y) => JSON.stringify(Object.assign(sanitise(x), { started: false }))
@@ -691,6 +700,7 @@ function gameView() {
   return `
   ${w !== null ? `<div class="won">${esc(teamName(w))} win, ${t[w]} to ${t[1 - w]}</div>
      ${canEdit() ? `<div class="actions"><button class="primary" id="fileit">File this game and start the next</button></div>` : ""}` : ""}
+  ${storageNote()}
   <div class="board">
     ${[0, 1].map((i) => `
       <div class="team ${t[i] > t[1 - i] ? "lead" : ""}">
@@ -909,7 +919,7 @@ function startNewGame() {
 function wireDashboard() {
   const on = (id, fn) => { const el = document.getElementById(id); if (el) el.onclick = fn; };
   on("backtogame", () => { view = "game"; render(); });
-  on("startnew", () => { view = "game"; startNewGame(); });
+  on("startnew", startNewGame);   // it sets view itself, and only on a yes
   if (!canEdit()) return;
   app.querySelectorAll("tr[data-game]").forEach((tr) => {
     const go = () => {
