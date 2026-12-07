@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=406 -->
+<!-- ants-roadmap-id-high-water: GHUB=407 -->
 
 # Games Hub — Roadmap
 
@@ -10331,7 +10331,7 @@ type. The review reports stay on the reviewing machine.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0340] **Mahjong: 5 test-suite fixes from the December review.**
+- ✅ [GHUB-0340] **Mahjong: 5 test-suite fixes from the December review.**
   Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - mahjong-41 (MEDIUM) Three "near miss" fixtures are not complete
@@ -10350,11 +10350,13 @@ type. The review reports stay on the reviewing machine.
   mutations; -42 and -45 fixed, no mutation run; -43 partly (9 points
   == 9, set comparison, guards, alsoWon, move count). Left: -43's two
   folded-property checks.
+  Shipped 2026-12-07 in ba6a743, 997b82e and 8883f3b: mahjong-43's
+  folded-property checks now print the property and seed.
   **Layman:** 5 test-suite fixes from the December review.
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0341] **Tests: 12 test-suite fixes from the December review (part 1 of 4).**
+- ✅ [GHUB-0341] **Tests: 12 test-suite fixes from the December review (part 1 of 4).**
   Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - tests-03 (MEDIUM) Hearts moon-shot check is check(true): passes with
@@ -10389,11 +10391,15 @@ type. The review reports stay on the reviewing machine.
   - tests-21 (MEDIUM) Pyramid redeal-cue checks measure a test literal,
   not what the view draws; second check cannot fail —
   tests/uitest.cpp:936
+  Shipped 2026-12-07 in 8883f3b and 08bab43. Mutations, old passed and
+  new FAILed: tests-03, -14, -15, -18, -20, -21. tests-05 seeds pinned,
+  -06 Reversi strength 8 games. tests-04, -09, -10, -11 duplicates of
+  GHUB-0340's fixes in ba6a743.
   **Layman:** 12 test-suite fixes from the December review (part 1 of 4).
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0342] **Tests: 12 test-suite fixes from the December review (part 2 of 4).**
+- ✅ [GHUB-0342] **Tests: 12 test-suite fixes from the December review (part 2 of 4).**
   Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - tests-22 (MEDIUM) Save fuzz passes if even one game could be nudged
@@ -10426,6 +10432,12 @@ type. The review reports stay on the reviewing machine.
   - tests-39 (MEDIUM) Spider "cards leave in order" check passes if all
   13 are unstaggered (one flight takes ~455 ms, pump is 200 ms) —
   tests/uitest.cpp:9592
+  Shipped 2026-12-07 in 08bab43. Mutations, old passed and new FAILed:
+  tests-22, -30, -36, -39. -26 true: Hearts and Canasta print SKIP
+  (follow-up filed). -27, -28, -33: uitest 167.7 s to 150.7 s. -31
+  SKIPs an unsettled game. -32 a store per run (GamesHubTest-<pid>).
+  -25 dismissed (fixed in c045108), -35 dismissed (check removed in
+  665b758).
   **Layman:** 12 test-suite fixes from the December review (part 2 of 4).
   Kind: review-fix.
   Source: full-review-2026-12-04.
@@ -10542,6 +10554,16 @@ type. The review reports stay on the reviewing machine.
   **Layman:** A test of the self-updater failed once and passed on the rerun; it likely gives the work too little time when the machine is busy.
   Kind: test.
   Source: in-session-2026-11-15.
+
+- 📋 [GHUB-0407] **Tests: the turn-light legibility check skips Hearts and Canasta.**
+  tests-26 (full review 2026-12-04), fixed in 08bab43 for the other
+  games, showed Hearts and Canasta never get their turn light part-way:
+  the test driver cannot make their pass or deal, so they print SKIP.
+  Extend the driver to make a Hearts pass and a Canasta deal, then drop
+  the SKIP.
+  **Layman:** One display test cannot yet check Hearts and Canasta.
+  Kind: test.
+  Source: full-review-2026-12-04.
 
 ### Fixes 10 — speed and memory, measured first
 
