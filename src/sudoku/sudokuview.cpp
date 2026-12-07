@@ -115,7 +115,7 @@ SudokuView::SudokuView(QWidget* parent)
         int(SudokuGrid::Level::Easy), int(SudokuGrid::Level::Hard)));
 
     buildActions();
-    newGame(m_level);
+    newGame(m_level, false);
 }
 
 void SudokuView::buildActions()
@@ -278,12 +278,13 @@ qint64 SudokuView::elapsedMs() const
     return m_elapsedMs + m_clock.elapsed();
 }
 
-void SudokuView::newGame(SudokuGrid::Level level)
+void SudokuView::newGame(SudokuGrid::Level level, bool remember)
 {
     m_level = level;
     // Minesweeper remembered its difficulty and this did not, so the choice
     // was lost every session (GHUB-0160). Same key shape as that game's.
-    QSettings().setValue(QStringLiteral("sudoku/level"), int(level));
+    if (remember)
+        QSettings().setValue(QStringLiteral("sudoku/level"), int(level));
     m_grid.generate(level);
     m_solved = false;
     m_announced = false;

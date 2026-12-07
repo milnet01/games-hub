@@ -60,7 +60,10 @@ protected:
 
 private:
     void buildActions();
-    void newGame(SudokuGrid::Level level);
+    // `remember` is false for the opening deal: the level came from the settings a
+    // moment before, so writing it back changes nothing and, under a refused
+    // --shot, was the one write a photograph made to the player's store (GHUB-0338).
+    void newGame(SudokuGrid::Level level, bool remember = true);
     void enter(int digit);
     void refresh(const QString& message = {});
     void checkSolved();

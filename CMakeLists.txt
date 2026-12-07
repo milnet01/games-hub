@@ -395,9 +395,13 @@ add_test(NAME shot_plays_forward
 add_test(NAME shot_refuses_turns_it_cannot_play
          COMMAND gameshub --shot ${CMAKE_CURRENT_BINARY_DIR}/shot-never.png
                           --game sudoku --turns 5)
+# XDG_CONFIG_HOME points at a scratch directory, so a photograph never reads or
+# writes the player's own settings (GHUB-0338). Linux only: QSettings uses the
+# registry on Windows, where this variable means nothing.
 set_tests_properties(shot shot_refuses_a_bad_size shot_plays_forward
                      shot_refuses_turns_it_cannot_play
-                     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+                     PROPERTIES ENVIRONMENT
+                     "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/shot-config")
 set_tests_properties(shot_refuses_a_bad_size shot_refuses_turns_it_cannot_play
                      PROPERTIES WILL_FAIL TRUE)
 
