@@ -5698,6 +5698,37 @@ void holdLineBannerStaysOffThePause()
     game.deactivate();
 }
 
+// ---- runnersLetGoOfTheirArt (GHUB-0057) ----
+// Leaving a runner lets go of its art, the largest thing any game holds, and
+// coming back paints the same picture.
+template <typename View>
+void letsGoOfItsArt(const char* name, const std::function<bool(const View&)>& keyHeld)
+{
+    View v;
+    v.resize(1000, 740);
+    v.show();
+    v.activate();
+    v.advanceForShot(40);
+    // Leaving lets go of a held duck or slide too, which changes the pose;
+    // photographed with none held, the picture says only what the art does.
+    for (int i = 0; i < 20 && keyHeld(v); ++i)
+        v.advanceForShot(1);
+    const QImage before = v.grab().toImage();
+    const std::string who(name);
+    check(v.holdsArt(), (who + ": holds its art while on screen").c_str());
+    v.deactivate();
+    check(!v.holdsArt(), (who + ": lets go of its art on leaving").c_str());
+    v.activate();
+    check(v.grab().toImage() == before, (who + ": and paints the same picture on coming back").c_str());
+    v.deactivate();
+}
+
+void runnersLetGoOfTheirArt()
+{
+    letsGoOfItsArt<RunnerView>("runner", [](const RunnerView& v) { return v.course().ducking(); });
+    letsGoOfItsArt<LaneView>("lanes", [](const LaneView& v) { return v.course().sliding(); });
+}
+
 // ---- pitScenerySitsStill (GHUB-0320, runners-holdline-18) ----
 void pitScenerySitsStill()
 {
@@ -12490,6 +12521,7 @@ int main(int argc, char* argv[])
     laneHazeLetGoOutOfSight();
     bestScoreFollowsTheTable();
     holdLineBannerStaysOffThePause();
+    runnersLetGoOfTheirArt();
     pitScenerySitsStill();
     runnerKeepsRealTime<LaneView>("lane runner");
     runnerKeepsRealTime<RunnerView>("runner");

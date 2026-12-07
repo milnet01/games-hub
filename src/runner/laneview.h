@@ -35,8 +35,10 @@ public:
     double smallestCardWidth() const override { return 0.0; }
     void activate() override;
     // A pause, not a stop: activate() picks the run back up, unless the
-    // player had paused it themselves.
+    // player had paused it themselves. Lets go of the art (GHUB-0057).
     void deactivate() override;
+    // Whether any of the art deactivate() lets go of is held, for the check.
+    bool holdsArt() const { return !m_scene.isNull() || !m_sceneSky[0].isNull() || !m_backdrop[0].empty(); }
     // --shot: runs `turns` seconds with LaneCourse::pilot() at the keys,
     // synchronously and silently, and leaves no effect in the air.
     bool advanceForShot(int turns) override;
@@ -215,6 +217,8 @@ private:
         std::array<QImage, Biomes::kLooks> overlay;
         unsigned generation = 0;
     };
+    // Lets go of everything above; the next paint makes it again.
+    void releaseArt();
     unsigned m_dressingGeneration = 0;
     QFutureWatcher<Seasons> m_dressing;
     bool m_seasonsReady = false;

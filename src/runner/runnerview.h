@@ -35,8 +35,10 @@ public:
     double smallestCardWidth() const override { return 0.0; }
     void activate() override;
     // A pause, not a stop: activate() picks the run back up, unless the
-    // player had paused it themselves.
+    // player had paused it themselves. Lets go of the art (GHUB-0057).
     void deactivate() override;
+    // Whether any of the art deactivate() lets go of is held, for the check.
+    bool holdsArt() const { return !m_scene.isNull() || !m_looks[0].sky.isNull(); }
     // --shot: runs `turns` seconds with RunnerCourse::pilot() at the keys,
     // synchronously and silently, and leaves no effect in the air.
     bool advanceForShot(int turns) override;
@@ -56,6 +58,9 @@ public:
     // `store` false (a --shot run) fills `table` and the rank but writes nothing.
     static int recordScore(int score, bool store = true, QList<int>* table = nullptr);
     static constexpr int kTableSize = 5;
+    // Hands memory the program has freed back to the system, where the C
+    // library would otherwise keep it. Both runners call it on leaving.
+    static void giveBackFreedMemory();
 
     const RunnerCourse& course() const { return m_course; }
 
@@ -172,5 +177,7 @@ private:
     QFutureWatcher<Seasons> m_dressing;
     bool m_seasonsReady = false;
     const RunnerArt::Layers& looks(Biomes::Look look) const;
+    // Lets go of the art and the scene picture; the next paint makes them again.
+    void releaseArt();
     QImage m_scene;
 };

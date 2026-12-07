@@ -1317,7 +1317,9 @@ a change. Lanes gives each tree and ruin the season of the place it stands,
 so the next season comes into sight at the far end of the path. Only the
 jungle's art is painted before the first frame at a new size; the other
 seasons are coloured in the background, the jungle standing in until they
-are ready, and a held shot waits for them. **Work split up inside a background
+are ready, and a held shot waits for them. Leaving either runner lets go of
+its art for the window size, the largest thing any game holds, and the next
+paint makes it again (GHUB-0057). **Work split up inside a background
 task needs a thread pool of its own** (`Biomes::split`, GHUB-0264): on the
 global pool, a task waiting on pieces queued behind it deadlocks once every
 thread is such a task, which four cores were enough for.

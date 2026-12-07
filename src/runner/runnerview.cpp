@@ -20,6 +20,10 @@
 #include <cstdint>
 #include <numbers>
 
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+
 namespace {
 using Course = RunnerCourse;
 
@@ -185,6 +189,28 @@ void RunnerView::deactivate()
     // A key let go of while another game had focus never reaches this view.
     releaseKeys();
     runClock();
+    releaseArt();
+}
+
+void RunnerView::releaseArt()
+{
+    // The art for this window size is the most memory any game holds at 4K
+    // (GHUB-0057), and the next paint makes it again. A colouring still
+    // running finishes on its own copy and is thrown away.
+    m_looks = {};
+    m_seasonsReady = false;
+    m_dressing.setFuture(QFuture<Seasons>());
+    m_scene = QImage();
+    giveBackFreedMemory();
+}
+
+void RunnerView::giveBackFreedMemory()
+{
+#if defined(__GLIBC__)
+    // glibc keeps freed blocks for reuse rather than handing them back, so
+    // without this the memory let go of above still counts against the app.
+    malloc_trim(0);
+#endif
 }
 
 void RunnerView::runClock()

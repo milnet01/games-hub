@@ -184,6 +184,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner and Lanes: about 300 MB handed back when you leave them**
+  At 4K the two runners hold the largest pictures of any game, and kept them
+  for the rest of the session once opened. They are now let go when you go
+  back to the games, and painted again, the same, when you return
+  (GHUB-0057).
+
 - **Chess: Hard answers in less than half the time**
   Hard often started a deeper look it could not finish and then threw it
   away. It now skips one it will not finish, and its moves are found faster

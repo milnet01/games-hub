@@ -235,6 +235,23 @@ void LaneView::deactivate()
     m_active = false;
     releaseKeys();
     runClock();
+    releaseArt();
+}
+
+void LaneView::releaseArt()
+{
+    // As RunnerView::releaseArt: the window's art is let go on leaving and
+    // made again by the next paint (GHUB-0057).
+    m_scene = QImage();
+    m_margins.clear();
+    m_backdrop = {};
+    m_backdropFor = {};
+    m_sceneSky = {};
+    m_sceneOverlay = {};
+    m_mote = QImage();
+    m_seasonsReady = false;
+    m_dressing.setFuture(QFuture<Seasons>());
+    RunnerView::giveBackFreedMemory();
 }
 
 void LaneView::runClock()
