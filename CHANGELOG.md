@@ -208,6 +208,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   the store away and drew each card afresh. It now holds two packs at the
   size in play; drawing a pack of faces takes a tenth of the time it did.
 
+- **Ruin Runner Lanes: about 130 MB less memory at 4K** (GHUB-0347)
+  The sky beyond the edges of the path was painted, and kept in each
+  season's colours, at the size of the whole window, though only its edges
+  ever show. Only the edges are painted now, which also makes the first
+  picture after a change of window size about three times quicker.
+
 - **Score book: four small fixes**
   Four of the five findings in GHUB-0329; one is still open. The score book no longer clears other websites' saved files when it
   updates. Two phones with storage blocked are no longer mistaken for one

@@ -85,6 +85,9 @@ private:
     // The canvas: a fixed 640 x 360 drawing, scaled to the widget.
     double scale() const;
     QRectF canvasRect() const;
+    // The window pixels the scene image wholly covers, once m_scene and
+    // m_scenePixels are set for this size.
+    QRect sceneCovered() const;
     // A point on the course, in metres (across, up, ahead of the runner),
     // to the canvas. The camera sits behind and above the runner.
     QPointF project(double across, double up, double ahead) const;
@@ -185,9 +188,14 @@ private:
     QImage m_scene;
     double m_scenePixels = 1.0;
     // Painted once per size, one a season, the jungle first (GHUB-0260):
-    // the sky the whole window shows beyond the canvas, and the scene's own
-    // sky behind and light and leaves over.
-    std::array<QImage, Biomes::kLooks> m_backdrop;
+    // the sky the window shows beyond the canvas, and the scene's own sky
+    // behind and light and leaves over. The window's sky is painted only in
+    // the strips beyond the scene, one image a strip of m_margins: a
+    // whole-window image a season was four 33 MB images at 4K, of which
+    // only the edges ever showed (GHUB-0347).
+    std::vector<QRect> m_margins;
+    std::array<std::vector<QImage>, Biomes::kLooks> m_backdrop;
+    QSize m_backdropFor;
     std::array<QImage, Biomes::kLooks> m_sceneSky;
     std::array<QImage, Biomes::kLooks> m_sceneOverlay;
     // A soft dot, for what drifts in the air.
@@ -200,11 +208,14 @@ private:
     // The sky, backdrop and overlay of the other seasons are coloured in the
     // background once the jungle's are painted, so a new window size never
     // waits for them; until they are ready, every season shows the jungle's.
+    // Numbered, so a result is taken only for the size it was made for.
     struct Seasons {
-        std::array<QImage, Biomes::kLooks> backdrop;
+        std::array<std::vector<QImage>, Biomes::kLooks> backdrop;
         std::array<QImage, Biomes::kLooks> sky;
         std::array<QImage, Biomes::kLooks> overlay;
+        unsigned generation = 0;
     };
+    unsigned m_dressingGeneration = 0;
     QFutureWatcher<Seasons> m_dressing;
     bool m_seasonsReady = false;
 };

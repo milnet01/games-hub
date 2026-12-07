@@ -536,6 +536,17 @@ void LaneView::resizeEvent(QResizeEvent* event)
 {
     GameView::resizeEvent(event);
     m_backdrop = {};
+    m_backdropFor = {};
+}
+
+QRect LaneView::sceneCovered() const
+{
+    const QRectF f = canvasRect();
+    const qreal dpr = devicePixelRatioF();
+    const QPointF corner(std::round(f.left() * dpr) / dpr, std::round(f.top() * dpr) / dpr);
+    const QRectF sceneRect(corner, QSizeF(m_scene.size()) * (scale() / m_scenePixels));
+    return QRect(QPoint(int(std::ceil(sceneRect.left())), int(std::ceil(sceneRect.top()))),
+                 QPoint(int(std::floor(sceneRect.right())) - 1, int(std::floor(sceneRect.bottom())) - 1));
 }
 
 // ---- painted once per size ----
@@ -543,14 +554,24 @@ void LaneView::resizeEvent(QResizeEvent* event)
 void LaneView::buildLayers()
 {
     const qreal dpr = devicePixelRatioF();
-    const QSize size(std::max(1, int(width() * dpr)), std::max(1, int(height() * dpr)));
     {
         const QRectF canvas = canvasRect();
         const double s = scale();
-        m_backdrop[0] = QImage(size, QImage::Format_RGB32);
-        m_backdrop[0].setDevicePixelRatio(dpr);
-        QPainter p(&m_backdrop[0]);
-        LaneArt::paintSky(p, QRectF(rect()), canvas, canvas.top() + kHorizon * s, s);
+        m_margins.clear();
+        m_backdrop[0].clear();
+        for (const QRect& strip : QRegion(rect()).subtracted(QRegion(sceneCovered()))) {
+            // The whole window's sky, seen through this strip.
+            QImage piece(std::max(1, int(std::ceil(strip.width() * dpr))),
+                         std::max(1, int(std::ceil(strip.height() * dpr))), QImage::Format_RGB32);
+            piece.setDevicePixelRatio(dpr);
+            QPainter p(&piece);
+            p.translate(-QPointF(strip.topLeft()));
+            LaneArt::paintSky(p, QRectF(rect()), canvas, canvas.top() + kHorizon * s, s);
+            p.end();
+            m_margins.push_back(strip);
+            m_backdrop[0].push_back(std::move(piece));
+        }
+        m_backdropFor = QSize(int(width() * dpr), int(height() * dpr));
     }
 
     // The scene's layers are drawn at the scene's own size, where the canvas
@@ -596,13 +617,16 @@ void LaneView::buildLayers()
 
     // The same in each season's colours (GHUB-0260), in the background.
     m_seasonsReady = false;
-    m_dressing.setFuture(QtConcurrent::run([backdrop = m_backdrop[0], sky = m_sceneSky[0], overlay = m_sceneOverlay[0], s] {
+    m_dressing.setFuture(QtConcurrent::run([backdrop = m_backdrop[0], sky = m_sceneSky[0], overlay = m_sceneOverlay[0], s,
+                                            generation = ++m_dressingGeneration] {
         Seasons out;
+        out.generation = generation;
         for (int i = 1; i < Biomes::kLooks; ++i) {
             const auto look = Biomes::Look(i);
             const auto at = size_t(i);
             out.backdrop[at] = backdrop;
-            Biomes::colour(out.backdrop[at], look, Biomes::Part::Sky, 0.0);
+            for (QImage& piece : out.backdrop[at])
+                Biomes::colour(piece, look, Biomes::Part::Sky, 0.0);
             out.sky[at] = sky;
             Biomes::colour(out.sky[at], look, Biomes::Part::Sky, 0.0);
             out.overlay[at] = overlay;
@@ -626,7 +650,7 @@ void LaneView::paintEvent(QPaintEvent*)
     m_scenePixels = std::min(s * dpr, kSceneScaleCap);
     const QSize scenePx(int(std::ceil(kCanvasW * m_scenePixels)), int(std::ceil(kCanvasH * m_scenePixels)));
     const QSize want(int(width() * dpr), int(height() * dpr));
-    if (m_backdrop[0].isNull() || m_backdrop[0].size() != want || m_scene.size() != scenePx) {
+    if (m_backdropFor != want || m_scene.size() != scenePx) {
         m_scene = QImage(scenePx, QImage::Format_RGB32);
         buildLayers();
     }
@@ -635,7 +659,7 @@ void LaneView::paintEvent(QPaintEvent*)
         m_dressing.waitForFinished();
     if (!m_seasonsReady && m_dressing.isFinished()) {
         const Seasons seasons = m_dressing.result();
-        if (seasons.sky[1].size() == m_sceneSky[0].size() && seasons.backdrop[1].size() == m_backdrop[0].size()) {
+        if (seasons.generation == m_dressingGeneration) {
             for (int i = 1; i < Biomes::kLooks; ++i) {
                 m_backdrop[size_t(i)] = seasons.backdrop[size_t(i)];
                 m_sceneSky[size_t(i)] = seasons.sky[size_t(i)];
@@ -672,6 +696,10 @@ void LaneView::paintEvent(QPaintEvent*)
             q.drawImage(at, images[season(place.to)]);
             q.setOpacity(1.0);
         }
+    };
+    const auto backdrop = [&](QPainter& q, std::size_t look) {
+        for (std::size_t i = 0; i < m_margins.size() && i < m_backdrop[look].size(); ++i)
+            q.drawImage(QPointF(m_margins[i].topLeft()), m_backdrop[look][i]);
     };
     Bands::paint(m_scene, [&](QPainter& q) {
         q.setRenderHint(QPainter::Antialiasing, true);
@@ -712,11 +740,15 @@ void LaneView::paintEvent(QPaintEvent*)
     // The backdrop everywhere the scene does not wholly cover. The view is
     // opaque, so a pixel neither paints shows whatever was there before --
     // which, clipped to f instead, was a row and a column at some sizes.
-    const QRect covered(QPoint(int(std::ceil(sceneRect.left())), int(std::ceil(sceneRect.top()))),
-                        QPoint(int(std::floor(sceneRect.right())) - 1, int(std::floor(sceneRect.bottom())) - 1));
+    const QRect covered = sceneCovered();
     p.save();
     p.setClipRegion(QRegion(rect()).subtracted(QRegion(covered)));
-    seasons(p, m_backdrop, QPointF(0, 0));
+    backdrop(p, season(place.from));
+    if (place.blend > 0.0) {
+        p.setOpacity(place.blend);
+        backdrop(p, season(place.to));
+        p.setOpacity(1.0);
+    }
     p.restore();
     p.drawImage(sceneRect, m_scene);
 
