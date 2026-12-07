@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=402 -->
+<!-- ants-roadmap-id-high-water: GHUB=404 -->
 
 # Games Hub — Roadmap
 
@@ -9285,7 +9285,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0291] **Hub: 1 possible small bugs from the December review.**
+- ✅ [GHUB-0291] **Hub: 1 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -9296,6 +9296,9 @@ type. The review reports stay on the reviewing machine.
   (recordHigh/recordLow read without sync). Proof: selftest, two
   QSettings on one file, 900 survives recordHigh(600). The
   refresh-after-clear half stays the owner's.
+  Shipped 2026-12-07 in 2dc9861 (hub-17, the stale read). Red then
+  green: uitest scoresReadTheFileBeforeRecording. The
+  refresh-after-clear half moved to GHUB-0403, the owner's.
   **Layman:** 1 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9310,6 +9313,16 @@ type. The review reports stay on the reviewing machine.
   fires on the next autosave or favourite write.
   Where: src/scores.cpp.
   **Layman:** If the settings cannot be saved, a new best score is still celebrated though it will be forgotten.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0403] **Hub: open games keep showing a best score after the scores are cleared.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  - hub-17, second half (LOW) views keep a stale score table after
+  Scores::clear — src/scores.cpp
+  Moved out of GHUB-0291 when its stale-read half shipped: the
+  2026-12-05 triage left this half the owner's to decide.
+  **Layman:** After a scores reset, an open game may still show the old best until reopened.
   Kind: fix.
   Source: full-review-2026-12-04.
 
@@ -9539,7 +9552,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0305] **Canasta and Hearts: 3 possible small bugs from the December review.**
+- ✅ [GHUB-0305] **Canasta and Hearts: 3 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -9558,6 +9571,9 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: canasta-core-hearts-28 only
   (canMeldCards(wilds, kJoker) under Classic must be false; selftest).
   -26 changes Medium strength (owner); -27 optional.
+  Shipped 2026-12-07 in 4932a16 (canasta-core-hearts-28). Red then
+  green: selftest canastaWildCardRules. -26 and -27 moved to
+  GHUB-0404, the owner's.
   **Layman:** 3 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9622,6 +9638,22 @@ type. The review reports stay on the reviewing machine.
   **Layman:** Handing over three cards is a nuisance; handing over fifteen can lose the hand -- so a throw should have to be safer as the pack grows.
   Kind: feature.
   Source: claude-suggestion-2026-08-24.
+
+- 💭 [GHUB-0404] **Canasta: two computer-player findings that change how it plays.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  - canasta-core-hearts-26 (LOW) Canasta Medium: the opening trim is
+  undone by the extend pass on an unfrozen pile, so it changes nothing
+  (the same gap GHUB-0129 closed for Hard) —
+  src/canasta/canastaai.cpp:632
+  - canasta-core-hearts-27 (LOW) Canasta AI: the freeze budget resets
+  only when the stock grows, so a hand that ends before the stock drops
+  below the next deal's stock carries a spent budget over —
+  src/canasta/canastaai.cpp:297
+  Moved out of GHUB-0305 when -28 shipped: the 2026-12-05 triage left
+  -26 (changes Medium's strength) and -27 (optional) the owner's.
+  **Layman:** Two possible changes to how the Canasta computer plays; yours to decide.
+  Kind: fix.
+  Source: full-review-2026-12-04.
 
 ### Fixes 5 — board, puzzle and arcade games
 
