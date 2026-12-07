@@ -3577,6 +3577,41 @@ void mahjongTableRiichi()
         whole.deactivate();
     }
 
+    // GHUB-0313: after a kong the pick lands on the replacement tile, not on
+    // whichever tile the old index now names.
+    const QByteArray mayKong = mahjongSaveWhere([](const mahjong::Hand& h) {
+        if (h.phase() != Phase::Turn || h.toMove() != 0)
+            return false;
+        for (const mahjong::Move& m : h.legalMoves(0))
+            if (m.action == Action::ConcealedKong || m.action == Action::AddedKong)
+                return true;
+        return false;
+    });
+    {
+        MahjongTableProbe view;
+        view.resize(1200, 820);
+        view.show();
+        view.activate();
+        bool landed = false;
+        if (!mayKong.isEmpty() && view.restoreState(mayKong)) {
+            pressKey(&view, Qt::Key_Left);
+            pressKey(&view, Qt::Key_Left);
+            const QStringList labels = view.buttonLabels();
+            int button = -1;
+            for (int b = 0; b < labels.size(); ++b)
+                if (button < 0 && labels[b].startsWith(QStringLiteral("Kong of ")))
+                    button = b;
+            if (button >= 0 && view.pickedTile() >= 0) {
+                pressKey(&view, Qt::Key(Qt::Key_1 + button));
+                const mahjong::Hand* h = view.game().hand();
+                landed = h != nullptr && h->phase() == Phase::Turn && h->toMove() == 0
+                    && view.pickedTile() == int(mahjongShownHand(h->seat(0)).size()) - 1;
+            }
+        }
+        check(landed, "mahjong table: after a kong the picked tile is the replacement you drew (GHUB-0313)");
+        view.deactivate();
+    }
+
     // The end of the game gives each total and its final score.
     QSettings().setValue(QStringLiteral("mahjong4/length"), QStringLiteral("east"));
     {

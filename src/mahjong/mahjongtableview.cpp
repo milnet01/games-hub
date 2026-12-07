@@ -819,7 +819,10 @@ bool MahjongTableView::apply(const Move& move, bool loud)
 {
     if (!m_game.play(move))
         return false;
-    if (move.seat == 0 && (move.action == Action::Discard || move.action == Action::Riichi))
+    // Every move of yours drops the pick: a kong shrinks the hand and appends a
+    // replacement, so the old index would name some other tile. advance()
+    // lands it on the tile you drew (GHUB-0313).
+    if (move.seat == 0)
         m_picked = -1;
     if (!loud)
         return true;

@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Mahjong: after a kong, the tile picked is the one you drew** (GHUB-0313)
+  The pick used to stay on the same place in your hand, which after a kong
+  was a different tile.
+
 - **Mahjong: the score sheet starts from the starting points** (GHUB-0312)
   Under Riichi the running totals began at 0 instead of 30,000, so they
   disagreed with the plates. They now start where the plates do, and a
