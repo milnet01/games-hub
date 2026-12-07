@@ -1205,6 +1205,14 @@ bool Engine::validateGroups(int team, const std::vector<Meld>& groups, bool goin
             }
         }
 
+        // A meld of wild cards alone is a house rule. group() refuses one when
+        // it is off, and a caller naming kJoker as the meld must not get past.
+        if (g.rank == kJoker && !m_rules.wildCardMeldsAllowed) {
+            error = QCoreApplication::translate("canasta::Engine",
+                                                "Say which meld the joker is joining.");
+            return false;
+        }
+
         if (merged.size() < m_rules.minMeldSize) {
             error = QCoreApplication::translate("canasta::Engine",
                                                 "A meld needs at least %n cards; %1 has %2.",

@@ -7571,6 +7571,10 @@ void canastaWildCardRules()
     // A wild card has no rank of its own, so on its own it is not a meld.
     check(!e.canMeldCards({ cd(Suit::Spades, 2) }),
           "canasta: a wild card alone is not a meld");
+    // GHUB-0305 (canasta-core-hearts-28): naming the meld as wild cards
+    // does not get round Classic's refusal of a meld made of wilds alone.
+    check(!e.canMeldCards({ cd(Suit::Spades, 2), joker(true), cd(Suit::Hearts, 2) }, kJoker),
+          "canasta: under Classic three wild cards are no meld, even named as one");
 
     // Across two ranks it is placed rather than refused, and it goes where it
     // is needed: three aces are already a meld, two queens are not.
