@@ -222,11 +222,15 @@ void LaneCourse::step(double dt)
 
     // On the ground over a pit: the runner falls in, costs a heart, and
     // scrambles out with a hop onto the far side, which the spent pit no
-    // longer takes away.
+    // longer takes away. In the safe moment after a hit the fall costs
+    // nothing, but the pit is spent and the hop out is the same.
     if (!m_airborne && overOpenPit()) {
         for (Obstacle& o : m_obstacles) {
             if (o.kind == Kind::Pit && !o.spent && touches(o)) {
-                takeHit(o, EventKind::Fell);
+                if (m_hurtLeft > 0.0)
+                    o.spent = true;
+                else
+                    takeHit(o, EventKind::Fell);
                 break;
             }
         }

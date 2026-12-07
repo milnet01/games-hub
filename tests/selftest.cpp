@@ -10855,6 +10855,36 @@ bool laneSaw(const std::vector<LaneCourse::Event>& events, LaneCourse::EventKind
                        [kind](const LaneCourse::Event& e) { return e.kind == kind; });
 }
 
+// GHUB-0318: a pit within the safe moment after a block hit costs no second
+// heart, and the runner still hops out of it.
+void laneSafeMomentCoversPits()
+{
+    section("Ruin Runner, three lanes: pits and the safe moment");
+
+    LaneCourse course;
+    course.start();
+    LaneCourse::Obstacle block;
+    block.kind = LaneCourse::Kind::Block;
+    block.lane = 1;
+    block.z = 0.3;
+    block.depth = 1.0;
+    LaneCourse::Obstacle pit;
+    pit.kind = LaneCourse::Kind::Pit;
+    pit.lane = 1;
+    pit.z = block.far() + course.speed() * 0.5;   // within kHurtSeconds of the block
+    pit.depth = LaneCourse::pitDepth(course.speed());
+    course.layForTest({ block, pit });
+    const double stopAt = pit.far() + 1.0;
+    bool hopped = false;
+    for (int i = 0; i < 600 && course.distance() < stopAt; ++i) {
+        course.advance(1.0 / 60.0);
+        hopped = hopped || (course.hurtLeft() > 0.0 && course.airborne());
+    }
+    check(course.hits() == 1 && course.hearts() == LaneCourse::kHearts - 1,
+          "lane runner: a pit inside the safe moment after a hit costs no second heart");
+    check(hopped, "lane runner: and the runner still hops out of that pit");
+}
+
 void laneStartsReadyAndMoves()
 {
     section("Ruin Runner, three lanes");
@@ -11625,6 +11655,7 @@ int main()
     runnerHitsCostHearts();
 
     laneStartsReadyAndMoves();
+    laneSafeMomentCoversPits();
     lanePilotIsNeverHit();
     laneRunGetsHarder();
     laneHitsCostHearts();

@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner Lanes: a pit in the safe moment after a hit costs no heart** (GHUB-0318)
+  The rules say nothing can hurt the runner for a moment after a hit, but
+  a pit in that moment took a second heart. The runner now scrambles out
+  of it unharmed.
+
 - **Ruin Runner Lanes: the start card no longer covers the score plate** (GHUB-0317)
   The card that waits for Space sat over the "0 m  0 coins" line under the
   score, and in large play it reached the Score line itself. The line now

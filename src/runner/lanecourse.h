@@ -195,6 +195,15 @@ public:
     // top of the jump comes over it.
     static double jumpLead(double speed) { return speed * kAirTime / 2.0; }
 
+    // Test seam: swaps the laid obstacles and coins for the ones given, so a
+    // check can put a chosen row in the runner's way (GHUB-0318). Rows the
+    // course lays ahead afterwards still come, far off.
+    void layForTest(std::vector<Obstacle> obstacles, std::vector<Coin> coins = {})
+    {
+        m_obstacles = std::move(obstacles);
+        m_coins = std::move(coins);
+    }
+
     // A player who follows the rules above exactly. The self-test runs it to
     // prove every course is fair, and --shot flies it.
     Input pilot() const;
