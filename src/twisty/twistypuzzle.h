@@ -58,7 +58,7 @@ constexpr int kShapeCount = 6;
 static_assert(int(Shape::Cube2) == 0 && int(Shape::Cube3) == 1 && int(Shape::Cube4) == 2
                   && int(Shape::Cube5) == 3 && int(Shape::Pyramid) == 4
                   && int(Shape::Dodecahedron) == 5 && kShapeCount == 6,
-              "saves store the shape as this number");
+              "saves store the shape as this number"); // untranslated: compiler message
 
 struct Sticker {
     std::vector<Vec3> corners; // convex, anticlockwise seen from outside
