@@ -10627,6 +10627,15 @@ type. The review reports stay on the reviewing machine.
   - solitaire-13 (HIGH, measure) Full-window felt gradients (3 passes)
   repainted on every flight frame and every drag move at 4K, in all four
   solitaires — src/klondike/klondikeview.cpp:531
+  2026-12-07: bb74416, timed at 3840x2160. Fixed: hub-12, solitaire-13,
+  canasta-core-hearts-06, canasta-view-05 (the felt is cached: Canasta 17.0
+  -> 7.3 ms, Klondike 21.6 -> 12.3), mahjong-12, puzzles-arcade-20 (repaint
+  only the tick region), runners-holdline-26 (opaque; red then green in
+  runnerViewsCoverEveryPixel). Dismissed on the numbers: puzzles-arcade-19,
+  hub-15, canasta-view-06, mahjong-13, runners-holdline-22, -23, -35. Open:
+  boards-21 (Chess 12.7 ms quiet, 16-24 under load), puzzles-arcade-14
+  (Pinball 10.1 ms). puzzles-arcade-21 needs the owner: Twisty 34.7 ms, and
+  the remedy changes how the shadow looks.
   **Layman:** Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.
   Kind: perf.
   Source: full-review-2026-12-04.
