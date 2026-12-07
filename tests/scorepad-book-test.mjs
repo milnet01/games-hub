@@ -46,7 +46,7 @@ function storage(broken = false) {
 // can set them up and read them back; every function named is the page's own.
 function page(names, stubs = {}) {
   const sandbox = Object.assign({
-    S: null, room: null, view: "game", sync: "off", gotBook: false, scorerHere: "", heardAt: 0,
+    S: null, room: null, view: "game", sync: "off", gotBook: false, scorerHere: "", heardAt: 0, firstValue: false,
     deviceId: "", aside: null, pushTimer: 0, unlisten: null, fb: null, db: null, scale: 1,
     localStorage: storage(), confirm: () => true, Date, Math, JSON,
     setTimeout: () => 0, clearTimeout: () => {},
@@ -187,6 +187,31 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   check(/changing the players/.test(html), "and is told the scorer is changing the players");
   g.S.started = true;
   check(!/changing the players/.test(String(attempt(() => g.gameView()))), "a note that goes once the game starts");
+}
+
+// ---- GHUB-0327: a scorer that reloads re-sends its book when the table's
+// copy differs, so a hand saved just before the page closed reaches the table.
+{
+  const names = ["saveLocal", "save", "onRoom", "listen", "ASIDE", "asideBooks", "keepAside", "sameBook", "putAside"];
+  let heard = null;
+  const fb = { ref: () => ({}), onValue: (r, cb) => { heard = cb; return () => {}; } };
+  const p = page(names, { myId: () => "me", fb, db: {}, room: { code: "BCDF", scorer: true }, firstValue: false });
+  p.pushBook = () => { p.pushed++; };
+  p.S.started = true;
+  p.S.hands = [{ a: 70, b: 30, outSeat: null, outBonus: 0, cutTeam: null }];
+  attempt(() => p.listen());
+  const older = { scorerId: "me", book: { players: ["", "", "", ""], started: true } };
+  attempt(() => heard({ val: () => older }));
+  check(p.pushed === 1, "the first value after a reload, older than this phone's book, is answered with the book");
+  attempt(() => heard({ val: () => older }));
+  check(p.pushed === 1, "only the first value: later ones are the echo of its own writes");
+
+  const q = page(names, { myId: () => "me", fb, db: {}, room: { code: "BCDF", scorer: true }, firstValue: false });
+  q.pushBook = () => { q.pushed++; };
+  q.S.started = true;
+  attempt(() => q.listen());
+  attempt(() => heard({ val: () => ({ scorerId: "me", book: JSON.parse(JSON.stringify(q.S)) }) }));
+  check(q.pushed === 0, "a table already in step is not written again");
 }
 
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");

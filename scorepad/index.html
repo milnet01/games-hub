@@ -205,6 +205,7 @@ let sync = "off";       // off | unavailable | connecting | live | error
 let gotBook = false;    // has the scorer's book actually arrived yet
 let scorerHere = "";    // who the shared book says is keeping score
 let heardAt = 0;        // when this phone last heard from the table (its own clock)
+let firstValue = false; // the next room value is the first since listen()
 
 let deviceId = "";
 function myId() {
@@ -312,6 +313,7 @@ function sanitise(book) {
 function listen() {
   if (!db || !room) return;
   if (unlisten) { unlisten(); unlisten = null; }
+  firstValue = true;
   unlisten = fb.onValue(fb.ref(db, "rooms/" + room.code), (snap) => {
     // A throw in here would leave the phone on a stale screen for good.
     try { onRoom(snap.val()); } catch (e) { sync = "error"; render(); }
@@ -320,6 +322,8 @@ function listen() {
 
 function onRoom(v) {
   sync = "live";
+  const first = firstValue;
+  firstValue = false;
   if (!v) { if (room.scorer) pushBook(); else render(); return; }
   scorerHere = String(v.scorerName || "");
   heardAt = Date.now();
@@ -335,6 +339,12 @@ function onRoom(v) {
     putAside(S);
     save();
   }
+
+  // A write still waiting when the page closed is lost, not queued, so a
+  // scorer back from a reload answers a room older than its own book with
+  // the book (GHUB-0327). Only on the first value: the rest are its echo.
+  if (first && room.scorer && v.scorerId === myId()
+      && JSON.stringify(sanitise(v.book)) !== JSON.stringify(sanitise(S))) pushBook();
 
   // The scorer is the source of truth; it must never be overwritten by the
   // echo of its own write, which would fight whatever is being typed.
