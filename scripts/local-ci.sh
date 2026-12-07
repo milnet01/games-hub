@@ -295,7 +295,7 @@ while IFS= read -r -d '' REC; do
     # matched as a CALL -- its name followed by an argument -- because the
     # lint job's pin check names the file in a grep without running it.
     if [ "$RULE_KIND" != "provision" ] \
-       && printf '%s' "$BODY" | grep -qE '(^|[^[:alnum:]_])(sudo|apt-get|apt|dnf|zypper|pacman|pipx|pip|curl|wget)([^[:alnum:]_]|$)|install-qt\.py[[:space:]]'; then
+       && grep -qE '(^|[^[:alnum:]_])(sudo|apt-get|apt|dnf|zypper|pacman|pipx|pip|curl|wget)([^[:alnum:]_]|$)|install-qt\.py[[:space:]]' <<< "$BODY"; then
         bad "step '$NAME' installs packages and carries no 'provision' rule — the step was probably renamed in $WORKFLOW; update STEP_RULES in $0"
         continue
     fi
@@ -311,7 +311,7 @@ while IFS= read -r -d '' REC; do
         bad "step '$NAME' has rule '$RULE_KIND', which this script does not implement"
         continue
     fi
-    if printf '%s' "$BODY" | grep -q '\${{'; then
+    if grep -q '\${{' <<< "$BODY"; then
         bad "step '$NAME' uses a \${{ }} expression this script cannot evaluate"
         continue
     fi

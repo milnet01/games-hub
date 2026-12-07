@@ -175,7 +175,7 @@ echo '// pushed' >> src/main.cpp
 commit "pushed code"
 sed -i 's/STUB:FULL/STUB:DIRTY/' scripts/local-ci.sh
 out=$(git push origin master 2>&1)
-if printf '%s' "$out" | grep -q 'STUB:FULL' && ! printf '%s' "$out" | grep -q 'STUB:DIRTY'; then
+if grep -q 'STUB:FULL' <<< "$out" && ! grep -q 'STUB:DIRTY' <<< "$out"; then
     PASS=$((PASS + 1))
     echo "  ok    PUSHED (an uncommitted gate edit is not what runs)"
 else
@@ -197,7 +197,7 @@ if command -v gitleaks >/dev/null 2>&1; then
     if out=$(git push origin master 2>&1); then
         FAIL=$((FAIL + 1))
         echo "  FAIL  expected the push refused   (a token in docs/leak.md)"
-    elif printf '%s' "$out" | grep -q 'SECRET FOUND'; then
+    elif grep -q 'SECRET FOUND' <<< "$out"; then
         PASS=$((PASS + 1))
         echo "  ok    SECRET (a token in docs/leak.md is refused)"
     else

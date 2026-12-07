@@ -37,7 +37,7 @@ case "$DEST" in
       echo "WINTEST_DIR must not contain quotes or shell metacharacters: '$DEST'" >&2
       exit 2 ;;
 esac
-if ! printf '%s' "$DEST" | grep -qE '^[A-Za-z]:/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$'; then
+if ! grep -qE '^[A-Za-z]:/[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$' <<< "$DEST"; then
     echo "WINTEST_DIR must look like C:/some/directory, and never a drive root: '$DEST'" >&2
     exit 2
 fi
