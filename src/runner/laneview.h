@@ -106,6 +106,7 @@ private:
     // Motes drifting in the low sun (GHUB-0262).
     void paintAir(QPainter& p) const;
     void paintEffects(QPainter& p) const;
+    void paintPopups(QPainter& p) const;
     void paintSigns(QPainter& p) const;
     static void paintSign(QPainter& p, QPointF centre, double radius, Sign sign, double outline);
     void paintHud(QPainter& p) const;

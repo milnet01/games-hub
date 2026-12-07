@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner Lanes: coin pop-ups are sharp at 4K** (GHUB-0319)
+  The "+5" that rises from a coin was painted into the reduced scene
+  picture and stretched, so it looked soft on a large screen. It is now
+  painted at the window's own sharpness, as in Ruin Runner.
+
 - **Ruin Runner Lanes: a pit in the safe moment after a hit costs no heart** (GHUB-0318)
   The rules say nothing can hurt the runner for a moment after a hit, but
   a pit in that moment took a second heart. The runner now scrambles out

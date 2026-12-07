@@ -702,6 +702,15 @@ void LaneView::paintEvent(QPaintEvent*)
     const QPointF corner(std::round(f.left() * dpr) / dpr, std::round(f.top() * dpr) / dpr);
     p.drawImage(QRectF(corner, QSizeF(m_scene.size()) * (s / m_scenePixels)), m_scene);
 
+    // The coin pop-ups are words, so they are painted here at the window's
+    // own sharpness rather than into the capped scene (GHUB-0319).
+    p.save();
+    p.setClipRect(f);
+    p.translate(corner + shake * (s / m_scenePixels));
+    p.scale(s, s);
+    paintPopups(p);
+    p.restore();
+
     // Beyond the canvas, the scenery is dimmed, so nothing past its edges
     // looks playable.
     p.setPen(Qt::NoPen);
@@ -1352,6 +1361,10 @@ void LaneView::paintEffects(QPainter& p) const
         p.setBrush(c);
         p.drawEllipse(q.at, q.size * (0.5 + 0.5 * share), q.size * (0.5 + 0.5 * share));
     }
+}
+
+void LaneView::paintPopups(QPainter& p) const
+{
     QFont f = font();
     f.setBold(true);
     f.setPixelSize(Legibility::instance().enabled() ? 18 : 14);
