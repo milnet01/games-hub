@@ -3,6 +3,7 @@
 #include "gameview.h"
 #include "mahjongboard.h"
 
+#include <QRegion>
 #include <QTimer>
 
 #include <array>
@@ -54,6 +55,12 @@ protected:
     // Protected so a test can click a tile and read the cursor without its
     // own copy of the geometry (the reason ReversiView gives).
     QRectF faceRect(int slot) const;
+    // Every pixel a tile can mark: its face and depth, the shadow it casts,
+    // the height a taken tile lifts to as it fades, and the hint's glow.
+    QRectF tileInk(int slot) const;
+    // What one animation tick repaints: the fading and hinted tiles, not the
+    // heap (GHUB-0345). Protected so the tests can check it covers the change.
+    QRegion animatedRegion() const;
     int cursorSlot() const { return m_cursor; }
     int pickedSlot() const { return m_picked; }
     const mahjong::Board& board() const { return m_board; }

@@ -93,6 +93,8 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <tuple>
+#include <utility>
 
 #ifdef GAMESHUB_UPDATER
 #include "update/updatedialog.h"
@@ -565,6 +567,364 @@ void frameCost()
     std::printf("        hub, fourteen tiles           %6.2f\n",
                 msPerFrame(&hub, frames));
 
+}
+
+
+// The parts of two views the bench and the repaint checks reach past
+// protection for: what one tick of each repaints.
+struct BenchMahjong : MahjongView {
+    using MahjongView::animatedRegion;
+    using MahjongView::board;
+    using MahjongView::faceRect;
+};
+struct BenchTwisty : TwistyView {
+    using TwistyView::clockRegion;
+};
+
+// ---- frameCost4K (GHUB-0345) ----
+//
+// The owner plays at 3840x2160, where a frame costs by the pixel. Every game
+// with a ticking animation repaints its whole window per tick, so the figure
+// that matters is one full frame at that size, and how much of it is the
+// table's own surface (the felt, the wood frame, the turn light) rather than
+// what moved. Readings, never bars, as frameCost's are.
+void frameCost4K()
+{
+    std::printf("\n      4K frame cost (ms/frame at 3840x2160, this machine — a reading)\n");
+
+    const int frames = 30;
+    const QSize k4(3840, 2160);
+
+    // The surfaces alone, painted as the views paint them.
+    {
+        QPixmap canvas(k4);
+        canvas.fill(Qt::black);
+        const QRectF all(QPointF(0, 0), QSizeF(k4));
+        const auto time = [&](const std::function<void(QPainter&)>& paint) {
+            QElapsedTimer clock;
+            clock.start();
+            for (int i = 0; i < frames; ++i) {
+                QPainter p(&canvas);
+                p.setRenderHint(QPainter::Antialiasing, true);
+                paint(p);
+            }
+            return double(clock.nsecsElapsed()) / 1.0e6 / frames;
+        };
+        // Alternated in rounds, so a machine busy with something else
+        // slows both halves alike.
+        const auto bothWays = [&](const std::function<double()>& measure) {
+            double fresh = 0.0;
+            double cached = 0.0;
+            for (int round = 0; round < 3; ++round) {
+                Theme::setFeltCache(false);
+                fresh += measure();
+                Theme::setFeltCache(true);
+                cached += measure();
+            }
+            return std::pair { fresh / 3.0, cached / 3.0 };
+        };
+        auto [fresh, cached] = bothWays([&] { return time([&](QPainter& p) {
+            Theme::paintFelt(p, all, Theme::kFeltGreenTop, Theme::kFeltGreenBottom);
+        }); });
+        std::printf("        felt alone, whole window      %6.2f  cached %6.2f\n", fresh, cached);
+        std::tie(fresh, cached) = bothWays([&] { return time([&](QPainter& p) {
+            Theme::paintFelt(p, all.adjusted(60.5, 60.5, -60, -60), Theme::kFeltClaretTop,
+                             Theme::kFeltClaretBottom, 8.0);
+        }); });
+        std::printf("        felt alone, rounded           %6.2f  cached %6.2f\n", fresh, cached);
+        std::printf("        wood frame alone              %6.2f\n", time([&](QPainter& p) {
+            Theme::paintWoodFrame(p, all.adjusted(60, 60, -60, -60), 54.0, 12.0);
+        }));
+        std::printf("        turn light alone (one seat)   %6.2f\n", time([&](QPainter& p) {
+            Theme::paintTurnLight(p, QRectF(400, 1500, 3040, 600), 1.0, false);
+        }));
+        // Twisty Cube's backdrop: one radial gradient over the whole window.
+        // Against the cached felt's copy above it says what caching it would
+        // save, which is nothing (GHUB-0345, puzzles-arcade-19).
+        std::printf("        one radial gradient, window   %6.2f\n", time([&](QPainter& p) {
+            QRadialGradient back(all.center(), std::max(all.width(), all.height()) * 0.72);
+            back.setColorAt(0.0, QColor(0x4a, 0x56, 0x74));
+            back.setColorAt(1.0, QColor(0x0c, 0x0e, 0x16));
+            p.fillRect(all, back);
+        }));
+    }
+
+    const auto row = [&](const char* name, QWidget& w) {
+        w.resize(k4);
+        w.show();
+        pump(30);
+        std::printf("        %-30s%6.2f\n", name, msPerFrame(&w, frames));
+    };
+    // A table on felt, timed with the felt painted afresh each frame and
+    // copied from paintFelt's cache, alternately.
+    const auto feltRow = [&](const char* name, QWidget& w) {
+        w.resize(k4);
+        w.show();
+        pump(30);
+        double fresh = 0.0;
+        double cached = 0.0;
+        for (int round = 0; round < 3; ++round) {
+            Theme::setFeltCache(false);
+            fresh += msPerFrame(&w, frames / 3);
+            Theme::setFeltCache(true);
+            cached += msPerFrame(&w, frames / 3);
+        }
+        std::printf("        %-30s%6.2f  felt cached %6.2f\n", name, fresh / 3.0, cached / 3.0);
+    };
+    std::printf("        (a felt table: felt painted afresh, then copied)\n");
+
+    { CanastaView v; feltRow("canasta, mid-deal", v); }
+    { KlondikeView v; feltRow("klondike", v); }
+    { SpiderView v; feltRow("spider", v); }
+    { FreeCellView v; feltRow("freecell", v); }
+    { PyramidView v; feltRow("pyramid", v); }
+    { HeartsView v; feltRow("hearts", v); }
+    { ChessView v; row("chess", v); }
+    { ReversiView v; feltRow("reversi", v); }
+    { DraughtsView v; row("draughts", v); }
+    { NoughtsView v; feltRow("noughts and crosses", v); }
+    {
+        BenchMahjong v;
+        feltRow("mahjong solitaire", v);
+        for (QAction* a : v.gameActions())
+            if (a->text() == QStringLiteral("Hint")) // untranslated: the test's own lookup
+                a->trigger();
+        const QRegion region = v.animatedRegion();
+        QPixmap canvas(v.size());
+        canvas.fill(Qt::black);
+        QElapsedTimer clock;
+        clock.start();
+        for (int i = 0; i < frames; ++i)
+            v.render(&canvas, QPoint(), region);
+        std::printf("        %-30s%6.2f\n", "mahjong solitaire, hint tick",
+                    double(clock.nsecsElapsed()) / 1.0e6 / frames);
+    }
+    { MahjongTableView v; feltRow("mahjong table", v); }
+    { PinballView v; row("pinball", v); }
+    {
+        HoldLineView v;
+        v.resize(k4);
+        v.show();
+        v.advanceForShot(40);
+        row("hold the line, mid-wave", v);
+    }
+    {
+        BenchTwisty v;
+        v.setShape(twisty::Shape::Dodecahedron);
+        v.resize(k4);
+        v.show();
+        v.settle();
+        row("twisty cube, twelve sides", v);
+        const QRegion region = v.clockRegion();
+        QPixmap canvas(v.size());
+        canvas.fill(Qt::black);
+        QElapsedTimer clock;
+        clock.start();
+        for (int i = 0; i < frames; ++i)
+            v.render(&canvas, QPoint(), region);
+        std::printf("        %-30s%6.2f\n", "twisty cube, clock tick",
+                    double(clock.nsecsElapsed()) / 1.0e6 / frames);
+    }
+    // What the window's background fill costs under a view that paints every
+    // pixel of itself, which both runners now skip, alternately.
+    {
+        RunnerView v;
+        v.resize(k4);
+        v.show();
+        v.advanceForShot(40);
+        v.setAttribute(Qt::WA_OpaquePaintEvent, false);
+        row("ruin runner, side-on, filled", v);
+        v.setAttribute(Qt::WA_OpaquePaintEvent, true);
+        row("ruin runner, side-on, opaque", v);
+        v.setAttribute(Qt::WA_OpaquePaintEvent, false);
+        row("ruin runner, side-on, filled", v);
+        v.setAttribute(Qt::WA_OpaquePaintEvent, true);
+        row("ruin runner, side-on, opaque", v);
+    }
+    {
+        LaneView v;
+        v.resize(k4);
+        v.show();
+        v.advanceForShot(40);
+        v.setAttribute(Qt::WA_OpaquePaintEvent, false);
+        row("ruin runner, lanes, filled", v);
+        v.setAttribute(Qt::WA_OpaquePaintEvent, true);
+        row("ruin runner, lanes, opaque", v);
+        v.setAttribute(Qt::WA_OpaquePaintEvent, false);
+        row("ruin runner, lanes, filled", v);
+        v.setAttribute(Qt::WA_OpaquePaintEvent, true);
+        row("ruin runner, lanes, opaque", v);
+    }
+}
+
+// The felt is painted once and copied after that (GHUB-0345). The copy has to
+// be the felt: the same pixels as painting it afresh, square and rounded, and
+// a change of colour or size has to reach the screen rather than the last
+// felt's pixels. Each case paints twice, so the second comes from the cache.
+void feltFromTheCacheIsTheFelt()
+{
+    struct Case { QRectF r; QColor top, bottom; double radius; };
+    const Case cases[] = {
+        { QRectF(0, 0, 640, 400), Theme::kFeltGreenTop, Theme::kFeltGreenBottom, 0.0 },
+        { QRectF(0, 0, 640, 400), Theme::kFeltTealTop, Theme::kFeltTealBottom, 0.0 },
+        { QRectF(37, 41, 500, 300), Theme::kFeltClaretTop, Theme::kFeltClaretBottom, 8.0 },
+        { QRectF(0, 0, 600, 380), Theme::kFeltBlueTop, Theme::kFeltBlueBottom, 0.0 },
+        // Canasta's table starts part-way into a pixel.
+        { QRectF(20.4, 13.7, 610.25, 390.5), Theme::kFeltClaretTop, Theme::kFeltClaretBottom, 8.0 },
+        { QRectF(20.4, 13.7, 610.25, 390.5), Theme::kFeltGreenTop, Theme::kFeltGreenBottom, 0.0 },
+    };
+    int worstSquare = 0;
+    int worstRounded = 0;
+    for (const Case& c : cases) {
+        // Only a square felt on whole pixels has no edge pixel to blend.
+        const bool whole = c.radius <= 0 && c.r == c.r.toRect();
+        int& worst = whole ? worstSquare : worstRounded;
+        const auto paint = [&](bool fresh) {
+            QImage canvas(700, 460, QImage::Format_ARGB32_Premultiplied);
+            canvas.fill(QColor(90, 70, 50));
+            for (int pass = 0; pass < 2; ++pass) {
+                QPainter p(&canvas);
+                p.setRenderHint(QPainter::Antialiasing, true);
+                if (fresh)
+                    Theme::paintFeltFresh(p, c.r, c.top, c.bottom, c.radius);
+                else
+                    Theme::paintFelt(p, c.r, c.top, c.bottom, c.radius);
+            }
+            return canvas;
+        };
+        const QImage fresh = paint(true);
+        const QImage cached = paint(false);
+        for (int y = 0; y < fresh.height(); ++y) {
+            const QRgb* a = reinterpret_cast<const QRgb*>(fresh.constScanLine(y));
+            const QRgb* b = reinterpret_cast<const QRgb*>(cached.constScanLine(y));
+            for (int x = 0; x < fresh.width(); ++x) {
+                worst = std::max({ worst, std::abs(qRed(a[x]) - qRed(b[x])),
+                                   std::abs(qGreen(a[x]) - qGreen(b[x])),
+                                   std::abs(qBlue(a[x]) - qBlue(b[x])) });
+            }
+        }
+    }
+    std::printf("        felt cache: worst channel difference from a fresh felt %d on whole pixels, %d "
+                "with edges\n", worstSquare, worstRounded);
+    // An edge pixel the felt only partly covers -- a rounded corner, or a side
+    // part-way into a pixel -- is blended in a different order, onto nothing
+    // and then the table rather than onto the table, which moves a shade by a
+    // step or two of 255 and nothing more.
+    check(worstSquare == 0 && worstRounded <= 2, "the felt copied from the cache is the felt painted afresh");
+}
+
+// What one animation tick repaints has to hold everything that tick changes,
+// or the old picture stays standing outside it (GHUB-0345). Two renders a tick
+// or more apart must differ only inside the region, and must differ there --
+// the second half is what says the region was given anything to cover.
+void ticksRepaintOnlyWhatMoved()
+{
+    const auto changed = [](const QImage& a, const QImage& b, const QRegion& region, bool inside) {
+        int n = 0;
+        for (int y = 0; y < a.height(); ++y)
+            for (int x = 0; x < a.width(); ++x)
+                if (a.pixel(x, y) != b.pixel(x, y) && region.contains(QPoint(x, y)) == inside)
+                    ++n;
+        return n;
+    };
+
+    for (const bool legible : { false, true }) {
+        Legibility::instance().setEnabledForSession(legible);
+        const char* mode = legible ? " (large play)" : "";
+
+        BenchMahjong mahjong;
+        mahjong.resize(1000, 740);
+        mahjong.show();
+        pump(30);
+        for (QAction* a : mahjong.gameActions())
+            if (a->text() == QStringLiteral("Hint")) // untranslated: the test's own lookup
+                a->trigger();
+        QImage before = renderOf(&mahjong);
+        pump(120);
+        QImage after = renderOf(&mahjong);
+        QRegion region = mahjong.animatedRegion();
+        std::printf("        mahjong hint%s: %d changed inside, %d outside\n", mode,
+                    changed(before, after, region, true), changed(before, after, region, false));
+        check(changed(before, after, region, true) > 0 && changed(before, after, region, false) == 0,
+              "mahjong: a hint's tick repaints all it changes and nothing else");
+
+        // Take a free pair; its two tiles lift and fade where they lay.
+        const auto pair = mahjong.board().hint();
+        if (pair) {
+            clickAt(&mahjong, mahjong.faceRect(pair->first).center(), Qt::LeftButton);
+            clickAt(&mahjong, mahjong.faceRect(pair->second).center(), Qt::LeftButton);
+        }
+        before = renderOf(&mahjong);
+        pump(60);
+        after = renderOf(&mahjong);
+        region = mahjong.animatedRegion();
+        check(mahjong.hasPendingAnimation() && changed(before, after, region, true) > 0
+                  && changed(before, after, region, false) == 0,
+              "mahjong: a fading pair's tick repaints all it changes and nothing else");
+
+        BenchTwisty twisty;
+        twisty.resize(1000, 740);
+        twisty.show();
+        pump(30);
+        QKeyEvent turn(QEvent::KeyPress, Qt::Key_Right, Qt::ShiftModifier);
+        QCoreApplication::sendEvent(&twisty, &turn);
+        twisty.settle();
+        pump(30);
+        before = renderOf(&twisty);
+        pump(1100);
+        after = renderOf(&twisty);
+        region = twisty.clockRegion();
+        std::printf("        twisty clock%s: %d changed inside, %d outside\n", mode,
+                    changed(before, after, region, true), changed(before, after, region, false));
+        check(changed(before, after, region, true) > 0 && changed(before, after, region, false) == 0,
+              "twisty cube: the clock's tick repaints all it changes and nothing else");
+    }
+    Legibility::instance().setEnabledForSession(false);
+}
+
+// The runner views tell Qt they paint every pixel of themselves, so nothing
+// is filled under them first (GHUB-0345). A pixel they leave unpainted would
+// then show whatever was on screen before -- so both are rendered over two
+// different colours at several sizes, and any pixel the colour shows through
+// is one they did not paint.
+void runnerViewsCoverEveryPixel()
+{
+    const auto uncovered = [](QWidget& w) {
+        QImage over[2];
+        const QColor under[2] = { Qt::magenta, Qt::green };
+        for (int i = 0; i < 2; ++i) {
+            QPixmap canvas(w.size());
+            canvas.fill(under[i]);
+            w.render(&canvas, QPoint(), QRegion(), QWidget::DrawChildren);
+            over[i] = canvas.toImage();
+        }
+        int n = 0;
+        for (int y = 0; y < over[0].height(); ++y)
+            for (int x = 0; x < over[0].width(); ++x)
+                if (over[0].pixel(x, y) != over[1].pixel(x, y))
+                    ++n;
+        return n;
+    };
+    for (const QSize size : { QSize(1000, 740), QSize(1001, 743), QSize(1388, 1236), QSize(2561, 1439) }) {
+        RunnerView sideOn;
+        sideOn.resize(size);
+        sideOn.show();
+        sideOn.advanceForShot(40);
+        LaneView lanes;
+        lanes.resize(size);
+        lanes.show();
+        lanes.advanceForShot(40);
+        pump(30);
+        const int a = uncovered(sideOn);
+        const int b = uncovered(lanes);
+        if (a + b > 0)
+            std::printf("        %dx%d: side-on leaves %d pixels unpainted, lanes %d\n", size.width(),
+                        size.height(), a, b);
+        check(sideOn.testAttribute(Qt::WA_OpaquePaintEvent) && a == 0,
+              "ruin runner: side-on paints every pixel, and says so");
+        check(lanes.testAttribute(Qt::WA_OpaquePaintEvent) && b == 0,
+              "ruin runner: lanes paints every pixel, and says so");
+    }
 }
 
 // What frameCost's own comment says belongs to --bench is the timing; this
@@ -6293,6 +6653,7 @@ int main(int argc, char* argv[])
             return writeSaveCorpus();
         if (std::strcmp(argv[i], "--bench") == 0) {
             frameCost();
+            frameCost4K();
             deactivatedGameAsksForNoRepaints();
             std::printf("\n%s\n", g_failures == 0 ? "Bench complete." : "FAILURES PRESENT.");
             return g_failures == 0 ? 0 : 1;
@@ -12001,6 +12362,9 @@ int main(int argc, char* argv[])
     fuzzSavedGames(150);
 
     deactivatedGameAsksForNoRepaints();
+    feltFromTheCacheIsTheFelt();
+    ticksRepaintOnlyWhatMoved();
+    runnerViewsCoverEveryPixel();
 
 #ifdef GAMESHUB_UPDATER
     updaterAsksBeforeItChecks();

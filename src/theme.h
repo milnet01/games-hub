@@ -33,6 +33,14 @@ inline constexpr QColor kGold { 0xd8, 0xb0, 0x64 };
 void paintFelt(QPainter& p, const QRectF& r, const QColor& top, const QColor& bottom,
                double radius = 0.0);
 
+// The same felt painted afresh, never from paintFelt's cache of the last one --
+// what the cache is checked against.
+void paintFeltFresh(QPainter& p, const QRectF& r, const QColor& top, const QColor& bottom,
+                    double radius = 0.0);
+// Turns paintFelt's cache off and on, so the bench can time a table both ways
+// in one run. On unless switched off.
+void setFeltCache(bool on);
+
 // Draws a wooden surround OUTSIDE `inner`, `width` units thick, and returns
 // the frame rectangle. The grain is faked with a few darker streaks.
 QRectF paintWoodFrame(QPainter& p, const QRectF& inner, double width, double radius = 8.0);

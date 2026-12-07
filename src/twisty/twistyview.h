@@ -6,6 +6,7 @@
 #include "twistypuzzle.h"
 
 #include <QElapsedTimer>
+#include <QRegion>
 
 #include <deque>
 #include <optional>
@@ -54,6 +55,10 @@ public:
     void settle();
 
 protected:
+    // What the half-second clock tick repaints: the plate the clock is on and,
+    // under the legibility switch, the caption that repeats it (GHUB-0345).
+    // Protected so the tests can check it covers the change.
+    QRegion clockRegion() const;
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void mouseMoveEvent(QMouseEvent* event) override;
@@ -92,6 +97,7 @@ private:
     QString shapeName(twisty::Shape shape) const;
     QString bestKey() const;
     void paintHud(QPainter& p) const;
+    QRectF hudPlate() const;
 
     QList<QAction*> m_actions;
     QActionGroup* m_shapeGroup = nullptr;

@@ -98,6 +98,12 @@ at rest, a full Klondike tableau, a FreeCell board and the tile grid, and
 **reports rather than asserts** — a frame time is a property of the machine.
 Take it before and after, never one reading in isolation.
 
+Its 4K block times every game that animates at 3840x2160, the owner's screen,
+and **alternates the two halves of each comparison in one run** — felt painted
+afresh against felt copied, a background fill against none — because a busy
+machine moves every figure between runs by half again. Read the pairs, not the
+single figures.
+
 **Comparing two shots of a card game needs `--seed`, and without it the number
 you get is the shuffle.** The deal is random per launch, so two runs of one
 build differ substantially — two confident wrong readings came of that before it

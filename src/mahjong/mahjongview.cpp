@@ -10,6 +10,7 @@
 #include <QKeyEvent>
 #include <QLinearGradient>
 #include <QMouseEvent>
+#include <QPaintEvent>
 #include <QPainter>
 #include <QSettings>
 
@@ -349,8 +350,24 @@ void MahjongView::refresh()
     Q_EMIT statusChanged(boardSentence() + QStringLiteral("   ") + m_counts);
 }
 
+QRegion MahjongView::animatedRegion() const
+{
+    QRegion dirty;
+    for (const Fade& f : m_fades)
+        dirty += tileInk(f.slot).toAlignedRect();
+    if (m_hint) {
+        dirty += tileInk(m_hint->first).toAlignedRect();
+        dirty += tileInk(m_hint->second).toAlignedRect();
+    }
+    return dirty;
+}
+
 void MahjongView::step()
 {
+    // Taken before the tick, so a fade that ends or a hint that goes out is
+    // painted away where it stood. A whole-heap repaint per tick cost 36 to
+    // 45 ms at 3840x2160 for the two tiles that change (GHUB-0345).
+    const QRegion dirty = animatedRegion();
     for (Fade& f : m_fades)
         f.done = std::min(1.0, f.done + kTickMs / kFadeMs);
     m_fades.erase(std::remove_if(m_fades.begin(), m_fades.end(),
@@ -363,7 +380,7 @@ void MahjongView::step()
     }
     if (m_fades.empty() && !m_hint)
         m_timer->stop();
-    update();
+    update(dirty);
 }
 
 // ---------------------------------------------------------------------------
@@ -483,6 +500,19 @@ QRectF MahjongView::faceRect(int slot) const
     return { o.x() + s.x * w / 2.0 - s.z * d, o.y() + s.y * h / 2.0 - s.z * d, w, h };
 }
 
+QRectF MahjongView::tileInk(int slot) const
+{
+    const QRectF r = faceRect(slot);
+    if (r.isNull())
+        return {};
+    const double w = r.width();
+    const double d = depth();
+    // The shadow reaches 2.7 depth steps right and down, a fade lifts the tile
+    // 0.4 of a width, and the hint's pen and antialiasing stand a little proud.
+    const double pad = std::max(4.0, w * 0.08);
+    return r.adjusted(-pad, -w * 0.4 - pad, d * 2.7 + pad, d * 2.7 + pad);
+}
+
 QRectF MahjongView::sentenceRect() const
 {
     const int room = height() - int(captionBand(QRectF(rect())));
@@ -566,15 +596,18 @@ void MahjongView::paintTile(QPainter& p, int slot, Face face, double alpha, doub
     p.restore();
 }
 
-void MahjongView::paintEvent(QPaintEvent*)
+void MahjongView::paintEvent(QPaintEvent* event)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     const QRectF all(rect());
     Theme::paintFelt(p, all, Theme::kFeltTealTop, Theme::kFeltTealBottom);
 
+    // A tile with no ink in the repainted region adds nothing to it, and
+    // skipping it keeps the order of those that do.
+    const QRegion& region = event->region();
     for (int s = 0; s < mahjong::kTiles; ++s)
-        if (m_board.present(s))
+        if (m_board.present(s) && region.intersects(tileInk(s).toAlignedRect()))
             paintTile(p, s, m_board.at(s), 1.0, 0.0);
 
     // A taken pair lifts off and fades where it lay, over the heap.

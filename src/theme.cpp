@@ -1,16 +1,19 @@
 #include "theme.h"
 
 #include <QFontMetricsF>
+#include <QImage>
 #include <QLinearGradient>
 #include <QPainterPath>
 #include <QRadialGradient>
 #include <QRegularExpression>
 
 #include <algorithm>
+#include <cmath>
 
 namespace Theme {
 
-void paintFelt(QPainter& p, const QRectF& r, const QColor& top, const QColor& bottom, double radius)
+void paintFeltFresh(QPainter& p, const QRectF& r, const QColor& top, const QColor& bottom,
+                    double radius)
 {
     QPainterPath path;
     if (radius > 0)
@@ -38,6 +41,76 @@ void paintFelt(QPainter& p, const QRectF& r, const QColor& top, const QColor& bo
     vignette.setColorAt(1.0, QColor(0, 0, 0, 60));
     p.fillRect(r, vignette);
     p.restore();
+}
+
+namespace {
+
+// The last felt painted, as pixels. One entry, not one per game: the hub shows
+// one game at a time, and at 3840x2160 an entry is about 33 MB.
+struct FeltCache {
+    QImage image;
+    QSizeF size;
+    QPointF phase; // where the felt starts within its first device pixel
+    QRgb top = 0;
+    QRgb bottom = 0;
+    double radius = -1.0;
+    qreal dpr = 0.0;
+    bool antialiased = false;
+};
+
+bool g_feltCache = true;
+
+} // namespace
+
+void setFeltCache(bool on)
+{
+    g_feltCache = on;
+}
+
+// Three full-surface gradient passes cost 12 ms a frame at 3840x2160 (GHUB-0345),
+// most of the 16.7 ms a 60 Hz frame has, and every game that animates repaints
+// its whole window per tick. The felt depends only on its size, colours and
+// where it starts within a pixel, so it is painted once onto whole device
+// pixels and copied after that. A painter that scales or rotates, a fade or
+// another blend mode paints it fresh, as before. GUI thread only, as all
+// widget painting is.
+void paintFelt(QPainter& p, const QRectF& r, const QColor& top, const QColor& bottom, double radius)
+{
+    const QTransform& world = p.worldTransform();
+    if (!g_feltCache || r.isEmpty() || world.type() > QTransform::TxTranslate || p.opacity() < 1.0
+        || p.compositionMode() != QPainter::CompositionMode_SourceOver) {
+        paintFeltFresh(p, r, top, bottom, radius);
+        return;
+    }
+
+    // In device pixels: the felt, and the whole pixels it touches.
+    const qreal dpr = p.device() ? p.device()->devicePixelRatio() : 1.0;
+    const QPointF shift(world.dx(), world.dy());
+    const QPointF from = (r.topLeft() + shift) * dpr;
+    const QPointF to = (r.bottomRight() + shift) * dpr;
+    const QPoint origin(int(std::floor(from.x())), int(std::floor(from.y())));
+    const QSize px(int(std::ceil(to.x())) - origin.x(), int(std::ceil(to.y())) - origin.y());
+    const QPointF phase = from - QPointF(origin);
+
+    static FeltCache cache;
+    const bool antialiased = p.testRenderHint(QPainter::Antialiasing);
+    if (cache.image.isNull() || cache.size != r.size() || cache.phase != phase || cache.top != top.rgba()
+        || cache.bottom != bottom.rgba() || cache.radius != radius || cache.dpr != dpr
+        || cache.antialiased != antialiased) {
+        // A felt on whole pixels with square corners covers every pixel, so
+        // the copy needs no alpha and is a plain copy rather than a blend.
+        const bool covers = radius <= 0 && phase.isNull() && QSizeF(px) == r.size() * dpr;
+        QImage image(px, covers ? QImage::Format_RGB32 : QImage::Format_ARGB32_Premultiplied);
+        image.setDevicePixelRatio(dpr);
+        image.fill(Qt::transparent);
+        QPainter q(&image);
+        q.setRenderHint(QPainter::Antialiasing, antialiased);
+        q.translate(shift - QPointF(origin) / dpr);
+        paintFeltFresh(q, r, top, bottom, radius);
+        q.end();
+        cache = { std::move(image), r.size(), phase, top.rgba(), bottom.rgba(), radius, dpr, antialiased };
+    }
+    p.drawImage(QPointF(origin) / dpr - shift, cache.image);
 }
 
 QRectF paintWoodFrame(QPainter& p, const QRectF& inner, double width, double radius)

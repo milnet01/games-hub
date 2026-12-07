@@ -91,7 +91,13 @@ TwistyView::TwistyView(QWidget* parent)
     connect(m_frame, &QTimer::timeout, this, &TwistyView::onFrame);
     m_tick = new QTimer(this);
     m_tick->setInterval(500);
-    connect(m_tick, &QTimer::timeout, this, [this] { refresh(); update(); });
+    // Only the clock moves on this tick. A whole-window repaint for it cost a
+    // full puzzle frame twice a second at 3840x2160 (GHUB-0345).
+    connect(m_tick, &QTimer::timeout, this, [this] {
+        const QRegion before = clockRegion();
+        refresh();
+        update(before | clockRegion());
+    });
 
     const int stored = std::clamp(
         QSettings().value(QStringLiteral("twisty/shape"), int(twisty::Shape::Cube3)).toInt(), 0,
@@ -762,16 +768,40 @@ void TwistyView::keyPressEvent(QKeyEvent* event)
 // Painting
 // ---------------------------------------------------------------------------
 
+namespace {
+
+QFont hudFont(QFont font)
+{
+    font.setBold(true);
+    font.setPointSizeF(Legibility::instance().enabled() ? 18.0 : 13.0);
+    return font;
+}
+
+} // namespace
+
+QRectF TwistyView::hudPlate() const
+{
+    const QFontMetricsF fm(hudFont(font()));
+    return { 10, 8, width() - 20.0, fm.height() + 12.0 };
+}
+
+QRegion TwistyView::clockRegion() const
+{
+    // A pixel of antialiasing round each plate.
+    QRegion region(hudPlate().toAlignedRect().adjusted(-2, -2, 2, 2));
+    if (Legibility::instance().enabled()) {
+        const QRectF area(rect());
+        const QRectF caption = Theme::captionRect(area, captionText(), captionFont(area), Qt::AlignBottom);
+        if (!caption.isNull())
+            region += caption.toAlignedRect().adjusted(-2, -2, 2, 2);
+    }
+    return region;
+}
+
 void TwistyView::paintHud(QPainter& p) const
 {
-    const bool legible = Legibility::instance().enabled();
-    QFont font = this->font();
-    font.setBold(true);
-    font.setPointSizeF(legible ? 18.0 : 13.0);
-    p.setFont(font);
-    const QFontMetricsF fm(font);
-    const double h = fm.height() + 12.0;
-    const QRectF plate(10, 8, width() - 20.0, h);
+    p.setFont(hudFont(font()));
+    const QRectF plate = hudPlate();
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 110));
     p.drawRoundedRect(plate, 8, 8);

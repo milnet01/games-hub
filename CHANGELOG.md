@@ -184,6 +184,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Smoother animation on a 4K screen** (GHUB-0345)
+  At 3840 by 2160, dealing, dragging and sliding cards drew slower than the
+  screen refreshes in most card games, because the cloth was painted again
+  for every frame. It is now painted once, and a card game's frame takes
+  about half the time it did. Mahjong Solitaire's hint and the pair you take
+  no longer redraw the whole heap, Twisty Cube's clock no longer redraws the
+  puzzle twice a second, and both Ruin Runners draw a little faster.
+
 - **Score book: four small fixes**
   Four of the five findings in GHUB-0329; one is still open. The score book no longer clears other websites' saved files when it
   updates. Two phones with storage blocked are no longer mistaken for one

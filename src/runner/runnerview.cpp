@@ -92,6 +92,10 @@ RunnerView::RunnerView(QWidget* parent)
 {
     setMinimumSize(RunnerView::minimumSizeHint());
     setFocusPolicy(Qt::StrongFocus);
+    // Every pixel is painted on every frame, so the window's background need
+    // not be filled under it first: that fill cost 2.5 to 5 ms a frame at
+    // 3840x2160 (GHUB-0345). uitest's runnerViewsCoverEveryPixel holds it to that.
+    setAttribute(Qt::WA_OpaquePaintEvent);
 
     m_pacer = new FramePacer(this, [this](double dt) { tick(dt); });
     connect(&m_dressing, &QFutureWatcherBase::finished, this, qOverload<>(&QWidget::update));

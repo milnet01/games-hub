@@ -125,6 +125,10 @@ LaneView::LaneView(QWidget* parent)
 {
     setMinimumSize(LaneView::minimumSizeHint());
     setFocusPolicy(Qt::StrongFocus);
+    // Every pixel is painted on every frame, so the window's background need
+    // not be filled under it first: that fill cost 2.5 to 5 ms a frame at
+    // 3840x2160 (GHUB-0345). uitest's runnerViewsCoverEveryPixel holds it to that.
+    setAttribute(Qt::WA_OpaquePaintEvent);
 
     m_pacer = new FramePacer(this, [this](double dt) { tick(dt); });
     connect(&m_dressing, &QFutureWatcherBase::finished, this, qOverload<>(&QWidget::update));
@@ -700,15 +704,21 @@ void LaneView::paintEvent(QPaintEvent*)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.setRenderHint(QPainter::SmoothPixmapTransform, true);
-    p.save();
-    p.setClipRegion(QRegion(rect()).subtracted(QRegion(f.toAlignedRect())));
-    seasons(p, m_backdrop, QPointF(0, 0));
-    p.restore();
     // At the scene's own size this is a plain copy, on a whole pixel; past
     // the cap it is stretched. The image keeps a pixel ratio of 1, since a
     // painter opened on it later would scale by any other.
     const QPointF corner(std::round(f.left() * dpr) / dpr, std::round(f.top() * dpr) / dpr);
-    p.drawImage(QRectF(corner, QSizeF(m_scene.size()) * (s / m_scenePixels)), m_scene);
+    const QRectF sceneRect(corner, QSizeF(m_scene.size()) * (s / m_scenePixels));
+    // The backdrop everywhere the scene does not wholly cover. The view is
+    // opaque, so a pixel neither paints shows whatever was there before --
+    // which, clipped to f instead, was a row and a column at some sizes.
+    const QRect covered(QPoint(int(std::ceil(sceneRect.left())), int(std::ceil(sceneRect.top()))),
+                        QPoint(int(std::floor(sceneRect.right())) - 1, int(std::floor(sceneRect.bottom())) - 1));
+    p.save();
+    p.setClipRegion(QRegion(rect()).subtracted(QRegion(covered)));
+    seasons(p, m_backdrop, QPointF(0, 0));
+    p.restore();
+    p.drawImage(sceneRect, m_scene);
 
     // The coin pop-ups are words, so they are painted here at the window's
     // own sharpness rather than into the capped scene (GHUB-0319).
