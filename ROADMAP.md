@@ -13855,6 +13855,12 @@ the opening minimums, guarded by scripts/scorepad-check.py.
   Pages-from-workflow deploy publishing scorepad/ alone. And the working
   address keeps working either way, so nothing has to be switched over in
   a hurry.
+  2026-12-07: unblocked. The owner added CNAME canasta ->
+  milnet01.github.io in TrueHost's DNS Manager (verified on
+  ns1.cloudoon.com and 1.1.1.1). Pages custom domain set to
+  canasta.antsprojectshub.co.za (GitHub committed CNAME, be71f53). A
+  root index.html forwards the bare address to scorepad/ (9a208d8, live
+  on the next push). Left: the https certificate, then enforce https.
   **Layman:** The score book works, but its web address is long; a shorter one needs a change the domain provider will not let us make ourselves.
   Kind: chore.
   Source: user-request-2026-08-24.
