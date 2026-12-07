@@ -10228,7 +10228,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 9 — the test suite
 
-- 📋 [GHUB-0333] **Tests: Chess back-rank check asserts the wrong square (h6 is the good defence; the losing move is Kh8).**
+- ✅ [GHUB-0333] **Tests: Chess back-rank check asserts the wrong square (h6 is the good defence; the losing move is Kh8).**
   Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
   tests-01.
   Where: tests/selftest.cpp:1076.
@@ -10236,22 +10236,26 @@ type. The review reports stay on the reviewing machine.
   after the engine move
   Test: Make the engine play Kh8 (stub the search): old check passes,
   fixed check fails.
+  Shipped 2026-12-07 in ba6a743 (tests-01). Mutation: engine prefers
+  Kh8; old check passed, new FAILs.
   **Layman:** Chess back-rank check asserts the wrong square (h6 is the good defence; the losing move is Kh8).
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0334] **Tests: Chess "checked king may not castle" compares move counts, so a bug that castles in check still passes.**
+- ✅ [GHUB-0334] **Tests: Chess "checked king may not castle" compares move counts, so a bug that castles in check still passes.**
   Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
   tests-02.
   Where: tests/selftest.cpp:941.
   Fix: count m.castle moves in the checked position and assert zero
   Test: Let the generator offer castling in check: old passes, new
   fails.
+  Shipped 2026-12-07 in ba6a743 (tests-02). Mutation: castling out of
+  check allowed; old passed, new FAILs.
   **Layman:** Chess "checked king may not castle" compares move counts, so a bug that castles in check still passes.
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0335] **Tests: FreeCell "run within the limit is never refused" check is tautological.**
+- ✅ [GHUB-0335] **Tests: FreeCell "run within the limit is never refused" check is tautological.**
   Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
   tests-13.
   Where: tests/selftest.cpp:5568, tests/selftest.cpp:5588.
@@ -10259,11 +10263,13 @@ type. The review reports stay on the reviewing machine.
   and columns()
   Test: Make maxMoveSize read one too low (GHUB-0200 shape): old passes,
   new fails.
+  Shipped 2026-12-07 in ba6a743 (tests-13). Mutation: maxMoveSize one
+  too low; old passed, new FAILs.
   **Layman:** FreeCell "run within the limit is never refused" check is tautological.
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0336] **Tests: Canasta play loop costs 18.6 s of the suite and counts turns whether or not the throw was accepted.**
+- ✅ [GHUB-0336] **Tests: Canasta play loop costs 18.6 s of the suite and counts turns whether or not the throw was accepted.**
   Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
   tests-34.
   Where: tests/uitest.cpp:7590, tests/uitest.cpp:7612,
@@ -10271,11 +10277,14 @@ type. The review reports stay on the reviewing machine.
   Fix: one or two rounds, count a round only when the seat leaves 0
   after the throw; optionally a test-only pacing hook
   Test: Make the throw refuse: old passes with yourTurns==3, new fails.
+  Shipped 2026-12-07 in 997b82e (tests-34). Two rounds, each counted
+  only when the turn leaves seat 0. Mutation: the throw refused; old
+  passed 3 of 3, new FAILs. 13.2 s on a loaded machine.
   **Layman:** Canasta play loop costs 18.6 s of the suite and counts turns whether or not the throw was accepted.
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0337] **Tests: Chess "the move it was working out is actually played" passes at once: the hand-written blob is version 1, saveState() is version 2.**
+- ✅ [GHUB-0337] **Tests: Chess "the move it was working out is actually played" passes at once: the hand-written blob is version 1, saveState() is version 2.**
   Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
   tests-38.
   Where: tests/uitest.cpp:9713, tests/uitest.cpp:9756,
@@ -10283,11 +10292,13 @@ type. The review reports stay on the reviewing machine.
   Fix: compare ply count after restore with ply count after the wait, or
   write blob as version 2 with cursor bytes
   Test: Make the search never reply: old passes, new fails.
+  Shipped 2026-12-07 in 997b82e (tests-38). Ply counts compared.
+  Mutation: search result never delivered; old passed, new FAILs.
   **Layman:** Chess "the move it was working out is actually played" passes at once: the hand-written blob is version 1, saveState() is version 2.
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0338] **Tests: The four --shot ctest cases run the real gameshub on the player's own settings store (GamesHub/Games) and a refused shot writes to it.**
+- ✅ [GHUB-0338] **Tests: The four --shot ctest cases run the real gameshub on the player's own settings store (GamesHub/Games) and a refused shot writes to it.**
   Review: Test. Severity HIGH. Full review 2026-12-04, ledger row
   tests-48.
   Where: CMakeLists.txt:393, src/main.cpp:145, src/main.cpp:158.
@@ -10298,11 +10309,15 @@ type. The review reports stay on the reviewing machine.
   a distinct organisation name for shots.
   Test: ctest -R shot with XDG_CONFIG_HOME on an empty dir; old:
   Games.conf appears in the real path; new: stays empty/absent.
+  Shipped 2026-12-07 in 04208aa (tests-48). Shot cases run on a scratch
+  XDG_CONFIG_HOME; Sudoku's opening deal writes no setting. Empty
+  config dir before: Games.conf with [sudoku] level=0; after: no file.
+  Linux only (Windows uses the registry).
   **Layman:** The four --shot ctest cases run the real gameshub on the player's own settings store (GamesHub/Games) and a refused shot writes to it.
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0339] **Tests: Unguarded meldOfRank(...)-> dereferences crash the binary instead of printing a FAIL.**
+- ✅ [GHUB-0339] **Tests: Unguarded meldOfRank(...)-> dereferences crash the binary instead of printing a FAIL.**
   Review: Test. Severity MEDIUM. Full review 2026-12-04, ledger row
   tests-19.
   Where: tests/selftest.cpp:7385, tests/selftest.cpp:7389,
@@ -10310,6 +10325,8 @@ type. The review reports stay on the reviewing machine.
   tests/selftest.cpp:8920, tests/selftest.cpp:8943.
   Fix: guard with a built flag as canastaMeldOrder does (:7832)
   Test: Force meldCards to fail: old crashes, new prints one FAIL.
+  Shipped 2026-12-07 in ba6a743 (tests-19). Mutation: meldCards always
+  fails; old selftest segfaulted, new prints FAILs.
   **Layman:** Unguarded meldOfRank(...)-> dereferences crash the binary instead of printing a FAIL.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
@@ -10329,6 +10346,10 @@ type. The review reports stay on the reviewing machine.
   alsoWon and moves() checks — tests/selftest.cpp:3502
   - mahjong-45 (LOW) UI test waits a fixed 2.5 s for the computer-reply
   timer — tests/uitest.cpp
+  2026-12-07 in ba6a743 and 997b82e: mahjong-41, -44 fixed with
+  mutations; -42 and -45 fixed, no mutation run; -43 partly (9 points
+  == 9, set comparison, guards, alsoWon, move count). Left: -43's two
+  folded-property checks.
   **Layman:** 5 test-suite fixes from the December review.
   Kind: review-fix.
   Source: full-review-2026-12-04.
@@ -10499,6 +10520,10 @@ type. The review reports stay on the reviewing machine.
   2026-11-10: ten direct gameshub_uitest runs back to back, load 11
   rising to 37 on 12 cores: all ten read "stock went 56 -> 45 over 3 of
   your turns". No sighting. Left open, waiting for the printed line.
+  2026-12-07: GHUB-0336 rewrote the check (997b82e): two rounds, a round
+  counted only when the turn leaves seat 0, and it prints the stall.
+  The 20 s overrun is still unexplained; left open for a few clean
+  ctest runs.
   **Layman:** One Canasta test failed once while the whole suite ran, then passed twice when run alone.
   Kind: test.
   Source: in-session-2026-10-20.
