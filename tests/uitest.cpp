@@ -5115,6 +5115,27 @@ void laneRunnerSteersAndSharesTheTable()
     QSettings().remove(QStringLiteral("runner/best_scores"));
 }
 
+// ---- laneStartCardClearsTheScorePlate (GHUB-0317) ----
+void laneStartCardClearsTheScorePlate()
+{
+    for (const bool legible : { false, true }) {
+        Legibility::instance().setEnabledForSession(legible);
+        LaneView game;
+        game.resize(1400, 800);
+        game.show();
+        pump(20);
+        check(game.course().phase() == LaneCourse::Phase::Ready, "lane runner start card: the run is waiting");
+        const QRectF plate = game.scorePlaqueRect();
+        const QRectF card = game.readyPanelRect();
+        check(!plate.intersects(card),
+              legible ? "lane runner start card: clears the score plate in large play"
+                      : "lane runner start card: clears the score plate");
+        game.activate();
+        game.deactivate();
+    }
+    Legibility::instance().setEnabledForSession(false);
+}
+
 // ---- turnLightFollowsTheTurn (INV-1) ----
 //
 // NOT covered here: "a game that is over lights nobody". Reaching a finished
@@ -11688,6 +11709,7 @@ int main(int argc, char* argv[])
     holdLinePausesAndKeepsItsTable();
     runnerPausesAndKeepsItsTable();
     laneRunnerSteersAndSharesTheTable();
+    laneStartCardClearsTheScorePlate();
     runnerKeepsRealTime<LaneView>("lane runner");
     runnerKeepsRealTime<RunnerView>("runner");
     runnerSeasonsComeInTurn();

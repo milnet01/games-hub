@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner Lanes: the start card no longer covers the score plate** (GHUB-0317)
+  The card that waits for Space sat over the "0 m  0 coins" line under the
+  score, and in large play it reached the Score line itself. The line now
+  waits for the run, and the card keeps below the plate.
+
 - **Mahjong: a long discard pool under Riichi is no longer cut short early** (GHUB-0316)
   A pool that had been sized to show every tile could still hide the
   first two behind a "+2" when a riichi tile lay sideways in it. The

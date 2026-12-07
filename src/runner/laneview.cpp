@@ -1425,10 +1425,9 @@ void LaneView::paintSigns(QPainter& p) const
 
 void LaneView::paintHud(QPainter& p) const
 {
-    const QRectF f = canvasRect();
     const double s = scale();
     const bool legible = Legibility::instance().enabled();
-    const QRectF strip(f.left() + 10 * s, f.top() + 6 * s, f.width() - 20 * s, 26 * s);
+    const QRectF strip = hudStripRect();
     const int best = std::max(m_table.isEmpty() ? 0 : m_table.first(), m_course.score());
 
     const auto shadowed = [&](const QRectF& r, int align, const QString& text, const QColor& c) {
@@ -1465,14 +1464,58 @@ void LaneView::paintHud(QPainter& p) const
     const QString bestText = tr("Best %1").arg(best);
     const double scoreW = fm.horizontalAdvance(score) + 24 * s;
     const double bestW = fm.horizontalAdvance(bestText) + 20 * s;
-    plaque(QRectF(strip.center().x() - scoreW / 2.0, strip.top() - 2 * s, scoreW, strip.height() * 1.9 + 4 * s));
+    const bool ready = m_course.phase() == Course::Phase::Ready;
+    plaque(QRectF(strip.center().x() - scoreW / 2.0, strip.top() - 2 * s, scoreW,
+                  strip.height() * (ready ? 1.0 : 1.9) + 4 * s));
     plaque(QRectF(strip.right() - bestW + 4 * s, strip.top() - 2 * s, bestW, strip.height() + 4 * s));
     shadowed(strip, Qt::AlignHCenter | Qt::AlignVCenter, score, kInk);
     shadowed(strip, Qt::AlignRight | Qt::AlignVCenter, bestText, kGold);
+    // The start card sits over this line, so it waits for the run.
+    if (ready)
+        return;
     p.setFont(canvasFont(13, false));
     const QRectF under = strip.translated(0, strip.height() * 0.9);
     shadowed(under, Qt::AlignHCenter | Qt::AlignVCenter,
              tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()), kInk);
+}
+
+QRectF LaneView::hudStripRect() const
+{
+    const QRectF f = canvasRect();
+    const double s = scale();
+    return QRectF(f.left() + 10 * s, f.top() + 6 * s, f.width() - 20 * s, 26 * s);
+}
+
+QRectF LaneView::panelRect(double heightUnits, double centre) const
+{
+    const QRectF f = canvasRect();
+    const double s = scale();
+    const bool legible = Legibility::instance().enabled();
+    const double panelW = std::min(f.width() - 30 * s, 400 * s);
+    const double h = std::min(f.height() - 20 * s, heightUnits * s * (legible ? 1.2 : 1.0));
+    return QRectF(f.center().x() - panelW / 2.0, f.top() + centre * s - h / 2.0, panelW, h);
+}
+
+QRectF LaneView::readyPanelRect() const
+{
+    // Higher than the others, so the runner waiting below stays in view, but
+    // never over the score plate: the taller legible card would reach it.
+    QRectF r = panelRect(172, 126.0);
+    const double s = scale();
+    const QRectF strip = hudStripRect();
+    const double plateBottom = strip.bottom() + 2 * s;
+    if (r.top() < plateBottom + 2 * s)
+        r.moveTop(plateBottom + 2 * s);
+    return r;
+}
+
+QRectF LaneView::scorePlaqueRect() const
+{
+    const double s = scale();
+    const QRectF strip = hudStripRect();
+    const bool ready = m_course.phase() == Course::Phase::Ready;
+    return QRectF(strip.left(), strip.top() - 2 * s, strip.width(),
+                  strip.height() * (ready ? 1.0 : 1.9) + 4 * s);
 }
 
 void LaneView::paintPanel(QPainter& p, const QRectF& r) const
@@ -1512,10 +1555,8 @@ void LaneView::paintOverlay(QPainter& p) const
     }
 
     // Panels sit in the sky, above the path, so the runner stays in view.
-    const double panelW = std::min(f.width() - 30 * s, 400 * s);
     const auto panelAt = [&](double heightUnits, double centre = 150.0) {
-        const double h = std::min(f.height() - 20 * s, heightUnits * s * (legible ? 1.2 : 1.0));
-        return QRectF(f.center().x() - panelW / 2.0, f.top() + centre * s - h / 2.0, panelW, h);
+        return panelRect(heightUnits, centre);
     };
 
     if (m_course.over()) {
@@ -1561,7 +1602,7 @@ void LaneView::paintOverlay(QPainter& p) const
 
     if (m_course.phase() == Course::Phase::Ready) {
         // Higher than the others, so the runner waiting below stays in view.
-        const QRectF panel = panelAt(172, 126.0);
+        const QRectF panel = readyPanelRect();
         paintPanel(p, panel);
         const double rowH = panel.height() / 8.0;
         double y = panel.top() + rowH * 0.35;

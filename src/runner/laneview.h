@@ -47,6 +47,11 @@ public:
 
     const LaneCourse& course() const { return m_course; }
 
+    // Where the score plate and the start card sit, in widget pixels, so a
+    // test can check that the card does not cover the plate (GHUB-0317).
+    QRectF scorePlaqueRect() const;
+    QRectF readyPanelRect() const;
+
     // What a lane sign says about the next row: nothing in the lane, jump,
     // slide, or go round.
     enum class Sign { None, Jump, Slide, GoRound };
@@ -106,6 +111,11 @@ private:
     void paintHud(QPainter& p) const;
     void paintOverlay(QPainter& p) const;
     void paintPanel(QPainter& p, const QRectF& r) const;
+    // A panel in the sky, `heightUnits` tall, its middle `centre` units down.
+    QRectF panelRect(double heightUnits, double centre = 150.0) const;
+    // The score plate: the hearts' row's height, plus the metres line when
+    // the run has begun.
+    QRectF hudStripRect() const;
     QFont canvasFont(double units, bool bold = true) const;
     double outlineWidth() const;
 
