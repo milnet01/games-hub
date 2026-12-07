@@ -10846,7 +10846,7 @@ type. The review reports stay on the reviewing machine.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0358] **Score book: 2 possible memory and CPU checks from the December review.**
+- 📋 [GHUB-0358] **Score book: 2 possible memory and CPU checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10856,6 +10856,8 @@ type. The review reports stay on the reviewing machine.
   - scorepad-18 (LOW, measure) The database connection stays open after
   Stop sharing, and reopens on every app start for a phone that ever
   joined — scorepad/index.html:385
+  2026-12-07: moved to planned at the owner's request to plan what can be
+  built now; needs no decision. Measure first; fix only what the numbers show.
   **Layman:** 2 possible memory and CPU checks from the December review.
   Kind: optimize.
   Source: full-review-2026-12-04.
@@ -10940,12 +10942,14 @@ type. The review reports stay on the reviewing machine.
   Kind: optimize.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0364] **Score book: 1 possible speed checks from the December review.**
+- 📋 [GHUB-0364] **Score book: 1 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - scorepad-17 (LOW, measure) Each watcher rebuilds and re-stores the
   whole book on every remote update — scorepad/index.html:319
+  2026-12-07: moved to planned at the owner's request to plan what can be
+  built now; needs no decision. Measure first; fix only what the numbers show.
   **Layman:** 1 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -11501,13 +11505,16 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0383] **Board games: 1 possible tidy-ups from the December review.**
+- 📋 [GHUB-0383] **Board games: 1 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - boards-13 (MEDIUM) Engine-thread scaffolding is copied in Chess,
   Reversi and Draughts (generation, abandon, stale-timer guard) —
   src/chess/chessview.cpp:442
+  2026-12-07: moved to planned at the owner's request to plan what can be
+  built now; needs no decision. Its precondition (boards-02, -03)
+  shipped in b375793.
   **Layman:** 1 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11531,7 +11538,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0385] **Mahjong: 3 possible tidy-ups from the December review.**
+- 📋 [GHUB-0385] **Mahjong: 3 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11543,11 +11550,13 @@ type. The review reports stay on the reviewing machine.
   src/mahjong/mahjongofficial.cpp:478
   - mahjong-23 (LOW) pipRadius branches n<=3 and n<=5 both give 0.15 —
   src/mahjong/mahjongart.cpp:43
+  2026-12-07: moved to planned at the owner's request to plan what can be
+  built now; needs no decision.
   **Layman:** 3 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0386] **Puzzle and arcade games: 4 possible tidy-ups from the December review.**
+- 📋 [GHUB-0386] **Puzzle and arcade games: 4 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11563,11 +11572,13 @@ type. The review reports stay on the reviewing machine.
   - puzzles-arcade-44 (LOW) Minesweeper refresh() also ends the game
   (win/loss, sound, best time, dialog) —
   src/minesweeper/minesweeperview.cpp:277
+  2026-12-07: moved to planned at the owner's request to plan what can be
+  built now; needs no decision.
   **Layman:** 4 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0387] **Canasta and Hearts: 1 possible tidy-ups from the December review.**
+- 📋 [GHUB-0387] **Canasta and Hearts: 1 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11575,11 +11586,13 @@ type. The review reports stay on the reviewing machine.
   flight timer, and the copies have drifted (Hearts only stops the
   timer; Draughts and Chess also clear flights) —
   src/hearts/heartsview.cpp:898
+  2026-12-07: moved to planned at the owner's request to plan what can be
+  built now; needs no decision.
   **Layman:** 1 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0388] **Hub: 2 possible tidy-ups from the December review.**
+- 📋 [GHUB-0388] **Hub: 2 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11588,6 +11601,8 @@ type. The review reports stay on the reviewing machine.
   - hub-23 (LOW) buildChrome is 300 lines and hubwindow.cpp mixes 600
   lines of tile artwork with window and save logic —
   src/hubwindow.cpp:1026
+  2026-12-07: moved to planned at the owner's request to plan what can be
+  built now; needs no decision.
   **Layman:** 2 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
