@@ -939,9 +939,14 @@ void chessSpecialMoves()
     }
 
     // Castling out of, through, or into check is all illegal.
-    check(fen("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1").legalMoves().size()
-              > fen("r3k2r/8/8/8/4r3/8/8/R3K2R w KQkq - 0 1").legalMoves().size(),
-          "chess: a checked king may not castle");
+    // Counted by the castles themselves, not by the size of the whole move list:
+    // a size comparison still passes when the checked king castles, since the
+    // checked list is shorter for other reasons (GHUB-0334).
+    int castlesInCheck = 0;
+    for (const chess::Move& m : fen("r3k2r/8/8/8/4r3/8/8/R3K2R w KQkq - 0 1").legalMoves())
+        if (m.castle)
+            ++castlesInCheck;
+    check(castlesInCheck == 0, "chess: a checked king may not castle");
     int throughCheck = 0;
     for (const chess::Move& m : fen("r3k2r/8/8/8/5r2/8/8/R3K2R w KQkq - 0 1").legalMoves())
         if (m.castle && chess::squareName(m.to) == "g1")
@@ -1102,8 +1107,21 @@ void chessEngine()
     // It must also see the mate coming and stop it.
     check(chess::searchBestMove(fen("6k1/5ppp/8/8/8/8/6PP/4R1K1 b - - 0 1"), 3, found, &score),
           "chess: the engine answers as Black");
-    check(chess::squareName(found.to) != "h6" || score < 0,
-          "chess: the engine does not walk into mate on the back rank");
+    // Whatever it plays, White must have no mate in one afterwards. (The old
+    // check tested the destination against h6, which is a good defence, so Kh8,
+    // which loses to Re8#, passed it; GHUB-0333.)
+    {
+        chess::Board afterReply = fen("6k1/5ppp/8/8/8/8/6PP/4R1K1 b - - 0 1");
+        afterReply.apply(found);
+        bool mateInOne = false;
+        for (const chess::Move& w : afterReply.legalMoves()) {
+            chess::Board next = afterReply;
+            next.apply(w);
+            if (next.isCheckmate())
+                mateInOne = true;
+        }
+        check(!mateInOne, "chess: the engine does not walk into mate on the back rank");
+    }
 
     // And it should take a free queen.
     check(chess::searchBestMove(fen("4k3/8/8/3q4/4B3/8/8/4K3 w - - 0 1"), 2, found, &score),
@@ -2020,7 +2038,14 @@ void mahjongFreeMeansUncoveredWithASideOpen()
     const std::vector<Pair> pairs = board.freePairs();
     check(!pairs.empty(), "mahjong: a fresh heap has a pair to take");
     const auto [a, b] = pairs.front();
-    check(!board.take(a, 1), "mahjong: a held tile cannot be taken");
+    // The held tile has to be the same face as a: refused only for being held, not
+    // for failing to match (GHUB-0340, mahjong-44).
+    int heldMatch = -1;
+    for (int i = 0; i < kTiles && heldMatch < 0; ++i)
+        if (i != a && !board.isFree(i) && matches(board.at(i), board.at(a)))
+            heldMatch = i;
+    check(heldMatch >= 0, "mahjong: a fresh heap holds a tile matching the free one");
+    check(heldMatch >= 0 && !board.take(a, heldMatch), "mahjong: a held tile cannot be taken");
     check(!board.take(a, a), "mahjong: nor one tile twice");
     int other = -1;
     for (int i = 0; i < kTiles; ++i)
@@ -2388,6 +2413,7 @@ void mahjongTableGamesEnd()
         fullEnded = fullEnded && r.ended;
         fullDealt = fullDealt && r.dealMoved && r.tilesHeld && r.zeroSum;
         fullHands += r.hands;
+        fullEnded = fullEnded && r.hands >= 16;   // each game alone, not the two summed
     }
     check(fullEnded && fullHands >= 32,
           "mahjong table: a full game of four winds ends, after sixteen hands or more (INV-9)");
@@ -2441,7 +2467,8 @@ void mahjongTableClaimsInOrder()
         // Seat 3 answers first; the order of answering decides nothing.
         h.play({ 3, Action::Win, D(5), 0 });
         h.play({ 2, Action::Win, D(5), 0 });
-        check(h.phase() == mahjong::Phase::Over && h.result().win.winner == 2,
+        check(h.phase() == mahjong::Phase::Over && h.result().win.winner == 2
+                  && h.result().alsoWon.empty(),
               "mahjong table: two wins go to the first seat after the discarder (INV-2)");
     }
 }
@@ -2648,9 +2675,10 @@ void mahjongTableFanList()
                 { B(5), 1 }, { B(6), 1 } }),
         {}, how);
     bool pungItems = false;
-    for (const mahjong::ScoreItem& item : small->second.items)
-        pungItems = pungItems || item.fan == Fan::DragonPung;
-    check(!pungItems && small->second.total == 6,
+    if (small)
+        for (const mahjong::ScoreItem& item : small->second.items)
+            pungItems = pungItems || item.fan == Fan::DragonPung;
+    check(small && !pungItems && small->second.total == 6,
           "mahjong table: Small three dragons includes its dragon pungs: 5 and a concealed hand, 6 (INV-5)");
 
     // The limit: Pure one suit, All pungs and Self-drawn are 11, scored 10.
@@ -2659,9 +2687,10 @@ void mahjongTableFanList()
     const auto capped = mahjong::bestWin(hk(), tiles({ { C(3), 3 }, { C(5), 3 }, { C(7), 3 }, { C(9), 2 } }),
                                          { { SetKind::Pung, C(1), false } }, how);
     int sum = 0;
-    for (const mahjong::ScoreItem& item : capped->second.items)
-        sum += item.value;
-    check(sum == 11 && capped->second.total == 10 && !capped->second.limit,
+    if (capped)
+        for (const mahjong::ScoreItem& item : capped->second.items)
+            sum += item.value;
+    check(capped && sum == 11 && capped->second.total == 10 && !capped->second.limit,
           "mahjong table: a hand of 11 fan is scored 10 (INV-5)");
 }
 
@@ -2861,7 +2890,8 @@ void mahjongTableReplays()
     const std::vector<mahjong::HandRecord> records = g.records();
     const auto back = mahjong::Game::replay(g.ruleSetId(), g.length(), g.firstDealer(), records);
     check(back && back->totals() == g.totals() && back->dealer() == g.dealer()
-              && back->hand()->everyTile() == g.hand()->everyTile() && back->records().size() == records.size(),
+              && back->hand()->everyTile() == g.hand()->everyTile() && back->records().size() == records.size()
+              && back->hand()->moves().size() == g.hand()->moves().size(),
           "mahjong table: a game replays from its seeds and moves to the same table");
     std::vector<mahjong::HandRecord> bad = records;
     for (mahjong::Move& m : bad.back().moves) {
@@ -3046,14 +3076,15 @@ void officialEveryPattern()
           tiles({ { C(1), 2 }, { C(2), 2 }, { C(3), 2 }, { C(7), 2 }, { C(8), 2 }, { C(9), 2 }, { B(5), 2 } }),
           set },
         { "Quadruple chow", Fan::QuadrupleChow, tiles({ { C(2), 4 }, { C(3), 4 }, { B(5), 2 }, { C(4), 4 } }), {},
-          set, tiles({ { C(2), 4 }, { C(3), 4 }, { B(5), 2 }, { C(4), 3 }, { C(5), 1 } }), set },
+          set, tiles({ { C(2), 3 }, { C(3), 3 }, { C(4), 3 }, { B(7), 1 }, { B(8), 1 }, { B(9), 1 }, { B(5), 2 } }), set },
         { "Four shifted pungs", Fan::FourPureShiftedPungs,
           tiles({ { C(2), 3 }, { C(3), 3 }, { C(4), 3 }, { B(9), 2 }, { C(5), 3 } }), {}, set,
           tiles({ { C(2), 3 }, { C(3), 3 }, { C(4), 3 }, { B(9), 2 }, { C(6), 3 } }), set },
         { "Four shifted chows", Fan::FourPureShiftedChows,
           tiles({ { C(1), 1 }, { C(2), 2 }, { C(3), 3 }, { C(4), 3 }, { C(5), 2 }, { B(9), 2 }, { C(6), 1 } }), {},
           set,
-          tiles({ { C(1), 1 }, { C(2), 2 }, { C(3), 3 }, { C(4), 3 }, { C(5), 2 }, { B(9), 2 }, { D(6), 1 } }),
+          tiles({ { C(1), 1 }, { C(2), 2 }, { C(3), 3 }, { C(4), 2 }, { C(5), 1 }, { D(6), 1 }, { D(7), 1 },
+                  { D(8), 1 }, { B(9), 2 } }),
           set },
         { "Three kongs", Fan::ThreeKongs, tiles({ { D(7), 1 }, { D(8), 1 }, { B(5), 2 }, { D(9), 1 } }),
           { { SetKind::Kong, C(2), false }, { SetKind::Kong, B(3), false }, { SetKind::Kong, D(4), false } }, set,
@@ -3065,15 +3096,15 @@ void officialEveryPattern()
         { "Seven pairs", Fan::SevenPairs,
           tiles({ { C(1), 2 }, { C(3), 2 }, { C(5), 2 }, { B(2), 2 }, { B(7), 2 }, { D(4), 2 }, { W(3), 2 } }), {},
           set,
-          tiles({ { C(1), 2 }, { C(3), 2 }, { C(5), 2 }, { B(2), 2 }, { B(7), 2 }, { D(4), 2 }, { W(3), 1 },
-                  { W(4), 1 } }),
+          tiles({ { C(1), 1 }, { C(2), 1 }, { C(3), 1 }, { B(2), 1 }, { B(3), 1 }, { B(4), 1 }, { D(3), 1 },
+                  { D(4), 1 }, { D(5), 1 }, { W(1), 3 }, { Dr(1), 2 } }),
           set },
         { "Greater honours and knitted tiles", Fan::GreaterHonoursKnitted,
           tiles({ { C(1), 1 }, { C(4), 1 }, { C(7), 1 }, { B(2), 1 }, { B(5), 1 }, { B(8), 1 }, { D(3), 1 },
                   { W(1), 1 }, { W(2), 1 }, { W(3), 1 }, { W(4), 1 }, { Dr(1), 1 }, { Dr(2), 1 }, { Dr(3), 1 } }),
           {}, set,
-          tiles({ { C(1), 1 }, { C(4), 1 }, { C(7), 1 }, { B(2), 1 }, { B(5), 1 }, { B(8), 1 }, { D(3), 1 },
-                  { W(1), 1 }, { W(2), 1 }, { W(3), 1 }, { W(4), 1 }, { Dr(1), 1 }, { Dr(2), 1 }, { D(6), 1 } }),
+          tiles({ { C(1), 1 }, { C(2), 1 }, { C(3), 1 }, { B(2), 1 }, { B(3), 1 }, { B(4), 1 }, { D(3), 1 },
+                  { D(4), 1 }, { D(5), 1 }, { W(1), 3 }, { Dr(1), 2 } }),
           set },
         { "All even pungs", Fan::AllEvenPungs,
           tiles({ { C(2), 3 }, { B(4), 3 }, { D(6), 3 }, { B(2), 2 }, { C(8), 3 } }), {}, set,
@@ -3088,7 +3119,7 @@ void officialEveryPattern()
         { "Pure triple chow", Fan::PureTripleChow,
           tiles({ { C(2), 2 }, { C(3), 2 }, { C(4), 2 }, { B(7), 1 }, { B(8), 1 }, { B(9), 1 }, { D(5), 2 } }),
           { { SetKind::Chow, C(2), false } }, set,
-          tiles({ { C(2), 2 }, { C(3), 2 }, { C(4), 1 }, { C(5), 1 }, { B(7), 1 }, { B(8), 1 }, { B(9), 1 },
+          tiles({ { C(2), 1 }, { C(3), 2 }, { C(4), 2 }, { C(5), 1 }, { B(7), 1 }, { B(8), 1 }, { B(9), 1 },
                   { D(5), 2 } }),
           set },
         { "Three shifted pungs", Fan::PureShiftedPungs,
@@ -3156,15 +3187,15 @@ void officialEveryPattern()
           tiles({ { C(1), 1 }, { C(4), 1 }, { C(7), 1 }, { B(2), 1 }, { B(5), 1 }, { B(8), 1 }, { D(3), 1 },
                   { D(6), 1 }, { W(1), 1 }, { W(2), 1 }, { W(3), 1 }, { W(4), 1 }, { Dr(1), 1 }, { Dr(2), 1 } }),
           {}, set,
-          tiles({ { C(1), 1 }, { C(4), 1 }, { C(7), 1 }, { B(2), 1 }, { B(5), 1 }, { B(8), 1 }, { D(3), 1 },
-                  { D(5), 1 }, { W(1), 1 }, { W(2), 1 }, { W(3), 1 }, { W(4), 1 }, { Dr(1), 1 }, { Dr(2), 1 } }),
+          tiles({ { C(1), 1 }, { C(2), 1 }, { C(3), 1 }, { B(2), 1 }, { B(3), 1 }, { B(4), 1 }, { D(3), 1 },
+                  { D(4), 1 }, { D(5), 1 }, { W(1), 3 }, { Dr(1), 2 } }),
           set },
         { "Knitted straight", Fan::KnittedStraight,
           tiles({ { C(1), 1 }, { C(4), 1 }, { C(7), 1 }, { B(2), 1 }, { B(5), 1 }, { B(8), 1 }, { D(3), 1 },
                   { D(6), 1 }, { Dr(1), 3 }, { C(5), 2 }, { D(9), 1 } }),
           {}, set,
-          tiles({ { C(1), 1 }, { C(4), 1 }, { C(7), 1 }, { B(2), 1 }, { B(5), 1 }, { B(8), 1 }, { D(3), 1 },
-                  { D(6), 1 }, { Dr(1), 3 }, { C(5), 2 }, { D(8), 1 } }),
+          tiles({ { C(1), 1 }, { C(2), 1 }, { C(3), 1 }, { B(2), 1 }, { B(3), 1 }, { B(4), 1 }, { D(3), 1 },
+                  { D(4), 1 }, { D(5), 1 }, { Dr(1), 3 }, { C(5), 2 } }),
           set },
         { "Upper four", Fan::UpperFour,
           tiles({ { C(6), 1 }, { C(7), 1 }, { C(8), 1 }, { B(7), 1 }, { B(8), 1 }, { B(9), 1 }, { D(6), 1 },
@@ -3425,7 +3456,12 @@ void officialEveryPattern()
         covered.insert(int(f.fan));
         if (!f.near.empty() || f.nearHow) {
             const auto n = coWin(f.near.empty() ? f.concealed : f.near, f.melds, f.nearHow);
-            if (countOf(n, f.fan) != 0) {
+            // A near miss must itself be a complete hand: scoring nothing on a hand
+            // that is not a win proves nothing about the pattern (GHUB-0340).
+            if (!n.has_value()) {
+                std::printf("      chinese official: %s near miss is not a complete hand\n", f.name);
+                nearAll = false;
+            } else if (countOf(n, f.fan) != 0) {
                 std::printf("      chinese official: %s still scored by its near miss: %s\n", f.name,
                             itemsOf(n).c_str());
                 nearAll = false;
@@ -3526,7 +3562,7 @@ void officialMinimum()
         h.play({ 0, Action::Discard, W(4), 0 });
         passAll(h);
         const auto w = h.winFor(1);
-        check(h.toMove() == 1 && w && w->second.qualifying >= 8 && offers(h, 1, Action::Win),
+        check(h.toMove() == 1 && w && w->second.qualifying == 9 && offers(h, 1, Action::Win),
               "chinese official: the same hand drawn yourself is fully concealed, 9, and may win (INV-6)");
     }
 }
@@ -4024,8 +4060,8 @@ void riichiEveryYaku()
         { Fan::ThirteenOrphans,
           jrWin(tiles({ { C(9), 1 }, { B(1), 1 }, { B(9), 1 }, { D(1), 1 }, { D(9), 1 }, { W(1), 1 }, { W(2), 1 },
                         { W(3), 1 }, { W(4), 1 }, { Dr(1), 1 }, { Dr(2), 1 }, { Dr(3), 1 }, { C(1), 2 } })),
-          jrWin(tiles({ { C(9), 1 }, { B(1), 1 }, { B(9), 1 }, { D(1), 1 }, { D(9), 1 }, { W(1), 1 }, { W(2), 1 },
-                        { W(3), 1 }, { W(4), 1 }, { Dr(1), 1 }, { Dr(2), 1 }, { C(2), 1 }, { C(1), 2 } })),
+          jrWin(tiles({ { C(1), 1 }, { C(2), 1 }, { C(3), 1 }, { B(4), 1 }, { B(5), 1 }, { B(6), 1 }, { D(7), 1 },
+                        { D(8), 1 }, { D(9), 1 }, { C(5), 1 }, { C(6), 1 }, { C(7), 1 }, { W(1), 2 } })),
           std::nullopt },
         { Fan::NineGates,
           jrWin(tiles({ { C(1), 3 }, { C(2), 1 }, { C(3), 1 }, { C(4), 1 }, { C(5), 1 }, { C(6), 1 }, { C(7), 1 },
@@ -4080,12 +4116,23 @@ void riichiEveryYaku()
     };
 
     const std::vector<mahjong::ScoreItem> list = jr().fanList();
-    check(cases.size() == list.size(), "riichi: one fixture for every row of the yaku list (INV-2)");
+    std::set<int> fixtureFans;
+    std::set<int> listedFans;
+    for (const Case& c : cases)
+        fixtureFans.insert(int(c.fan));
+    for (const mahjong::ScoreItem& i : list)
+        listedFans.insert(int(i.fan));
+    check(cases.size() == list.size() && fixtureFans == listedFans,
+          "riichi: one fixture for every row of the yaku list (INV-2)");
     for (const Case& c : cases) {
         const auto row = std::find_if(list.begin(), list.end(), [&c](const mahjong::ScoreItem& i) { return i.fan == c.fan; });
         const int concealedValue = row == list.end() ? -1 : row->value;
         const int openValue = RiichiRules::openValue(c.fan);
-        bool ok = valueIn(c.hit, c.fan) == concealedValue && countOf(c.miss, c.fan) == 0;
+        // Seven different pairs is the one fixture whose near miss is deliberately
+        // not a win: a four of a kind is not two pairs, so there is no hand to score.
+        const bool missMayBeNoWin = c.fan == Fan::SevenDifferentPairs;
+        bool ok = (c.miss.has_value() || missMayBeNoWin) && valueIn(c.hit, c.fan) == concealedValue
+            && countOf(c.miss, c.fan) == 0;
         if (c.withAClaim)
             ok = ok && (openValue == 0 ? countOf(*c.withAClaim, c.fan) == 0 : valueIn(*c.withAClaim, c.fan) == openValue);
         const std::string what = "riichi: yaku " + std::to_string(int(c.fan)) + " scores on its hand, not on a near "
@@ -4632,7 +4679,8 @@ void riichiDrawnHand()
           "riichi: two ready seats take 1,500 each (INV-12)");
     check(three.payments == std::array<int, 4> { 1000, 1000, 1000, -3000 },
           "riichi: three ready seats take 1,000 each (INV-12)");
-    check(none.payments == std::array<int, 4> {} && all.payments == std::array<int, 4> {},
+    check(none.drawn && all.drawn && none.payments == std::array<int, 4> {}
+              && all.payments == std::array<int, 4> {},
           "riichi: with none or all ready, nothing moves (INV-12)");
     mahjong::HandEnd end;
     end.drawn = true;
@@ -5632,9 +5680,31 @@ void freecellPlaysOutWithoutLosingACard()
             const int to = int(rng() % FC::kColumns);
             int limit = 0;
             bool placed = false;
-            if (to != from)
+            // The limit worked out here from the cells and columns, not read back
+            // from maxMoveSize: the table reports its own number as the limit, so
+            // comparing the two proved nothing about the number (GHUB-0335).
+            int expected = 0;
+            if (to != from) {
+                int freeCells = 0;
+                for (const std::vector<Card>& cell : table.cells())
+                    freeCells += cell.empty() ? 1 : 0;
+                int emptyColumns = 0;
+                for (int c = 0; c < FC::kColumns; ++c)
+                    emptyColumns += (c != from && table.columns()[std::size_t(c)].empty()) ? 1 : 0;
+                if (table.columns()[std::size_t(to)].empty() && emptyColumns > 0)
+                    --emptyColumns;
+                expected = (freeCells + 1) << emptyColumns;
+                // The table's own figure against the one worked out here, on every
+                // attempt, not only on a refusal for length: a number that is off
+                // by one only shows as a refusal when a run of exactly that size is
+                // tried, which random play rarely does.
+                if (table.maxMoveSize(table.columns()[std::size_t(to)].empty()) != expected)
+                    runLimitRespected = false;
                 placed = table.dropOnColumn(run, to, &limit);
-            if (!placed && limit > 0 && int(run.size()) <= limit)
+            }
+            if (!placed && limit > 0 && (limit != expected || int(run.size()) <= expected))
+                runLimitRespected = false;
+            if (placed && int(run.size()) > expected)
                 runLimitRespected = false;
             if (!placed && run.size() == 1)
                 placed = table.dropOnCell(run, int(rng() % FC::kCells));
@@ -7586,17 +7656,21 @@ void canastaWildCardRules()
     check(e.meldCards({ cd(Suit::Spades, kAce), cd(Suit::Hearts, kAce), cd(Suit::Clubs, kAce),
                         cd(Suit::Diamonds, kAce) }),
           "canasta: four aces are 80, enough to open on 50");
-    check(e.team(1).meldOfRank(kAce)->size() == 4, "canasta: the meld holds four");
+    // meldOfRank is null when the meld never went down: read it through a guard so
+    // a broken meldCards prints a FAIL rather than crashing the binary (GHUB-0339).
+    const auto aceMeld = [&e]() { return e.team(1).meldOfRank(kAce); };
+    check(aceMeld() != nullptr && aceMeld()->size() == 4, "canasta: the meld holds four");
 
     check(e.meldCards({ cd(Suit::Spades, 2) }, kAce),
           "canasta: a wild card joins a meld when you say which one");
-    check(e.team(1).meldOfRank(kAce)->size() == 5 && e.team(1).meldOfRank(kAce)->wilds() == 1,
+    check(aceMeld() != nullptr && aceMeld()->size() == 5 && aceMeld()->wilds() == 1,
           "canasta: the wild card landed on the aces");
 
     check(e.meldCards({ joker(true), cd(Suit::Hearts, 2) }, kAce),
           "canasta: two more wilds bring it to seven");
-    check(e.team(1).meldOfRank(kAce)->isCanasta(e.rules()), "canasta: seven cards is a canasta");
-    check(!e.team(1).meldOfRank(kAce)->isNatural(e.rules()),
+    check(aceMeld() != nullptr && aceMeld()->isCanasta(e.rules()),
+          "canasta: seven cards is a canasta");
+    check(aceMeld() != nullptr && !aceMeld()->isNatural(e.rules()),
           "canasta: with three wilds in it, a mixed one");
 
     check(!e.canMeldCards({ cd(Suit::Clubs, 2) }, kAce),
@@ -9089,7 +9163,7 @@ void canastaWildsAcrossRanks()
         && tens->size() == 3 && jacks->wilds() == 1 && tens->wilds() == 1;
     check(split, "canasta: one wild each, rather than both on one meld");
     check(e.team(1).opened, "canasta: which is what opens the side");
-    check(jacks->value(r) + tens->value(r) == 110, "canasta: worth the 110 it looks worth");
+    check(split && jacks->value(r) + tens->value(r) == 110, "canasta: worth the 110 it looks worth");
 
     // The rule that a meld keeps more real cards than wild ones still binds:
     // two naturals cannot take two wilds however they are spread.
@@ -9179,7 +9253,8 @@ void canastaClosedCanasta()
 
         e.drawFromStock();
         check(e.meldCards(seven), "canasta: seven aces make a canasta in one go");
-        check(e.team(1).meldOfRank(kAce)->isCanasta(r), "canasta: and it is a canasta");
+        check(e.team(1).meldOfRank(kAce) != nullptr && e.team(1).meldOfRank(kAce)->isCanasta(r),
+              "canasta: and it is a canasta");
         e.discard(cd(Suit::Spades, kQueen));
 
         // Seat 2 throws the ace onto the pile.
@@ -9202,6 +9277,7 @@ void canastaClosedCanasta()
               safe ? "canasta: your own side still adds to that canasta"
                    : "canasta: a canasta takes another card in the classic game");
         check(e.meldCards({ cd(Suit::Spades, kAce) }, kAce)
+                  && e.team(1).meldOfRank(kAce) != nullptr
                   && e.team(1).meldOfRank(kAce)->size() == 8,
               "canasta: and the canasta grows to eight");
     }
