@@ -10681,7 +10681,7 @@ type. The review reports stay on the reviewing machine.
   Source: full-review-2026-12-04.
   Lanes: the full-scene season overlay is composited on one thread after the bands, every frame (twice during a change) — src/runner/laneview.cpp:687 - runners-holdline-26 (MEDIUM, measure) Side-on and Lanes views are not marked opaque, so the parent background may be refilled under them.
 
-- 📋 [GHUB-0346] **Board games: 6 speed checks from the December review.**
+- ✅ [GHUB-0346] **Board games: 6 speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - boards-22 (MEDIUM) Reversi and Draughts search every root move with
@@ -10698,11 +10698,15 @@ type. The review reports stay on the reviewing machine.
   - boards-29 (LOW) DraughtsBoard heap copy also happens per jump step
   in collectJumps and per child in negamax —
   src/draughts/draughtsboard.cpp:123
+  2026-12-07 (Fixes 10 run B): 2c45d01. boards-22..25 and -29 fixed
+  (Reversi Hard 9.5 s -> 3.4 s, Draughts Hard 1.88 s -> 0.37 s), play
+  unchanged per boardEnginesPlayTheRecordedGames; boards-20 dismissed
+  (fixed node budget, timings within noise).
   **Layman:** 6 speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0347] **Ruin Runner and Hold the Line: 2 memory and CPU checks from the December review.**
+- ✅ [GHUB-0347] **Ruin Runner and Hold the Line: 2 memory and CPU checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - runners-holdline-19 (MEDIUM) Season dressing tasks are never
@@ -10711,11 +10715,14 @@ type. The review reports stay on the reviewing machine.
   - runners-holdline-28 (MEDIUM) Lanes backdrop is painted, recoloured
   for three seasons and kept four times at full window size, but only
   the margins ever show — src/runner/laneview.cpp:538
+  2026-12-07 (Fixes 10 run B): 54fd2b1: runners-holdline-28 fixed (kept
+  copies 132.7 MB -> 2.0 MB at 4K); runners-holdline-19 dismissed (no
+  task overtaken in 10 resizes).
   **Layman:** 2 memory and CPU checks from the December review.
   Kind: optimize.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0348] **Mahjong: 2 speed checks from the December review.**
+- 🚫 [GHUB-0348] **Mahjong: 2 speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - mahjong-11 (LOW) setsComplete collects every reading only to test
@@ -10723,30 +10730,37 @@ type. The review reports stay on the reviewing machine.
   - mahjong-15 (LOW) isFree rebuilds the 144-slot occupancy array on
   every call, making freePairs 144 squared —
   src/mahjong/mahjongboard.cpp:140
+  2026-12-07 (Fixes 10 run B): dismissed on the numbers: freePairs
+  4.4-5.1 us and setsComplete about 5 us per call; the faster versions
+  saved 2 us.
   **Layman:** 2 speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0349] **Puzzle and arcade games: 1 speed checks from the December review.**
+- 🚫 [GHUB-0349] **Puzzle and arcade games: 1 speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - puzzles-arcade-15 (LOW) Pinball sends the status sentence to the hub
   every frame with no change check — src/pinball/pinballview.cpp:188
+  2026-12-07 (Fixes 10 run B): dismissed on the numbers: about 60 status
+  updates a second at 0.61 us each.
   **Layman:** 1 speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0350] **Score book: 1 memory and CPU checks from the December review.**
+- ✅ [GHUB-0350] **Score book: 1 memory and CPU checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - scorepad-16 (LOW) save() also pushes to the table, so tapping A+ or
   A- re-sends the unchanged book to every watcher —
   scorepad/index.html:923
+  2026-12-07 (Fixes 10 run B): 7fc9a52: text size stays on the phone,
+  not sent to the table; service-worker cache v6.
   **Layman:** 1 memory and CPU checks from the December review.
   Kind: optimize.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0351] **Mahjong: Under Riichi each paint calls legalMoves(0) many times (layout rebuilds buttons() ~100x per frame), each running waitingTiles per held tile.**
+- ✅ [GHUB-0351] **Mahjong: Under Riichi each paint calls legalMoves(0) many times (layout rebuilds buttons() ~100x per frame), each running waitingTiles per held tile.**
   Review: Codebase. Severity HIGH, to be measured before fixing. Full
   review 2026-12-04, ledger row mahjong-07.
   Where: src/mahjong/mahjongtable.cpp:361,
@@ -10760,11 +10774,14 @@ type. The review reports stay on the reviewing machine.
   paint (fails before at >1).
   2026-12-05 triage, moved to planned: cause visible in code. Proof: a
   legalMoves-per-paint counter, red above 1; bench before and after.
+  2026-12-07 (Fixes 10 run B): da37a42: moves worked out once per state
+  (179 calls per paint -> 0); red then green in
+  mahjongKeptTurnMovesAreFresh.
   **Layman:** Under Riichi each paint calls legalMoves(0) many times (layout rebuilds buttons() ~100x per frame), each running waitingTiles per held tile.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0352] **Solitaire games: Face cache byte limit (64 MiB) may be below one pack at 4K, so normal play could empty the whole cache each frame.**
+- ✅ [GHUB-0352] **Solitaire games: Face cache byte limit (64 MiB) may be below one pack at 4K, so normal play could empty the whole cache each frame.**
   Review: Codebase. Severity HIGH, to be measured before fixing. Full
   review 2026-12-04, ledger row solitaire-12.
   Where: src/cards/cardart.cpp:549, src/cards/cardart.cpp:666-667,
@@ -10777,6 +10794,9 @@ type. The review reports stay on the reviewing machine.
   Klondike position; red = counter >0 per steady-state frame, green = 0.
   2026-12-05 triage, moved to planned: eviction counter in --bench at
   3840x2160, red above 0 per steady frame.
+  2026-12-07 (Fixes 10 run B): bc7f628: cache holds two packs at the
+  drawn size, 256 MiB ceiling; red then green in
+  cardCachesHoldAPackAt4K.
   **Layman:** Face cache byte limit (64 MiB) may be below one pack at 4K, so normal play could empty the whole cache each frame.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -11014,7 +11034,7 @@ type. The review reports stay on the reviewing machine.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0175] **DraughtsBoard copies a heap allocation per search node where Reversi copies a std::array.**
+- ✅ [GHUB-0175] **DraughtsBoard copies a heap allocation per search node where Reversi copies a std::array.**
   Split out of GHUB-0160, whose other entries are all closed. It is the one
   that is not a defect: nothing is wrong on screen, and no measurement says
   the search is slow.
@@ -11040,6 +11060,8 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: measure first with boards-26/29:
   draughts Hard timing and a massif allocation count; the 32-square size
   check must stay.
+  2026-12-07 (Fixes 10 run B): 2c45d01 (boards-29): Draughts heap
+  allocations 25.7 M -> 3.4 M per Hard game.
   **Layman:** The draughts computer may be doing avoidable work while it thinks. Nobody has measured whether it is slow enough to notice.
   Kind: perf.
   Source: in-session-2026-09-03, split out of GHUB-0160.
