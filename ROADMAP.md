@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=405 -->
+<!-- ants-roadmap-id-high-water: GHUB=406 -->
 
 # Games Hub — Roadmap
 
@@ -9903,7 +9903,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 7 — Ruin Runner and Hold the Line
 
-- 📋 [GHUB-0317] **Ruin Runner and Hold the Line: Ruin Runner Lanes start card covers the second line of the score plate ("0 m 0 coins").**
+- ✅ [GHUB-0317] **Ruin Runner and Hold the Line: Ruin Runner Lanes start card covers the second line of the score plate ("0 m 0 coins").**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   runners-holdline-02.
   Where: src/runner/laneview.cpp:1564, src/runner/laneview.cpp:1468,
@@ -9916,11 +9916,13 @@ type. The review reports stay on the reviewing machine.
   Test: No red run as a unit test today: needs a small accessor for the
   panel and plaque rectangles. With it, a uitest at 1400x800, normal and
   legible, asserts they do not intersect; fails now.
+  Shipped 2026-12-07 in ae20c1c (runners-holdline-02). Red then green:
+  uitest laneStartCardClearsTheScorePlate, normal and large play.
   **Layman:** Ruin Runner Lanes start card covers the second line of the score plate ("0 m 0 coins").
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0318] **Ruin Runner and Hold the Line: Falling into a pit costs a heart even during the safe moment after a hit.**
+- ✅ [GHUB-0318] **Ruin Runner and Hold the Line: Falling into a pit costs a heart even during the safe moment after a hit.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   runners-holdline-03.
   Where: src/runner/lanecourse.cpp:226, src/runner/lanecourse.h:56,
@@ -9933,11 +9935,13 @@ type. The review reports stay on the reviewing machine.
   lane within kHurtSeconds; assert hearts() drops once, not twice. Needs
   a seam to lay a chosen obstacle row (none today), so state "no red run
   until the seam exists".
+  Shipped 2026-12-07 in be34d36 (runners-holdline-03). Red then green:
+  selftest laneSafeMomentCoversPits.
   **Layman:** Falling into a pit costs a heart even during the safe moment after a hit.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0319] **Ruin Runner and Hold the Line: Coin pop-ups ("+5") are painted into the capped scene picture, not at the window's own sharpness.**
+- ✅ [GHUB-0319] **Ruin Runner and Hold the Line: Coin pop-ups ("+5") are painted into the capped scene picture, not at the window's own sharpness.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   runners-holdline-04.
   Where: src/runner/laneview.cpp:1366, src/runner/laneview.cpp:683.
@@ -9946,11 +9950,13 @@ type. The review reports stay on the reviewing machine.
   Runner does). Particles stay in the scene.
   Test: No red run: sharpness is visual. A shot at 3840x2160 compared
   before and after shows the glyph edges.
+  Shipped 2026-12-07 in 961c9b7 (runners-holdline-04). No red run:
+  sharpness is visual and a shot holds no pop-up in the air.
   **Layman:** Coin pop-ups ("+5") are painted into the capped scene picture, not at the window's own sharpness.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0320] **Ruin Runner and Hold the Line: 6 small bugs from the December review.**
+- ✅ [GHUB-0320] **Ruin Runner and Hold the Line: 6 small bugs from the December review.**
   Review: Codebase / Debt. Full review 2026-12-04 (tag
   review-full-2026-12-04). One line per finding: ledger row, severity,
   problem, where.
@@ -9971,15 +9977,22 @@ type. The review reports stay on the reviewing machine.
   - runners-holdline-20 (LOW) QImage::scanLine called from several
   threads runs QImage::detach() concurrently (detach_no race) in
   Biomes::colour — src/runner/biomes.cpp:216
+  Shipped 2026-12-07 in cecefab. Red then green: -06
+  bestScoreFollowsTheTable, -08 holdLineBannerStaysOffThePause, -09
+  holdLineShotCannotSkipAThinShelter, -18 pitScenerySitsStill. No red
+  run: -10 (needs a recreated native window), -20 (a race TSan cannot
+  show here).
   **Layman:** 6 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0321] **Ruin Runner and Hold the Line: 1 tool-found defects from the December review.**
+- ✅ [GHUB-0321] **Ruin Runner and Hold the Line: 1 tool-found defects from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - runners-holdline-12 (LOW) FramePacer derives QObject without
   Q_OBJECT (clazy missing-qobject-macro) — src/runner/framepacer.h:22
+  Shipped 2026-12-07 in d004217 (runners-holdline-12): Q_OBJECT added;
+  clazy is the check.
   **Layman:** 1 tool-found defects from the December review.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
@@ -10003,7 +10016,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0323] **Ruin Runner and Hold the Line: 6 possible small bugs from the December review.**
+- ✅ [GHUB-0323] **Ruin Runner and Hold the Line: 6 possible small bugs from the December review.**
   Review: Codebase / Debt. Full review 2026-12-04 (tag
   review-full-2026-12-04); each to be measured or decided before fixing.
   One line per finding: ledger row, severity, problem, where.
@@ -10026,7 +10039,27 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: runners-holdline-11 and -49
   (advance(0.007)x200 equals advance(1.4); a missed bomb's y stays in
   range). -05, -50, -51 need the owner's intent; -07 waits on GHUB-0174.
+  Shipped 2026-12-07 in cecefab. -11 red then green:
+  coresStepInWholeSlices. -49 red then green:
+  holdLineBombBurstsAtTheGround. -05, -50, -51 moved to GHUB-0406; -07
+  noted on GHUB-0174; all the owner's.
   **Layman:** 6 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0406] **Ruin Runner Lanes: three findings that need the owner's intent.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  - runners-holdline-05 (LOW, measure) Lane signs (down arrow, red
+  cross) are also painted into the capped scene, so they are soft at 4K
+  — src/runner/laneview.cpp:689
+  - runners-holdline-50 (LOW, measure) Possibly two leaf layers in Lanes
+  in autumn — src/runner/laneview.cpp:1317
+  - runners-holdline-51 (LOW, measure) Lanes obstacle kinds first appear
+  up to ~80 m later than lanecourse.h says —
+  src/runner/lanecourse.cpp:346
+  Moved out of GHUB-0323 when its planned part shipped: the 2026-12-05
+  triage said these need the owner's intent.
+  **Layman:** Three small Lanes details where the intended look or pacing is yours to say.
   Kind: fix.
   Source: full-review-2026-12-04.
 
@@ -13639,6 +13672,11 @@ open.
   is read-modify-write on a cached QSettings with no refresh, so a
   second copy can lose a best score; views also keep a stale table after
   Scores::clear), filed inside GHUB-0291. Work them together.
+  Also holds runners-holdline-07 (full review 2026-12-04, LOW): the
+  runner best-score table is read, changed and written back without a
+  lock, so two running copies can lose a score —
+  src/runner/runnerview.cpp:204. Moved here from GHUB-0323 per the
+  2026-12-05 triage ("waits on GHUB-0174").
   **Layman:** Clicking the launcher twice gives you two Games windows instead of bringing the one you have to the front.
   Kind: feature.
   Source: in-session-2026-09-03, split out of GHUB-0067.
