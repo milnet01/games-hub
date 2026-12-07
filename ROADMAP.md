@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=401 -->
+<!-- ants-roadmap-id-high-water: GHUB=402 -->
 
 # Games Hub — Roadmap
 
@@ -9710,7 +9710,7 @@ type. The review reports stay on the reviewing machine.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0311] **Puzzle and arcade games: 5 possible small bugs from the December review.**
+- ✅ [GHUB-0311] **Puzzle and arcade games: 5 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -9732,7 +9732,24 @@ type. The review reports stay on the reviewing machine.
   (v1 restore keeps the cursor in bounds; layer-hash pin; Hard clue
   histogram; 4K shot of a 131072 tile). -03 (Snake full board) stays the
   owner's.
+  Shipped 2026-12-07 in 1c56571 (puzzles-arcade-11), 92bafa1 (-13)
+  and de45278 (-10). Red then green: selftest
+  twistyLayerOrderIsPinned, uitests twenty48EveryTileNumberFits and
+  minesweeperV1RestoreKeepsTheCursorOnTheField. -12 dismissed: 1000
+  seeded Hard puzzles gave 966 at 26 clues, 30 at 27, 4 at 28.
+  -03 moved to its own considered item, the owner's.
   **Layman:** 5 possible small bugs from the December review.
+  Kind: fix.
+  Source: full-review-2026-12-04.
+
+- 💭 [GHUB-0402] **Snake: what happens when the snake fills the whole board.**
+  Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
+  - puzzles-arcade-03 (LOW) Snake: full-board comment is false and play
+  continues then dies on the stale food square —
+  src/snake/snakeboard.cpp:103
+  Moved out of GHUB-0311 when that shipped: the 2026-12-05 triage left
+  this finding the owner's to decide.
+  **Layman:** A rare end to a perfect Snake game that may need a rule decision.
   Kind: fix.
   Source: full-review-2026-12-04.
 
