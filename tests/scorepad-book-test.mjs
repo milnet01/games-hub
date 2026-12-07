@@ -283,5 +283,19 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   check(d.view === "game" && d.S.hands.length === 0, "and yes files the game and goes to the new one");
 }
 
+// ---- GHUB-0350: A+ and A- change this phone's text size and nothing else.
+// They called save(), which also pushes the book, so each tap re-sent the
+// unchanged book to every phone watching the table.
+{
+  let pushes = 0;
+  const p = page(["saveLocal", "save", "setScale"],
+                 { pushBook: () => { pushes++; }, room: { code: "BCDF", scorer: true } });
+  attempt(() => p.setScale(1.15));
+  check(p.get("scale") === 1.15 && p.localStorage.getItem(p.get("KEY") + "-scale") === "1.15"
+          && p.rendered === 1,
+        "a text size change is kept on this phone and shown");
+  check(p.get("scale") === 1.15 && pushes === 0, "and is not sent to the table");
+}
+
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");
 process.exit(failed ? 1 : 0);

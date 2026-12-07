@@ -214,6 +214,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   ever show. Only the edges are painted now, which also makes the first
   picture after a change of window size about three times quicker.
 
+- **Score book: A+ and A- no longer send the book to the table** (GHUB-0350)
+  Changing the text size on the scorer's phone sent the whole, unchanged
+  book to every phone watching. The size is now kept on that phone only.
+
 - **Score book: four small fixes**
   Four of the five findings in GHUB-0329; one is still open. The score book no longer clears other websites' saved files when it
   updates. Two phones with storage blocked are no longer mistaken for one

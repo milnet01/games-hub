@@ -1036,8 +1036,16 @@ function openHand(index) {
 }
 
 /* ------------------------------------------------------------------- boot */
-document.getElementById("bigger").onclick = () => { scale = Math.min(2.2, scale + 0.15); save(); render(); };
-document.getElementById("smaller").onclick = () => { scale = Math.max(0.8, scale - 0.15); save(); render(); };
+// The text size is this phone's alone, so it is stored here and never sent:
+// save() also pushes the book, and each tap of A+ re-sent it to every phone
+// watching the table (GHUB-0350).
+function setScale(next) {
+  scale = next;
+  try { localStorage.setItem(KEY + "-scale", String(scale)); } catch (e) { storageBroken = true; }
+  render();
+}
+document.getElementById("bigger").onclick = () => setScale(Math.min(2.2, scale + 0.15));
+document.getElementById("smaller").onclick = () => setScale(Math.max(0.8, scale - 0.15));
 load();
 render();
 if (room) connect().then((ok) => { if (ok) listen(); render(); });
