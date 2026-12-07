@@ -55,6 +55,7 @@
 #include <functional>
 #include <random>
 #include <set>
+#include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11159,6 +11160,62 @@ void twistyShapesAreCutRight()
 // The owner's rule: every scramble must be solvable. A scramble is real turns
 // from solved, so playing them back in reverse must solve it -- checked on
 // many seeds for every shape, since this is the property the game rests on.
+// A fingerprint of one shape's layers: each layer's axis, turn order and
+// bounds, and the axes themselves, rounded to 1e-4 so it reads the same on
+// every compiler. FNV-1a over that text.
+std::uint64_t twistyLayerHash(const twisty::Puzzle& p)
+{
+    std::string text;
+    char buf[96];
+    const auto bound = [&buf](double v) -> std::string {
+        if (std::isinf(v))
+            return v < 0 ? "-inf" : "inf";
+        std::snprintf(buf, sizeof buf, "%lld", static_cast<long long>(std::llround(v * 1e4)));
+        return buf;
+    };
+    for (const twisty::Vec3& a : p.axes()) {
+        std::snprintf(buf, sizeof buf, "a%lld,%lld,%lld;", static_cast<long long>(std::llround(a.x * 1e4)),
+                      static_cast<long long>(std::llround(a.y * 1e4)), static_cast<long long>(std::llround(a.z * 1e4)));
+        text += buf;
+    }
+    for (const twisty::Layer& l : p.layers()) {
+        std::snprintf(buf, sizeof buf, "l%d,%d,", l.axis, l.order);
+        text += buf;
+        text += bound(l.lo);
+        text += ',';
+        text += bound(l.hi);
+        text += ';';
+    }
+    std::uint64_t h = 1469598103934665603ull;
+    for (const char c : text) {
+        h ^= static_cast<unsigned char>(c);
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+// GHUB-0311 (puzzles-arcade-11). A Twisty save names its shape by number and
+// each turn by layer index, so the Shape enum's order and the order build()
+// lays the layers down in ARE the save format. Reordering either replays a
+// save as a different position, and nothing else would notice: the saves
+// corpus holds one shape. These are the fingerprints of today's order.
+void twistyLayerOrderIsPinned()
+{
+    const std::uint64_t expected[twisty::kShapeCount] = {
+        0xc1bc7fb3ea960697ull, 0x9f2a48132002c6f9ull, 0x72ad7e1521b6667full,
+        0x2651f1f5b44835ffull, 0xcfd13064c90598e7ull, 0x2fbcc5c469635763ull,
+    };
+    for (int s = 0; s < twisty::kShapeCount; ++s) {
+        const auto shape = twisty::Shape(s);
+        const std::uint64_t got = twistyLayerHash(twisty::Puzzle(shape));
+        if (got != expected[s])
+            std::printf("      %s: layer fingerprint 0x%016llx\n", twistyName(shape),
+                        static_cast<unsigned long long>(got));
+        check(got == expected[s],
+              twistyWhat(shape, "its layers are built in the order its saves were written in").c_str());
+    }
+}
+
 void twistyEveryScrambleSolves()
 {
     for (int s = 0; s < twisty::kShapeCount; ++s) {
@@ -11608,6 +11665,7 @@ int main()
     section("Twisty Cube");
     twistyShapesAreCutRight();
     twistyEveryScrambleSolves();
+    twistyLayerOrderIsPinned();
     twistyScrambleFollowsTheSeed();
     twistyUndoAndRefusal();
     twistySavesReplayAndRefuse();

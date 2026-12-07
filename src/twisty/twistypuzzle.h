@@ -42,6 +42,10 @@ struct Vec3 {
 // seen from the axis tip looking back at the centre (the right-hand rule).
 Vec3 rotate(const Vec3& p, const Vec3& axis, double angle);
 
+// A save names its shape by this number and each turn by its layer's index in
+// build(), so this order and build()'s layer order ARE the save format: a new
+// shape goes at the END, and build() never reorders a shape's layers.
+// twistyLayerOrderIsPinned() in the self-test holds the layer order.
 enum class Shape : int {
     Cube2,
     Cube3,
@@ -51,6 +55,10 @@ enum class Shape : int {
     Dodecahedron, // twelve faces; never the trademarked name
 };
 constexpr int kShapeCount = 6;
+static_assert(int(Shape::Cube2) == 0 && int(Shape::Cube3) == 1 && int(Shape::Cube4) == 2
+                  && int(Shape::Cube5) == 3 && int(Shape::Pyramid) == 4
+                  && int(Shape::Dodecahedron) == 5 && kShapeCount == 6,
+              "saves store the shape as this number");
 
 struct Sticker {
     std::vector<Vec3> corners; // convex, anticlockwise seen from outside
