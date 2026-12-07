@@ -212,6 +212,23 @@ private:
     int onView(Face tile) const;
     std::vector<Move> turnMoves(int seat) const;
 
+    // turnMoves() for the seat to move, worked out once per state: the table
+    // asks legalMoves(0) well over a hundred times a paint, and under Riichi
+    // each asked waitingTiles of every tile held (GHUB-0351). Only play()
+    // changes the state, and it forgets this. A copy starts empty, so a copied
+    // hand never trusts another's list. Not for two threads reading one hand.
+    struct TurnMoves {
+        std::optional<std::vector<Move>> moves;
+        TurnMoves() = default;
+        TurnMoves(const TurnMoves&) { }
+        TurnMoves& operator=(const TurnMoves&)
+        {
+            moves.reset();
+            return *this;
+        }
+    };
+    mutable TurnMoves m_turnMoves;
+
     const RuleSet* m_rules = nullptr;
     TableRules m_table;
     HandStart m_start;

@@ -581,6 +581,9 @@ struct BenchTwisty : TwistyView {
     using TwistyView::clockRegion;
 };
 
+QByteArray mahjongSaveWhere(const std::function<bool(const mahjong::Hand&)>& stop,
+                            mahjong::RuleSetId rules);
+
 // ---- frameCost4K (GHUB-0345) ----
 //
 // The owner plays at 3840x2160, where a frame costs by the pixel. Every game
@@ -700,6 +703,26 @@ void frameCost4K()
                     double(clock.nsecsElapsed()) / 1.0e6 / frames);
     }
     { MahjongTableView v; feltRow("mahjong table", v); }
+    {
+        // Your own turn under Riichi with riichi on offer: the dearest
+        // state for the buttons, since offering riichi asks, for each tile
+        // held, which tiles would then complete the hand (GHUB-0351).
+        const QByteArray riichiTurn = mahjongSaveWhere(
+            [](const mahjong::Hand& h) {
+                if (h.phase() != mahjong::Phase::Turn || h.toMove() != 0 || h.riichi(0))
+                    return false;
+                for (const mahjong::Move& m : h.legalMoves(0))
+                    if (m.action == mahjong::Action::Riichi)
+                        return true;
+                return false;
+            },
+            mahjong::RuleSetId::JapaneseRiichi);
+        MahjongTableView v;
+        if (!riichiTurn.isEmpty() && v.restoreState(riichiTurn))
+            feltRow("mahjong table, riichi offered", v);
+        else
+            std::printf("        mahjong table, riichi offered  (no such position found)\n");
+    }
     { PinballView v; row("pinball", v); }
     {
         HoldLineView v;

@@ -197,6 +197,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   choose a move, and Draughts' about a fifth. It plays exactly the same
   moves as before.
 
+- **Mahjong: the table no longer slows on your turn under Riichi** (GHUB-0351)
+  When riichi was on offer, each picture of the table worked out your
+  possible moves well over a hundred times, which at 4K cost about a third
+  of the frame. It now works them out once per move.
+
 - **Score book: four small fixes**
   Four of the five findings in GHUB-0329; one is still open. The score book no longer clears other websites' saved files when it
   updates. Two phones with storage blocked are no longer mistaken for one

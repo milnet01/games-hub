@@ -371,7 +371,12 @@ std::vector<Move> Hand::legalMoves(int seat) const
     if (seat < 0 || seat >= kSeats)
         return {};
     switch (m_phase) {
-    case Phase::Turn: return seat == m_turn ? turnMoves(seat) : std::vector<Move> {};
+    case Phase::Turn:
+        if (seat != m_turn)
+            return {};
+        if (!m_turnMoves.moves)
+            m_turnMoves.moves = turnMoves(seat);
+        return *m_turnMoves.moves;
     case Phase::Claims:
     case Phase::Robbing:
         return m_answers[std::size_t(seat)] ? std::vector<Move> {} : m_options[std::size_t(seat)];
@@ -389,6 +394,12 @@ bool Hand::play(const Move& move)
     const std::vector<Move> legal = legalMoves(move.seat);
     if (std::find(legal.begin(), legal.end(), move) == legal.end())
         return false;
+    // The state changes from here, so the turn's moves are worked out afresh,
+    // whichever way this returns.
+    struct Forget {
+        TurnMoves& cache;
+        ~Forget() { cache.moves.reset(); }
+    } forget { m_turnMoves };
     m_moves.push_back(move);
     const int who = move.seat;
     const auto at = std::size_t(who);

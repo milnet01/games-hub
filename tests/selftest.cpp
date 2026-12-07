@@ -2569,6 +2569,43 @@ void mahjongTableGamesEnd()
     check(fullDealt, "mahjong table: and the wind moves on every fourth pass of the deal (INV-9)");
 }
 
+// A hand keeps the seat to move's legal moves once worked out, since the table
+// reads them well over a hundred times a paint (GHUB-0351). What it keeps must
+// always be what working them out afresh gives. A copy of a hand keeps
+// nothing, so a copy taken at each step is the fresh answer to hold it to.
+// Riichi, because that is where the turn's list is dearest and offers riichi.
+void mahjongKeptTurnMovesAreFresh()
+{
+    bool same = true;
+    int turns = 0;
+    bool offeredRiichi = false;
+    for (std::uint32_t seed = 1; seed <= 3; ++seed) {
+        mahjong::Game g(mahjong::RuleSetId::JapaneseRiichi, mahjong::Length::FullGame);
+        for (int hand = 0; hand < 3 && !g.over(); ++hand) {
+            g.startHand(seed * 100u + std::uint32_t(hand));
+            for (int step = 0; step < 2000 && g.handInPlay(); ++step) {
+                const mahjong::Hand& h = *g.hand();
+                for (int s = 0; s < mahjong::kSeats; ++s) {
+                    const std::vector<mahjong::Move> first = h.legalMoves(s);
+                    const mahjong::Hand fresh = h;
+                    if (first != fresh.legalMoves(s) || h.legalMoves(s) != fresh.legalMoves(s))
+                        same = false;
+                }
+                if (h.phase() == mahjong::Phase::Turn) {
+                    ++turns;
+                    for (const mahjong::Move& m : h.legalMoves(h.toMove()))
+                        offeredRiichi = offeredRiichi || m.action == mahjong::Action::Riichi;
+                }
+                const int seat = h.phase() == mahjong::Phase::Turn ? h.toMove() : h.waitingOn().front();
+                g.play(mahjong::chooseMove(h, seat));
+            }
+        }
+    }
+    std::printf("      mahjong: kept moves checked on %d turns\n", turns);
+    check(same && turns > 100 && offeredRiichi,
+          "mahjong table: the legal moves a hand keeps are the ones worked out afresh, every step");
+}
+
 // INV-2: Win, then Kong or Pung, then Chow; two wins go to the first seat
 // after the discarder.
 void mahjongTableClaimsInOrder()
@@ -12046,6 +12083,7 @@ int main()
     mahjongTableDrawnHand();
     mahjongTableReplays();
     mahjongTableGamesEnd();
+    mahjongKeptTurnMovesAreFresh();
 
     officialFanList();
     officialEveryPattern();
