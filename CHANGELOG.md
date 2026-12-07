@@ -184,6 +184,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Score book: joining a shared game no longer wipes this phone's own book** (GHUB-0324)
+  Joining another phone's game replaced this phone's whole book, past
+  games and all. Now the phone puts its own book aside first. Stop
+  sharing offers it back. Choose Cancel and it stays put aside, with a
+  Put my book back button on the game screen.
+
 - **Ruin Runner and Hold the Line: small fixes from the December review** (GHUB-0320, GHUB-0323)
   The two Ruin Runners and Hold the Line show the right Best score when you
   come back to them after another game set a record. The wave banner no

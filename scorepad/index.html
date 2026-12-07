@@ -387,26 +387,76 @@ async function joinRoom(code) {
     render();
     return;
   }
-  // The first value from the room overwrites S wholesale, and saveLocal() then
-  // puts it in storage -- so joining while a game was in play destroyed this
-  // phone's own book with no confirmation and no undo, from a button that sits
-  // on the same screen as the game. File it into the history first, the way
-  // starting a new game and restoring one already do.
+  // The first value from the room overwrites S wholesale, past games included,
+  // and saveLocal() then puts it in storage. So the game in play is filed and
+  // the whole book put aside first; Stop sharing offers it back (GHUB-0324).
   fileCurrentGame();
+  putAside(S);
   gotBook = false;
   S.started = true;   // a watcher never sets players up; the book arrives whole
   view = "game";
   save(); listen(); render();
 }
 function stopSharing() {
+  const watching = room && !room.scorer;
   if (unlisten) { unlisten(); unlisten = null; }
-  room = null; sync = db ? "off" : sync; save(); render();
+  room = null; sync = db ? "off" : sync;
+  const list = asideBooks();
+  if (list.length && sameBook(list[list.length - 1], S)) {
+    list.pop(); keepAside();          // the book on screen IS the one put aside
+  } else if (list.length && confirm("Put this phone's own book back?\n\n"
+      + "Cancel keeps the table's book on this phone instead. Your own stays put aside.")) {
+    restoreAside(watching);           // a watcher's copy is the table's; the table still has it
+  }
+  save(); render();
 }
 function takeOverScoring() {
   if (!room) return;
   room.scorer = true; save(); pushBook(); render();
 }
 const canEdit = () => !room || room.scorer;
+
+/* ------------------------------------------------------ books put aside
+   Following a table shows the table's book in place of this phone's own, and
+   a scorer that is replaced takes the new scorer's book. Either way the
+   phone's own book goes here first, newest last. Nothing is dropped from
+   here: putting one back puts the book it replaces aside in its place, unless
+   that is only a watcher's copy of a table's book, which the table still has. */
+const ASIDE = KEY + "-aside";
+let aside = null;   // read from storage on first use; held in memory if storage fails
+function asideBooks() {
+  if (aside === null) {
+    try {
+      const v = JSON.parse(localStorage.getItem(ASIDE) || "[]");
+      aside = Array.isArray(v) ? v : [];
+    } catch (e) { aside = []; }
+  }
+  return aside;
+}
+function keepAside() {
+  try {
+    if (asideBooks().length) localStorage.setItem(ASIDE, JSON.stringify(asideBooks()));
+    else localStorage.removeItem(ASIDE);
+  } catch (e) { /* still held in memory while the page is open */ }
+}
+// The same book, whether or not it was on the setup screen at the time.
+const sameBook = (x, y) => JSON.stringify(Object.assign(sanitise(x), { started: false }))
+                       === JSON.stringify(Object.assign(sanitise(y), { started: false }));
+function putAside(book) {
+  if (!book.hands.length && !book.history.length) return;   // nothing to lose
+  const list = asideBooks();
+  if (list.length && sameBook(list[list.length - 1], book)) return;
+  list.push(JSON.parse(JSON.stringify(book)));
+  keepAside();
+}
+function restoreAside(dropCurrent) {
+  const list = asideBooks();
+  if (!list.length) return;
+  const own = list.pop();
+  if (!dropCurrent) putAside(S);
+  S = sanitise(own);
+  keepAside();
+}
 
 /* Partners sit opposite, so seats 1 and 3 are one side and seats 2 and 4 the
    other. That is why the setup screen asks for the CLOCKWISE order and then
@@ -645,6 +695,7 @@ function gameView() {
   </div>
 
   ${sharePanel()}
+  ${asidePanel()}
 
   <div class="actions">
     <button class="ghost" id="past">Past games${S.history.length ? " (" + S.history.length + ")" : ""}</button>
@@ -713,6 +764,14 @@ function dashboardView() {
     <button class="primary" id="backtogame">Back to the game</button>
     ${canEdit() ? `<button class="ghost" id="startnew">Start a new game</button>` : ""}
   </div>`;
+}
+
+function asidePanel() {
+  if (!asideBooks().length) return "";
+  if (room) return `<div class="panel"><p>Your own book is put aside on this phone.
+    Stop sharing to get it back.</p></div>`;
+  return `<div class="panel stack"><p>Your own book is put aside on this phone.</p>
+    <div class="actions"><button id="putback">Put my book back</button></div></div>`;
 }
 
 function sharePanel() {
@@ -794,6 +853,10 @@ function wireGame() {
   on("unshare", stopSharing);
   on("takeover", takeOverScoring);
   on("past", () => { view = "dashboard"; render(); });
+  on("putback", () => {
+    if (!confirm("Put your own book back? The book on screen now is put aside in its place.")) return;
+    restoreAside(false); save(); render();
+  });
   if (!canEdit()) return;   // a watcher's phone shows the book and changes nothing
 
   on("record", () => openHand(null));

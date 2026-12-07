@@ -493,6 +493,11 @@ if(NODE_PROGRAM)
     add_test(NAME scorepad_rules
              COMMAND ${NODE_PROGRAM}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/scorepad-rules-test.mjs)
+    # GHUB-0324 on: the page's own sharing and record code, against stand-ins
+    # for the phone and the database.
+    add_test(NAME scorepad_book
+             COMMAND ${NODE_PROGRAM}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/scorepad-book-test.mjs)
 elseif(UNIX)
     add_test(NAME scorepad_sanitise_needs_node COMMAND ${CMAKE_COMMAND} -E false)
 else()

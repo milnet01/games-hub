@@ -1,0 +1,138 @@
+// The score book's own logic, run against the page's own code (GHUB-0324 on).
+// Joining a table, being replaced as scorer, a reload, the setup screen, the
+// Players record: what each does to this phone's book.
+//
+//     node tests/scorepad-book-test.mjs
+//
+// As in scorepad-sanitise-test.mjs, the functions are read out of
+// scorepad/index.html, so there is no copy here to drift. Each scenario runs in
+// a fresh context holding only the functions it names, with stand-ins for the
+// browser (storage, confirm, the screen) and the database. Exit status is 0
+// only when every check passes.
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+
+const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), "utf8").replace(/\r\n/g, "\n");
+const lines = read("../scorepad/index.html").split("\n");
+
+// A top-level declaration: one line ending in ";", or every line up to the
+// next one that starts with "}" at the left margin. A name the page does not
+// have yet loads as nothing, so a check on it fails rather than the file.
+function declaration(name) {
+  const start = lines.findIndex((l) => new RegExp(`^(const|function|async function) ${name}\\b`).test(l));
+  if (start < 0) return "";
+  if (lines[start].trimEnd().endsWith(";")) return lines[start];
+  const end = lines.findIndex((l, i) => i > start && /^}/.test(l));
+  return lines.slice(start, end + 1).join("\n");
+}
+
+const BASE = ["KEY", "DEFAULT_TARGET", "blank", "asList", "sanitise", "canEdit"];
+
+// Storage as a phone keeps it; broken = true makes every write throw, as
+// private mode or a full phone does.
+function storage(broken = false) {
+  const m = new Map();
+  return {
+    m,
+    getItem: (k) => (m.has(k) ? m.get(k) : null),
+    setItem: (k, v) => { if (broken) throw new Error("QuotaExceededError"); m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); }
+  };
+}
+
+// The page's state variables are declared here as plain globals, so the test
+// can set them up and read them back; every function named is the page's own.
+function page(names, stubs = {}) {
+  const sandbox = Object.assign({
+    S: null, room: null, view: "game", sync: "off", gotBook: false, scorerHere: "",
+    deviceId: "", aside: null, pushTimer: 0, unlisten: null, fb: null, db: null, scale: 1,
+    localStorage: storage(), confirm: () => true, Date, Math, JSON,
+    setTimeout: () => 0, clearTimeout: () => {},
+    rendered: 0, pushed: 0
+  }, stubs);
+  const own = [...BASE, ...names].map(declaration).join("\n");
+  vm.createContext(sandbox);
+  vm.runInContext(own, sandbox);
+  for (const [k, v] of Object.entries(stubs)) sandbox[k] = v;   // a stub beats the page's
+  if (!names.includes("render") && !("render" in stubs)) sandbox.render = () => { sandbox.rendered++; };
+  if (sandbox.S === null) vm.runInContext("S = blank();", sandbox);
+  sandbox.get = (expr) => vm.runInContext(expr, sandbox);
+  return sandbox;
+}
+
+let failed = 0;
+function check(ok, what) {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${what}`);
+  if (!ok) failed++;
+}
+function attempt(fn) {
+  try { return fn(); } catch (e) { return { threw: String(e) }; }
+}
+const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], target: 5000,
+                        hands: [{ a, b: 10, outSeat: null, outBonus: 0, cutTeam: null }] });
+
+// ---- GHUB-0324: joining a table puts this phone's own book aside, and
+// stopping brings it back. Before, the first value from the room replaced the
+// whole book, past games included, and nothing could bring them back.
+{
+  const names = ["fileCurrentGame", "saveLocal", "save", "onRoom", "joinRoom", "stopSharing",
+                 "ASIDE", "asideBooks", "keepAside", "sameBook", "putAside", "restoreAside"];
+  const p = page(names, { connect: async () => true, listen() {}, pushBook() {},
+                          myId: () => "me", db: {} });
+  p.S.history = [aGame(400)];
+  p.S.hands = [{ a: 70, b: 30, outSeat: null, outBonus: 0, cutTeam: null }];
+  p.S.started = true;
+  await p.joinRoom("bcdf");
+  attempt(() => p.onRoom({ scorerId: "them", book: { players: ["W", "X", "Y", "Z"], started: true,
+                                                      hands: [{ a: 5, b: 5 }], history: [aGame(900)] } }));
+  check(p.S.players[0] === "W" && p.S.history.length === 1,
+        "a watcher shows the table's book while it follows");
+  p.confirm = () => true;
+  attempt(() => p.stopSharing());
+  check(p.S.history.map((g) => g.hands[0].a).join() === "400,70",
+        "stopping and putting it back returns this phone's own past games and the game it was playing");
+  check(p.room === null, "and the phone is no longer following");
+
+  // Cancel keeps the table's copy, and the own book is still there to put back.
+  const q = page(names, { connect: async () => true, listen() {}, pushBook() {},
+                          myId: () => "me", db: {} });
+  q.S.history = [aGame(400)]; q.S.started = true;
+  await q.joinRoom("BCDF");
+  attempt(() => q.onRoom({ scorerId: "them", book: { players: ["W", "X", "Y", "Z"], started: true,
+                                                      hands: [{ a: 5, b: 5 }] } }));
+  q.confirm = () => false;
+  attempt(() => q.stopSharing());
+  check(q.S.players[0] === "W", "Cancel keeps the table's copy on screen");
+  const kept = attempt(() => q.asideBooks());
+  check(Array.isArray(kept) && kept.length === 1 && kept[0].history[0].hands[0].a === 400,
+        "and this phone's own book stays put aside");
+  attempt(() => q.restoreAside());
+  check(q.S.history.length === 1 && q.S.history[0].hands[0].a === 400,
+        "putting it back later brings the own book back");
+  const swapped = attempt(() => q.asideBooks());
+  check(Array.isArray(swapped) && swapped.length === 1 && swapped[0].players[0] === "W",
+        "and the book it replaced is put aside in its place, not thrown away");
+  check(JSON.parse(q.localStorage.getItem(q.get("ASIDE")) || "[]").length === 1,
+        "what is put aside is kept in storage, so it survives a reload");
+
+  // Stopping before the table's book arrives: the book on screen is still the
+  // phone's own, so it stays, with no question asked and nothing left aside.
+  const w = page(names, { connect: async () => true, listen() {}, pushBook() {},
+                          myId: () => "me", db: {}, confirm: () => { throw new Error("asked"); } });
+  w.S.history = [aGame(400)]; w.S.started = true;
+  await w.joinRoom("BCDF");
+  attempt(() => w.stopSharing());
+  check(w.S.history.length === 1 && attempt(() => w.asideBooks().length) === 0,
+        "stopping before the table's book arrives keeps the own book and asks nothing");
+
+  // A phone with nothing of its own puts nothing aside.
+  const r = page(names, { connect: async () => true, listen() {}, pushBook() {},
+                          myId: () => "me", db: {} });
+  await r.joinRoom("BCDF");
+  check(attempt(() => r.asideBooks().length) === 0, "a blank book is not put aside");
+}
+
+console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");
+process.exit(failed ? 1 : 0);

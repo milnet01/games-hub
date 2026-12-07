@@ -64,6 +64,12 @@ reading 0/0 in the meantime would look broken. A watcher that already holds
 last week's book is shown that instead and it refreshes in place, because a
 stale board beats a spinner.
 
+Joining puts this phone's own book aside first, past games and all, while
+the board shows the table's. **Stop sharing** offers it back. Cancel keeps a
+copy of the table's book instead, and the game screen then shows **Put my book
+back**. Putting a book back puts the one on screen aside in its place, so no
+book is ever dropped.
+
 Sharing is optional at every level. With no `databaseURL` configured, no
 signal, or the SDK unreachable, the book still works on one phone and says so.
 
@@ -154,10 +160,12 @@ matters.
 ## Checks
 
 `scripts/scorepad-check.py`, wired into `ctest`, so it runs locally, on the
-pre-push hook and on both CI legs. So are two tests run with node:
+pre-push hook and on both CI legs. So are three tests run with node:
 `tests/scorepad-sanitise-test.mjs` feeds the page's own `sanitise()` rooms
 holding the wrong shapes, and `tests/scorepad-rules-test.mjs` applies the
-rules above to what the app writes and to junk. That second one models the
+rules above to what the app writes and to junk. `tests/scorepad-book-test.mjs`
+runs the page's own sharing and record code against stand-ins for the phone
+and the database. The rules test models the
 database rather than running it, so a rules change still wants a try in the
 console's Rules Playground.
 
