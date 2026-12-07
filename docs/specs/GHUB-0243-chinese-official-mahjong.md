@@ -256,7 +256,7 @@ a kong. "Set laid down" excludes a concealed kong.
 | 2 | *`DragonPung`* | A pung of dragons, each | — |
 | 2 | *`PrevailingWindPung`* | A pung of the round's wind | — |
 | 2 | *`SeatWindPung`* | A pung of your own wind | — |
-| 2 | *`ConcealedHand`* | No set laid down, won on a discard | — |
+| 2 | *`ConcealedHand`* | No set claimed, won on a discard | — |
 | 2 | `AllChowsNoHonours` | Four chows and a pair, no honours; a knitted straight counts as three chows | No honours |
 | 2 | `TileHog` | All four of one suit tile, none of them a kong, each | — |
 | 2 | `DoublePung` | Pungs of one number in two suits | — |

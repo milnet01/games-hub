@@ -120,7 +120,7 @@ QString MahjongTableView::fanMeaning(mahjong::Fan fan)
     using mahjong::Fan;
     switch (fan) {
     case Fan::SelfDrawn: return tr("Won on a tile you drew from the wall.");
-    case Fan::ConcealedHand: return tr("No set laid down, and won on a tile another player threw.");
+    case Fan::ConcealedHand: return tr("No set claimed, and won on a tile another player threw.");
     case Fan::NoBonusTiles: return tr("No flowers or seasons set aside.");
     case Fan::OwnFlower: return tr("The flower numbered for your seat: East 1, South 2, West 3, North 4.");
     case Fan::OwnSeason: return tr("The season numbered for your seat: East 1, South 2, West 3, North 4.");
