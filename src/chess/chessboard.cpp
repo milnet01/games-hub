@@ -197,6 +197,10 @@ bool Board::setFromFen(const std::string& fen)
     candidate.m_halfmove = fields.size() > 4 ? numericField(fields[4], 0, 9999, 0) : 0;
     candidate.m_fullmove = fields.size() > 5 ? numericField(fields[5], 1, 9999, 1) : 1;
 
+    for (int i = 0; i < kSquares; ++i)
+        if (cells[std::size_t(i)].type == PieceType::King)
+            candidate.m_king[int(cells[std::size_t(i)].colour)] = { i / kFiles, i % kFiles };
+
     // The side that is NOT to move must not be in check: it would mean the
     // player who just moved had left their own king attacked, which is not a
     // position the rules can reach.
@@ -293,11 +297,7 @@ int Board::material(Colour c) const
 
 Square Board::kingSquare(Colour c) const
 {
-    for (int row = 0; row < kRanks; ++row)
-        for (int col = 0; col < kFiles; ++col)
-            if (const Piece p = at(row, col); p.is(c) && p.type == PieceType::King)
-                return { row, col };
-    return { -1, -1 };
+    return m_king[int(c)];
 }
 
 // ---------------------------------------------------------------------------
@@ -486,16 +486,34 @@ std::vector<Move> Board::pseudoMoves(Colour c) const
     return out;
 }
 
+bool Board::leavesKingSafe(const Move& m, Colour c, Square king, bool checked) const
+{
+    // Out of check, a move by anything but the king can only uncover an
+    // attack along a line through its own square and the king's, so a piece
+    // standing on no such line needs no trial (boards-19). En passant also
+    // lifts the taken pawn, so it is always tried.
+    if (!king.valid())
+        return true;
+    if (!checked && m.from != king && !m.enPassant) {
+        const int dr = m.from.row - king.row;
+        const int dc = m.from.col - king.col;
+        if (dr != 0 && dc != 0 && std::abs(dr) != std::abs(dc))
+            return true;
+    }
+    Board next = *this;
+    next.apply(m);
+    return !next.inCheck(c);
+}
+
 std::vector<Move> Board::legalMoves(Colour c) const
 {
     std::vector<Move> out;
     out.reserve(48);
-    for (const Move& m : pseudoMoves(c)) {
-        Board next = *this;
-        next.apply(m);
-        if (!next.inCheck(c))
+    const Square king = kingSquare(c);
+    const bool checked = king.valid() && squareAttacked(king, other(c));
+    for (const Move& m : pseudoMoves(c))
+        if (leavesKingSafe(m, c, king, checked))
             out.push_back(m);
-    }
     return out;
 }
 
@@ -503,14 +521,14 @@ std::vector<Move> Board::legalCaptures(Colour c) const
 {
     std::vector<Move> out;
     out.reserve(12);
+    const Square king = kingSquare(c);
+    const bool checked = king.valid() && squareAttacked(king, other(c));
     for (const Move& m : pseudoMoves(c)) {
         // The cheap test first -- a capture, an en passant or a promotion.
         // Asking it before the board copy is the point.
         if (at(m.to).empty() && !m.enPassant && m.promotion == PieceType::None)
             continue;
-        Board next = *this;
-        next.apply(m);
-        if (!next.inCheck(c))
+        if (leavesKingSafe(m, c, king, checked))
             out.push_back(m);
     }
     return out;
@@ -519,7 +537,8 @@ std::vector<Move> Board::legalCaptures(Colour c) const
 void Board::apply(const Move& m)
 {
     const Piece mover = at(m.from);
-    const bool capture = !at(m.to).empty() || m.enPassant;
+    const Piece taken = at(m.to);
+    const bool capture = !taken.empty() || m.enPassant;
 
     if (m.enPassant)
         set(m.from.row, m.to.col, {});
@@ -533,6 +552,12 @@ void Board::apply(const Move& m)
 
     set(m.from, {});
     set(m.to, m.promotion == PieceType::None ? mover : Piece { m.promotion, mover.colour });
+    if (mover.type == PieceType::King)
+        m_king[int(mover.colour)] = m.to;
+    // No legal move takes a king, but a pseudo-legal one tried for legality
+    // could: the side then has no king, as a search of the board would say.
+    if (taken.type == PieceType::King)
+        m_king[int(taken.colour)] = { -1, -1 };
 
     // Rights are lost by moving the king or a rook, and by having a rook taken
     // on the square it started from.

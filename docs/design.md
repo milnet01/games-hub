@@ -746,9 +746,11 @@ that no amount of playing will surface reliably. `chessMoveGeneration()` in the
 self-test checks four positions and runs in about 20 ms.
 
 **The engine is bounded by a node budget rather than by depth alone.**
-`planFor()` in `chessai.cpp` sets one per level; Hard's worst observed
-middlegame answer is about 1.2 s. Raising the depth without raising the budget
-does nothing, and raising both makes the opponent slower to answer. **The
+`planFor()` in `chessai.cpp` sets one per level; Hard answers a middlegame
+in a fraction of a second. Raising the depth without raising the budget
+does nothing, and raising both makes the opponent slower to answer. A pass
+that runs out of budget is thrown away whole, so Hard does not start one it
+expects not to finish, judging by how much the last pass grew (boards-18). **The
 search runs on a worker** (`QtConcurrent::run`, watched by a
 `QFutureWatcher`), so a long one no longer stops the window repainting —
 GHUB-0047 moved it. What the budget buys now is the player's wait, not the

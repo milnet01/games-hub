@@ -252,7 +252,7 @@ private:
 // best move itself is tracked as it is found, so it stays right either way.
 std::vector<std::pair<Move, int>> rootScores(const Board& board, int depth, long long budget,
                                              const std::vector<Move>& preferred, bool exact = false,
-                                             bool* completed = nullptr)
+                                             bool* completed = nullptr, long long* nodes = nullptr)
 {
     std::vector<Move> moves = board.legalMoves();
     if (moves.empty())
@@ -291,6 +291,8 @@ std::vector<std::pair<Move, int>> rootScores(const Board& board, int depth, long
 
     if (completed)
         *completed = !search.exhausted();
+    if (nodes)
+        *nodes = search.nodes();
 
     std::stable_sort(scored.begin(), scored.end(),
                      [](const auto& a, const auto& b) { return a.second > b.second; });
@@ -401,10 +403,20 @@ bool chooseMove(const Board& board, Level level, Move& out, unsigned seed)
 
     std::vector<std::pair<Move, int>> best;
     std::vector<Move> preferred;
+    long long lastNodes = 0;    // what the last full pass cost
+    long long priorNodes = 0;   // and the one before it
     for (int depth = 1; depth <= plan.depth; ++depth) {
+        // A pass that runs out of budget is thrown away whole, so on Hard one
+        // that will not fit is not started: the next pass is expected to grow
+        // by as much as the last one did (boards-18). Hard only, where the
+        // wasted pass was most of the wait; Easy and Medium play as before.
+        if (level == Level::Hard && priorNodes > 0
+            && double(lastNodes) * double(lastNodes) / double(priorNodes) > double(plan.budget))
+            break;
         bool completed = false;
+        long long nodes = 0;
         std::vector<std::pair<Move, int>> scored =
-            rootScores(board, depth, plan.budget, preferred, exact, &completed);
+            rootScores(board, depth, plan.budget, preferred, exact, &completed, &nodes);
         if (scored.empty())
             return false;
         if (!completed && !best.empty())
@@ -414,6 +426,8 @@ bool chooseMove(const Board& board, Level level, Move& out, unsigned seed)
         for (const auto& entry : scored)
             preferred.push_back(entry.first);
         best = std::move(scored);
+        priorNodes = lastNodes;
+        lastNodes = nodes;
 
         if (!completed)
             break;

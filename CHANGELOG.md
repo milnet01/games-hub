@@ -184,6 +184,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Chess: Hard answers in less than half the time**
+  Hard often started a deeper look it could not finish and then threw it
+  away. It now skips one it will not finish, and its moves are found faster
+  too. Over ten middlegame positions a move took 57 ms on average instead of
+  142, and in forty games against Medium it won as often as before
+  (GHUB-0353).
+
 - **Hold the Line: the computer rests once a game is over**
   Behind the game-over panel the whole 4K window was redrawn sixty times a
   second, keeping a processor core busy for as long as the panel showed.

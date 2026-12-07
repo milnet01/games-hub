@@ -140,10 +140,17 @@ private:
                       bool sliding, std::vector<Move>& out) const;
     void addCastlingMoves(Colour c, std::vector<Move>& out) const;
     std::vector<Move> pseudoMoves(Colour c) const;
+    // Whether pseudo-legal move `m` leaves side `c`'s king, on `king`, out
+    // of check; `checked` is whether it stands in check now.
+    bool leavesKingSafe(const Move& m, Colour c, Square king, bool checked) const;
     // True when the side to move has a legal en passant capture.
     bool enPassantCapturable() const;
 
     std::array<Piece, kSquares> m_cells {};
+    // Where each side's king stands, [int(Colour)], kept by setFromFen() and
+    // apply(): the legality test asks for it once per move generated, and a
+    // 64-square search for it was a large share of the search (boards-19).
+    std::array<Square, 2> m_king {};
     Colour m_toMove = Colour::White;
     // [colour][0] is the king side, [1] the queen side.
     bool m_castle[2][2] { { true, true }, { true, true } };

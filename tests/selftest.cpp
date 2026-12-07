@@ -976,6 +976,35 @@ void boardEnginesPlayTheRecordedGames()
 // Chess
 // ---------------------------------------------------------------------------
 
+// The moves Chess's engine plays from the opening at each level, hashed. A
+// speed-up of the search or the move generator must leave them as they are
+// (boards-19); a change that means to play differently records new values.
+std::uint64_t chessSelfPlayHash(chess::Level level, int plies)
+{
+    std::uint64_t h = 1469598103934665603ull;
+    chess::ChessGame game;
+    for (int ply = 0; ply < plies && !game.isOver(); ++ply) {
+        chess::Move m;
+        if (!chess::chooseMove(game.board(), level, m, 11u + unsigned(ply)))
+            break;
+        h = engineHashMix(h, ((m.from.row * 8 + m.from.col) * 64 + m.to.row * 8 + m.to.col) * 8
+                                 + int(m.promotion));
+        game.play(m);
+    }
+    return h;
+}
+
+void chessEnginePlaysTheRecordedGames()
+{
+    // Recorded 2026-12-07 with the move generator as it stood before
+    // boards-19 sped up its legality test, and Hard after boards-18 stopped
+    // it starting a pass it could not finish.
+    check(chessSelfPlayHash(chess::Level::Easy, 80) == 0xcdf375dd2f995cbbull
+              && chessSelfPlayHash(chess::Level::Medium, 80) == 0x7932f5a68656a59cull
+              && chessSelfPlayHash(chess::Level::Hard, 30) == 0x30c959441952ba13ull,
+          "chess: the engine plays the recorded games at every level");
+}
+
 // Counting every leaf of the move tree to a fixed depth is the standard way to
 // prove a move generator: one wrong castling, en-passant or pin rule and the
 // totals stop matching the published numbers for these positions.
@@ -11954,6 +11983,7 @@ int main()
     draughtsEngineSeesTheDraw();
     draughtsEngine();
     boardEnginesPlayTheRecordedGames();
+    chessEnginePlaysTheRecordedGames();
 
     section("Saved boards");
     savedBoardsAreRechecked();
