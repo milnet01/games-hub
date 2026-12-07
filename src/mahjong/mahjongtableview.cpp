@@ -1308,13 +1308,15 @@ void MahjongTableView::step()
     update();
 }
 
-void MahjongTableView::showScoreSheet()
+QString MahjongTableView::scoreSheetHtml() const
 {
     QString html = QStringLiteral("<table cellpadding='4'><tr><th></th>"); // untranslated: markup
     for (int s = 0; s < mahjong::kSeats; ++s)
         html += QStringLiteral("<th>%1</th>").arg(seatName(s).toHtmlEscaped()); // untranslated: markup
     html += QStringLiteral("<th></th></tr>"); // untranslated: markup
+    // The plates' own sum: everyone starts on the rule set's starting points.
     std::array<int, mahjong::kSeats> running {};
+    running.fill(mahjong::ruleSet(m_game.ruleSetId()).table().startingPoints);
     int number = 0;
     for (const mahjong::HandResult& r : m_game.results()) {
         ++number;
@@ -1329,10 +1331,23 @@ void MahjongTableView::showScoreSheet()
                                            .arg(seatName(r.win.winner), valueText(m_game.ruleSetId(), r.score.total));
         html += QStringLiteral("<td>%1</td></tr>").arg(what.toHtmlEscaped()); // untranslated: markup
     }
+    // A finished game ends on the plates' totals, which hold what the last
+    // hand's payments leave out: the riichi sticks left go to the top seat.
+    if (number > 0 && m_game.over()) {
+        html += QStringLiteral("<tr><td>%1</td>").arg(tr("Final").toHtmlEscaped()); // untranslated: markup
+        for (int s = 0; s < mahjong::kSeats; ++s)
+            html += QStringLiteral("<td align='right'>%1</td>").arg(m_game.totals()[std::size_t(s)]); // untranslated: markup
+        html += QStringLiteral("<td></td></tr>"); // untranslated: markup
+    }
     html += QStringLiteral("</table>"); // untranslated: markup
     if (number == 0)
         html = tr("No hand has finished yet.").toHtmlEscaped();
+    return html;
+}
 
+void MahjongTableView::showScoreSheet()
+{
+    const QString html = scoreSheetHtml();
     auto* dialog = new QDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     dialog->setWindowTitle(tr("Score sheet"));

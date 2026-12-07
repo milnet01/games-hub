@@ -103,6 +103,7 @@
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QRegularExpression>
 #endif
 
 namespace {
@@ -182,6 +183,7 @@ public:
     using MahjongTableView::doraSentence;
     using MahjongTableView::furitenSentence;
     using MahjongTableView::pickedTile;
+    using MahjongTableView::scoreSheetHtml;
 };
 class DraughtsProbe : public DraughtsView
 {
@@ -3545,6 +3547,34 @@ void mahjongTableRiichi()
               "mahjong riichi: a drawn hand names each seat ready or not, with its payment");
         mahjongPaint(view);
         view.deactivate();
+    }
+
+    // GHUB-0312: the score sheet's last row is the plates' totals, so it
+    // starts from the starting points and shows the end-of-game sticks.
+    {
+        const auto lastRow = [](const QString& html) {
+            std::array<int, mahjong::kSeats> row {};
+            QRegularExpression cell(QStringLiteral("<td align='right'>(-?\\d+)</td>"));
+            QList<int> all;
+            for (auto m = cell.globalMatch(html); m.hasNext();)
+                all.append(m.next().captured(1).toInt());
+            for (int s = 0; s < mahjong::kSeats && all.size() >= mahjong::kSeats; ++s)
+                row[std::size_t(s)] = all[all.size() - mahjong::kSeats + s];
+            return row;
+        };
+        MahjongTableProbe oneHand;
+        oneHand.resize(1200, 820);
+        const bool restored = !won.isEmpty() && oneHand.restoreState(won);
+        check(restored && lastRow(oneHand.scoreSheetHtml()) == oneHand.game().totals(),
+              "mahjong riichi: the score sheet's running totals start from the starting points (GHUB-0312)");
+        oneHand.deactivate();
+        QSettings().setValue(QStringLiteral("mahjong4/length"), QStringLiteral("east"));
+        MahjongTableProbe whole;
+        whole.resize(1200, 820);
+        whole.advanceForShot(100000);
+        check(whole.game().over() && lastRow(whole.scoreSheetHtml()) == whole.game().totals(),
+              "mahjong riichi: the finished game's score sheet ends on the plates' totals, sticks included (GHUB-0312)");
+        whole.deactivate();
     }
 
     // The end of the game gives each total and its final score.

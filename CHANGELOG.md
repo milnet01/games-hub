@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Mahjong: the score sheet starts from the starting points** (GHUB-0312)
+  Under Riichi the running totals began at 0 instead of 30,000, so they
+  disagreed with the plates. They now start where the plates do, and a
+  finished game ends on a Final row that includes any riichi sticks left.
+
 - **Best scores survive two copies of the hub** (GHUB-0291)
   With two copies open, a best score saved by one is no longer replaced by
   a lower score from the other.

@@ -85,6 +85,8 @@ protected:
     // Why you may not win on a thrown tile, said beside your buttons while
     // it holds; empty otherwise (GHUB-0244 § 4.5).
     QString furitenSentence() const;
+    // The score sheet's table, as the dialog shows it.
+    QString scoreSheetHtml() const;
     mahjong::RuleSetId ruleSetInForce() const { return m_game.ruleSetId(); }
     // A setting changed mid-game, said on the table until the next game.
     QString pendingNote() const;
