@@ -180,6 +180,8 @@ private:
     Phase m_phase = Phase::Ready;
     int m_hearts = kHearts;
     int m_hits = 0;
+    // Time given to advance() that is not yet a whole step.
+    double m_stepCarry = 0.0;
     int m_coinsTaken = 0;
     double m_speed = kStartSpeed;
     double m_distance = 0.0;

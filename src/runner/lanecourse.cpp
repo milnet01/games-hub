@@ -1,5 +1,7 @@
 #include "lanecourse.h"
 
+#include "fixedstep.h"
+
 #include "runner/runnercourse.h"
 
 #include <algorithm>
@@ -18,6 +20,7 @@ constexpr double kBehind = 4.0;
 void LaneCourse::newGame()
 {
     m_phase = Phase::Ready;
+    m_stepCarry = 0.0;
     m_hearts = kHearts;
     m_hits = 0;
     m_coinsTaken = 0;
@@ -96,11 +99,7 @@ void LaneCourse::setSlide(bool held)
 
 void LaneCourse::advance(double seconds)
 {
-    while (seconds > 1e-9) {
-        const double dt = std::min(seconds, kStep);
-        step(dt);
-        seconds -= dt;
-    }
+    advanceFixed(m_stepCarry, seconds, kStep, [this](double dt) { step(dt); });
 }
 
 std::vector<LaneCourse::Event> LaneCourse::takeEvents()

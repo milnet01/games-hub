@@ -96,6 +96,8 @@ void HoldLineView::newGame()
 {
     m_field.newGame();
     m_field.takeEvents();
+    if (!m_shooting)
+        m_table = highScores();
     m_recorded = false;
     m_rank = -1;
     m_particles.clear();
@@ -116,6 +118,9 @@ void HoldLineView::newGame()
 void HoldLineView::activate()
 {
     m_active = true;
+    // Re-read, in case the table was cleared or changed while this sat unused.
+    if (!m_field.over() && !m_shooting)
+        m_table = highScores();
     setFocus();
     runClock();
     refresh();
@@ -462,7 +467,7 @@ void HoldLineView::buildBackdrop()
     }
 
     // The city being held: a skyline along the horizon, lit windows and all.
-    const double ground = f.top() + 514 * s;
+    const double ground = f.top() + HoldLineField::kGroundY * s;
     {
         // A fixed seed on purpose: the skyline is rebuilt on every resize and
         // must come back the same city, not a new one.
@@ -1013,6 +1018,11 @@ void HoldLineView::paintPanel(QPainter& p, const QRectF& r) const
     p.drawRoundedRect(r, 14, 14);
 }
 
+bool HoldLineView::bannerDrawn() const
+{
+    return m_bannerAge < 2.0 && !m_banner.isEmpty() && !m_field.over() && !m_pause->isChecked();
+}
+
 void HoldLineView::paintOverlay(QPainter& p) const
 {
     const QRectF f = fieldRect();
@@ -1029,7 +1039,7 @@ void HoldLineView::paintOverlay(QPainter& p) const
     };
 
     // A wave banner, fading in and out over the field.
-    if (m_bannerAge < 2.0 && !m_banner.isEmpty() && !m_field.over()) {
+    if (bannerDrawn()) {
         const double fade = std::clamp(std::min(m_bannerAge * 4.0, (2.0 - m_bannerAge) * 2.0), 0.0, 1.0);
         p.save();
         p.setOpacity(fade);

@@ -166,6 +166,10 @@ void LaneView::newGame()
 {
     m_course.newGame();
     m_course.takeEvents();
+    // The other game may have set a record while this one sat unused (the
+    // two Ruin Runners share a table).
+    if (!m_heldForShot)
+        m_table = RunnerView::highScores();
     m_recorded = false;
     m_rank = -1;
     m_particles.clear();
@@ -213,6 +217,10 @@ void LaneView::activate()
                 LaneArt::art(Biomes::Look(i));
         });
     m_active = true;
+    // The other game may have set a record while this one sat unused (the
+    // two Ruin Runners share a table).
+    if (!m_course.over() && !m_heldForShot)
+        m_table = RunnerView::highScores();
     setFocus();
     runClock();
     refresh();

@@ -48,6 +48,9 @@ public:
     // The saved table, best first, at most kTableSize long. The view from
     // behind (LaneView) shares it.
     static QList<int> highScores();
+    // The number a pit's scenery (rock edges, roots) is drawn from: a world
+    // position, so it stays put while the pit scrolls (GHUB-0320).
+    static long long pitSceneryKey(double obstacleX, double distance);
     // Enters a finished run's score in the table. Returns where it landed,
     // or -1 when it did not make the table.
     // `store` false (a --shot run) fills `table` and the rank but writes nothing.

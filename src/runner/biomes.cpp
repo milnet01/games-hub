@@ -204,8 +204,11 @@ void colour(QImage& image, Look look, Part part, double snowDepth)
     if (image.format() != QImage::Format_ARGB32_Premultiplied && image.format() != QImage::Format_RGB32)
         image = image.convertToFormat(QImage::Format_ARGB32_Premultiplied);
     // A copy shares its pixels until written. Take this one's own before the
-    // cores write rows at once, or each would try to at the same moment.
-    image.bits();
+    // cores write rows at once, or each would try to at the same moment, and
+    // index the rows by pointer: image.scanLine() goes through detach() on
+    // every call, which would race between the workers.
+    uchar* const bits = image.bits();
+    const qsizetype stride = image.bytesPerLine();
     const int w = image.width();
     const int h = image.height();
     const double tint[] = { g.tint.redF(), g.tint.greenF(), g.tint.blueF() };
@@ -213,7 +216,7 @@ void colour(QImage& image, Look look, Part part, double snowDepth)
 
     split(h, [&](int first, int last) {
         for (int y = first; y < last; ++y) {
-            auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+            auto* line = reinterpret_cast<QRgb*>(bits + y * stride);
             for (int x = 0; x < w; ++x) {
                 const QRgb px = line[x];
                 const int a = qAlpha(px);
@@ -250,7 +253,7 @@ void colour(QImage& image, Look look, Part part, double snowDepth)
             const double depth = snowDepth * (0.6 + 0.8 * patch(x * 3, 0));
             int run = -1;
             for (int y = 0; y < h; ++y) {
-                auto* line = reinterpret_cast<QRgb*>(image.scanLine(y));
+                auto* line = reinterpret_cast<QRgb*>(bits + y * stride);
                 const QRgb px = line[x];
                 const int a = qAlpha(px);
                 if (a < 110) {

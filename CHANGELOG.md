@@ -184,6 +184,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner and Hold the Line: small fixes from the December review** (GHUB-0320, GHUB-0323)
+  The two Ruin Runners and Hold the Line show the right Best score when you
+  come back to them after another game set a record. The wave banner no
+  longer draws over the pause card. Your shot no longer slips through a
+  shelter one block thick. A pit's rock and roots stay put as it scrolls
+  past, instead of shimmering. A bomb that misses bursts at the ground
+  line, not under it. The runs play the same whatever the frame rate, as
+  each step is now a whole fixed slice with the remainder carried over.
+
 - **Ruin Runner Lanes: coin pop-ups are sharp at 4K** (GHUB-0319)
   The "+5" that rises from a coin was painted into the reduced scene
   picture and stretched, so it looked soft on a large screen. It is now

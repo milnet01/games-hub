@@ -51,8 +51,14 @@ void FramePacer::painted()
     // its first frames and hands over here, at the first paint.
     if (m_timer->isActive() && followScreen())
         m_timer->stop();
-    if (!m_timer->isActive() && m_window)
-        m_window->requestUpdate();
+    // If the hub's window was replaced, the pointer to the old one is null:
+    // find the new one, or fall back to the timer, rather than stop for good.
+    if (!m_timer->isActive()) {
+        if (followScreen())
+            m_window->requestUpdate();
+        else
+            m_timer->start();
+    }
 }
 
 bool FramePacer::followScreen()

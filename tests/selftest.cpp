@@ -10501,6 +10501,101 @@ void holdLineLandTheShot(HoldLineField& field)
         field.advance(1.0 / 120.0);
 }
 
+// GHUB-0320 (runners-holdline-09): your own shot never steps over a shelter
+// one block thick, wherever the row sits against the shot's steps.
+void holdLineShotCannotSkipAThinShelter()
+{
+    section("Hold the Line: a thin shelter");
+    int skipped = 0;
+    int tried = 0;
+    for (double dy = 0.0; dy < HoldLineField::kShotSpeed / 120.0; dy += 0.05) {
+        HoldLineField field;
+        const double centre = field.shelters()[0].topLeft.x() + HoldLineField::kShelterColumns * HoldLineField::kBlock / 2.0;
+        field.layThinShelterForTest(0, HoldLineField::kShelterTop + dy);
+        field.setCannonXForTest(centre);
+        field.fire();
+        bool hit = false;
+        for (int i = 0; i < 240 && field.shotInFlight(); ++i) {
+            field.advance(1.0 / 120.0);
+            for (const HoldLineField::Event& e : field.takeEvents())
+                hit = hit || (e.kind == HoldLineField::EventKind::ShelterHit && e.at.y() > 300.0);
+        }
+        ++tried;
+        if (!hit)
+            ++skipped;
+    }
+    check(tried > 50 && skipped == 0,
+          "hold the line: a shot never passes through a shelter one block thick");
+}
+
+// GHUB-0323 (runners-holdline-49): a bomb that misses bursts at the ground
+// the view draws, not below it.
+void holdLineBombBurstsAtTheGround()
+{
+    section("Hold the Line: a missed bomb");
+    HoldLineField field;
+    field.setCannonXForTest(440.0);
+    field.fire();   // starts the game
+    field.layBombForTest(QPointF(5.0, 480.0), 250.0);
+    double burstY = -1.0;
+    for (int i = 0; i < 240 && burstY < 0.0; ++i) {
+        field.advance(1.0 / 120.0);
+        for (const HoldLineField::Event& e : field.takeEvents())
+            if (e.kind == HoldLineField::EventKind::BombBurst)
+                burstY = e.at.y();
+    }
+    check(burstY > 0.0 && burstY <= HoldLineField::kGroundY,
+          "hold the line: a bomb that misses bursts at the ground line, not under it");
+}
+
+// GHUB-0323 (runners-holdline-11): advance() steps in whole fixed slices and
+// carries the remainder, so a run does not depend on the frame rate.
+void coresStepInWholeSlices()
+{
+    section("Fixed steps");
+    const auto runnerAfter = [](bool lumpy) {
+        RunnerCourse c;
+        c.start();
+        c.jump();
+        if (lumpy)
+            for (int i = 0; i < 100; ++i)
+                c.advance(0.007);
+        else
+            c.advance(0.7);
+        return std::pair { c.distance(), c.feetY() };
+    };
+    const auto laneAfter = [](bool lumpy) {
+        LaneCourse c;
+        c.start();
+        c.jump();
+        if (lumpy)
+            for (int i = 0; i < 100; ++i)
+                c.advance(0.007);
+        else
+            c.advance(0.7);
+        return std::pair { c.distance(), c.height() };
+    };
+    const auto holdAfter = [](bool lumpy) {
+        HoldLineField f;
+        f.setMove(1);
+        if (lumpy)
+            for (int i = 0; i < 400; ++i)
+                f.advance(0.007);
+        else
+            f.advance(2.8);
+        return std::pair { f.cannonX(), double(f.marchCount()) };
+    };
+    const auto same = [](const std::pair<double, double>& a, const std::pair<double, double>& b) {
+        return std::abs(a.first - b.first) < 1e-9 && std::abs(a.second - b.second) < 1e-9;
+    };
+    check(same(runnerAfter(true), runnerAfter(false)),
+          "runner: a run in 0.007 s frames equals the same time in one call");
+    check(same(laneAfter(true), laneAfter(false)),
+          "lane runner: a run in 0.007 s frames equals the same time in one call");
+    check(same(holdAfter(true), holdAfter(false)),
+          "hold the line: a game in 0.007 s frames equals the same time in one call");
+}
+
 void holdLineStartsReady()
 {
     section("Hold the Line");
@@ -11644,6 +11739,9 @@ int main()
     riichiGamesEnd();
 
     holdLineStartsReady();
+    holdLineShotCannotSkipAThinShelter();
+    holdLineBombBurstsAtTheGround();
+    coresStepInWholeSlices();
     holdLineMarches();
     holdLineShotsScoreAndWear();
     holdLineEndsWhenUndefended();

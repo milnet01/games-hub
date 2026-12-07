@@ -1,11 +1,15 @@
 #include "holdlinefield.h"
 
+#include "fixedstep.h"
+
 #include <algorithm>
 #include <cmath>
 
 namespace {
 // The physics step. Small enough that a shot (the fastest thing on the field)
-// moves less than an attacker is tall, so it can never step over one.
+// moves less than an attacker is tall, so it can never step over one. The
+// shot's tip is also tested along the way it moved, so it cannot step over a
+// shelter one block thick either.
 constexpr double kStep = 1.0 / 120.0;
 
 // Which blocks a fresh shelter has: a low mound, rounded over the top and
@@ -22,6 +26,7 @@ bool blockStartsSolid(int row, int column)
 void HoldLineField::newGame()
 {
     m_phase = Phase::Ready;
+    m_stepCarry = 0.0;
     m_ending = Ending::None;
     m_score = 0;
     m_lives = kLives;
@@ -85,11 +90,7 @@ bool HoldLineField::fire()
 
 void HoldLineField::advance(double seconds)
 {
-    while (seconds > 1e-9) {
-        const double dt = std::min(seconds, kStep);
-        step(dt);
-        seconds -= dt;
-    }
+    advanceFixed(m_stepCarry, seconds, kStep, [this](double dt) { step(dt); });
 }
 
 std::vector<HoldLineField::Event> HoldLineField::takeEvents()
@@ -275,10 +276,17 @@ void HoldLineField::moveShot(double dt)
         }
     }
 
-    // Your own shot chips a shelter more gently than a bomb blasts it.
-    if (wearShelterAt(tip, 1)) {
-        m_shotLive = false;
-        record(EventKind::ShelterHit, tip);
+    // Your own shot chips a shelter more gently than a bomb blasts it. The
+    // whole stretch it moved is tested, in samples closer than a block.
+    const double from = tip.y() + kShotSpeed * dt;
+    const int samples = std::max(1, int(std::ceil((from - tip.y()) / (kBlock / 2.0))));
+    for (int k = 1; k <= samples; ++k) {
+        const QPointF at(tip.x(), from + (tip.y() - from) * double(k) / double(samples));
+        if (wearShelterAt(at, 1)) {
+            m_shotLive = false;
+            record(EventKind::ShelterHit, at);
+            break;
+        }
     }
 }
 
@@ -324,8 +332,8 @@ void HoldLineField::moveBombs(double dt)
             it = m_bombs.erase(it);
             continue;
         }
-        if (tip.y() > kCannonY + kCannonHalfHeight + 14.0) {
-            record(EventKind::BombBurst, tip);
+        if (tip.y() > kGroundY) {
+            record(EventKind::BombBurst, QPointF(tip.x(), kGroundY));
             it = m_bombs.erase(it);
             continue;
         }

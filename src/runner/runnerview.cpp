@@ -44,7 +44,8 @@ double unit(std::mt19937& rng)
 }
 
 // A fixed pseudo-random number in 0..1 for a tile of scenery, so the same
-// stretch of jungle looks the same every time it scrolls past.
+// stretch of jungle looks the same every time it scrolls past. `tile` must be
+// a fixed id of the thing (a world position), never a screen position.
 double tileHash(long long tile, int salt)
 {
     std::uint32_t h = std::uint32_t(std::uint64_t(tile) * 2654435761ULL) ^ (std::uint32_t(salt) * 40503U);
@@ -135,6 +136,10 @@ void RunnerView::newGame()
 {
     m_course.newGame();
     m_course.takeEvents();
+    // The other game may have set a record while this one sat unused (the
+    // two Ruin Runners share a table).
+    if (!m_heldForShot)
+        m_table = highScores();
     m_recorded = false;
     m_rank = -1;
     m_particles.clear();
@@ -161,6 +166,10 @@ void RunnerView::releaseKeys()
 void RunnerView::activate()
 {
     m_active = true;
+    // The other game may have set a record while this one sat unused (the
+    // two Ruin Runners share a table).
+    if (!m_course.over() && !m_heldForShot)
+        m_table = highScores();
     setFocus();
     runClock();
     refresh();
@@ -182,6 +191,11 @@ void RunnerView::runClock()
         m_pacer->start();
     } else
         m_pacer->stop();
+}
+
+long long RunnerView::pitSceneryKey(double obstacleX, double distance)
+{
+    return std::llround(obstacleX + distance);
 }
 
 QList<int> RunnerView::highScores()
@@ -629,7 +643,7 @@ void RunnerView::paintPits(QPainter& p) const
             QPainterPath rock;
             rock.moveTo(edge, ground);
             for (int k = 1; k <= 8; ++k)
-                rock.lineTo(edge + inward * (2.0 + 4.0 * tileHash(static_cast<long long>(o.x) * 9 + k, 40 + side)), ground + k * 7.0);
+                rock.lineTo(edge + inward * (2.0 + 4.0 * tileHash(pitSceneryKey(o.x, m_course.distance()) * 9 + k, 40 + side)), ground + k * 7.0);
             rock.lineTo(edge, ground + 56.0);
             rock.closeSubpath();
             QLinearGradient shade(QPointF(0, ground), QPointF(0, ground + 56.0));
@@ -643,7 +657,7 @@ void RunnerView::paintPits(QPainter& p) const
         p.setPen(QPen(QColor(0x4a, 0x30, 0x18), 1.6, Qt::SolidLine, Qt::RoundCap));
         for (int k = 0; k < 2; ++k) {
             const double x = o.x + o.width * (0.25 + 0.5 * k);
-            const double len = 10.0 + 16.0 * tileHash(static_cast<long long>(o.x) + k, 44);
+            const double len = 10.0 + 16.0 * tileHash(pitSceneryKey(o.x, m_course.distance()) + k, 44);
             QPainterPath r;
             r.moveTo(x, ground);
             r.quadTo(x + 4.0, ground + len * 0.5, x - 1.0, ground + len);

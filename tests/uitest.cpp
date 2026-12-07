@@ -5115,6 +5115,82 @@ void laneRunnerSteersAndSharesTheTable()
     QSettings().remove(QStringLiteral("runner/best_scores"));
 }
 
+// ---- bestScoreFollowsTheTable (GHUB-0320, runners-holdline-06) ----
+void bestScoreFollowsTheTable()
+{
+    QSettings().remove(QStringLiteral("runner/best_scores"));
+    QSettings().remove(QStringLiteral("holdline/best_scores"));
+    RunnerView runner;
+    LaneView lanes;
+    HoldLineView hold;
+    QString runnerLine, laneLine, holdLine;
+    QObject::connect(&runner, &GameView::statusChanged, [&](const QString& s) { runnerLine = s; });
+    QObject::connect(&lanes, &GameView::statusChanged, [&](const QString& s) { laneLine = s; });
+    QObject::connect(&hold, &GameView::statusChanged, [&](const QString& s) { holdLine = s; });
+    runner.activate();
+    lanes.activate();
+    hold.activate();
+    runner.deactivate();
+    lanes.deactivate();
+    hold.deactivate();
+
+    // Each Ruin Runner sets a record while the other sits unused, and the
+    // other's Best follows the shared table when it is shown again.
+    RunnerView::recordScore(7777);
+    runner.activate();
+    check(runnerLine.contains(QStringLiteral("Best 7777")),
+          "runner: Best follows a record the Lanes game set while it was away");
+    runner.deactivate();
+    RunnerView::recordScore(8888);
+    lanes.activate();
+    check(laneLine.contains(QStringLiteral("Best 8888")),
+          "lane runner: Best follows a record the side-on game set while it was away");
+    lanes.deactivate();
+    QSettings().setValue(QStringLiteral("holdline/best_scores"), QVariantList { 5555 });
+    hold.activate();
+    check(holdLine.contains(QStringLiteral("Best 5555")),
+          "hold the line: Best follows the stored table when shown again");
+    hold.deactivate();
+    QSettings().remove(QStringLiteral("runner/best_scores"));
+    QSettings().remove(QStringLiteral("holdline/best_scores"));
+}
+
+// ---- holdLineBannerStaysOffThePause (GHUB-0320, runners-holdline-08) ----
+void holdLineBannerStaysOffThePause()
+{
+    HoldLineView game;
+    game.resize(600, 700);
+    game.show();
+    game.activate();
+    QAction* pause = nullptr;
+    for (QAction* a : game.gameActions())
+        if (a->text() == QStringLiteral("Pause"))
+            pause = a;
+    check(pause != nullptr, "hold the line banner: there is a Pause action");
+    pressKey(&game, Qt::Key_Space);
+    game.showBannerForTest(QStringLiteral("Wave 2"));
+    check(game.bannerDrawn(), "hold the line banner: a wave banner is up to test with");
+    if (pause != nullptr) {
+        pause->setChecked(true);
+        check(!game.bannerDrawn(), "hold the line banner: not drawn while the game is paused");
+        pause->setChecked(false);
+    }
+    game.deactivate();
+}
+
+// ---- pitScenerySitsStill (GHUB-0320, runners-holdline-18) ----
+void pitScenerySitsStill()
+{
+    // The same pit, seen a few frames apart: it has scrolled by the distance
+    // the run came, and its rock and roots must be drawn the same.
+    const double x0 = 411.6;
+    const double d0 = 5000.0;
+    bool steady = true;
+    for (double dx = 0.0; dx < 40.0; dx += 2.7)
+        steady = steady && RunnerView::pitSceneryKey(x0 - dx, d0 + dx) == RunnerView::pitSceneryKey(x0, d0);
+    check(steady, "runner: a pit's rock and roots are drawn the same while it scrolls");
+}
+
 // ---- laneStartCardClearsTheScorePlate (GHUB-0317) ----
 void laneStartCardClearsTheScorePlate()
 {
@@ -11710,6 +11786,9 @@ int main(int argc, char* argv[])
     runnerPausesAndKeepsItsTable();
     laneRunnerSteersAndSharesTheTable();
     laneStartCardClearsTheScorePlate();
+    bestScoreFollowsTheTable();
+    holdLineBannerStaysOffThePause();
+    pitScenerySitsStill();
     runnerKeepsRealTime<LaneView>("lane runner");
     runnerKeepsRealTime<RunnerView>("runner");
     runnerSeasonsComeInTurn();

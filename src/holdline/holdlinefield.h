@@ -31,6 +31,8 @@ public:
     static constexpr double kCannonY = 500.0;
     static constexpr double kCannonHalfWidth = 22.0;
     static constexpr double kCannonHalfHeight = 12.0;
+    // The ground line the view draws; a missed bomb bursts here.
+    static constexpr double kGroundY = 514.0;
     static constexpr double kCannonMinX = 30.0;
     static constexpr double kCannonMaxX = kWidth - 30.0;
     static constexpr double kCannonSpeed = 230.0;   // units a second
@@ -139,6 +141,20 @@ public:
     // Seconds between march steps right now: it shortens as the wave thins.
     double marchInterval() const;
 
+    // Test seams (GHUB-0320, GHUB-0323): put a chosen thing in the way.
+    // One shelter reduced to a single row of blocks, one block thick, whose
+    // top edge is at `topY`.
+    void layThinShelterForTest(int shelter, double topY)
+    {
+        Shelter& s = m_shelters[std::size_t(shelter)];
+        s.topLeft.setY(topY);
+        for (auto& row : s.blocks)
+            row.fill(0);
+        s.blocks[0].fill(kBlockStrength);
+    }
+    void setCannonXForTest(double x) { m_cannonX = x; }
+    void layBombForTest(QPointF centre, double speed) { m_bombs.push_back({ centre, speed }); }
+
     static QRectF attackerBox(const Attacker& a);
     static QRectF blockRect(const Shelter& s, int row, int column);
     QRectF cannonBox() const;
@@ -165,6 +181,8 @@ private:
     int m_lives = kLives;
     int m_wave = 1;
     int m_marchCount = 0;
+    // Time given to advance() that is not yet a whole step.
+    double m_stepCarry = 0.0;
 
     double m_cannonX = kWidth / 2.0;
     int m_move = 0;

@@ -1,5 +1,7 @@
 #include "runnercourse.h"
 
+#include "fixedstep.h"
+
 #include <algorithm>
 
 namespace {
@@ -18,6 +20,7 @@ constexpr double kSpawnMargin = 300.0;
 void RunnerCourse::newGame()
 {
     m_phase = Phase::Ready;
+    m_stepCarry = 0.0;
     m_hearts = kHearts;
     m_hits = 0;
     m_coinsTaken = 0;
@@ -77,11 +80,7 @@ void RunnerCourse::setDuck(bool held)
 
 void RunnerCourse::advance(double seconds)
 {
-    while (seconds > 1e-9) {
-        const double dt = std::min(seconds, kStep);
-        step(dt);
-        seconds -= dt;
-    }
+    advanceFixed(m_stepCarry, seconds, kStep, [this](double dt) { step(dt); });
 }
 
 std::vector<RunnerCourse::Event> RunnerCourse::takeEvents()

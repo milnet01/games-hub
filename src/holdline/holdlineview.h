@@ -37,6 +37,13 @@ public:
     bool advanceForShot(int turns) override;
     // One tick of the clock, for a test that plays a game to its end.
     void tickForTest() { tick(); }
+    // Whether the wave banner is painted now (GHUB-0320).
+    bool bannerDrawn() const;
+    void showBannerForTest(const QString& text)
+    {
+        m_banner = text;
+        m_bannerAge = 0.0;
+    }
 
     // The saved table, best first, at most kTableSize long.
     static QList<int> highScores();
