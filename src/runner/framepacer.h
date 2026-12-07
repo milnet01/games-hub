@@ -21,6 +21,8 @@ class QWindow;
 // no such signal to follow, the timer stays.
 class FramePacer : public QObject
 {
+    Q_OBJECT
+
 public:
     FramePacer(QWidget* view, std::function<void(double)> frame);
 
