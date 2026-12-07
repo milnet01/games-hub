@@ -997,8 +997,36 @@ void ticksRepaintOnlyWhatMoved()
         region = twisty.clockRegion();
         std::printf("        twisty clock%s: %d changed inside, %d outside\n", mode,
                     changed(before, after, region, true), changed(before, after, region, false));
-        check(changed(before, after, region, true) > 0 && changed(before, after, region, false) == 0,
-              "twisty cube: the clock's tick repaints all it changes and nothing else");
+        // A positive control, as the card-art check has (tests-40): with no
+        // font database -- Windows under offscreen, wintest and windows-2022
+        // alike -- every digit is drawn as the same box, so "0:00" and "0:01"
+        // are the same pixels and nothing inside can change. Measured on
+        // wintest: no families, and the clock's text read 0:01 while not one
+        // pixel of the window had moved. Nothing outside may change either way.
+        const auto digitsDiffer = [&twisty] {
+            QFont font = twisty.font();
+            font.setBold(true);
+            const auto draw = [&font](const QString& text) {
+                QImage img(160, 50, QImage::Format_ARGB32_Premultiplied);
+                img.fill(Qt::white);
+                QPainter p(&img);
+                p.setFont(font);
+                p.setPen(Qt::black);
+                p.drawText(QRectF(0, 0, 160, 50), Qt::AlignCenter, text);
+                p.end();
+                return img;
+            };
+            return draw(QStringLiteral("0:00")) != draw(QStringLiteral("0:01"));
+        };
+        if (digitsDiffer()) {
+            check(changed(before, after, region, true) > 0 && changed(before, after, region, false) == 0,
+                  "twisty cube: the clock's tick repaints all it changes and nothing else");
+        } else {
+            std::printf("      twisty clock%s: what the tick changes NOT EXERCISED here -- this "
+                        "platform draws every digit alike (no font database?)\n", mode);
+            check(changed(before, after, region, false) == 0,
+                  "twisty cube: the clock's tick changes nothing outside what it repaints");
+        }
     }
     Legibility::instance().setEnabledForSession(false);
 }
@@ -2091,6 +2119,9 @@ int writeSaveCorpus()
     return 0;
 }
 
+// The deal every game is fuzzed from; see fuzzSavedGames.
+constexpr unsigned kFuzzDealSeed = 1;
+
 void fuzzSavedGames(int rounds)
 {
     std::printf("\n      saved-game parsers under mutation (GHUB-0052)\n");
@@ -2107,6 +2138,11 @@ void fuzzSavedGames(int rounds)
     int totalAccepted = 0;
 
     for (const QString& name : probe.gameNames()) {
+        // Every game from one pinned deal. On a random one the blind driver
+        // below cannot find a move in about one FreeCell deal and one Mahjong
+        // Solitaire board in twenty-five, and the check further down then
+        // named a game "could not start" at random. Seed 1 starts all of them.
+        pinDealSeed(kFuzzDealSeed);
         HubWindow one;
         one.openGameNamed(name);
         one.show();
@@ -2171,6 +2207,7 @@ void fuzzSavedGames(int rounds)
         std::printf("      %-12s %4d mutants, %4d refused, %4d taken\n", qPrintable(name),
                     rounds, rounds - accepted, accepted);
     }
+    unpinDealSeed();
 
     std::printf("      %d games with a save fuzzed, %d with nothing to save, %d mutants\n",
                 gamesFuzzed, gamesWithoutASave, totalMutants);
