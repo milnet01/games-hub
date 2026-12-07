@@ -138,11 +138,20 @@ void HoldLineView::deactivate()
 void HoldLineView::runClock()
 {
     // The clock runs while the page is shown and not paused, Ready included,
-    // so the stars move and the wave breathes before the first shot.
-    if (m_active && !m_pause->isChecked())
+    // so the stars move and the wave breathes before the first shot. After
+    // game over it runs only until the last effect has faded, as Pinball's
+    // stops at game over, rather than repainting the whole window behind the
+    // panel sixty times a second (runners-holdline-34).
+    if (m_active && !m_pause->isChecked() && !(m_field.over() && effectsSettled()))
         m_timer->start();
     else
         m_timer->stop();
+}
+
+bool HoldLineView::effectsSettled() const
+{
+    return m_particles.empty() && m_rings.empty() && m_popups.empty() && m_shake == 0.0
+        && m_flash == 0.0 && m_muzzle == 0.0;
 }
 
 QList<int> HoldLineView::highScores()
@@ -263,6 +272,8 @@ void HoldLineView::tick()
 
     refresh();
     update();
+    if (m_field.over())
+        runClock();
 }
 
 void HoldLineView::readEvents()

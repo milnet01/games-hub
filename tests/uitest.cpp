@@ -4253,6 +4253,18 @@ void holdLinePausesAndKeepsItsTable()
           "hold the line: a game played for real heads the saved table");
     check(QSettings().value(QStringLiteral("holdline/best_scores")).isValid(),
           "hold the line: and the table is written to the settings");
+    // Behind the game-over panel the clock runs only until the last effect
+    // has faded, as Pinball's stops at game over (runners-holdline-34).
+    check(activeTimers(&game) > 0, "hold the line: the clock runs on while the game-over effects play");
+    for (int i = 0; i < 600; ++i)
+        game.tickForTest();
+    check(activeTimers(&game) == 0, "hold the line: and stops once they have faded");
+    game.deactivate();
+    game.activate();
+    check(activeTimers(&game) == 0, "hold the line: coming back to a finished game leaves it stopped");
+    pressKey(&game, Qt::Key_Space);
+    check(activeTimers(&game) > 0 && !game.field().over(),
+          "hold the line: a new game starts the clock again");
     game.deactivate();
     QSettings().remove(QStringLiteral("holdline/best_scores"));
 }

@@ -1235,7 +1235,9 @@ The game waits in Ready until the player moves or fires. `P` pauses, because
 Space fires. There is no save. The five best scores are a list under
 `holdline/best_scores`, whose leaf starts `best_` so `Scores::clear()` forgets
 it too. A finished game waits on the field with the table; a key or click
-starts the next, and no dialog opens.
+starts the next, and no dialog opens. Behind it the clock runs only until the
+last effect has faded, then stops, as Pinball's does at game over: the stars
+stand still rather than repainting the window sixty times a second.
 
 `advanceForShot` treats a turn as one second flown by a simple pilot, and
 clears every effect before it returns. A run it ends is not stored in the

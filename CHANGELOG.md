@@ -184,6 +184,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Hold the Line: the computer rests once a game is over**
+  Behind the game-over panel the whole 4K window was redrawn sixty times a
+  second, keeping a processor core busy for as long as the panel showed.
+  The stars now stop once the last spark has faded, and a new game starts
+  them again (GHUB-0357).
+
 - **Score book: a past game put back in play deals from the right player**
   Filed games did not keep who dealt first, so a game put back from Past
   games dealt from whoever was first dealer in the book now. Each filed game

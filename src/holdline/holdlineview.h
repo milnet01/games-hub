@@ -66,6 +66,8 @@ private:
     void newGame();
     void tick();
     void runClock();
+    // No particle, ring, popup, shake, flash or muzzle glow is left to fade.
+    bool effectsSettled() const;
     void refresh();
     void gameOver();
     void readEvents();
