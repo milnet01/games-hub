@@ -31,7 +31,11 @@ HOOK="$ROOT/.githooks/pre-push"
 CONF="$ROOT/.ants/gate.conf"
 GLOBAL_HOOK="${ANTS_GLOBAL_HOOKS:-$HOME/.claude/githooks}/pre-push"
 
-command -v git >/dev/null 2>&1 || { echo "SKIP: git not installed"; exit 0; }
+# Exit 77 is ctest's "skipped" (SKIP_RETURN_CODE in CMakeLists.txt): a partial
+# run must not read as Passed (tests-45).
+SKIPPED=77
+
+command -v git >/dev/null 2>&1 || { echo "SKIP: git not installed"; exit "$SKIPPED"; }
 [ -x "$HOOK" ] || { echo "FAIL: $HOOK is missing or not executable"; exit 1; }
 [ -f "$CONF" ] || { echo "FAIL: $CONF is missing"; exit 1; }
 
@@ -78,11 +82,18 @@ commit() { git add -A && git commit --quiet -m "$1"; }
 expect() {
     want=$1; shift
     out=$(git push "$@" 2>&1)
+    # Count every arm's marker, not only the wanted one: a hook that ran BOTH
+    # arms would otherwise pass each case (tests-43). Exactly the wanted arm
+    # may appear.
+    n_lint=$(printf '%s' "$out" | grep -c 'STUB:LINT')
+    n_full=$(printf '%s' "$out" | grep -c 'STUB:FULL')
+    n_none=$(printf '%s' "$out" | grep -c 'nothing to check')
+    n_unchecked=$(printf '%s' "$out" | grep -c 'NOTHING WAS CHECKED')
     case "$want" in
-        LINT)      got=$(printf '%s' "$out" | grep -c 'STUB:LINT') ;;
-        FULL)      got=$(printf '%s' "$out" | grep -c 'STUB:FULL') ;;
-        NONE)      got=$(printf '%s' "$out" | grep -c 'nothing to check') ;;
-        UNCHECKED) got=$(printf '%s' "$out" | grep -c 'NOTHING WAS CHECKED') ;;
+        LINT)      [ "$n_lint" -ge 1 ] && [ "$n_full" -eq 0 ] && [ "$n_none" -eq 0 ] && got=1 || got=0 ;;
+        FULL)      [ "$n_full" -ge 1 ] && [ "$n_lint" -eq 0 ] && [ "$n_none" -eq 0 ] && got=1 || got=0 ;;
+        NONE)      [ "$n_none" -ge 1 ] && [ "$n_lint" -eq 0 ] && [ "$n_full" -eq 0 ] && got=1 || got=0 ;;
+        UNCHECKED) [ "$n_unchecked" -ge 1 ] && got=1 || got=0 ;;
     esac
     if [ "$got" -ge 1 ]; then
         PASS=$((PASS + 1))
@@ -108,9 +119,9 @@ ANTS_GLOBAL_HOOKS="$TMP/no-hooks" expect UNCHECKED -u origin master
 if [ ! -x "$GLOBAL_HOOK" ]; then
     echo "  skip  the gate's decisions ($GLOBAL_HOOK is absent here)"
     echo
-    echo "pre-push: $PASS passed, $FAIL failed"
-    [ "$FAIL" -eq 0 ]
-    exit
+    echo "pre-push: $PASS passed, $FAIL failed (the gate's cases skipped)"
+    [ "$FAIL" -eq 0 ] || exit 1
+    exit "$SKIPPED"
 fi
 
 # 1. A code push runs the full pipeline.
@@ -181,17 +192,25 @@ if command -v gitleaks >/dev/null 2>&1; then
     tok="ghp_$(head -c 96 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | cut -c1-36)"
     echo "token = $tok" > docs/leak.md
     commit "a leaked token"
-    if git push origin master >/dev/null 2>&1; then
+    # Refused AND for the right reason (tests-44): any other refusal -- a
+    # broken hook, a bad remote -- must not pass as the secret scan working.
+    if out=$(git push origin master 2>&1); then
         FAIL=$((FAIL + 1))
         echo "  FAIL  expected the push refused   (a token in docs/leak.md)"
-    else
+    elif printf '%s' "$out" | grep -q 'SECRET FOUND'; then
         PASS=$((PASS + 1))
         echo "  ok    SECRET (a token in docs/leak.md is refused)"
+    else
+        FAIL=$((FAIL + 1))
+        echo "  FAIL  the push was refused, but not for the secret"
+        printf '%s\n' "$out" | sed 's/^/          /'
     fi
 else
     echo "  skip  SECRET (no gitleaks here)"
+    SKIPPED_SECRET=1
 fi
 
 echo
 echo "pre-push: $PASS passed, $FAIL failed"
-[ "$FAIL" -eq 0 ]
+[ "$FAIL" -eq 0 ] || exit 1
+[ -z "${SKIPPED_SECRET:-}" ] || exit "$SKIPPED"

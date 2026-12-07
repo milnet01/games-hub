@@ -402,8 +402,19 @@ set_tests_properties(shot shot_refuses_a_bad_size shot_plays_forward
                      shot_refuses_turns_it_cannot_play
                      PROPERTIES ENVIRONMENT
                      "QT_QPA_PLATFORM=offscreen;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/shot-config")
-set_tests_properties(shot_refuses_a_bad_size shot_refuses_turns_it_cannot_play
-                     PROPERTIES WILL_FAIL TRUE)
+# A refusal is proved by its own words, not by any non-zero exit: an unknown
+# game id also exits non-zero, and a bare WILL_FAIL would pass it (tests-46).
+# ctest ignores the exit status once PASS_REGULAR_EXPRESSION is set, and the
+# message is printed only on the refusing path.
+set_tests_properties(shot_refuses_a_bad_size PROPERTIES
+                     PASS_REGULAR_EXPRESSION "--size wants WxH")
+set_tests_properties(shot_refuses_turns_it_cannot_play PROPERTIES
+                     PASS_REGULAR_EXPRESSION "does not support --turns")
+# The photograph must also be the size and turn count asked for (tests-47).
+set_tests_properties(shot PROPERTIES
+                     PASS_REGULAR_EXPRESSION "shot-test\\.png 900x600")
+set_tests_properties(shot_plays_forward PROPERTIES
+                     PASS_REGULAR_EXPRESSION "shot-played\\.png 1200x700 \\(30 turns played\\)")
 
 # The pre-push hook decides between the linters and the full pipeline, and a
 # wrong decision is silent — the push succeeds either way. Unix only: the hook
@@ -422,6 +433,10 @@ if(UNIX)
     if(BASH_PROGRAM)
         add_test(NAME prepush
                  COMMAND ${BASH_PROGRAM} ${CMAKE_CURRENT_SOURCE_DIR}/tests/pre-push-test.sh)
+        # 77 is what the script exits with when it ran only part of its cases
+        # (no machine-wide hook, no gitleaks): ctest then says Not Run, not
+        # Passed (tests-45). Distinct from 0, so a partial run cannot read green.
+        set_tests_properties(prepush PROPERTIES SKIP_RETURN_CODE 77)
     else()
         add_test(NAME prepush_needs_bash COMMAND ${CMAKE_COMMAND} -E false)
     endif()
