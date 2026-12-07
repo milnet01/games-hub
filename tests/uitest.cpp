@@ -621,7 +621,9 @@ void aGameIsBankedWhileItIsBeingPlayed()
     // moment it is dealt, so the check does not depend on driving a move.
     check(QSettings().value(key).toByteArray().isEmpty(),
           "a game is not banked the instant it opens");
-    pump(1400); // past the autosave interval
+    // Until the first autosave lands (its interval is 1 s), not a guess at how
+    // long that takes on a loaded machine (tests-23).
+    pumpUntil([&key] { return !QSettings().value(key).toByteArray().isEmpty(); }, 10000);
     const QByteArray banked = QSettings().value(key).toByteArray();
     std::printf("      banked without an exit: %lld bytes\n", qint64(banked.size()));
     check(!banked.isEmpty(), "a game reaches the disk while it is still being played");
@@ -1823,7 +1825,10 @@ void cursorWaitsForTheKeys()
     for (const auto& [view, name] : games) {
         const QString game = QString::fromUtf8(name);
         view->resize(1000, 740);
-        settle(view, 10000);
+        // Checked (tests-24): a view still animating can show no cursor for
+        // that reason alone, and the checks below would pass over it.
+        check(settle(view, 10000),
+              qPrintable(QStringLiteral("%1: a game just opened comes to rest").arg(game)));
         check(!view->keyboardCursorShown(),
               qPrintable(QStringLiteral("%1: a game just opened shows no cursor").arg(game)));
         const QImage before = renderOf(view);
@@ -5672,7 +5677,7 @@ void updaterAsksBeforeItChecks()
         check(!asked && net.requests == 0,
               "update: with the answer no, a later launch neither asks nor checks");
         u.checkAction()->trigger();
-        pump(50);
+        pumpUntil([&] { return !told.isEmpty(); }, 5000);
         check(net.requests == 1, "update: Help -> Check for updates makes exactly one request");
         check(told.size() == 1 && told.first().contains(QStringLiteral("could not be reached")),
               "update: and says so in one sentence when the server cannot be reached");
@@ -5686,7 +5691,7 @@ void updaterAsksBeforeItChecks()
         QStringList told;
         u.tell = [&](const QString& text, const QUrl&) { told << text; };
         u.start();
-        pump(50);
+        pumpUntil([] { return QSettings().contains(QStringLiteral("update/lastCheck")); }, 5000);
         check(net.requests == 1, "update: answering yes makes one request");
         check(told.isEmpty(), "update: and a failed automatic check says nothing");
         check(QSettings().contains(QStringLiteral("update/lastCheck")),
@@ -5738,6 +5743,7 @@ void updaterInstallsOnlyWhatVerifies()
         QString relaunched;
         QStringList told;
         bool executable = false;
+        bool finished = false;
         QFileDevice::Permissions mode;
     };
     // Serves the releases list, the .sig, and `payload` as the download
@@ -5773,7 +5779,12 @@ void updaterInstallsOnlyWhatVerifies()
             return true;
         };
         u.checkNow();
-        pump(200);
+        // Until the chain has ended one way or the other -- the relaunch for an
+        // install, the player being told for a refusal -- instead of a fixed
+        // 200 ms a slow machine can overrun (GHUB-0252, tests-23). The short
+        // pump after lets the file swap and the clean-up land.
+        out.finished = pumpUntil([&] { return !out.relaunched.isEmpty() || !out.told.isEmpty(); }, 10000);
+        pump(50);
 
         QFile f(image);
         if (f.open(QIODevice::ReadOnly))
@@ -5788,6 +5799,7 @@ void updaterInstallsOnlyWhatVerifies()
     };
 
     const Outcome good = run(image, signature);
+    check(good.finished, "update: a good download's chain ends, however slow the machine");
     check(good.image == image && good.executable,
           "update: a download that verifies replaces the AppImage, executable");
     check(good.entries == QStringList { QStringLiteral("GamesHub.AppImage") },
@@ -6103,6 +6115,9 @@ void canastaTakesTheKeyboard()
     // passed here and on a Windows desktop and failed on windows-2022, which
     // is a property of that runner rather than of this code (CLAUDE.md §
     // Traps: assert what the code does, report what the platform provides).
+    // The click must have changed the sentence first, or "back to idle" is a
+    // comparison of two idle readings (tests-29).
+    check(canasta.lastStatus() != idleSaid, "canasta: a click on a card changes what the table says");
     pressKey(&canasta, Qt::Key_Escape);
     check(canasta.lastStatus() == idleSaid, "canasta: Escape puts the clicked card back down");
 
@@ -9234,7 +9249,7 @@ int main(int argc, char* argv[])
 
             check(status.contains(QStringLiteral("Classic")),
                   "canasta: the status line names the rule set in force");
-            check(status.contains(QStringLiteral("to open")) || status.contains(QStringLiteral("open")),
+            check(status.contains(QStringLiteral("to open")),
                   "canasta: the status line says what it takes to open");
 
             // Every toolbar control the game promises.
@@ -9413,7 +9428,7 @@ int main(int argc, char* argv[])
             clickAt(&canasta, card, Qt::LeftButton);
             pump(80);
             clickAt(&canasta, pile, Qt::LeftButton);
-            pump(200);
+            pumpUntil([&canasta] { return canasta.messageRect().isNull(); }, 5000);
             check(canasta.messageRect().isNull(),
                   "canasta: a move of your own is what clears it");
 
@@ -9500,7 +9515,16 @@ int main(int argc, char* argv[])
 
             QKeyEvent leftDown(QEvent::KeyPress, Qt::Key_Left, Qt::NoModifier);
             QCoreApplication::sendEvent(&table, &leftDown);
-            clickAt(&table, QPointF(table.width() * 0.75, table.height() * 0.5), Qt::LeftButton);
+            // Press and release SEPARATELY (tests-37): clickAt sends both at
+            // once, so "the mouse raises the right flipper" was never observed.
+            const QPointF mouseAt(table.width() * 0.75, table.height() * 0.5);
+            QMouseEvent mouseDown(QEvent::MouseButtonPress, mouseAt, table.mapToGlobal(mouseAt),
+                                  Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(&table, &mouseDown);
+            check(table.table().rightFlipper().pressed, "pinball: the mouse raises the right flipper");
+            QMouseEvent mouseUp(QEvent::MouseButtonRelease, mouseAt, table.mapToGlobal(mouseAt),
+                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(&table, &mouseUp);
             check(table.table().leftFlipper().pressed,
                   "pinball: releasing the mouse leaves a key-held flipper up");
             check(!table.table().rightFlipper().pressed,
@@ -9594,17 +9618,20 @@ int main(int argc, char* argv[])
     }
 
     int opened = 0;
+    int withView = 0;
     for (QPushButton* tile : tiles) {
         tile->click();
         pump(150);
         // Opening a game must put a GameView on screen and give the toolbar
-        // that game's own actions.
+        // that game's own actions (tests-37: the view was fetched and ignored).
         auto* view = qobject_cast<GameView*>(hub.centralWidget()->findChild<GameView*>(
             QString(), Qt::FindDirectChildrenOnly));
-        Q_UNUSED(view);
+        if (view != nullptr && !view->gameActions().isEmpty())
+            ++withView;
         ++opened;
     }
     check(opened == expected, "every tile opens without crashing");
+    check(withView == expected, "and every tile puts a game view with its own actions on screen");
 
     // And "All Games" actually comes back. The tile grid is a grandchild of the
     // QStackedWidget rather than a page of it (it sits inside a QScrollArea), and
@@ -9635,10 +9662,12 @@ int main(int argc, char* argv[])
     }
 
     // Pinball runs a physics timer; let it spin so a bad step would surface.
-    for (QPushButton* tile : tiles)
-        tile->click();
+    // Opened BY NAME: the last tile in the list is whatever the grid ends on,
+    // and the claim is about the physics timer (tests-37).
+    hub.openGameNamed(QStringLiteral("Pinball"));
     pump(400);
-    check(true, "the running game survives 400ms of live updates");
+    check(hub.findChild<PinballView*>() != nullptr,
+          "pinball survives 400ms of live updates");
 
     // ---- A chosen setting outlives the game it was chosen for ----
     //
@@ -9732,9 +9761,9 @@ int main(int argc, char* argv[])
     // list: locally they span 0.49 to 0.99 of an em, which is far past
     // anything a desktop would choose as a UI font and comfortably brackets
     // every Windows candidate. Symbol fonts with no digits are skipped rather
-    // than counted — there is nothing to fit — and the count is asserted so a
-    // machine with an empty font database fails here instead of passing an
-    // empty loop.
+    // than counted — there is nothing to fit — and the count is REPORTED, not
+    // asserted: windows-2022 has an empty font database, and a count there
+    // describes the runner rather than the code (code-traps.md).
     {
         Legibility::instance().setEnabled(true);
         SudokuView sudoku;
@@ -10645,8 +10674,27 @@ int main(int argc, char* argv[])
         other.setStyleHint(QFont::Serif);
         other.setWeight(QFont::Black);
         other.setItalic(true);
-        check(middlePip(QFont()) == middlePip(other),
-              "card art: a pip is the same shape whatever font the painter holds");
+        // A positive control (tests-40): the comparison below proves nothing if
+        // the two fonts draw alike, which is what a runner with an empty font
+        // database does. A text glyph must differ between them; where it does
+        // not, say so rather than passing a check that could not have failed.
+        auto glyph = [](const QFont& font) {
+            QImage img(120, 80, QImage::Format_ARGB32_Premultiplied);
+            img.fill(Qt::white);
+            QPainter p(&img);
+            p.setRenderHint(QPainter::TextAntialiasing, true);
+            p.setFont(font);
+            p.drawText(QRectF(0, 0, 120, 80), Qt::AlignCenter, QStringLiteral("R3 A"));
+            p.end();
+            return img;
+        };
+        if (glyph(QFont()) != glyph(other)) {
+            check(middlePip(QFont()) == middlePip(other),
+                  "card art: a pip is the same shape whatever font the painter holds");
+        } else {
+            std::printf("      card art: pip font-independence NOT EXERCISED here -- the two "
+                        "fonts draw text alike (no font database?)\n");
+        }
     }
 
     // ---- cardArtKeyDecidesThePicture (GHUB-0048) ----
@@ -11608,9 +11656,25 @@ int main(int argc, char* argv[])
         for (int retry = 0; retry < 2 && idle >= 60; ++retry)
             idle = std::min(idle, worstGapOver(1200));
 
-        const bool loaded = chess.restoreState(blob);
+        // Best of up to three here too (tests-41), as the idle reading is: one
+        // stall on a shared runner must not fail a correct build against a
+        // bar of idle * 3 + 40. The position is restored before EACH reading,
+        // so every one measures a search that has just begun; a build that
+        // freezes freezes in all three. Stops at the first reading that is
+        // inside the bar, so a quiet machine pays for one.
+        bool loaded = chess.restoreState(blob);
         check(loaded, "chess: a middlegame position with the computer to move loads");
-        const qint64 busy = loaded ? worstGapOver(1200) : 0;
+        qint64 busy = 0;
+        for (int attempt = 0; loaded && attempt < 3; ++attempt) {
+            if (attempt > 0)
+                loaded = chess.restoreState(blob);
+            if (!loaded)
+                break;
+            const qint64 reading = worstGapOver(1200);
+            busy = attempt == 0 ? reading : std::min(busy, reading);
+            if (busy <= idle * 3 + 40)
+                break;
+        }
 
         std::printf("      longest stretch with no response: idle %lldms, "
                     "while the computer thinks %lldms\n",
@@ -11765,8 +11829,12 @@ int main(int argc, char* argv[])
             while (renderOf(control) == waiting && clock.elapsed() < 30000)
                 pump(25);
             const qint64 replyMs = clock.elapsed();
-            check(renderOf(control) != waiting,
-                  say("the engine answers a move that is left standing").constData());
+            const bool answered = renderOf(control) != waiting;
+            check(answered, say("the engine answers a move that is left standing").constData());
+            // No answer: replyMs is the 30 s cap, and the wait below would be
+            // 90 s per game over a failure already reported (tests-42).
+            if (!answered)
+                return;
 
             // INV-1.
             QString statusLine;
