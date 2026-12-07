@@ -9625,7 +9625,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 5 — board, puzzle and arcade games
 
-- 📋 [GHUB-0306] **Puzzle and arcade games: Pinball: a flipper stays up after Play Again if its key was released during the game-over box.**
+- ✅ [GHUB-0306] **Puzzle and arcade games: Pinball: a flipper stays up after Play Again if its key was released during the game-over box.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   puzzles-arcade-01.
   Where: src/pinball/pinballview.cpp:77.
@@ -9633,11 +9633,13 @@ type. The review reports stay on the reviewing machine.
   m_table.setFlipper(true/false,false); same body as deactivate().
   Test: uitest: press Z, end game (or call newGame while held), send no
   release, assert flipper down after newGame; fails now.
+  Shipped 2026-12-07 in 15e3446. Red then green: uitest "pinball: a
+  new game starts with the flippers down".
   **Layman:** Pinball: a flipper stays up after Play Again if its key was released during the game-over box.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0307] **Puzzle and arcade games: Sudoku: the status clock keeps counting after the puzzle is solved.**
+- ✅ [GHUB-0307] **Puzzle and arcade games: Sudoku: the status clock keeps counting after the puzzle is solved.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   puzzles-arcade-06.
   Where: src/sudoku/sudokuview.cpp:275, src/sudoku/sudokuview.cpp:494.
@@ -9646,11 +9648,13 @@ type. The review reports stay on the reviewing machine.
   Do it once in the shared clock (see clock row).
   Test: uitest: solve, pump 1.2 s, refresh, assert displayed time
   unchanged. Fails now.
+  Shipped 2026-12-07 in 223fc3e. Red then green: uitest "sudoku: the
+  clock shows the solving time, not a later one".
   **Layman:** Sudoku: the status clock keeps counting after the puzzle is solved.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0308] **Board games: 7 small bugs from the December review.**
+- ✅ [GHUB-0308] **Board games: 7 small bugs from the December review.**
   Review: Codebase / Debt. Full review 2026-12-04 (tag
   review-full-2026-12-04). One line per finding: ledger row, severity,
   problem, where.
@@ -9673,11 +9677,15 @@ type. The review reports stay on the reviewing machine.
   - boards-17 (LOW) Chess click outside the board does not put a lifted
   piece back down, though the rules text says "click anywhere else" —
   src/chess/chessview.cpp:888
+  Shipped 2026-12-07 in 87c6c24 (boards-06, -07), 4887293 (-04,
+  -17), c43f482 (-05), b375793 (-02, -03) and 9b72c3d. Red then green
+  for each except boards-03 (thread scheduling; no assertion can see
+  it).
   **Layman:** 7 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0309] **Puzzle and arcade games: 2 small bugs from the December review.**
+- ✅ [GHUB-0309] **Puzzle and arcade games: 2 small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - puzzles-arcade-02 (LOW) Pinball: deactivate() leaves the plunger key
@@ -9685,15 +9693,19 @@ type. The review reports stay on the reviewing machine.
   src/pinball/pinballview.cpp:97
   - puzzles-arcade-07 (LOW) Minesweeper: the clock keeps counting after
   a win or loss — src/minesweeper/minesweeperview.cpp:190
+  Shipped 2026-12-07 in d17098f (puzzles-arcade-02) and 7964528
+  (-07). Red then green: two uitests.
   **Layman:** 2 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0310] **Puzzle and arcade games: 1 tool-found defects from the December review.**
+- ✅ [GHUB-0310] **Puzzle and arcade games: 1 tool-found defects from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - puzzles-arcade-35 (LOW) Snake: missing <cmath> and <cstdlib>
   includes — src/snake/snakeview.cpp:164
+  Shipped 2026-12-07 in db9b61c. Build-only change: no red run
+  possible; the build passes.
   **Layman:** 1 tool-found defects from the December review.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
