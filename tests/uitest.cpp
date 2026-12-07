@@ -3835,6 +3835,33 @@ void canastaSavesCarryTheirOwnLayout()
           "canasta layout: a save written now reads back unchanged");
 }
 
+// GHUB-0311 (puzzles-arcade-13). Every tile value up to the largest the
+// board allows fits inside its tile with large play off. 131072 was drawn
+// wider than its tile at 4K, cut off at both ends.
+class Twenty48Probe : public Twenty48View
+{
+public:
+    using Twenty48View::tileFont;
+};
+
+void twenty48EveryTileNumberFits()
+{
+    Legibility::instance().setEnabledForSession(false);
+    Twenty48Probe view;
+    bool fits = true;
+    for (const double cell : { 120.0, 240.0, 480.0 }) {
+        for (int v = 2; v <= Twenty48Board::kMaxTile; v *= 2) {
+            const QString text = QString::number(v);
+            const double wide = QFontMetricsF(view.tileFont(v, cell)).horizontalAdvance(text);
+            if (wide > cell) {
+                std::printf("      2048: %d is %.1f wide in a %.0f tile\n", v, wide, cell);
+                fits = false;
+            }
+        }
+    }
+    check(fits, "2048: every tile number fits its tile, up to the largest tile");
+}
+
 // GHUB-0283 (puzzles-arcade-04). A stuck 2048 board is a finished game, and
 // saveState() writes nothing for one; restoring it left a board that never
 // showed its end, since only a push checks for one.
@@ -11503,6 +11530,7 @@ int main(int argc, char* argv[])
     // deal-sensitive Canasta play check above was tuned without.
     heartsRestoreTrustsTheTableNotTheFlags();
     twenty48RefusesAStuckSave();
+    twenty48EveryTileNumberFits();
     canastaSavesCarryTheirOwnLayout();
     canastaTakesTheKeyboard();
     heartsHoldHandComputerLeadsAfterTheDeal();

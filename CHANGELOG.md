@@ -184,6 +184,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **2048: the largest numbers fit their tiles** (GHUB-0311)
+  Tiles of 16384 and up are drawn small enough to fit, where 131072 used
+  to run off both edges of its tile.
+
 - **Minesweeper: the clock stops when the field is won or lost** (GHUB-0309)
   The time on the status line stays at the time the game ended.
 

@@ -48,6 +48,11 @@ protected:
     void keyPressEvent(QKeyEvent* event) override;
     QSize sizeHint() const override { return { 520, 560 }; }
     QSize minimumSizeHint() const override { return { 300, 340 }; }
+    // The face a tile's number is drawn in. Solved against the font in use
+    // rather than scaled by a tuned ratio while the legibility switch is on —
+    // how tall a platform draws a digit is a property of the platform.
+    // Protected so a test can measure it.
+    QFont tileFont(int value, double cell) const;
 
 private:
     using Direction = Twenty48Board::Direction;
@@ -60,11 +65,6 @@ private:
     void push(Direction direction);
     void checkEnd();
     void refresh(const QString& message = {});
-    // The face a tile's number is drawn in. Solved against the font in use
-    // rather than scaled by a tuned ratio while the legibility switch is on —
-    // how tall a platform draws a digit is a property of the platform.
-    QFont tileFont(int value, double cell) const;
-
     int at(int row, int col) const { return m_board.at(row, col); }
 
     QList<QAction*> m_actions;

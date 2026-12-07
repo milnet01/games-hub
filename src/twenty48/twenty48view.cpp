@@ -253,6 +253,12 @@ QFont Twenty48View::tileFont(int value, double cell) const
     const double base = cell * (text.size() <= 2 ? 0.40 : text.size() == 3 ? 0.32 : 0.26);
     if (!Legibility::instance().enabled()) {
         f.setPointSizeF(base);
+        // Five and six digits at that ratio run past the tile's edge, so a
+        // number wider than most of its tile is shrunk until it fits.
+        const double wide = QFontMetricsF(f).horizontalAdvance(text);
+        const double fit = cell * 0.86;
+        if (wide > fit)
+            f.setPointSizeF(base * fit / wide);
         return f;
     }
 
