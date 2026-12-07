@@ -178,7 +178,7 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   attempt(() => s.render());
   check(app.innerHTML === "SETUP", "the scorer still gets the setup screen");
 
-  const view = ["OPENING_BANDS", "EXACT_CUT_BONUS", "openingFor", "esc", "teamOfSeat", "seatsOf", "nameOf",
+  const view = ["OPENING_BANDS", "EXACT_CUT_BONUS", "openingFor", "esc", "teamOfSeat", "seatsOf", "cleanName", "nameOf",
                 "teamName", "dealerOf", "handPoints", "totalsAfter", "totals", "winner", "gameView",
                 "ASIDE", "asideBooks", "sharePanel", "asidePanel"];
   const g = page(view, { room: { code: "BCDF", scorer: false }, gotBook: true });
@@ -212,6 +212,23 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   attempt(() => q.listen());
   attempt(() => heard({ val: () => ({ scorerId: "me", book: JSON.parse(JSON.stringify(q.S)) }) }));
   check(q.pushed === 0, "a table already in step is not written again");
+}
+
+// ---- GHUB-0328: an initial typed with a space, or in lower case, is the
+// same person in the Players record, in games already filed too.
+{
+  const rec = ["EXACT_CUT_BONUS", "teamOfSeat", "handPoints", "totalsOfGame", "sideOf", "sideName",
+               "winnerOfGame", "cleanName", "nameOf", "theRecord"];
+  const p = page(rec);
+  p.S.history = [aGame(100), aGame(200)];
+  p.S.history[0].players = ["A ", " b", "C", "D"];
+  const r = attempt(() => p.theRecord());
+  check(r.table?.length === 4, "'A ' and 'A', ' b' and 'B' are one person each in the Players record");
+  check(r.table?.find?.((e) => e.name === "A")?.played === 2, "and A has played both games");
+  check(attempt(() => p.get("sideName(S.history[0], 0)")) === "A + C", "a side's names are shown trimmed");
+  p.S.players = [" x", "", "  ", "Y"];
+  check([0, 1, 2, 3].map((i) => attempt(() => p.get(`nameOf(${i})`))).join() === "X,?,?,Y",
+        "the game in play reads the same way, blanks as ?");
 }
 
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");

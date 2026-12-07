@@ -484,7 +484,10 @@ function restoreAside(dropCurrent) {
    shows you the two sides it worked out. */
 const teamOfSeat = (i) => i % 2;
 const seatsOf = (t) => [t, t + 2];
-const nameOf = (i) => (S.players[i] || "?").trim() || "?";
+// One initial, however it was typed: 'a ', 'A' and ' A' are one person in
+// the record, in games filed before readNames trimmed too (GHUB-0328).
+const cleanName = (s) => String(s || "").trim().toUpperCase() || "?";
+const nameOf = (i) => cleanName(S.players[i]);
 const teamName = (t) => seatsOf(t).map(nameOf).join(" + ");
 const dealerOf = (handIndex) => (S.firstDealer + handIndex) % 4;
 
@@ -521,7 +524,7 @@ function totalsOfGame(g) {
   for (const h of g.hands) { t[0] += handPoints(h, 0); t[1] += handPoints(h, 1); }
   return t;
 }
-const sideOf = (g, t) => [g.players[t] || "?", g.players[t + 2] || "?"];
+const sideOf = (g, t) => [cleanName(g.players[t]), cleanName(g.players[t + 2])];
 const sideName = (g, t) => sideOf(g, t).join(" + ");
 function winnerOfGame(g) {
   const t = totalsOfGame(g);
@@ -538,14 +541,14 @@ function theRecord() {
     const t = totalsOfGame(g);
     const w = winnerOfGame(g);
     for (let seat = 0; seat < 4; seat++) {
-      const e = of(g.players[seat] || "?");
+      const e = of(cleanName(g.players[seat]));
       e.played++;
       e.hands += g.hands.length;
       if (w !== null && teamOfSeat(seat) === w) e.won++;
       e.best = Math.max(e.best, t[teamOfSeat(seat)]);
     }
     for (const h of g.hands) {
-      if (h.outSeat !== null && h.outSeat !== undefined) of(g.players[h.outSeat] || "?").out++;
+      if (h.outSeat !== null && h.outSeat !== undefined) of(cleanName(g.players[h.outSeat])).out++;
       if (h.cutTeam !== null && h.cutTeam !== undefined)
         sideOf(g, h.cutTeam).forEach((n) => of(n).cuts++);
       for (const side of [0, 1]) {
@@ -848,7 +851,7 @@ function sharePanel() {
 function wireSetup() {
   const sides = document.getElementById("sides");
   const pick = document.getElementById("dealerPick");
-  const readNames = () => { for (let i = 0; i < 4; i++) S.players[i] = document.getElementById("p" + i).value.toUpperCase(); };
+  const readNames = () => { for (let i = 0; i < 4; i++) S.players[i] = document.getElementById("p" + i).value.trim().toUpperCase(); };
   const paint = () => {
     sides.innerHTML = `Sides: <b>${esc(teamName(0))}</b> against <b>${esc(teamName(1))}</b>`;
     pick.innerHTML = S.players.map((p, i) =>

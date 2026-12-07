@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Score book: an initial typed with a space counts as the same person** (GHUB-0328)
+  "A " and "A" showed as two people in the Past games Players table. Spaces
+  are now trimmed when you type, and games already filed are counted the
+  same way.
+
 - **Score book: a hand saved just before the scorer's page closed now reaches the table** (GHUB-0327)
   A hand recorded moments before the scorer's phone closed the page, or
   lost signal, never reached the other phones until the next edit. The
