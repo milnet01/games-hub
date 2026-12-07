@@ -184,6 +184,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Score book: a past game put back in play deals from the right player**
+  Filed games did not keep who dealt first, so a game put back from Past
+  games dealt from whoever was first dealer in the book now. Each filed game
+  now keeps its first dealer and gets it back. Games filed earlier have none
+  and load as before (GHUB-0329).
+
 - **Ruin Runner Lanes: about 90 MB less memory after a long run at 4K**
   The scenery each season is drawn with in the distant haze stayed in
   memory for good once that season had passed, about 30 MB a season. It is

@@ -309,6 +309,8 @@ function sanitise(book) {
     finishedAt: Number(g.finishedAt || 0),
     players: [0, 1, 2, 3].map((i) => String((g.players && g.players[i]) || "?")),
     target: Number(g.target || DEFAULT_TARGET),
+    firstDealer: Number.isFinite(Number(g.firstDealer)) && g.firstDealer !== null && g.firstDealer !== undefined && g.firstDealer !== ""
+      ? Number(g.firstDealer) % 4 : undefined,   // an older filed game has none
     hands: asList(g.hands).map((h) => ({
       a: Number(h.a || 0), b: Number(h.b || 0),
       outSeat: (h.outSeat === undefined || h.outSeat === null) ? null : Number(h.outSeat),
@@ -587,7 +589,7 @@ function fileCurrentGame() {
   if (!S.hands.length) return false;
   S.history.push({
     finishedAt: Date.now(),
-    players: S.players.slice(), target: S.target, hands: S.hands.slice()
+    players: S.players.slice(), target: S.target, firstDealer: S.firstDealer, hands: S.hands.slice()
   });
   S.hands = [];
   return true;
@@ -932,6 +934,7 @@ function wireDashboard() {
       S.hands = g.hands.slice();
       S.players = g.players.slice();
       S.target = g.target;
+      if (typeof g.firstDealer === "number") S.firstDealer = g.firstDealer;   // older games have none
       S.history = S.history.filter((x) => x !== g);
       view = "game";
       save(); render();

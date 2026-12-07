@@ -297,5 +297,40 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   check(p.get("scale") === 1.15 && pushes === 0, "and is not sent to the table");
 }
 
+// ---- scorepad-08 (GHUB-0329): a filed game keeps who dealt first, and putting
+// a past game back in play restores it. Before, the book's one first dealer
+// stayed, so the put-back game dealt from the wrong player.
+{
+  const els = {}; let rows = [];
+  const doc = { getElementById: (id) => (els[id] = els[id] || {}) };
+  const row = (i) => { const tr = { dataset: { game: String(i) } }; rows.push(tr); return tr; };
+  const d = page(["fileCurrentGame", "startNewGame", "wireDashboard", "sanitise"],
+                 { document: doc, save() {}, view: "dashboard", confirm: () => true,
+                   app: { querySelectorAll: () => [row(0)] } });
+  d.S.started = true;
+  d.S.firstDealer = 2;
+  d.S.hands = [{ a: 5, b: 5, outSeat: null, outBonus: 0, cutTeam: null }];
+  attempt(() => d.fileCurrentGame());
+  check(d.S.history.length === 1 && d.S.history[0].firstDealer === 2, "a filed game keeps its first dealer");
+  const s = attempt(() => d.sanitise(JSON.parse(JSON.stringify(d.S))));
+  check(s.history && s.history[0].firstDealer === 2, "and a reload or the table's copy keeps it");
+  d.S.firstDealer = 1;
+  attempt(() => d.wireDashboard());
+  attempt(() => rows[0].onclick());
+  check(d.S.hands.length === 1 && d.S.firstDealer === 2, "putting the past game back in play restores its first dealer");
+
+  // An older filed game has none: today's behaviour, the book's own dealer stays.
+  const o = page(["fileCurrentGame", "startNewGame", "wireDashboard", "sanitise"],
+                 { document: doc, save() {}, view: "dashboard", confirm: () => true,
+                   app: { querySelectorAll: () => [row(0)] } });
+  o.S.started = true; o.S.firstDealer = 3; o.S.history = [aGame(7)];
+  const so = attempt(() => o.sanitise(JSON.parse(JSON.stringify(o.S))));
+  check(so.history && so.history[0].firstDealer === undefined, "an older filed game stays without one");
+  o.S = so;
+  attempt(() => o.wireDashboard());
+  attempt(() => rows[1].onclick());
+  check(o.S.hands.length === 1 && o.S.firstDealer === 3, "and loads, leaving the first dealer as it was");
+}
+
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");
 process.exit(failed ? 1 : 0);
