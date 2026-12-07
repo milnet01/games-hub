@@ -10442,7 +10442,7 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0343] **Tests: 12 test-suite fixes from the December review (part 3 of 4).**
+- ✅ [GHUB-0343] **Tests: 12 test-suite fixes from the December review (part 3 of 4).**
   Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - tests-40 (MEDIUM) Card-art "pip same whatever font" check has no
@@ -10474,11 +10474,16 @@ type. The review reports stay on the reviewing machine.
   - tests-16 (LOW) Saved-board contradiction check marks square 0
   not-a-mine; refused for the mine count in ~1 run in 8 —
   tests/selftest.cpp:9390
+  Shipped 2026-12-07 in 8574ddc, e315ab7, cf7c15b and 570106a.
+  Mutation red runs: tests-43, -44, -46, -47, -50, -07, -16, half of
+  -08. -45 now a ctest skip (exit 77). -49 dismissed (fixed in
+  92f3f58 by GHUB-0277; fixtures now lock it). No red run possible:
+  -12, -40, -41, the Minesweeper half of -08.
   **Layman:** 12 test-suite fixes from the December review (part 3 of 4).
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0344] **Tests: 7 test-suite fixes from the December review (part 4 of 4).**
+- ✅ [GHUB-0344] **Tests: 7 test-suite fixes from the December review (part 4 of 4).**
   Review: Test. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - tests-17 (LOW) Pyramid take-sweep does not run the pack-whole check
@@ -10497,6 +10502,9 @@ type. The review reports stay on the reviewing machine.
   - tests-50 (LOW) translatable-check and legibility-check have no
   known-bad fixture, so a scanner regression reads as green —
   scripts/translatable-check.py:298
+  Shipped 2026-12-07 in cf7c15b and 570106a. tests-23 with GHUB-0252:
+  mutation (slow network, 2.5 s autosave) failed 7 old checks, new
+  pass. -17, -24, -29, -37, -42 tightened, no red run.
   **Layman:** 7 test-suite fixes from the December review (part 4 of 4).
   Kind: review-fix.
   Source: full-review-2026-12-04.
@@ -10540,7 +10548,7 @@ type. The review reports stay on the reviewing machine.
   Kind: test.
   Source: in-session-2026-10-20.
 
-- 📋 [GHUB-0252] **The updater's install check failed once, probably because it waits a fixed 200 ms.**
+- ✅ [GHUB-0252] **The updater's install check failed once, probably because it waits a fixed 200 ms.**
   One sighting, 2026-11-15, on this machine, the run straight after a
   build: "update: a download that verifies replaces the AppImage,
   executable" and "update: then hands over to the relaunch" both FAILED.
@@ -10551,6 +10559,9 @@ type. The review reports stay on the reviewing machine.
   Full review 2026-12-04 found more under this item: tests-23 (Fixed
   pump waits for autosave and updater chain, a race under load), filed
   inside GHUB-0344. Work them together.
+  Shipped 2026-12-07 in 570106a with GHUB-0344's tests-23: the
+  updater checks pump until the result is set. Mutation: fake network
+  answering after 300 ms failed the old checks; new pass.
   **Layman:** A test of the self-updater failed once and passed on the rerun; it likely gives the work too little time when the machine is busy.
   Kind: test.
   Source: in-session-2026-11-15.
