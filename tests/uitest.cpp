@@ -3030,7 +3030,9 @@ void mahjongTableWaitsAndKeepsItsPlace()
               "mahjong table: and shows a button for the claim, and Pass (INV-16)");
         check(view.turnLight().seat == -1, "mahjong table: nobody is lit while a claim waits (INV-14)");
         const int before = mahjongMoves(view);
-        pump(2500);
+        // Twice the computer's reply delay and a margin: a reply timer that was
+        // going to fire has fired by then, however the delay is tuned.
+        pump(2 * MahjongTableView::kAiPauseMs + 100);
         check(mahjongMoves(view) == before && view.game().hand()->phase() == Phase::Claims,
               "mahjong table: however long the timers run, nothing moves (INV-16)");
         // The sentence names the tile in words (INV-13).
@@ -9332,8 +9334,15 @@ int main(int argc, char* argv[])
                 return at < 0 ? -1 : status.mid(at + 6).split(QChar(' ')).first().toInt();
             };
             const int stockAtStart = stockLeft();
+            // Two rounds are enough to show the turn comes round and the stock keeps
+            // moving; the third cost most of the block's time and proved nothing the
+            // second had not (GHUB-0336). A round counts only once the throw was
+            // accepted, which shows as the turn leaving seat 0: counting the loop
+            // passes let a refused throw read as three good turns.
             int yourTurns = 0;
-            for (int turn = 0; turn < 3; ++turn) {
+            QElapsedTimer loopTime;
+            loopTime.start();
+            for (int turn = 0; turn < 2; ++turn) {
                 // Which wait ran out, whose turn it was and after how long:
                 // the three sightings so far could not tell a stalled seat
                 // from a slow machine, and the next one should.
@@ -9355,12 +9364,17 @@ int main(int argc, char* argv[])
                         Qt::LeftButton);
                 pump(80);
                 clickAt(&canasta, pile, Qt::LeftButton);
+                if (!pumpUntil([&canasta] { return canasta.turnLight().seat != 0; }, 20000)) {
+                    std::printf("      canasta: turn %d: the throw was not taken, seat %d still to play: %s\n",
+                                turn + 1, canasta.turnLight().seat, qPrintable(status));
+                    break;
+                }
                 ++yourTurns;
             }
             const int stockAtEnd = stockLeft();
-            std::printf("      canasta: stock went %d -> %d over %d of your turns\n",
-                        stockAtStart, stockAtEnd, yourTurns);
-            check(yourTurns == 3, "canasta: the turn comes back to you, round after round");
+            std::printf("      canasta: stock went %d -> %d over %d of your turns, in %lld ms\n",
+                        stockAtStart, stockAtEnd, yourTurns, static_cast<long long>(loopTime.elapsed()));
+            check(yourTurns == 2, "canasta: the turn comes back to you, round after round");
             check(stockAtEnd >= 0 && stockAtEnd < stockAtStart,
                   "canasta: play keeps moving through the stock rather than stalling");
             check(paints(&canasta), "canasta: the table still paints mid-hand");
@@ -11518,13 +11532,25 @@ int main(int argc, char* argv[])
         // how fast the machine is, and a first attempt at 4000ms duly failed
         // under the sanitizer build, where the same search takes several times
         // longer. The cap is only there so a genuine hang ends the run.
+        // Compared by the number of plies, never by the bytes: the blob written
+        // above is version 1 and saveState() writes version 2, so the two differ at
+        // once and "differs" held before any move was played (GHUB-0337).
+        const auto plies = [](const QByteArray& saved) {
+            QDataStream in(saved);
+            in.setVersion(QDataStream::Qt_6_0);
+            quint32 version = 0;
+            qint32 level = 0;
+            qint32 count = -1;
+            in >> version >> level >> count;
+            return count;
+        };
         QElapsedTimer arriving;
         arriving.start();
-        while (chess.saveState() == blob && arriving.elapsed() < 60000)
+        while (plies(chess.saveState()) <= qint32(line.size()) && arriving.elapsed() < 60000)
             pump(50);
         std::printf("      the computer's move arrived after %lldms\n",
                     static_cast<long long>(arriving.elapsed()));
-        check(chess.saveState() != blob,
+        check(plies(chess.saveState()) == qint32(line.size()) + 1,
               "chess: and the move it was working out is actually played");
 
         // Abandonment, which the roadmap named as where this kind of change

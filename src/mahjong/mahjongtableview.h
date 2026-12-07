@@ -19,6 +19,11 @@ class MahjongTableView : public GameView
     Q_OBJECT
 
 public:
+    // Nearly a second, as Canasta's kAiPause: long enough to see what the
+    // computer did before the next one moves. Public so the UI test derives its
+    // waits from it instead of guessing (GHUB-0340).
+    static constexpr int kAiPauseMs = 950;
+
     explicit MahjongTableView(QWidget* parent = nullptr);
 
     QList<QAction*> gameActions() override { return m_actions; }

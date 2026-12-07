@@ -33,9 +33,6 @@ using mahjong::Phase;
 namespace {
 
 constexpr quint32 kBlobVersion = 1;
-// Nearly a second, as Canasta's kAiPause: long enough to see what the
-// computer did before the next one moves.
-constexpr int kAiPauseMs = 950;
 constexpr double kTileAspect = 1.3;
 constexpr double kMargin = 10.0;
 // How far the tile picked out of your hand stands up, as a share of its
