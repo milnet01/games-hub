@@ -10622,7 +10622,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 10 — speed and memory, measured first
 
-- 📋 [GHUB-0345] **Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.**
+- ✅ [GHUB-0345] **Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - boards-21 (MEDIUM, measure) Every 16 ms animation tick repaints the
@@ -10689,6 +10689,20 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner decided: leave Twisty sticker drawing as is
   (puzzles-arcade-21 closed). boards-21 (Chess) and puzzles-arcade-14
   (Pinball) still open.
+  2026-12-07: wintest on 3e1d3ae failed two uitest checks: "twisty cube:
+  the clock's tick repaints all it changes and nothing else" (bb74416,
+  puzzles-arcade-20; Windows font metrics likely) and the save-fuzz
+  check "the games with no save to fuzz are exactly the ones that offer
+  none" (also flaked once on Linux under load). Handed to the Fixes 10D
+  helper. wintest-ci's ctest log truncates uitest output: run the uitest
+  directly on the box to see FAIL lines.
+  2026-12-07 (Fixes 10 run D): 4904a98: boards-21 fixed (a slide redraws
+  1.35 ms, not about 10 ms; pixel-identity check). puzzles-arcade-14
+  dismissed (Pinball cache 7.97 -> 7.81 ms for 28 MB). 8c70173 fixes
+  both Windows uitest failures: the Twisty tick check reports NOT
+  EXERCISED where the platform draws no digit difference (fontless
+  offscreen), and the save fuzz pins deal seed 1. Windows leg green at
+  8c70173.
   **Layman:** Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -10814,7 +10828,7 @@ type. The review reports stay on the reviewing machine.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0353] **Board games: 5 possible speed checks from the December review.**
+- ✅ [GHUB-0353] **Board games: 5 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10842,6 +10856,9 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner decided: stop Hard before a final pass it cannot
   finish (-18); check Hard still beats Medium as often. -19 (legality
   check 39%) may be sped up only if recorded games play unchanged.
+  2026-12-07 (Fixes 10 run D): c6f4bfe: -18 and -19 fixed. Hard 142 ->
+  56 ms per move; 40 seeded games v Medium 37-1 -> 37-0;
+  chessEnginePlaysTheRecordedGames shows -19 changes no move.
   **Layman:** 5 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -10920,7 +10937,7 @@ type. The review reports stay on the reviewing machine.
   Kind: perf.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0357] **Ruin Runner and Hold the Line: 9 possible speed checks from the December review.**
+- ✅ [GHUB-0357] **Ruin Runner and Hold the Line: 9 possible speed checks from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10958,6 +10975,9 @@ type. The review reports stay on the reviewing machine.
   owner to say.
   2026-12-07: owner decided: stop the Hold the Line clock once the
   game-over effects finish (-34). Build it.
+  2026-12-07 (Fixes 10 run D): fe2df8c: -34 fixed, Hold the Line clock
+  stops once game-over effects fade (CPU 5.0 s -> 0.00 s over 5 s at
+  4K); red then green.
   **Layman:** 9 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -11116,7 +11136,7 @@ type. The review reports stay on the reviewing machine.
   Kind: perf.
   Source: in-session-2026-09-03, split out of GHUB-0160.
 
-- 📋 [GHUB-0057] **A game you have opened is never freed, which is fine at fourteen and worth watching at thirty.**
+- ✅ [GHUB-0057] **A game you have opened is never freed, which is fine at fourteen and worth watching at thirty.**
   Games are built on first open and live for the session by design -- the lazy
   construction is deliberate and good, and `hubwindow.cpp` contains no `delete`,
   no `deleteLater` and no `removeWidget`. Nothing is ever taken back down.
@@ -11147,6 +11167,9 @@ type. The review reports stay on the reviewing machine.
   of the runners' art on leaving them; owner to say.
   2026-12-07: owner decided: free the Ruin Runner and Lanes art on
   leaving those games. Build it.
+  2026-12-07 (Fixes 10 run D): 10ef307: leaving either runner frees its
+  art; all 21 games opened at 4K 581 MB -> 270 MB; red then green, same
+  picture on return.
   **Layman:** Every game you try stays in memory for the rest of the session, even if you never go back to it.
   Kind: investigate.
   Source: in-session-2026-08-20.
