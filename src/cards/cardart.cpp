@@ -530,23 +530,35 @@ static double shadowPad(double width)
 // much at a device pixel ratio of 2 and more again at a large window. Without
 // it the ceiling is a count and the footprint is whatever that count happens to
 // weigh.
+static long long g_cacheDrops = 0;
+
 struct ArtCache {
     std::unordered_map<uint64_t, QPixmap> pixmaps;
     std::size_t bytes = 0;
 
     void drop()
     {
+        if (!pixmaps.empty())
+            ++g_cacheDrops;
         pixmaps.clear();
         bytes = 0;
     }
 };
 
-// Generous on purpose: it is a backstop against the pathological case, not the
-// working control. A full face cache of ordinary cards sits well under this at
-// a device pixel ratio of 2, so normal play never reaches it -- and a bound
-// that binds during play would empty the cache every frame, which costs more
-// than the memory it saves.
+// A backstop against the pathological case, not the working control: a bound
+// that binds during play empties the cache every frame, which costs more than
+// the memory it saves. So it is never less than two packs at the size being
+// drawn -- a flat 64 MiB was less than ONE pack at a 4K Klondike's card size,
+// and a late game redrew every face every frame (GHUB-0352) -- and never more
+// than the ceiling, which is what still caps memory at a huge card.
 static constexpr std::size_t kCacheByteBound = std::size_t(64) * 1024 * 1024;
+static constexpr std::size_t kCacheByteCeiling = std::size_t(256) * 1024 * 1024;
+static constexpr std::size_t kPackEntries = 56; // 52 and the jokers, with room
+
+static std::size_t byteBoundFor(std::size_t entryBytes)
+{
+    return std::clamp(2 * kPackEntries * entryBytes, kCacheByteBound, kCacheByteCeiling);
+}
 
 static ArtCache& backCache()
 {
@@ -663,10 +675,11 @@ static bool blitCached(QPainter& p, const QRectF& r, ArtCache& cache, size_t bou
         // the map is bounded rather than left to grow with every intermediate
         // width. Dropping the lot is fine: the next frame refills what it
         // needs, which is one entry per distinct picture on the table.
-        if (cache.pixmaps.size() > bound || cache.bytes > kCacheByteBound)
+        QPixmap pix(wPx, hPx);
+        const std::size_t entryBytes = std::size_t(wPx) * std::size_t(hPx) * std::size_t(pix.depth() / 8);
+        if (cache.pixmaps.size() > bound || cache.bytes > byteBoundFor(entryBytes))
             cache.drop();
 
-        QPixmap pix(wPx, hPx);
         pix.setDevicePixelRatio(dpr);
         pix.fill(Qt::transparent);
 
@@ -678,7 +691,7 @@ static bool blitCached(QPainter& p, const QRectF& r, ArtCache& cache, size_t bou
         draw(into, QRectF(pad, pad, wq, hq));
         into.end();
 
-        cache.bytes += std::size_t(wPx) * std::size_t(hPx) * std::size_t(pix.depth() / 8);
+        cache.bytes += entryBytes;
         it = cache.pixmaps.emplace(key, std::move(pix)).first;
     }
 
@@ -704,6 +717,11 @@ static bool blitCached(QPainter& p, const QRectF& r, ArtCache& cache, size_t bou
     p.drawPixmap(padded, it->second, QRectF(it->second.rect()));
     p.setRenderHint(QPainter::SmoothPixmapTransform, wasSmooth);
     return true;
+}
+
+long long cacheDrops()
+{
+    return g_cacheDrops;
 }
 
 void paintBack(QPainter& p, const QRectF& r, int deck)

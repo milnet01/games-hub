@@ -56,6 +56,11 @@ double indexOverflow(const Card& c, const QRectF& r, const QFont& base);
 // so its stock shows both backs mixed, the way a real table does.
 void paintBack(QPainter& p, const QRectF& r, int deck = 0);
 
+// How many times a card cache has been emptied for being full, since the
+// program started. A steady frame should add nothing; for the tests and
+// --bench (GHUB-0352).
+long long cacheDrops();
+
 // Dashed outline for an empty pile.
 void paintSlot(QPainter& p, const QRectF& r, const QString& glyph = {});
 

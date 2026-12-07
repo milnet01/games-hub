@@ -676,6 +676,30 @@ void frameCost4K()
     };
     std::printf("        (a felt table: felt painted afresh, then copied)\n");
 
+    // Fifty-two faces at a 4K Klondike's card size, as a late game shows most
+    // of them: what a frame pays when the face cache cannot hold the pack and
+    // empties part-way through (GHUB-0352). Two passes fill it; the reading is
+    // the third.
+    {
+        KlondikeView sizer;
+        sizer.resize(k4);
+        const double w = sizer.smallestCardWidth();
+        QPixmap canvas(k4);
+        const QRectF card(10.0, 10.0, w, w * CardArt::kAspect);
+        const auto pass = [&] {
+            QPainter p(&canvas);
+            for (int suit = 0; suit < 4; ++suit)
+                for (int rank = 1; rank <= 13; ++rank)
+                    CardArt::paintFace(p, card, Card { Suit(suit), rank, true });
+        };
+        pass();
+        pass();
+        QElapsedTimer clock;
+        clock.start();
+        for (int i = 0; i < frames; ++i)
+            pass();
+        std::printf("        %-30s%6.2f\n", "a pack of faces, klondike size", double(clock.nsecsElapsed()) / 1.0e6 / frames);
+    }
     { CanastaView v; feltRow("canasta, mid-deal", v); }
     { KlondikeView v; feltRow("klondike", v); }
     { SpiderView v; feltRow("spider", v); }
@@ -778,6 +802,47 @@ void frameCost4K()
         v.setAttribute(Qt::WA_OpaquePaintEvent, true);
         row("ruin runner, lanes, opaque", v);
     }
+}
+
+// The card caches hold a whole pack at the owner's 3840x2160 (GHUB-0352).
+// The byte bound was a flat 64 MiB, and at a 4K Klondike's card size a pack
+// of faces weighs more than that, so a late game with most of the pack face
+// up emptied the face cache part-way through every frame and drew each card
+// afresh. Drawing the pack twice at each game's own 4K card size, the second
+// pass must empty nothing.
+void cardCachesHoldAPackAt4K()
+{
+    QPixmap canvas(3840, 2160);
+    const auto dropsForAPack = [&](double width) {
+        const QRectF card(10.0, 10.0, width, width * CardArt::kAspect);
+        long long before = 0;
+        for (int pass = 0; pass < 2; ++pass) {
+            before = CardArt::cacheDrops();
+            QPainter p(&canvas);
+            for (int suit = 0; suit < 4; ++suit)
+                for (int rank = 1; rank <= 13; ++rank)
+                    CardArt::paintFace(p, card, Card { Suit(suit), rank, true });
+        }
+        return CardArt::cacheDrops() - before;
+    };
+    long long worst = 0;
+    for (const bool legible : { false, true }) {
+        Legibility::instance().setEnabledForSession(legible);
+        FreeCellView freecell;
+        KlondikeView klondike;
+        PyramidView pyramid;
+        for (GameView* v : { static_cast<GameView*>(&freecell), static_cast<GameView*>(&klondike),
+                             static_cast<GameView*>(&pyramid) }) {
+            v->resize(3840, 2160);
+            const double w = v->smallestCardWidth();
+            const long long drops = dropsForAPack(w);
+            std::printf("        a pack of faces %.0f px wide%s: %lld cache drops on the second pass\n", w,
+                        legible ? " (large play)" : "", drops);
+            worst = std::max(worst, drops);
+        }
+    }
+    Legibility::instance().setEnabledForSession(false);
+    check(worst == 0, "cards: a whole pack of faces at a 4K table's card size stays in the cache");
 }
 
 // The felt is painted once and copied after that (GHUB-0345). The copy has to
@@ -12386,6 +12451,7 @@ int main(int argc, char* argv[])
 
     deactivatedGameAsksForNoRepaints();
     feltFromTheCacheIsTheFelt();
+    cardCachesHoldAPackAt4K();
     ticksRepaintOnlyWhatMoved();
     runnerViewsCoverEveryPixel();
 

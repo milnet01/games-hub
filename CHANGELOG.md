@@ -202,6 +202,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   possible moves well over a hundred times, which at 4K cost about a third
   of the frame. It now works them out once per move.
 
+- **Klondike late in a game at 4K: cards no longer redrawn every frame** (GHUB-0352)
+  At 3840 by 2160 a whole pack of Klondike's card faces was more than the
+  picture store held, so with most of the pack face up every frame threw
+  the store away and drew each card afresh. It now holds two packs at the
+  size in play; drawing a pack of faces takes a tenth of the time it did.
+
 - **Score book: four small fixes**
   Four of the five findings in GHUB-0329; one is still open. The score book no longer clears other websites' saved files when it
   updates. Two phones with storage blocked are no longer mistaken for one
