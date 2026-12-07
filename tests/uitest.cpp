@@ -4535,6 +4535,44 @@ void minesweeperClockStopsAtTheEnd()
     check(status == atEnd, "minesweeper: the clock shows the time the game ended on");
 }
 
+// GHUB-0311 (puzzles-arcade-10): a version 1 save carries no cursor, so the
+// restore must not keep a cursor that sits off the restored field. Expert is
+// 30 wide; a Beginner field is 9.
+void minesweeperV1RestoreKeepsTheCursorOnTheField()
+{
+    const auto pickLevel = [](MinesweeperView& view, const QString& name) {
+        for (QAction* a : view.gameActions())
+            if (a->text() == name)
+                a->trigger();
+    };
+
+    MinesweeperView beginner;
+    beginner.resize(700, 640);
+    pickLevel(beginner, QStringLiteral("Beginner"));
+    pressKey(&beginner, Qt::Key_Space);
+    QByteArray blob = beginner.saveState();
+    check(!blob.isEmpty(), "minesweeper: a dug Beginner field is worth saving");
+    // Rewrite it as version 1: the version is the leading quint32, and a v1
+    // blob ends with the squares, before the two qint16 cursor figures.
+    blob.chop(4);
+    blob[0] = 0;
+    blob[1] = 0;
+    blob[2] = 0;
+    blob[3] = 1;
+
+    MinesweeperProbe expert;
+    expert.resize(700, 640);
+    pickLevel(expert, QStringLiteral("Expert"));
+    for (int i = 0; i < 25; ++i)
+        pressKey(&expert, Qt::Key_Right);
+    check(expert.cursorCell().x() == 25, "minesweeper: the cursor walks to Expert's column 25");
+    check(expert.restoreState(blob), "minesweeper: a version 1 save reads back");
+    const QPoint at = expert.cursorCell();
+    check(at.x() >= 0 && at.x() < 9 && at.y() >= 0 && at.y() < 9,
+          "minesweeper: and the cursor is on the restored Beginner field");
+    QSettings().remove(QStringLiteral("minesweeper/level"));
+}
+
 void solitaireSmallFixes()
 {
     flightsLandOnResize<SpiderView>("spider");
@@ -11542,6 +11580,7 @@ int main(int argc, char* argv[])
     solitaireSmallFixes();
     sudokuClockStopsWhenSolved();
     minesweeperClockStopsAtTheEnd();
+    minesweeperV1RestoreKeepsTheCursorOnTheField();
     pinballLeavingDropsThePlunger();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();

@@ -649,6 +649,11 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
             return false;
         m_cursorRow = cursorRow;
         m_cursorCol = cursorCol;
+    } else {
+        // A version 1 save carries no cursor, so keep the one on screen but on
+        // this field: one left at Expert's column 25 is off a Beginner board.
+        m_cursorRow = std::clamp(m_cursorRow, 0, l.height - 1);
+        m_cursorCol = std::clamp(m_cursorCol, 0, l.width - 1);
     }
 
     m_field = std::move(field);
