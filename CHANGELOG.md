@@ -184,6 +184,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Score book: phones following a game no longer show the setup screen** (GHUB-0326)
+  While the scorer was on Players & settings, every following phone showed
+  the seat boxes and the Start button. They now keep the board, with a
+  line saying the scorer is changing the players.
+
 - **Score book: a scorer that is replaced keeps its own book** (GHUB-0325)
   When another phone took over scoring, the old scorer's book was replaced
   by the new one's, which could be out of date. The old scorer now puts its

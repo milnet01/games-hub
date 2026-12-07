@@ -18,13 +18,13 @@ const read = (p) => readFileSync(fileURLToPath(new URL(p, import.meta.url)), "ut
 const lines = read("../scorepad/index.html").split("\n");
 
 // A top-level declaration: one line ending in ";", or every line up to the
-// next one that starts with "}" at the left margin. A name the page does not
+// next one that starts with "}" or "]" at the left margin. A name the page does not
 // have yet loads as nothing, so a check on it fails rather than the file.
 function declaration(name) {
   const start = lines.findIndex((l) => new RegExp(`^(const|function|async function) ${name}\\b`).test(l));
   if (start < 0) return "";
   if (lines[start].trimEnd().endsWith(";")) return lines[start];
-  const end = lines.findIndex((l, i) => i > start && /^}/.test(l));
+  const end = lines.findIndex((l, i) => i > start && /^[}\]]/.test(l));
   return lines.slice(start, end + 1).join("\n");
 }
 
@@ -158,6 +158,35 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   t.confirm = () => true;
   attempt(() => t.takeOverScoring());
   check(t.room.scorer === true, "and yes takes over");
+}
+
+// ---- GHUB-0326: while the scorer is on Players & settings, a watcher sees
+// the board and a note, never the setup screen it cannot use.
+{
+  const screens = { waitingView: () => "WAIT", setupView: () => "SETUP", dashboardView: () => "PAST",
+                    wireSetup() {}, wireGame() {}, wireDashboard() {} };
+  const app = { innerHTML: "" };
+  const doc = { documentElement: { style: { setProperty() {} } }, getElementById: () => null };
+  const w = page(["render"], { ...screens, gameView: () => "GAME", app, document: doc,
+                               room: { code: "BCDF", scorer: false }, gotBook: true });
+  w.S.started = false;
+  attempt(() => w.render());
+  check(app.innerHTML === "GAME", "a watcher whose scorer is changing the players sees the board");
+  const s = page(["render"], { ...screens, gameView: () => "GAME", app, document: doc,
+                               room: { code: "BCDF", scorer: true } });
+  s.S.started = false;
+  attempt(() => s.render());
+  check(app.innerHTML === "SETUP", "the scorer still gets the setup screen");
+
+  const view = ["OPENING_BANDS", "EXACT_CUT_BONUS", "openingFor", "esc", "teamOfSeat", "seatsOf", "nameOf",
+                "teamName", "dealerOf", "handPoints", "totalsAfter", "totals", "winner", "gameView",
+                "ASIDE", "asideBooks", "sharePanel", "asidePanel"];
+  const g = page(view, { room: { code: "BCDF", scorer: false }, gotBook: true });
+  g.S.started = false;
+  const html = String(attempt(() => g.gameView()));
+  check(/changing the players/.test(html), "and is told the scorer is changing the players");
+  g.S.started = true;
+  check(!/changing the players/.test(String(attempt(() => g.gameView()))), "a note that goes once the game starts");
 }
 
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");

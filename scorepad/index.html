@@ -597,7 +597,9 @@ function render() {
     if (u) u.onclick = stopSharing;
     return;
   }
-  if (!S.started) { app.innerHTML = setupView(); wireSetup(); return; }
+  // Only the scorer sets up. A watcher's book reads started:false while the
+  // scorer is on Players & settings, and it keeps the board meanwhile.
+  if (!S.started && canEdit()) { app.innerHTML = setupView(); wireSetup(); return; }
   if (view === "dashboard") { app.innerHTML = dashboardView(); wireDashboard(); return; }
   app.innerHTML = gameView();
   wireGame();
@@ -691,6 +693,7 @@ function gameView() {
     <div class="lbl">then ${esc(nameOf(dealerOf(nextHand + 1)))}</div>
   </div>
 
+  ${!S.started && !canEdit() ? `<div class="panel"><p>The scorer is changing the players.</p></div>` : ""}
   ${canEdit() ? `<div class="actions">
     <button class="primary" id="record">Record hand ${nextHand + 1}</button>
   </div>` : `<div class="panel"><p class="note">${esc(scorerHere ? scorerHere : "Someone else")} is keeping score.
