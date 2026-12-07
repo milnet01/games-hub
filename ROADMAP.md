@@ -8810,20 +8810,24 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0272] **Score book: check the integrity of the third-party code it loads (supply chain).**
+- 📋 [GHUB-0272] **Score book: check the integrity of the third-party code it loads (supply chain).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: scorepad/index.html, scorepad/sw.js.
   Details, remedy and test: the local review ledger, row scorepad-12,
   kept off this public repository.
+  2026-12-07: owner accepted the recommendation. Remedy: bundle the
+  Firebase library with the score book instead of loading it remotely.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0273] **Score book: limit how long shared rooms keep their data (data retention).**
+- 📋 [GHUB-0273] **Score book: limit how long shared rooms keep their data (data retention).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: scorepad/index.html, scorepad/README.md.
   Details, remedy and test: the local review ledger, row scorepad-13,
   kept off this public repository.
+  2026-12-07: owner accepted the recommendation. Rule: shared rooms
+  expire after about 30 days.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
@@ -9024,12 +9028,14 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0282] **Updater and build: 1 possible small bugs from the December review.**
+- 🚫 [GHUB-0282] **Updater and build: 1 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - update-build-56 (LOW) Several pinned build tools are behind with no
   automation watching them — .github/workflows/ci.yml:69
+  2026-12-07: owner accepted the recommendation. Left as is: older
+  pinned build tools, no defect.
   **Layman:** 1 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9303,7 +9309,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0401] **Best scores: a record the settings store refused is still announced as kept.**
+- 📋 [GHUB-0401] **Best scores: a record the settings store refused is still announced as kept.**
   The Scores half of ledger row hub-05, split from GHUB-0290 on
   2026-12-05. Scores::recordHigh and recordLow never check the store
   accepted the write, and Scores has no way to tell the player. Needs a
@@ -9312,16 +9318,21 @@ type. The review reports stay on the reviewing machine.
   show its existing settings banner. In practice the hub banner already
   fires on the next autosave or favourite write.
   Where: src/scores.cpp.
+  2026-12-07: owner accepted the recommendation. Remedy:
+  recordHigh/recordLow check the store and return false; the hub shows
+  its settings banner.
   **Layman:** If the settings cannot be saved, a new best score is still celebrated though it will be forgotten.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0403] **Hub: open games keep showing a best score after the scores are cleared.**
+- 🚫 [GHUB-0403] **Hub: open games keep showing a best score after the scores are cleared.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - hub-17, second half (LOW) views keep a stale score table after
   Scores::clear — src/scores.cpp
   Moved out of GHUB-0291 when its stale-read half shipped: the
   2026-12-05 triage left this half the owner's to decide.
+  2026-12-07: owner accepted the recommendation. Left as is: nothing in
+  the app clears scores today.
   **Layman:** After a scores reset, an open game may still show the old best until reopened.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9537,7 +9548,7 @@ type. The review reports stay on the reviewing machine.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0304] **Canasta: Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.**
+- 📋 [GHUB-0304] **Canasta: Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   canasta-view-02.
   Where: src/canasta/canastaview.cpp:2597,
@@ -9548,6 +9559,8 @@ type. The review reports stay on the reviewing machine.
   dealt.
   Test: uitest: human discard, force computer to end hand,
   continueAfterHand, assert Undo action disabled. Red before the fix.
+  2026-12-07: owner accepted the recommendation. Rule: Undo stops at the
+  hand boundary. Verify the cited lines first.
   **Layman:** Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9639,7 +9652,7 @@ type. The review reports stay on the reviewing machine.
   Kind: feature.
   Source: claude-suggestion-2026-08-24.
 
-- 💭 [GHUB-0404] **Canasta: two computer-player findings that change how it plays.**
+- 📋 [GHUB-0404] **Canasta: two computer-player findings that change how it plays.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - canasta-core-hearts-26 (LOW) Canasta Medium: the opening trim is
   undone by the extend pass on an unfrozen pile, so it changes nothing
@@ -9651,6 +9664,9 @@ type. The review reports stay on the reviewing machine.
   src/canasta/canastaai.cpp:297
   Moved out of GHUB-0305 when -28 shipped: the 2026-12-05 triage left
   -26 (changes Medium's strength) and -27 (optional) the owner's.
+  2026-12-07: owner accepted the recommendation. In scope: Medium trims
+  its opening meld like Hard (verify first). The freeze-budget
+  carry-over finding is left as is.
   **Layman:** Two possible changes to how the Canasta computer plays; yours to decide.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9774,13 +9790,15 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0402] **Snake: what happens when the snake fills the whole board.**
+- 📋 [GHUB-0402] **Snake: what happens when the snake fills the whole board.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - puzzles-arcade-03 (LOW) Snake: full-board comment is false and play
   continues then dies on the stale food square —
   src/snake/snakeboard.cpp:103
   Moved out of GHUB-0311 when that shipped: the 2026-12-05 triage left
   this finding the owner's to decide.
+  2026-12-07: owner accepted the recommendation. In scope: a snake that
+  fills the board ends the game as a win.
   **Layman:** A rare end to a perfect Snake game that may need a rule decision.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9835,7 +9853,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0315] **Mahjong: A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.**
+- 📋 [GHUB-0315] **Mahjong: A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   mahjong-01.
   Where: src/mahjong/mahjongtable.cpp:912,
@@ -9847,6 +9865,9 @@ type. The review reports stay on the reviewing machine.
   Test: Selftest: build a save, change a table value via a test-only
   rule hook, expect replay refusal path handled; or a corpus file in
   tests/saves.
+  2026-12-07: owner accepted the recommendation. In scope: an old save
+  that no longer loads is refused with a message, and the save version
+  is bumped, never lost silently.
   **Layman:** A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9891,12 +9912,14 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: review-contract-GHUB-0244-2026-11-18.
 
-- 💭 [GHUB-0405] **Mahjong: Riichi is offered with one wall tile left.**
+- 📋 [GHUB-0405] **Mahjong: Riichi is offered with one wall tile left.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - mahjong-39 (LOW, measure) Riichi is offered with one wall tile left
   — src/mahjong/mahjongtable.cpp:358
   Moved out of GHUB-0316 when that shipped: the 2026-12-05 triage left
   the Riichi wall minimum the owner's rule.
+  2026-12-07: owner accepted the recommendation. Rule: Riichi needs at
+  least 4 wall tiles left.
   **Layman:** Whether Riichi may be declared with almost no tiles left is a rule for you to decide.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9997,7 +10020,7 @@ type. The review reports stay on the reviewing machine.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0322] **Ruin Runner and Hold the Line: Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.**
+- 📋 [GHUB-0322] **Ruin Runner and Hold the Line: Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   runners-holdline-21.
   Where: src/runner/biomes.cpp:43, src/runner/biomes.cpp:47,
@@ -10012,6 +10035,8 @@ type. The review reports stay on the reviewing machine.
   Test: selftest: for each Look, grade the jungle ground-strip palette
   colours and assert hue distance from kRoot, kGold, kStone, kWall >= 15
   degrees; fails today for autumn and dry.
+  2026-12-07: owner accepted the recommendation. Rule: seasonal grading
+  applies only to scenery above path level. Verify first.
   **Layman:** Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10047,7 +10072,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0406] **Ruin Runner Lanes: three findings that need the owner's intent.**
+- 📋 [GHUB-0406] **Ruin Runner Lanes: three findings that need the owner's intent.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - runners-holdline-05 (LOW, measure) Lane signs (down arrow, red
   cross) are also painted into the capped scene, so they are soft at 4K
@@ -10059,6 +10084,9 @@ type. The review reports stay on the reviewing machine.
   src/runner/lanecourse.cpp:346
   Moved out of GHUB-0323 when its planned part shipped: the 2026-12-05
   triage said these need the owner's intent.
+  2026-12-07: owner accepted the recommendation. In scope: Lanes signs
+  painted sharp at 4K; the 80 m obstacle finding gets its comment
+  corrected only. The double leaf layer is left as is (unproven).
   **Layman:** Three small Lanes details where the intended look or pacing is yours to say.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10183,11 +10211,14 @@ type. The review reports stay on the reviewing machine.
   database rules in scorepad/README.md, so the console rules need a
   firstDealer line first. Recommended: add the rule, then the code fix
   is about three lines.
+  2026-12-07: the README rules now allow firstDealer on a past game. The
+  owner must publish them in the Firebase console before the scorepad-08
+  code fix is pushed.
   **Layman:** 5 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0330] **Score book: A game filed before anyone reached the target is counted as a win for whoever was ahead.**
+- 📋 [GHUB-0330] **Score book: A game filed before anyone reached the target is counted as a win for whoever was ahead.**
   Review: Debt. Severity MEDIUM. Full review 2026-12-04, ledger row
   scorepad-21.
   Where: scorepad/index.html:439, scorepad/index.html:420.
@@ -10197,11 +10228,13 @@ type. The review reports stay on the reviewing machine.
   Test: no red run: no JS test harness. Manual: record one hand 100-50,
   New game; Past games shows a tick for the 100 side before; after, per
   the chosen rule.
+  2026-12-07: owner accepted the recommendation. Rule: a game filed
+  before anyone reached the target is shown as unfinished, not a win.
   **Layman:** A game filed before anyone reached the target is counted as a win for whoever was ahead.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0331] **Score book: 2 possible small bugs from the December review.**
+- 📋 [GHUB-0331] **Score book: 2 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10210,11 +10243,13 @@ type. The review reports stay on the reviewing machine.
   scorepad/index.html:331
   - scorepad-30 (LOW, measure) Share may hang on 'Connecting…' with no
   way out when the phone is offline — scorepad/index.html:349
+  2026-12-07: owner accepted the recommendation. In scope: both
+  findings; sharing gives up after about 10 seconds offline.
   **Layman:** 2 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0332] **Score book: 2 possible tool-found defects from the December review.**
+- 🚫 [GHUB-0332] **Score book: 2 possible tool-found defects from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10222,6 +10257,9 @@ type. The review reports stay on the reviewing machine.
   behind — scorepad/index.html:200
   - scorepad-33 (LOW) No JavaScript analyser ran over the score book —
   scorepad/index.html:155
+  2026-12-07: owner accepted the recommendation. Left as is: Firebase
+  stays on the pinned version; the missing JS checker is a process gap,
+  not a defect.
   **Layman:** 2 possible tool-found defects from the December review.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
@@ -10636,6 +10674,8 @@ type. The review reports stay on the reviewing machine.
   boards-21 (Chess 12.7 ms quiet, 16-24 under load), puzzles-arcade-14
   (Pinball 10.1 ms). puzzles-arcade-21 needs the owner: Twisty 34.7 ms, and
   the remedy changes how the shadow looks.
+  2026-12-07: owner accepted trying the simpler Twisty shadow
+  (puzzles-arcade-21), kept only after a before/after shot at 4K.
   **Layman:** Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -11539,7 +11579,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0384] **Canasta: 4 possible tidy-ups from the December review.**
+- 📋 [GHUB-0384] **Canasta: 4 possible tidy-ups from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11554,6 +11594,9 @@ type. The review reports stay on the reviewing machine.
   says which is meant — src/canasta/canastaview.cpp:577
   - canasta-view-23 (LOW) m_cursorIndex holds a card rank on the meld
   row but reads like a position — src/canasta/canastaview.h:360
+  2026-12-07: owner accepted the recommendation. In scope: Restore
+  Defaults resets to House defaults; m_cursorIndex renamed or commented.
+  The five-list and humanX findings are left as is.
   **Layman:** 4 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11627,12 +11670,14 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 💭 [GHUB-0389] **Updater and build: 1 possible tidy-ups from the December review.**
+- 🚫 [GHUB-0389] **Updater and build: 1 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
   - update-build-33 (LOW) The CI package list is copied into four steps
   by hand — .github/workflows/ci.yml:191
+  2026-12-07: owner accepted the recommendation. Left as is: low value,
+  and a CI change is testable only by a push.
   **Layman:** 1 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -13750,7 +13795,7 @@ open.
 
 ### 🎨 Play
 
-- 💭 [GHUB-0174] **A second copy of the app opens its own window rather than handing over to the one already running.**
+- 🚫 [GHUB-0174] **A second copy of the app opens its own window rather than handing over to the one already running.**
   Split out of GHUB-0067, which closed the DATA half: saves are now
   write-through, so two copies no longer overwrite each other and nothing is
   lost. What is left is convenience -- a second panel click, or `gameshub
@@ -13777,6 +13822,8 @@ open.
   lock, so two running copies can lose a score —
   src/runner/runnerview.cpp:204. Moved here from GHUB-0323 per the
   2026-12-05 triage ("waits on GHUB-0174").
+  2026-12-07: owner accepted the recommendation. Left as is: saves are
+  already safe, and --game windows are intentional.
   **Layman:** Clicking the launcher twice gives you two Games windows instead of bringing the one you have to the front.
   Kind: feature.
   Source: in-session-2026-09-03, split out of GHUB-0067.

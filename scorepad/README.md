@@ -119,6 +119,7 @@ signal, or the SDK unreachable, the book still works on one phone and says so.
               ".validate": "$g.matches(/^[0-9][0-9]?[0-9]?$/) && newData.hasChildren()",
               "finishedAt": { ".validate": "newData.isNumber()" },
               "target": { ".validate": "newData.isNumber()" },
+              "firstDealer": { ".validate": "newData.isNumber()" },
               "players": {
                 "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length <= 4" }
               },
