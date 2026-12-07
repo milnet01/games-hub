@@ -184,6 +184,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Score book: a scorer that is replaced keeps its own book** (GHUB-0325)
+  When another phone took over scoring, the old scorer's book was replaced
+  by the new one's, which could be out of date. The old scorer now puts its
+  own book aside first and can get it back by stopping sharing. Take over
+  scoring now asks before it acts, and says when this phone last heard
+  from the table.
+
 - **Score book: joining a shared game no longer wipes this phone's own book** (GHUB-0324)
   Joining another phone's game replaced this phone's whole book, past
   games and all. Now the phone puts its own book aside first. Stop

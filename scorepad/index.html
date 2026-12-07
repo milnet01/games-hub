@@ -204,6 +204,7 @@ let fb = null, db = null, unlisten = null;
 let sync = "off";       // off | unavailable | connecting | live | error
 let gotBook = false;    // has the scorer's book actually arrived yet
 let scorerHere = "";    // who the shared book says is keeping score
+let heardAt = 0;        // when this phone last heard from the table (its own clock)
 
 let deviceId = "";
 function myId() {
@@ -321,13 +322,17 @@ function onRoom(v) {
   sync = "live";
   if (!v) { if (room.scorer) pushBook(); else render(); return; }
   scorerHere = String(v.scorerName || "");
+  heardAt = Date.now();
 
   // Somebody else has taken over scoring. scorerId was written on every push
   // and read nowhere, so "take over" made a SECOND scorer without demoting
   // the first: both then wrote, and the book flipped between two phones.
   // Reading it is what makes the hand-over real.
+  // Its book may be the only full copy -- the new scorer can be a phone that
+  // was offline, or a stranger -- so it is put aside first (GHUB-0325).
   if (room.scorer && v.scorerId && v.scorerId !== myId()) {
     room.scorer = false;
+    putAside(S);
     save();
   }
 
@@ -412,6 +417,12 @@ function stopSharing() {
 }
 function takeOverScoring() {
   if (!room) return;
+  // This phone's copy may be behind. The other phone keeps its own book
+  // either way, but taking over should still be a choice made on purpose.
+  const mins = heardAt ? Math.floor((Date.now() - heardAt) / 60000) : -1;
+  if (!confirm("Take over scoring? Do this only if the scorer's phone has stopped."
+      + (mins < 0 ? "" : "\n\nThis phone last heard from the table "
+        + (mins < 1 ? "under a minute" : mins === 1 ? "1 minute" : mins + " minutes") + " ago."))) return;
   room.scorer = true; save(); pushBook(); render();
 }
 const canEdit = () => !room || room.scorer;

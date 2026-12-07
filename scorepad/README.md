@@ -68,7 +68,8 @@ Joining puts this phone's own book aside first, past games and all, while
 the board shows the table's. **Stop sharing** offers it back. Cancel keeps a
 copy of the table's book instead, and the game screen then shows **Put my book
 back**. Putting a book back puts the one on screen aside in its place, so no
-book is ever dropped.
+book is ever dropped. A scorer replaced by another phone puts its own book
+aside the same way, and **Take over scoring** asks before it acts.
 
 Sharing is optional at every level. With no `databaseURL` configured, no
 signal, or the SDK unreachable, the book still works on one phone and says so.

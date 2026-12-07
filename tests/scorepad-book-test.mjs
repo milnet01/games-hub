@@ -46,7 +46,7 @@ function storage(broken = false) {
 // can set them up and read them back; every function named is the page's own.
 function page(names, stubs = {}) {
   const sandbox = Object.assign({
-    S: null, room: null, view: "game", sync: "off", gotBook: false, scorerHere: "",
+    S: null, room: null, view: "game", sync: "off", gotBook: false, scorerHere: "", heardAt: 0,
     deviceId: "", aside: null, pushTimer: 0, unlisten: null, fb: null, db: null, scale: 1,
     localStorage: storage(), confirm: () => true, Date, Math, JSON,
     setTimeout: () => 0, clearTimeout: () => {},
@@ -132,6 +132,32 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
                           myId: () => "me", db: {} });
   await r.joinRoom("BCDF");
   check(attempt(() => r.asideBooks().length) === 0, "a blank book is not put aside");
+}
+
+// ---- GHUB-0325: a scorer that is replaced puts its own book aside before
+// taking the new scorer's, and taking over asks first. Before, the replaced
+// scorer's book, maybe the only full copy, was overwritten with no copy kept.
+{
+  const names = ["fileCurrentGame", "saveLocal", "save", "onRoom", "stopSharing", "takeOverScoring",
+                 "ASIDE", "asideBooks", "keepAside", "sameBook", "putAside", "restoreAside"];
+  const p = page(names, { pushBook() {}, myId: () => "me", db: {}, room: { code: "BCDF", scorer: true }, heardAt: 0 });
+  p.S.started = true;
+  p.S.hands = [70, 80, 90].map((a) => ({ a, b: 0, outSeat: null, outBonus: 0, cutTeam: null }));
+  attempt(() => p.onRoom({ scorerId: "stranger", book: { players: ["W", "X", "Y", "Z"], started: true } }));
+  check(p.room.scorer === false && p.S.hands.length === 0, "a scorer replaced by another phone follows its book");
+  p.confirm = () => true;
+  attempt(() => p.stopSharing());
+  check(p.S.hands.map((h) => h.a).join() === "70,80,90",
+        "and still holds its own three hands, to put back when it stops sharing");
+
+  const t = page(names, { pushBook() {}, myId: () => "me", db: {}, room: { code: "BCDF", scorer: false }, heardAt: 0 });
+  let asked = "";
+  t.confirm = (q) => { asked = q; return false; };
+  attempt(() => t.takeOverScoring());
+  check(asked !== "" && t.room.scorer === false, "Take over scoring asks first, and Cancel changes nothing");
+  t.confirm = () => true;
+  attempt(() => t.takeOverScoring());
+  check(t.room.scorer === true, "and yes takes over");
 }
 
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");
