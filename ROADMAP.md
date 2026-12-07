@@ -10186,7 +10186,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0329] **Score book: 5 small bugs from the December review.**
+- ✅ [GHUB-0329] **Score book: 5 small bugs from the December review.**
   Review: Codebase / Debt. Full review 2026-12-04 (tag
   review-full-2026-12-04). One line per finding: ledger row, severity,
   problem, where.
@@ -10217,6 +10217,9 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: the owner published the rules in the Firebase console
   (screenshot shows firstDealer under history/$g). The scorepad-08 code
   fix is unblocked.
+  2026-12-07: scorepad-08 fixed in 4d74881 (filed games keep their first
+  dealer; red then green in scorepad-book-test.mjs; an older game
+  without one still loads). All five findings closed.
   **Layman:** 5 small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10683,6 +10686,9 @@ type. The review reports stay on the reviewing machine.
   shadow is 1.6 ms of a 33.2 ms frame (stickers 26.4 ms); the cheaper
   shadow saved 1 ms and left a hard edge. Shots and patch in the
   scratchpad twisty-shadow folder. Sticker cost needs an owner decision.
+  2026-12-07: owner decided: leave Twisty sticker drawing as is
+  (puzzles-arcade-21 closed). boards-21 (Chess) and puzzles-arcade-14
+  (Pinball) still open.
   **Layman:** Every animation frame repaints the whole window and its felt at 4K; measure, then repaint only what moved.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -10833,6 +10839,9 @@ type. The review reports stay on the reviewing machine.
   owner: -18 (58% of Hard time is a final pass that is thrown away;
   stopping early may change the move) and -19 (legality check is 39% of
   the search).
+  2026-12-07: owner decided: stop Hard before a final pass it cannot
+  finish (-18); check Hard still beats Medium as often. -19 (legality
+  check 39%) may be sped up only if recorded games play unchanged.
   **Layman:** 5 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -10947,6 +10956,8 @@ type. The review reports stay on the reviewing machine.
   Hold the Line keeps a core busy behind the game-over panel.
   Recommended: stop the clock once the effects finish, as Pinball does;
   owner to say.
+  2026-12-07: owner decided: stop the Hold the Line clock once the
+  game-over effects finish (-34). Build it.
   **Layman:** 9 possible speed checks from the December review.
   Kind: perf.
   Source: full-review-2026-12-04.
@@ -11134,6 +11145,8 @@ type. The review reports stay on the reviewing machine.
   2026-12-07 (Fixes 10 run C): measured at 4K: all 21 games opened hold
   589 MB; the two Ruin Runners about 310 MB of it. Recommended: let go
   of the runners' art on leaving them; owner to say.
+  2026-12-07: owner decided: free the Ruin Runner and Lanes art on
+  leaving those games. Build it.
   **Layman:** Every game you try stays in memory for the rest of the session, even if you never go back to it.
   Kind: investigate.
   Source: in-session-2026-08-20.
