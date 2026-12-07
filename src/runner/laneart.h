@@ -53,6 +53,11 @@ struct Set {
 // thread; a season is made on first use, under a lock.
 const Set& art(Biomes::Look look = Biomes::Look::Jungle);
 
+// Lets go of the hazed copies of every season `keep` does not name; they are
+// made again on first use (GHUB-0363). Call it only while nothing is
+// painting the art.
+void releaseHaze(const std::array<bool, Biomes::kLooks>& keep);
+
 // The sky behind the course, painted once per window size: dawn, clouds,
 // mountains, the temple the path runs to, and the jungle either side down
 // to `horizon`, then the jungle floor. `canvas` is where the play is drawn

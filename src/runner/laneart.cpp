@@ -1048,18 +1048,44 @@ Set dress(const Set& jungle, Biomes::Look look)
 }
 } // namespace
 
-const Set& art(Biomes::Look look)
+namespace {
+const Set& jungleSet()
 {
     static const Set jungle = build();
+    return jungle;
+}
+std::array<std::unique_ptr<const Set>, Biomes::kLooks> seasonSets;
+QMutex seasonLock;
+} // namespace
+
+const Set& art(Biomes::Look look)
+{
     if (look == Biomes::Look::Jungle)
-        return jungle;
-    static std::array<std::unique_ptr<const Set>, Biomes::kLooks> seasons;
-    static QMutex lock;
-    const QMutexLocker locked(&lock);
-    std::unique_ptr<const Set>& slot = seasons[size_t(look)];
+        return jungleSet();
+    const QMutexLocker locked(&seasonLock);
+    std::unique_ptr<const Set>& slot = seasonSets[size_t(look)];
     if (!slot)
-        slot = std::make_unique<const Set>(dress(jungle, look));
+        slot = std::make_unique<const Set>(dress(jungleSet(), look));
     return *slot;
+}
+
+void releaseHaze(const std::array<bool, Biomes::kLooks>& keep)
+{
+    const auto release = [](const Set& set) {
+        for (const std::vector<Sprite>* group : { &set.trees, &set.ruins, &set.plants })
+            for (const Sprite& sprite : *group)
+                for (auto& sizes : sprite.hazed)
+                    for (QImage& image : sizes)
+                        image = QImage();
+    };
+    const Set& jungle = jungleSet();
+    const QMutexLocker hazing(&hazeLock);
+    if (!keep[0])
+        release(jungle);
+    const QMutexLocker locked(&seasonLock);
+    for (size_t look = 1; look < seasonSets.size(); ++look)
+        if (!keep[look] && seasonSets[look])
+            release(*seasonSets[look]);
 }
 
 void draw(QPainter& p, const Sprite& sprite, const QRectF& target, double mist, double pixelsTall)

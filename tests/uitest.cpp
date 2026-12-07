@@ -25,6 +25,7 @@
 #include "hearts/heartsview.h"
 #include "holdline/holdlineview.h"
 #include "runner/biomes.h"
+#include "runner/laneart.h"
 #include "runner/laneview.h"
 #include "runner/runnerart.h"
 #include "runner/runnerview.h"
@@ -5696,6 +5697,41 @@ void pitScenerySitsStill()
     for (double dx = 0.0; dx < 40.0; dx += 2.7)
         steady = steady && RunnerView::pitSceneryKey(x0 - dx, d0 + dx) == RunnerView::pitSceneryKey(x0, d0);
     check(steady, "runner: a pit's rock and roots are drawn the same while it scrolls");
+}
+
+// ---- laneHazeLetGoOutOfSight (GHUB-0363) ----
+//
+// The scenery a season stands in the haze with is copied once per step of
+// haze, about 30 MB of pictures a season at 4K, and all four seasons' copies
+// were kept for the life of the program. Run Lanes into its fourth season and
+// the three behind it must hold none.
+void laneHazeLetGoOutOfSight()
+{
+    LaneView run;
+    run.resize(900, 560);
+    run.show();
+    QPixmap canvas(run.size());
+    for (int second = 0; second < 400 && run.course().distance() < 1250.0 && !run.course().over(); ++second) {
+        run.advanceForShot(1);
+        run.render(&canvas);
+    }
+    const double at = run.course().distance();
+    std::array<bool, Biomes::kLooks> inSight {};
+    for (const Biomes::Place& seen : { Biomes::at(at), Biomes::at(at + LaneCourse::kSightDepth) })
+        inSight[size_t(seen.from)] = inSight[size_t(seen.to)] = true;
+    int behind = 0;
+    int here = 0;
+    for (int look = 0; look < Biomes::kLooks; ++look) {
+        const LaneArt::Set& set = LaneArt::art(Biomes::Look(look));
+        for (const std::vector<LaneArt::Sprite>* group : { &set.trees, &set.ruins, &set.plants })
+            for (const LaneArt::Sprite& sprite : *group)
+                for (const auto& sizes : sprite.hazed)
+                    for (const QImage& image : sizes)
+                        (inSight[size_t(look)] ? here : behind) += image.isNull() ? 0 : 1;
+    }
+    std::printf("      lanes: at %.0f m, hazed pictures in sight %d, out of sight %d\n", at, here, behind);
+    check(at >= 1250.0 && here > 0 && behind == 0,
+          "lanes: the hazed scenery of a season out of sight is let go");
 }
 
 // ---- laneStartCardClearsTheScorePlate (GHUB-0317) ----
@@ -12439,6 +12475,7 @@ int main(int argc, char* argv[])
     runnerPausesAndKeepsItsTable();
     laneRunnerSteersAndSharesTheTable();
     laneStartCardClearsTheScorePlate();
+    laneHazeLetGoOutOfSight();
     bestScoreFollowsTheTable();
     holdLineBannerStaysOffThePause();
     pitScenerySitsStill();

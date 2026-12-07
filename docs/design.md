@@ -1356,7 +1356,9 @@ after the runner.
 trees, ruins, plants and the carved faces of obstacles on first use, each at
 three sizes so a far copy is scaled from a small picture. Scenery keeps each
 size already part-way into the haze too, in `kHazeSteps` steps made on first
-use, so a tree is one draw rather than a picture with its haze over it. The sky and the
+use, so a tree is one draw rather than a picture with its haze over it. Those
+steps are let go once their season is out of sight (GHUB-0363), and made
+again when it comes round. The sky and the
 leaves framing the top are painted once per window size. Scenery carries no
 outline and is hazed with distance; obstacles carry a dark outline and full
 colour, so they stand out from the jungle.

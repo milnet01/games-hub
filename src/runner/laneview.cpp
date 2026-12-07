@@ -684,11 +684,15 @@ void LaneView::paintEvent(QPaintEvent*)
     // The season here, and while it changes, the next laid over it
     // (GHUB-0260). The art of every season in sight is made before any band
     // reads it.
+    // The hazed copies of a season out of sight are let go (GHUB-0363).
     const Biomes::Place place = Biomes::at(m_course.distance());
+    std::array<bool, Biomes::kLooks> inSight {};
     for (const Biomes::Place& seen : { place, Biomes::at(m_course.distance() + Course::kSightDepth) }) {
         LaneArt::art(seen.from);
         LaneArt::art(seen.to);
+        inSight[size_t(seen.from)] = inSight[size_t(seen.to)] = true;
     }
+    LaneArt::releaseHaze(inSight);
     const auto seasons = [&](QPainter& q, const std::array<QImage, Biomes::kLooks>& images, QPointF at) {
         q.drawImage(at, images[season(place.from)]);
         if (place.blend > 0.0) {

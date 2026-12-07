@@ -184,6 +184,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner Lanes: about 90 MB less memory after a long run at 4K**
+  The scenery each season is drawn with in the distant haze stayed in
+  memory for good once that season had passed, about 30 MB a season. It is
+  now let go when the season is out of sight, and made again when it comes
+  round (GHUB-0363).
+
 - **The volume slider no longer rewrites the settings file at every step**
   Dragging it from silent to full wrote the whole settings file 101 times,
   each write waiting on the disk, so a drag could stutter. The sound now
