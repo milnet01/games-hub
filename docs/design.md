@@ -299,7 +299,7 @@ each of the others.
 
 `src/hubwindow.*` — the tile grid and one page per game in a `QStackedWidget`.
 Games are constructed lazily on first open. Each tile paints its own
-miniature; `openGameNamed()` backs the `--game` flag. It also owns two things
+miniature (`src/hubtiles.*` holds the paintings); `openGameNamed()` backs the `--game` flag. It also owns two things
 every game inherits: one window size and position for the whole app, and
 saved games — a game that overrides
 `GameView::saveState()`/`restoreState()` is stored and restored the next time

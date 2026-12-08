@@ -211,6 +211,7 @@ set(GAME_CORE_SOURCES
 set(GAME_VIEW_SOURCES
     src/gameview.cpp
     src/hubwindow.cpp
+    src/hubtiles.cpp
     src/reversi/reversiview.cpp
     src/minesweeper/minesweeperview.cpp
     src/theme.cpp

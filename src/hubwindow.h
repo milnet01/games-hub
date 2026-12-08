@@ -86,7 +86,12 @@ private:
     };
 
     void buildEntries();
+    // buildChrome() makes the stacked widget, then calls these four in order.
     void buildChrome();
+    void buildTileGrid();
+    void buildToolBar();
+    void buildMenus();
+    void buildNotices();
     void openGame(int index);
     void showMenu();
     void setGameActions(GameView* view);
