@@ -224,11 +224,6 @@ int main(int argc, char* argv[])
     // Qt exists and returns, so one here could never be reached. The option is
     // still registered so that it appears in the help text above.
 
-    // Before the game is opened, because opening one goes through
-    // rememberPage(): a shot -- even one that is about to be REFUSED for naming
-    // a game that does not exist -- used to write window/geometry over what the
-    // player had left. This is what CLAUDE.md's shot recipe needed a scratch
-    // XDG_CONFIG_HOME for.
     // Before any game is constructed: the seeds are member initialisers, so a
     // game already built has taken its own and this would come too late.
     if (parser.isSet(seedOption)) {
@@ -260,6 +255,11 @@ int main(int argc, char* argv[])
         (void)std::fprintf(stderr, "--turns only means anything with --shot.\n");
         return 1;
     }
+    // Before the game is opened, because opening one goes through
+    // rememberPage(): a shot -- even one that is about to be REFUSED for naming
+    // a game that does not exist -- used to write window/geometry over what the
+    // player had left. This is what CLAUDE.md's shot recipe needed a scratch
+    // XDG_CONFIG_HOME for.
     if (photographing)
         window.setRemembering(false);
 

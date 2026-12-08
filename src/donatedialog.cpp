@@ -14,12 +14,6 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
-#include <cmath>
-
-namespace {
-
-} // namespace
-
 DonateDialog::DonateDialog(bool offerToStopAsking, QWidget* parent)
     : QDialog(parent)
 {
@@ -30,12 +24,7 @@ DonateDialog::DonateDialog(bool offerToStopAsking, QWidget* parent)
     // a few seconds, so it reads the setting once at construction rather than
     // subscribing: nobody moves the switch while this is on screen, and the
     // next one built after they do gets the new size.
-    const bool large = Legibility::instance().enabled();
-    if (large) {
-        QFont f = font();
-        growByPoints(f, 3.0);
-        setFont(f);
-    }
+    const bool large = growForLargePlay(this);
 
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(22, 20, 22, 18);
@@ -53,7 +42,7 @@ DonateDialog::DonateDialog(bool offerToStopAsking, QWidget* parent)
     auto* blurb = new QLabel(
         tr(
             "There is nothing to buy here and nothing is locked away. If you enjoy "
-            "the collection and would like to help it keep growing, any of the three "
+            "the collection and would like to help it keep growing, any of the "
             "places below will take a contribution.\n\n"
             "Each button opens that page in your web browser. Nothing is sent from "
             "this program."),

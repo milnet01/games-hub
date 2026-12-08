@@ -200,6 +200,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Hub: headings stay larger than the text under a pixel-sized system font** (GHUB-0377)
+  The tile names, the "Pick a game" heading, the filter buttons and the
+  notices grew by points, which a pixel-sized font does not have, so they
+  could come out smaller than the body text. They now grow in whichever
+  unit the font uses. The donate dialog no longer says "three" places.
+
 - **Ruin Runner: the runner's shadow follows where a fall begins** (runners-holdline-38)
   The shadow now goes out only where the runner would really fall, a few
   units inside the rim, instead of the moment it touches it. The help

@@ -6,9 +6,8 @@
 #include <QUrl>
 
 namespace {
-// A function for the reason scores.h's own key helpers are: nothing is built
-// at static-initialisation time, and QStringLiteral's data is static, so the
-// copy this returns costs nothing.
+// A function, not a constant: nothing is built at static-initialisation time,
+// and QStringLiteral's data is static, so the copy this returns costs nothing.
 QString mutedKey() { return QStringLiteral("audio/muted"); } // untranslated: settings key
 QString volumeKey() { return QStringLiteral("audio/volume"); } // untranslated: settings key
 }

@@ -35,7 +35,7 @@ public:
     // beside a browser or an editor without being dragged smaller.
     //
     // It binds the MINIMUM size of every page, not just the default. A game
-    // that cannot be shrunk below 1200 across keeps the promise on first run
+    // that cannot be shrunk below this width keeps the promise on first run
     // and breaks it the moment the player tries to make room, which is exactly
     // when the promise matters. Canasta's legibility pass sits closest to it
     // (908x656 with large play on), so this is a live constraint rather than a
@@ -122,6 +122,8 @@ private:
     // menu entries (GHUB-0062). Reads settings for every game, so it runs
     // when the grid or the menu is shown and never from a paint.
     void markGamesInProgress();
+    // True when this entry's game has been built and is the page on screen.
+    bool isOpen(const Entry& e) const { return e.view != nullptr && e.name == m_page; }
     bool inProgress(const Entry& e) const;
     // Shows only the tiles the chosen filter keeps, in their usual order, and
     // says so on the grid when the favourites filter has nothing to show.

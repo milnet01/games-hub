@@ -105,9 +105,11 @@
 #include <QDir>
 #include <QTcpServer>
 #include <QTcpSocket>
-#include <QTemporaryDir>
-#include <QRegularExpression>
 #endif
+
+// Needed with the updater off too (the score-book and settings-folder checks).
+#include <QRegularExpression>
+#include <QTemporaryDir>
 
 namespace {
 
@@ -1460,6 +1462,30 @@ void smallHubFixes()
           "volume: a stored number above 1 is clamped");
     check(std::abs(Sound::volumeFrom(QVariant(0.0), 0.5)) < 1e-9,
           "volume: a stored 0 is a real zero");
+
+    // hub-18: the hub's own headings grow with growByPoints, so a pixel-sized
+    // application font (a theme or a screen reader's choice) still gets bigger
+    // text, not a 4pt label.
+    {
+        const QFont before = QApplication::font();
+        QFont px = before;
+        px.setPixelSize(16);
+        QApplication::setFont(px);
+        {
+            HubWindow hub;
+            hub.show();
+            pump(20);
+            QLabel* heading = nullptr;
+            for (auto* l : hub.findChildren<QLabel*>())
+                if (l->text() == QStringLiteral("Pick a game"))
+                    heading = l;
+            check(heading != nullptr, "pixel font: the hub has its heading");
+            if (heading != nullptr)
+                check(QFontInfo(heading->font()).pixelSize() > QFontInfo(px).pixelSize(),
+                      "pixel font: the hub heading is larger than the body text");
+        }
+        QApplication::setFont(before);
+    }
 
     // hub-05 (hub writes): starring a game on a store that cannot be written
     // says so, like the saves do.

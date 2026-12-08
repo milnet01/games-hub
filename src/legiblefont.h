@@ -1,6 +1,9 @@
 #pragma once
 
+#include "legibility.h"
+
 #include <QFont>
+#include <QWidget>
 
 #include <cmath>
 
@@ -25,6 +28,26 @@ inline void growByPoints(QFont& f, double points)
         // a pixel. Exactness does not matter here; not shrinking the text does.
         f.setPixelSize(f.pixelSize() + int(std::lround(points * 4.0 / 3.0)));
     }
+}
+
+// Large play grows a dialog's text by this many points. One number for every
+// dialog, so they cannot drift apart again.
+inline constexpr double kLargePlayDialogPoints = 3.0;
+
+// Opens a dialog the large-play way: when the switch is on, grows the widget's
+// font by kLargePlayDialogPoints. Returns whether it did, so the caller can
+// size the rest of the dialog from the same reading. Call once, at
+// construction: a dialog that re-laid itself out under the pointer would move
+// the very box being clicked.
+inline bool growForLargePlay(QWidget* w)
+{
+    const bool large = Legibility::instance().enabled();
+    if (large) {
+        QFont f = w->font();
+        growByPoints(f, kLargePlayDialogPoints);
+        w->setFont(f);
+    }
+    return large;
 }
 
 // Lets Qt keep text up to 256 pixels tall as ready-made letters, where its

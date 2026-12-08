@@ -25,7 +25,7 @@ GameView::GameView(QWidget* parent)
     connect(&Legibility::instance(), &Legibility::changed, this, &GameView::applyLegibility);
 
     // Every game already writes one sentence per move for the status bar, so
-    // captionText() takes it from here rather than making twelve games keep a
+    // captionText() takes it from here rather than making every game keep a
     // second copy of a string they have already composed.
     connect(this, &GameView::statusChanged, this,
             [this](const QString& text) { m_lastStatus = text; });

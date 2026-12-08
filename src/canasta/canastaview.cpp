@@ -408,12 +408,7 @@ void showRulesInForce(QWidget* parent, const ca::Rules& rules)
     // This panel is nothing but text, so the legibility switch matters here
     // more than anywhere else in the app. Read once at construction, as
     // DonateDialog does: nobody moves the switch while a dialog is up.
-    const bool large = Legibility::instance().enabled();
-    if (large) {
-        QFont f = dlg.font();
-        growByPoints(f, 3.0);
-        dlg.setFont(f);
-    }
+    const bool large = growForLargePlay(&dlg);
 
     auto* column = new QVBoxLayout(&dlg);
 

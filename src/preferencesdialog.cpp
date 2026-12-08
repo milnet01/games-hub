@@ -28,12 +28,7 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     // Read once, as the donate dialog does: the switch below changes the
     // games behind this window, and a dialog that re-laid itself out under the
     // pointer would move the very box being clicked.
-    const bool large = Legibility::instance().enabled();
-    if (large) {
-        QFont f = font();
-        growByPoints(f, 3.0);
-        setFont(f);
-    }
+    const bool large = growForLargePlay(this);
 
     auto* outer = new QVBoxLayout(this);
     outer->setContentsMargins(22, 20, 22, 18);

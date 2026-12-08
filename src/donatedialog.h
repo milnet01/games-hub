@@ -5,7 +5,7 @@
 class QCheckBox;
 
 // The one place the app asks for money, reached two ways: Help → Support this
-// project, and the every-150th-launch prompt.
+// project, and the periodic launch prompt (donate::kPromptEvery).
 //
 // It explains itself before it asks, and every link says in words what it is
 // and where it will take you — the owner reads slowly, and a row of bare

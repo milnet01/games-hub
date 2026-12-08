@@ -86,13 +86,14 @@ public:
 
         // The tile paints its own miniature and never calls setText, so
         // QAccessibleButton had nothing at all to report: a screen reader met
-        // fourteen unnamed buttons on the page every player lands on first.
+        // a row of unnamed buttons on the page every player lands on first.
         // The name is what is read out; the description is the same sentence
         // the tile prints under it.
         setAccessibleName(name);
         setAccessibleDescription(blurb);
         // Sighted readers get the same sentence on hover, which costs nothing
-        // and is useful once the grid scrolls.
+        // and is useful once the grid scrolls. The grid replaces it with the
+        // blurb plus the favourites hint once the tile is built.
         setToolTip(blurb);
     }
 
@@ -147,14 +148,14 @@ protected:
 
         QFont title = font();
         title.setBold(true);
-        title.setPointSizeF(title.pointSizeF() + 1.0);
+        growByPoints(title, 1.0);
         p.setFont(title);
         p.setPen(QColor(0xf0, 0xf2, 0xf4));
         const QRectF nameRect(r.left(), art.bottom() + 8, r.width(), 22);
         p.drawText(nameRect, Qt::AlignHCenter | Qt::AlignVCenter, m_name);
 
         QFont sub = font();
-        sub.setPointSizeF(sub.pointSizeF() - 1.0);
+        growByPoints(sub, -1.0);
         p.setFont(sub);
         p.setPen(QColor(0x9e, 0xa8, 0xb2));
         const QRectF blurbRect(r.left() + 8, nameRect.bottom(), r.width() - 16, 20);
@@ -1041,7 +1042,7 @@ void HubWindow::buildChrome()
 
     auto* heading = new QLabel(tr("Pick a game"), m_menuPage);
     QFont hf = heading->font();
-    hf.setPointSizeF(hf.pointSizeF() + 5);
+    growByPoints(hf, 5.0);
     hf.setBold(true);
     heading->setFont(hf);
     outer->addWidget(heading);
@@ -1083,7 +1084,7 @@ void HubWindow::buildChrome()
             " QPushButton:hover { border-color: #5aa87a; }" // untranslated: style sheet
             " QPushButton:checked { background: #f2c14e; color: #1e2226; border-color: #f2c14e; }")); // untranslated: style sheet
         QFont bf = button->font();
-        bf.setPointSizeF(bf.pointSizeF() + 1);
+        growByPoints(bf, 1.0);
         button->setFont(bf);
         m_filterGroup->addButton(button);
         filters->addWidget(button);
@@ -1110,7 +1111,7 @@ void HubWindow::buildChrome()
     m_noFavourites->setObjectName(QStringLiteral("noFavourites"));
     m_noFavourites->setWordWrap(true);
     QFont nf = m_noFavourites->font();
-    nf.setPointSizeF(nf.pointSizeF() + 3);
+    growByPoints(nf, 3.0);
     m_noFavourites->setFont(nf);
     m_noFavourites->setStyleSheet(QStringLiteral("QLabel { color: #f2c14e; padding: 12px 0; }")); // untranslated: style sheet
     m_noFavourites->hide();
@@ -1136,7 +1137,7 @@ void HubWindow::buildChrome()
     applyFilter();
 
     // The grid goes in a scroller, and that is what makes the window's promise
-    // keepable. Fourteen 190px tiles are five rows deep, so an un-scrolled grid
+    // keepable. The 190px tiles are many rows deep, so an un-scrolled grid
     // sets a floor of about 1170px on EVERY page — a QStackedWidget takes the
     // largest minimum of all its pages, so the tile grid was deciding how short
     // Chess could be made. That floor is taller than a 1080p screen, which is
@@ -1287,7 +1288,7 @@ void HubWindow::buildChrome()
     });
     settingsMenu->addAction(preferencesAction);
 
-    // A Help menu rather than a fifteenth tile: the grid keeps all of its slots
+    // A Help menu rather than one more tile: the grid keeps all of its slots
     // for games, and "about this program" is where a stranger already looks.
     // The ellipsis is the standard promise that pressing it opens something
     // rather than doing something.
@@ -1405,7 +1406,7 @@ bool HubWindow::inProgress(const Entry& e) const
 {
     // The open game answers for itself: the tick banks it but never clears,
     // so a hand finished a moment ago is still on disk until the game is left.
-    if (e.view != nullptr && e.name == m_page)
+    if (isOpen(e))
         return !e.view->saveState().isEmpty();
     return QSettings().contains(saveKey(e.name));
 }
@@ -1493,7 +1494,7 @@ void HubWindow::layOutResumeNotice()
     // Sized here rather than once, so it follows the large-play switch.
     QFont f = font();
     f.setBold(true);
-    f.setPointSizeF(f.pointSizeF() + (Legibility::instance().enabled() ? 9 : 5));
+    growByPoints(f, Legibility::instance().enabled() ? 9.0 : 5.0);
     m_resumeNotice->setFont(f);
     m_resumeNotice->adjustSize();
     const QSize size = m_resumeNotice->size();
@@ -1504,7 +1505,7 @@ void HubWindow::layOutTroubleNotice()
 {
     QFont f = font();
     f.setBold(true);
-    f.setPointSizeF(f.pointSizeF() + (Legibility::instance().enabled() ? 6 : 3));
+    growByPoints(f, Legibility::instance().enabled() ? 6.0 : 3.0);
     m_troubleNotice->setFont(f);
     const int width = qMax(200, qMin(900, m_stack->width() - 48));
     m_troubleNotice->setFixedWidth(width);
@@ -1532,7 +1533,7 @@ bool HubWindow::eventFilter(QObject* watched, QEvent* event)
 GameView* HubWindow::currentView() const
 {
     for (const Entry& e : m_entries)
-        if (e.view != nullptr && e.name == m_page)
+        if (isOpen(e))
             return e.view;
     return nullptr;
 }
@@ -1562,7 +1563,7 @@ void HubWindow::rememberPage()
         checkSettingsWritable(s);
 
     for (const Entry& e : m_entries)
-        if (e.view != nullptr && e.name == m_page)
+        if (isOpen(e))
             storeSave(e);
 }
 
@@ -1622,7 +1623,7 @@ void HubWindow::autosaveTick()
     QSettings s;
     bool wrote = !clampedByPage() && writeIfChanged(s, geometryKey(), saveGeometry());
     for (const Entry& e : m_entries) {
-        if (e.view == nullptr || e.name != m_page)
+        if (!isOpen(e))
             continue;
         // Never CLEAR from the tick, only write. By the time an exit path runs
         // the game is settled, but mid-play it can be momentarily empty -- a
@@ -1888,11 +1889,7 @@ void HubWindow::showRules()
     dialog.setWindowTitle(tr("How to play %1").arg(label));
     // Large play makes the words larger here too: this is reading, and the
     // owner reads slowly.
-    if (Legibility::instance().enabled()) {
-        QFont f = dialog.font();
-        growByPoints(f, 3.0);
-        dialog.setFont(f);
-    }
+    growForLargePlay(&dialog);
     auto* layout = new QVBoxLayout(&dialog);
     auto* text = new QTextBrowser(&dialog);
     text->setObjectName(QStringLiteral("rulesText"));

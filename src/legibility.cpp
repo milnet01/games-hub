@@ -7,9 +7,8 @@ namespace {
 // is the first genuinely app-wide setting in the project. Renaming it silently
 // turns the switch off for a player who had turned it on, which is what the
 // uitest block `legibilityPersists` is watching for.
-// A function for the reason scores.h's own key helpers are: nothing is built
-// at static-initialisation time, and QStringLiteral's data is static, so the
-// copy this returns costs nothing.
+// A function, not a constant: nothing is built at static-initialisation time,
+// and QStringLiteral's data is static, so the copy this returns costs nothing.
 QString settingsKey() { return QStringLiteral("display/legibility"); } // untranslated: settings key
 }
 

@@ -118,10 +118,6 @@ public:
     // does not, so a new game cannot ship without its rules.
     virtual QString rulesText() const { return {}; }
 
-    // Called when the hub's legibility switch changes, and never at
-    // construction: a game reads Legibility::instance().enabled() itself when
-    // it builds. The default repaints, which is enough for a game that reads
-    // the setting inside paintEvent; a game that caches geometry overrides it.
     // Play the game forward by `turns` of its OWN turns, for --shot, and
     // return false where the game has no notion of one. Anything a card game
     // only shows once a hand has been played -- a frozen pack, a finished
@@ -143,6 +139,10 @@ public:
         return false;
     }
 
+    // Called when the hub's legibility switch changes, and never at
+    // construction: a game reads Legibility::instance().enabled() itself when
+    // it builds. The default repaints, which is enough for a game that reads
+    // the setting inside paintEvent; a game that caches geometry overrides it.
     virtual void applyLegibility(bool enabled)
     {
         Q_UNUSED(enabled);
@@ -201,7 +201,7 @@ public:
     // Whose turn is lit, how far its light has come up, and whose light is
     // still going out behind it. GHUB-0063: whose turn it is was mostly text,
     // and text has to be read. The default is "nobody", which is right for
-    // every game without turns — the nine of them never override this.
+    // every game without turns, which never override this.
     //
     // It is not reported by hasPendingAnimation(): a cross-fade can be stopped
     // and picked up where it was, which is exactly what that comment reserves
@@ -241,12 +241,10 @@ public:
     // by the tests to read what a game actually emitted.
     const QString& lastStatus() const { return m_lastStatus; }
 
-    // The last text emitted through statusChanged, remembered by the base so
-    // no game has to keep a second copy of its own status line.
 
     // Draws captionText() on a plate inside `area`, and does nothing at all
     // while the legibility switch is off — so a game's pass is these three
-    // lines at the end of its paintEvent rather than twelve copies of the
+    // lines at the end of its paintEvent rather than a copy in every game of the
     // same block. The font is sized from `area`, because a sentence that
     // stays put while the board grows is the thing being fixed.
     void paintStatusCaption(QPainter& p, const QRectF& area,
@@ -312,6 +310,8 @@ protected:
 
 private:
     int m_hiddenCount = 0;
+    // The last text emitted through statusChanged, remembered by the base so
+    // no game has to keep a second copy of its own status line.
     QString m_lastStatus;
     bool m_keysInUse = false;
 };

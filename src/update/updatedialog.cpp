@@ -16,17 +16,6 @@ namespace update {
 
 namespace {
 
-// Large play grows every dialog here by the amount Preferences grows itself,
-// read once so the dialog does not re-lay itself out under the pointer.
-void growForLargePlay(QWidget* w)
-{
-    if (!Legibility::instance().enabled())
-        return;
-    QFont f = w->font();
-    growByPoints(f, 3.0);
-    w->setFont(f);
-}
-
 // The notes come from the network. QTextDocument::loadResource reads a local
 // file or a data: URL named by any image link, even plain Markdown with no
 // HTML in it, so this document loads nothing at all (GHUB-0271).

@@ -1,6 +1,7 @@
 #include "heartsview.h"
 
 #include "legibility.h"
+#include "legiblefont.h"
 #include "scores.h"
 #include "sound.h"
 #include "cards/cardart.h"
@@ -801,7 +802,7 @@ void HeartsView::paintEvent(QPaintEvent*)
     if (m_engine.trick().empty() && m_engine.phase() == HeartsEngine::Phase::Playing) {
         p.setPen(QColor(255, 255, 255, 60));
         QFont f = font();
-        f.setPointSizeF(f.pointSizeF() + 2);
+        growByPoints(f, 2.0);
         p.setFont(f);
         p.drawText(QRectF(0, height() / 2.0 - 40, width(), 40), Qt::AlignCenter,
                    m_engine.currentPlayer() == 0 ? tr("Your lead")
