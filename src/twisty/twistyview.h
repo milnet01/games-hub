@@ -71,7 +71,7 @@ private:
     struct Anim {
         twisty::Move move;
         double t = 0.0;
-        double durationMs = 260.0;
+        double durationMs = 0.0; // always set by whoever starts the turn
     };
 
     void buildActions();
@@ -127,8 +127,9 @@ private:
     std::vector<Bit> m_confetti;
     void throwConfetti();
 
-    double m_yaw = -35.0;
-    double m_pitch = 28.0;
+    // The camera angles; the constructor sets both (defaultYaw(), kDefaultPitch).
+    double m_yaw = 0.0;
+    double m_pitch = 0.0;
     int m_cursor = -1;
 
     enum class Drag { None, Pending, Turned, Orbit };

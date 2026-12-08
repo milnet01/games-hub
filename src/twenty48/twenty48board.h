@@ -17,11 +17,10 @@ public:
     static constexpr int kSize = 4;
     static constexpr int kCells = kSize * kSize;
     static constexpr int kTarget = 2048;
-    // A tile cannot exceed this, and a save claiming one did is refused. 2^20
-    // is far beyond any reachable board and still leaves the check cheap.
+    // A tile cannot exceed this, and a save claiming one did is refused.
     // 2^17 is the largest tile a four-by-four board can reach, and it takes
-    // perfect play to get there. 1 << 20 admitted four values beyond anything
-    // reachable, which a hand-edited save could then put on the board.
+    // perfect play to get there; anything above it can only be a hand-edited
+    // save.
     static constexpr int kMaxTile = int(1u << 17u);
 
     enum class Direction { Left, Right, Up, Down };

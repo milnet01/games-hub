@@ -14,7 +14,6 @@ constexpr double kSubStep = 1.0 / 480.0;
 // kick is read straight off it and the two have to be thought about together --
 // see the swing assist there (GHUB-0165).
 constexpr double kFlipperRate = 18.0;
-constexpr double kLaneCentre = 369.0;
 
 double lengthOf(QPointF v) { return std::hypot(v.x(), v.y()); }
 
@@ -43,7 +42,7 @@ PinballTable::PinballTable()
 // to reach this to get round the table, so the plunger is calibrated from it.
 double PinballTable::minimumLaunchSpeed()
 {
-    const double dx = kLaneCentre - 200.0;
+    const double dx = kLaneCentre - kDomeCentreX;
     const double domeY = kDomeCentreY - std::sqrt(std::max(0.0, kDomeRadius * kDomeRadius - dx * dx));
     // A 6% margin so the weakest launch clears the dome rather than stalling
     // just under it.
@@ -56,7 +55,11 @@ void PinballTable::buildTable()
     m_bumpers.clear();
 
     auto wall = [this](QPointF a, QPointF b, double bounce = 0.62) {
-        m_walls.push_back(Wall { a, b, 4.0, bounce, 0.0, 0, 0.0, false, {} });
+        Wall w;
+        w.a = a;
+        w.b = b;
+        w.bounce = bounce;
+        m_walls.push_back(w);
     };
 
     // Outer boundary. The launch lane runs the full height on the right and is
@@ -64,7 +67,7 @@ void PinballTable::buildTable()
     // returns to the plunger instead of dropping out of the drain.
     wall({ 14, kDomeCentreY }, { 14, 540 });
     wall({ kLaneX, kDomeCentreY }, { kLaneX, 700 });
-    wall({ 386, 120 }, { 386, 700 });
+    wall({ kLaneOuterX, 120 }, { kLaneOuterX, 700 });
 
     // Domed top, a fan of short segments. It spans the whole table including
     // the lane, so a launched ball meets its underside and is turned left into
@@ -72,7 +75,7 @@ void PinballTable::buildTable()
     QPointF previous;
     for (int i = 0; i <= 20; ++i) {
         const double a = std::numbers::pi + i * (std::numbers::pi / 20.0);
-        const QPointF pt(200.0 + std::cos(a) * kDomeRadius,
+        const QPointF pt(kDomeCentreX + std::cos(a) * kDomeRadius,
                          kDomeCentreY + std::sin(a) * kDomeRadius);
         if (i > 0)
             wall(previous, pt, 0.66);
@@ -81,7 +84,12 @@ void PinballTable::buildTable()
 
     // One-way gate across the mouth of the lane, just under the dome: the ball
     // rides up through it and cannot drop back down the lane afterwards.
-    m_walls.push_back(Wall { { kLaneX, 196 }, { 386, 196 }, 4.0, 0.3, 0.0, 0, 0.0, true, {} });
+    Wall gate;
+    gate.a = { kLaneX, 196 };
+    gate.b = { kLaneOuterX, 196 };
+    gate.bounce = 0.3;
+    gate.oneWayUp = true;
+    m_walls.push_back(gate);
 
     // Inlane walls funnelling towards the flippers.
     wall({ 14, 540 }, { 104, 636 });
@@ -96,17 +104,33 @@ void PinballTable::buildTable()
         QPointF face(d.y() / len, -d.x() / len);
         if ((face.x() < 0.0) != (towards < 0.0))
             face = -face;
-        m_walls.push_back(Wall { a, b, 5.0, 0.7, 240.0, 50, 0.0, false, face });
+        Wall w;
+        w.a = a;
+        w.b = b;
+        w.radius = 5.0;
+        w.bounce = 0.7;
+        w.kick = 240.0;
+        w.score = 50;
+        w.kickFace = face;
+        m_walls.push_back(w);
     };
     sling({ 62, 486 }, { 108, 574 }, 1.0);
     sling({ 334, 486 }, { 292, 574 }, -1.0);
 
-    m_bumpers.push_back(Bumper { { 142, 292 }, 26.0, 200.0, 100, 0.0 });
-    m_bumpers.push_back(Bumper { { 258, 292 }, 26.0, 200.0, 100, 0.0 });
-    m_bumpers.push_back(Bumper { { 200, 372 }, 26.0, 200.0, 100, 0.0 });
+    const auto bumper = [](double x, double y) {
+        PinballTable::Bumper b;
+        b.centre = { x, y };
+        return b;
+    };
+    m_bumpers.push_back(bumper(142, 292));
+    m_bumpers.push_back(bumper(258, 292));
+    m_bumpers.push_back(bumper(kDomeCentreX, 372));
 
-    m_left = Flipper { { 108, 640 }, 74.0, 0.52, -0.42, 0.52, 0.52, false, true };
-    m_right = Flipper { { 292, 640 }, 74.0, 0.52, -0.42, 0.52, 0.52, false, false };
+    m_left = Flipper();
+    m_left.pivot = { 108, 640 };
+    m_right = Flipper();
+    m_right.pivot = { 292, 640 };
+    m_right.facingRight = false;
 }
 
 void PinballTable::placeBall(QPointF at, QPointF velocity)

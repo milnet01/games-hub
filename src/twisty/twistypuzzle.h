@@ -54,7 +54,7 @@ enum class Shape : int {
     Pyramid,      // a tetrahedron; never the trademarked name
     Dodecahedron, // twelve faces; never the trademarked name
 };
-constexpr int kShapeCount = 6;
+constexpr int kShapeCount = int(Shape::Dodecahedron) + 1; // Dodecahedron stays last
 static_assert(int(Shape::Cube2) == 0 && int(Shape::Cube3) == 1 && int(Shape::Cube4) == 2
                   && int(Shape::Cube5) == 3 && int(Shape::Pyramid) == 4
                   && int(Shape::Dodecahedron) == 5 && kShapeCount == 6,

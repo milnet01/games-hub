@@ -104,6 +104,7 @@ TwistyView::TwistyView(QWidget* parent)
         twisty::kShapeCount - 1);
     m_puzzle = twisty::Puzzle(twisty::Shape(stored));
     m_yaw = defaultYaw(m_puzzle.shape());
+    m_pitch = kDefaultPitch;
     buildActions();
     newScramble(false);
 }
@@ -122,7 +123,8 @@ void TwistyView::buildActions()
 
     m_pauseAction = new QAction(tr("Pause"), this);
     m_pauseAction->setCheckable(true);
-    // P pauses in every game that pauses (GHUB-0226).
+    // P is the pause key in every game that pauses on a letter; Snake uses Space
+    // (GHUB-0226).
     m_pauseAction->setShortcut(QKeySequence(Qt::Key_P));
     connect(m_pauseAction, &QAction::toggled, this, [this](bool on) {
         if (on == m_paused)

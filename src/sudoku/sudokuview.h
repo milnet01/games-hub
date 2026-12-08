@@ -64,6 +64,7 @@ private:
     // moment before, so writing it back changes nothing and, under a refused
     // --shot, was the one write a photograph made to the player's store (GHUB-0338).
     void newGame(SudokuGrid::Level level, bool remember = true);
+    void resetSession();
     void enter(int digit);
     void refresh(const QString& message = {});
     void checkSolved();

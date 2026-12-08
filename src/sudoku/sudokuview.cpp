@@ -128,18 +128,7 @@ void SudokuView::buildActions()
     auto* restart = new QAction(tr("Restart"), this);
     connect(restart, &QAction::triggered, this, [this] {
         m_grid.restart();
-        m_solved = false;
-        m_announced = false;
-        m_elapsedMs = 0;
-        m_paused = false;
-        m_suspended = false;
-        if (m_pauseAction != nullptr)
-            m_pauseAction->setChecked(false);
-        m_clock.restart();
-        // newGame starts the tick and this did not, so restarting a SOLVED
-        // puzzle -- where the tick had been stopped -- left the clock frozen
-        // at zero while the board played on (GHUB-0160).
-        m_tick->start();
+        resetSession();
         update();
         refresh();
     });
@@ -278,6 +267,22 @@ qint64 SudokuView::elapsedMs() const
     return m_elapsedMs + m_clock.elapsed();
 }
 
+// What a new or restarted puzzle starts from: unsolved, unpaused, the clock at
+// zero and ticking. Restarting a SOLVED puzzle needs the tick started again,
+// as it had been stopped (GHUB-0160).
+void SudokuView::resetSession()
+{
+    m_solved = false;
+    m_announced = false;
+    m_paused = false;
+    m_suspended = false;
+    m_elapsedMs = 0;
+    if (m_pauseAction != nullptr)
+        m_pauseAction->setChecked(false);
+    m_clock.restart();
+    m_tick->start();
+}
+
 void SudokuView::newGame(SudokuGrid::Level level, bool remember)
 {
     m_level = level;
@@ -286,17 +291,9 @@ void SudokuView::newGame(SudokuGrid::Level level, bool remember)
     if (remember)
         QSettings().setValue(QStringLiteral("sudoku/level"), int(level));
     m_grid.generate(level);
-    m_solved = false;
-    m_announced = false;
-    m_paused = false;
-    m_suspended = false;
-    m_elapsedMs = 0;
-    if (m_pauseAction != nullptr)
-        m_pauseAction->setChecked(false);
+    resetSession();
     m_row = 4;
     m_col = 4;
-    m_clock.start();
-    m_tick->start();
     setFocus();
     update();
     refresh();

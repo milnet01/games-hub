@@ -18,19 +18,16 @@ namespace twisty {
 
 // Every colour carries a mark of its own, so a face can be told apart without
 // judging colour alone (owner's ask). A colour keeps its mark on every shape.
-enum class Mark { Circle, Square, Triangle, Plus, Diamond, Star, Ring, Heart, Cross, Hexagon, Bars, Drop };
+enum class Mark { Circle, Square, Triangle, Plus, Diamond, Star, Ring, Heart, Cross, Hexagon, Bars, Drop, Count };
 
 struct Paint {
     QColor fill;
     QColor ink; // the mark's colour: dark on a light sticker, white on a dark one
     Mark mark = Mark::Circle;
-    const char* name = nullptr; // for the rules text, translated there
 };
 
 // The colour a face of `shape` starts in.
 const Paint& paintFor(Shape shape, int face);
-// Every colour and mark the shape uses, in face order.
-std::vector<Paint> palette(Shape shape);
 
 // Where the eye is. The puzzle sits at the origin; the view turns it by
 // `yaw` about the vertical and then tips it by `pitch` towards the viewer.
@@ -70,9 +67,6 @@ void paintPuzzle(QPainter& p, const Puzzle& puzzle, const Camera& camera, Spin s
 
 // The puzzle's soft shadow on a floor just below it, shaped by its outline.
 void paintShadow(QPainter& p, const Puzzle& puzzle, const Camera& camera);
-
-// A mark filling the square -1..1 (y up), for a key or a legend.
-void paintMark(QPainter& p, Mark mark, const QPointF& centre, double halfSize, const QColor& ink);
 
 // The hub's tile: a 3x3 cube part-way through a turn.
 void paintTile(QPainter& p, const QRectF& r);

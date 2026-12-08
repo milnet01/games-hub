@@ -20,21 +20,21 @@ namespace {
 
 constexpr double kDegrees = std::numbers::pi / 180.0;
 
-// Twelve colours, each with its own mark. A light sticker carries a dark mark
+// One colour for each mark (Mark::Count of them), each with its own mark. A light sticker carries a dark mark
 // and a dark sticker a white one, so the mark always stands out.
-const std::array<Paint, 12> kPaints { {
-    { QColor(0xf4, 0xf4, 0xee), QColor(0x1a, 0x1a, 0x1a), Mark::Circle, QT_TRANSLATE_NOOP("TwistyView", "white") },
-    { QColor(0xff, 0xd2, 0x1f), QColor(0x1a, 0x1a, 0x1a), Mark::Square, QT_TRANSLATE_NOOP("TwistyView", "yellow") },
-    { QColor(0x1f, 0x9e, 0x48), QColor(0xff, 0xff, 0xff), Mark::Triangle, QT_TRANSLATE_NOOP("TwistyView", "green") },
-    { QColor(0x1f, 0x5a, 0xcc), QColor(0xff, 0xff, 0xff), Mark::Plus, QT_TRANSLATE_NOOP("TwistyView", "blue") },
-    { QColor(0xd0, 0x26, 0x26), QColor(0xff, 0xff, 0xff), Mark::Diamond, QT_TRANSLATE_NOOP("TwistyView", "red") },
-    { QColor(0xff, 0x86, 0x1a), QColor(0x1a, 0x1a, 0x1a), Mark::Star, QT_TRANSLATE_NOOP("TwistyView", "orange") },
-    { QColor(0x76, 0x3c, 0xc4), QColor(0xff, 0xff, 0xff), Mark::Ring, QT_TRANSLATE_NOOP("TwistyView", "purple") },
-    { QColor(0xff, 0x8c, 0xc6), QColor(0x1a, 0x1a, 0x1a), Mark::Heart, QT_TRANSLATE_NOOP("TwistyView", "pink") },
-    { QColor(0x6c, 0xcc, 0xf4), QColor(0x1a, 0x1a, 0x1a), Mark::Cross, QT_TRANSLATE_NOOP("TwistyView", "sky blue") },
-    { QColor(0xa4, 0xdc, 0x2c), QColor(0x1a, 0x1a, 0x1a), Mark::Hexagon, QT_TRANSLATE_NOOP("TwistyView", "lime") },
-    { QColor(0xe4, 0xcc, 0x98), QColor(0x1a, 0x1a, 0x1a), Mark::Bars, QT_TRANSLATE_NOOP("TwistyView", "sand") },
-    { QColor(0x5a, 0x5e, 0x66), QColor(0xff, 0xff, 0xff), Mark::Drop, QT_TRANSLATE_NOOP("TwistyView", "grey") },
+const std::array<Paint, size_t(Mark::Count)> kPaints { {
+    { QColor(0xf4, 0xf4, 0xee), QColor(0x1a, 0x1a, 0x1a), Mark::Circle },
+    { QColor(0xff, 0xd2, 0x1f), QColor(0x1a, 0x1a, 0x1a), Mark::Square },
+    { QColor(0x1f, 0x9e, 0x48), QColor(0xff, 0xff, 0xff), Mark::Triangle },
+    { QColor(0x1f, 0x5a, 0xcc), QColor(0xff, 0xff, 0xff), Mark::Plus },
+    { QColor(0xd0, 0x26, 0x26), QColor(0xff, 0xff, 0xff), Mark::Diamond },
+    { QColor(0xff, 0x86, 0x1a), QColor(0x1a, 0x1a, 0x1a), Mark::Star },
+    { QColor(0x76, 0x3c, 0xc4), QColor(0xff, 0xff, 0xff), Mark::Ring },
+    { QColor(0xff, 0x8c, 0xc6), QColor(0x1a, 0x1a, 0x1a), Mark::Heart },
+    { QColor(0x6c, 0xcc, 0xf4), QColor(0x1a, 0x1a, 0x1a), Mark::Cross },
+    { QColor(0xa4, 0xdc, 0x2c), QColor(0x1a, 0x1a, 0x1a), Mark::Hexagon },
+    { QColor(0xe4, 0xcc, 0x98), QColor(0x1a, 0x1a, 0x1a), Mark::Bars },
+    { QColor(0x5a, 0x5e, 0x66), QColor(0xff, 0xff, 0xff), Mark::Drop },
 } };
 
 // Which colour each face starts in. The cube's faces run up, down, front,
@@ -47,8 +47,12 @@ int paintIndex(Shape shape, int face)
     switch (shape) {
     case Shape::Pyramid: return kPyramid[size_t(face) % kPyramid.size()];
     case Shape::Dodecahedron: return kDodecahedron[size_t(face) % kDodecahedron.size()];
-    default: return face % 6;
+    case Shape::Cube2:
+    case Shape::Cube3:
+    case Shape::Cube4:
+    case Shape::Cube5: return face % 6;
     }
+    return 0;
 }
 
 QPainterPath buildMarkPath(Mark mark)
@@ -133,6 +137,7 @@ QPainterPath buildMarkPath(Mark mark)
         path = round.united(point);
         break;
     }
+    case Mark::Count: break; // a size, not a mark
     }
     return path;
 }
@@ -141,8 +146,8 @@ QPainterPath buildMarkPath(Mark mark)
 // too slow to do for every sticker on every frame.
 const QPainterPath& markPath(Mark mark)
 {
-    static const std::array<QPainterPath, 12> kPaths = [] {
-        std::array<QPainterPath, 12> paths;
+    static const std::array<QPainterPath, size_t(Mark::Count)> kPaths = [] {
+        std::array<QPainterPath, size_t(Mark::Count)> paths;
         for (size_t m = 0; m < paths.size(); ++m)
             paths[m] = buildMarkPath(Mark(m));
         return paths;
@@ -258,16 +263,6 @@ const Paint& paintFor(Shape shape, int face)
     return kPaints[size_t(paintIndex(shape, face))];
 }
 
-std::vector<Paint> palette(Shape shape)
-{
-    const Puzzle puzzle(shape);
-    std::vector<Paint> out;
-    out.reserve(size_t(puzzle.faceCount()));
-    for (int f = 0; f < puzzle.faceCount(); ++f)
-        out.push_back(paintFor(shape, f));
-    return out;
-}
-
 Vec3 Camera::toCamera(const Vec3& w) const
 {
     const double b = yaw * kDegrees;
@@ -370,14 +365,6 @@ void paintShadow(QPainter& p, const Puzzle& puzzle, const Camera& camera)
             poly << middle + (q - middle) * grow;
         p.drawPolygon(poly);
     }
-}
-
-void paintMark(QPainter& p, Mark mark, const QPointF& centre, double halfSize, const QColor& ink)
-{
-    const QTransform t(halfSize, 0, 0, -halfSize, centre.x(), centre.y());
-    p.setPen(Qt::NoPen);
-    p.setBrush(ink);
-    p.drawPath(t.map(markPath(mark)));
 }
 
 void paintPuzzle(QPainter& p, const Puzzle& puzzle, const Camera& camera, Spin spin,

@@ -14,6 +14,10 @@ public:
     static constexpr double kHeight = 720.0;
     // Left of this line is the play field; right of it is the launch lane.
     static constexpr double kLaneX = 352.0;
+    // The lane's outer wall, and the lane's middle between the two.
+    static constexpr double kLaneOuterX = 386.0;
+    static constexpr double kLaneCentre = (kLaneX + kLaneOuterX) / 2.0;
+    static constexpr double kDomeCentreX = 200.0;
     static constexpr double kDrainY = 706.0;
     static constexpr double kBallPark = 660.0;
     static constexpr double kDomeCentreY = 210.0;
