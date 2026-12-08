@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=413 -->
+<!-- ants-roadmap-id-high-water: GHUB=415 -->
 
 # Games Hub — Roadmap
 
@@ -11324,7 +11324,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0370] **Mahjong: 12 tidy-ups from the December review (part 1 of 2).**
+- ✅ [GHUB-0370] **Mahjong: 12 tidy-ups from the December review (part 1 of 2).**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - mahjong-18 (MEDIUM) pressAt's won-game branch never runs, because
@@ -11358,6 +11358,9 @@ type. The review reports stay on the reviewing machine.
   — src/mahjong/mahjongart.h:16
   - mahjong-22 (LOW) take(…, false) also silences the take and win
   sounds, not just the fade — src/mahjong/mahjongview.cpp:279
+  Shipped 2026-12-08 in 29a8ed6: all 12 findings. mahjong-33 makes claim
+  buttons measure in the drawn font (CHANGELOG Changed); uitest guard
+  added.
   **Layman:** 12 tidy-ups from the December review (part 1 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11443,7 +11446,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0373] **Score book: 6 tidy-ups from the December review.**
+- ✅ [GHUB-0373] **Score book: 6 tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - scorepad-20 (MEDIUM) The fields of one hand are written out in five
@@ -11461,6 +11464,9 @@ type. The review reports stay on the reviewing machine.
   like a scaling hook that does nothing — scorepad/index.html:90
   - scorepad-27 (LOW) The Players record works out hands played and best
   score per person and never shows them — scorepad/index.html:447
+  Shipped 2026-12-08 in 7062e2b: scorepad-20, -23..-27; sw.js CACHE v7
+  to v8. scorepad-check and the sanitise test pass. scorepad-25 may have
+  missed some history comments (follow-up item).
   **Layman:** 6 tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11555,7 +11561,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0378] **Mahjong: 3 tidy-ups from the December review (part 2 of 2).**
+- ✅ [GHUB-0378] **Mahjong: 3 tidy-ups from the December review (part 2 of 2).**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - mahjong-28 (LOW) Small helpers duplicated: numbered(), without(),
@@ -11568,6 +11574,9 @@ type. The review reports stay on the reviewing machine.
   hands, rules-list loop copied, 9 blanks in rulesText, unexplained
   numbers, stale comments, confusing names —
   src/mahjong/mahjongtableview.cpp:1628
+  Shipped 2026-12-08 in 4d885fa: mahjong-28, -31; -35 in part (remainder
+  in a follow-up item); its riichi-slot point dismissed, already fixed
+  by kSidewaysSlots.
   **Layman:** 3 tidy-ups from the December review (part 2 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11727,7 +11736,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0385] **Mahjong: 3 possible tidy-ups from the December review.**
+- ✅ [GHUB-0385] **Mahjong: 3 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11741,6 +11750,7 @@ type. The review reports stay on the reviewing machine.
   src/mahjong/mahjongart.cpp:43
   2026-12-07: moved to planned at the owner's request to plan what can be
   built now; needs no decision.
+  Shipped 2026-12-08 in 8dff333: mahjong-23, -24, -29.
   **Layman:** 3 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11888,6 +11898,26 @@ type. The review reports stay on the reviewing machine.
   **Layman:** If the list of Canasta target scores changes, the Help page would still show the old ones.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0369, 2026-12-08).
+
+- 📋 [GHUB-0414] **Mahjong: finish mahjong-35 (the nine-placeholder rules text, unexplained numbers, confusing names).**
+  Left over from 4d885fa. rulesText is one string with nine
+  placeholders; split it. The helper held back because it changes
+  translation keys, but the app ships no translations, so that is
+  no obstacle. Also the unexplained numbers and confusing names the
+  mahjong-35 ledger row cites in the Mahjong table view and header;
+  open that row for the exact spots.
+  **Layman:** A few hard-to-read spots left in the Mahjong table code.
+  Kind: review-fix.
+  Source: review-full-2026-12-04 (split from GHUB-0378, 0373, 2026-12-08).
+
+- 📋 [GHUB-0415] **Score book: sweep the remaining history-style comments (scorepad-25).**
+  7062e2b rewrote the ones it found; the scorepad-25 ledger row's
+  list may name more. Check each against scorepad/ and rewrite it
+  as the rule now in force. Comment-only: no CACHE bump needed
+  unless a served file changes.
+  **Layman:** Some comments in the score book still tell old history instead of the current rule.
+  Kind: review-fix.
+  Source: review-full-2026-12-04 (split from GHUB-0378, 0373, 2026-12-08).
 
 ### Fixes 12 — documents
 
