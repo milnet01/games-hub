@@ -30,7 +30,7 @@ class Board
 public:
     Board() { reset(); }
 
-    // Standard opening: the four centre squares, Black to move.
+    // Standard opening: the four centre squares.
     void reset();
 
     Cell at(int row, int col) const { return m_cells[row * kSize + col]; }

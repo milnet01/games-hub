@@ -3,10 +3,12 @@
 #include "chessboard.h"
 
 // The opponent. Negamax with alpha-beta over copied boards, the same shape as
-// Reversi and Draughts use — a chess board is 128 bytes, so copying one per
-// node stays cheaper than writing an unmake.
+// Reversi and Draughts use — a chess board is small and free of heap state, so
+// copying one per node stays cheaper than writing an unmake.
 namespace chess {
 
+// The values are stored (in the save blob and in the chess-level-N object
+// names): add a level at the end only, never reorder.
 enum class Level { Easy, Medium, Hard };
 
 // Material plus piece-square tables, in centipawns and always from White's

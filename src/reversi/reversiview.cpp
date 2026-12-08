@@ -226,8 +226,7 @@ void ReversiView::undo()
 {
     if (m_history.empty())
         return;
-    // Before GHUB-0047 this refused while the engine was thinking, because the
-    // window was frozen and the player could not have pressed it. Now they can.
+    // Undo works while the engine is thinking; the search is abandoned.
     abandonSearch();
     clearFlights();
 
@@ -272,8 +271,8 @@ void ReversiView::advance()
             : tr("The computer has no legal move — turn passes.");
         m_toMove = opponent(m_toMove);
         // Kept rather than emitted once: advance() runs again on the timer below
-        // and its refresh() replaced this sentence after 320ms, which is not
-        // long enough to read and is the only sign a pass happened at all.
+        // and its refresh() would replace this sentence too soon to read, and
+        // it is the only sign a pass happened at all.
         m_passNotice = notice;
         refresh();
         const quint64 passGeneration = m_generation;
@@ -725,6 +724,7 @@ void ReversiView::playAt(Move m)
     const int flipped = m_board.play(m_human, m);
     launchFlips(m, before);
     Sound::instance().play(Sound::kDiscPlace);
+    // The flip sound joins the placement sound when more than two discs turned.
     if (flipped > 2)
         Sound::instance().play(Sound::kDiscFlip);
     m_lastMove = m;

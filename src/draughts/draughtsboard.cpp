@@ -280,7 +280,7 @@ int evaluate(const DraughtsBoard& b)
             else if (p == Piece::WhiteMan)
                 score -= row * 4;
 
-            // The back row is worth holding, and the edges are safe squares.
+            // The edge files are safe squares.
             if (col == 0 || col == kBoardSize - 1)
                 score += belongsTo(p, Side::Red) ? 6 : -6;
         }

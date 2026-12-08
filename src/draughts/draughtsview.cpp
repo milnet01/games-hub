@@ -200,8 +200,7 @@ void DraughtsView::undo()
 {
     if (m_history.empty())
         return;
-    // Before GHUB-0047 this refused while the engine was thinking, because the
-    // window was frozen and the player could not have pressed it. Now they can.
+    // Undo works while the engine is thinking; the search is abandoned.
     abandonSearch();
     clearFlights();
     // Step back to the player's own turn, so one undo takes back the reply too.

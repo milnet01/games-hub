@@ -1,7 +1,6 @@
 #include "chessboard.h"
 
 #include <algorithm>
-#include <algorithm>
 #include <cctype>
 #include <charconv>
 #include <cstdlib>
@@ -432,16 +431,16 @@ void Board::addCastlingMoves(Colour c, std::vector<Move>& out) const
     if (squareAttacked(king, other(c)))
         return;
 
-    // { rook file, files that must be empty, the file the king crosses,
-    //   the file the king lands on }
-    struct Side { int rookCol; int emptyFrom; int emptyTo; int crossCol; int kingCol; };
-    const Side sides[2] = { { 7, 5, 6, 5, 6 }, { 0, 1, 3, 3, 2 } };
+    // { files that must be empty, the file the king crosses, the file the
+    //   king lands on }; the rook's file is castleRookFiles().
+    struct Side { int emptyFrom; int emptyTo; int crossCol; int kingCol; };
+    const Side sides[2] = { { 5, 6, 5, 6 }, { 1, 3, 3, 2 } };
 
     for (int i = 0; i < 2; ++i) {
         if (!m_castle[int(c)][i])
             continue;
         const Side& s = sides[i];
-        const Piece rook = at(row, s.rookCol);
+        const Piece rook = at(row, castleRookFiles(i == 0).from);
         if (!(rook.is(c) && rook.type == PieceType::Rook))
             continue;
 
@@ -544,10 +543,9 @@ void Board::apply(const Move& m)
         set(m.from.row, m.to.col, {});
 
     if (m.castle) {
-        const int rookFrom = m.to.col > m.from.col ? 7 : 0;
-        const int rookTo = m.to.col > m.from.col ? 5 : 3;
-        set(m.from.row, rookTo, at(m.from.row, rookFrom));
-        set(m.from.row, rookFrom, {});
+        const CastleRookFiles rook = castleRookFiles(m.to.col > m.from.col);
+        set(m.from.row, rook.to, at(m.from.row, rook.from));
+        set(m.from.row, rook.from, {});
     }
 
     set(m.from, {});
@@ -567,9 +565,9 @@ void Board::apply(const Move& m)
         for (Colour c : { Colour::White, Colour::Black }) {
             if (s.row != homeRank(c))
                 continue;
-            if (s.col == 7)
+            if (s.col == castleRookFiles(true).from)
                 m_castle[int(c)][0] = false;
-            else if (s.col == 0)
+            else if (s.col == castleRookFiles(false).from)
                 m_castle[int(c)][1] = false;
         }
     };
@@ -722,23 +720,21 @@ Result ChessGame::result() const
         return m_board.inCheck() ? (m_board.toMove() == Colour::White ? Result::BlackWins
                                                                      : Result::WhiteWins)
                                  : Result::Draw;
-    if (m_board.insufficientMaterial() || m_board.halfmoveClock() >= 100
-        || repetitionCount() >= 3)
-        return Result::Draw;
-    return Result::Playing;
+    return drawReason() != DrawReason::None ? Result::Draw : Result::Playing;
 }
 
 DrawReason ChessGame::drawReason() const
 {
-    if (result() != Result::Draw)
-        return DrawReason::None;
+    // The one place a draw is defined; result() derives Draw from it.
     if (m_board.legalMoves().empty())
-        return DrawReason::Stalemate;
+        return m_board.inCheck() ? DrawReason::None : DrawReason::Stalemate;
     if (m_board.insufficientMaterial())
         return DrawReason::InsufficientMaterial;
     if (repetitionCount() >= 3)
         return DrawReason::Repetition;
-    return DrawReason::FiftyMove;
+    if (m_board.halfmoveClock() >= 100)
+        return DrawReason::FiftyMove;
+    return DrawReason::None;
 }
 
 } // namespace chess

@@ -104,8 +104,8 @@ const int* tableFor(PieceType type, bool endgame)
 }
 
 // How far a square is from the middle of the board, 2 in the centre and 8 in a
-// corner. Used only to hunt down a lone king.
-int edgeDistance(Square s)
+// corner (so larger means nearer the rim). Used only to hunt down a lone king.
+int centreDistance(Square s)
 {
     return std::max(std::abs(s.row - 3), std::abs(s.row - 4))
         + std::max(std::abs(s.col - 3), std::abs(s.col - 4));
@@ -113,7 +113,8 @@ int edgeDistance(Square s)
 
 int value(PieceType t) { return kPieceValue[int(t)]; }
 
-// Captures first, biggest victim by cheapest attacker, then promotions.
+// Promotions first (they outrank every capture), then captures by biggest
+// victim and cheapest attacker.
 int moveOrderScore(const Board& b, const Move& m)
 {
     int score = 0;
@@ -208,9 +209,9 @@ private:
             // Out of check, only the moves that change material are worth
             // looking at -- and they are GENERATED as such rather than filtered
             // out of the full list afterwards. legalMoves() copies the board and
-            // runs inCheck() for every pseudo-legal move, so the old shape paid
-            // for about thirty-five moves to keep about five, at every quiet
-            // node, inside a fixed node budget.
+            // runs inCheck() for every pseudo-legal move: filtering would pay for
+            // about thirty-five moves to keep about five, at every quiet node,
+            // inside a fixed node budget.
             //
             // The one thing this gives up is stalemate detection at a quiet
             // leaf: with no captures we return the evaluation rather than nought.
@@ -331,11 +332,13 @@ LevelPlan planFor(Level level)
 int evaluate(const Board& board)
 {
     int score = 0;
-    const int nonPawn = board.material(Colour::White) + board.material(Colour::Black)
+    // Material above the pawns and the king, less a point per piece: a
+    // knight counts 2, a rook 4, a queen 8; pawns 0, the king -1.
+    const int endgameWeight = board.material(Colour::White) + board.material(Colour::Black)
         - (board.pieceCount(Colour::White) + board.pieceCount(Colour::Black));
     // Once roughly a queen and a rook have come off, kings belong in the
     // middle rather than behind a wall of pawns that no longer exists.
-    const bool endgame = nonPawn <= 26;
+    const bool endgame = endgameWeight <= 26;
 
     for (int row = 0; row < kRanks; ++row) {
         for (int col = 0; col < kFiles; ++col) {
@@ -361,7 +364,7 @@ int evaluate(const Board& board)
                 // otherwise a won endgame shuffles until the fifty-move rule.
                 const int closeness =
                     14 - (std::abs(hunter.row - prey.row) + std::abs(hunter.col - prey.col));
-                const int bonus = edgeDistance(prey) * 10 + closeness * 4;
+                const int bonus = centreDistance(prey) * 10 + closeness * 4;
                 score += strong == Colour::White ? bonus : -bonus;
             }
         }

@@ -61,7 +61,16 @@ struct Move {
     }
 };
 
-// "e2", "g8" — used by the notation helpers and by the FEN reader.
+// The files a castling rook moves between: from the corner to the square the
+// king crosses. The one table apply(), the rights and the view all read.
+struct CastleRookFiles { int from; int to; };
+constexpr CastleRookFiles castleRookFiles(bool kingSide)
+{
+    return kingSide ? CastleRookFiles { 7, 5 } : CastleRookFiles { 0, 3 };
+}
+
+// "e2", "g8" — used by the notation helpers and by the FEN writer
+// (positionKey()).
 std::string squareName(Square s);
 
 // One position and the rules that act on it. Copyable and free of heap state,
@@ -119,8 +128,8 @@ public:
 
     bool isCheckmate() const;
     bool isStalemate() const;
-    // Neither side can force mate: bare kings, king and minor, or two bishops
-    // of the same square colour.
+    // Neither side can force mate: bare kings, king and minor, or bishops
+    // that all stand on one square colour.
     bool insufficientMaterial() const;
 
     int pieceCount(Colour c) const;

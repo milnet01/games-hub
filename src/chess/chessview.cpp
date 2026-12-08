@@ -260,10 +260,8 @@ void ChessView::undo()
 {
     if (!m_game.canUndo())
         return;
-    // Before GHUB-0047 this refused while the engine was thinking, because the
-    // window was frozen and the player could not have pressed it anyway. Now
-    // they can, and waiting for a search whose board is about to be thrown away
-    // would be the one thing the roadmap said not to do.
+    // Undo works while the engine is thinking: the search's board is about to
+    // be thrown away, so it is abandoned rather than waited for.
     abandonSearch();
     clearFlights();
     // Step back to the player's own turn, so one undo takes back the reply too.
@@ -553,9 +551,8 @@ void ChessView::launchMove(const Move& move, const Board& before)
     if (move.castle) {
         // The king has gone two files; the rook comes round to the square it
         // crossed.
-        const bool kingside = move.to.col > move.from.col;
-        slide({ move.from.row, kingside ? kFiles - 1 : 0 },
-              { move.from.row, kingside ? move.to.col - 1 : move.to.col + 1 });
+        const CastleRookFiles rook = castleRookFiles(move.to.col > move.from.col);
+        slide({ move.from.row, rook.from }, { move.from.row, rook.to });
     }
 
     // En passant takes a pawn beside the destination, not on it.
@@ -587,7 +584,7 @@ void ChessView::clearFlights()
     update();
 }
 
-bool ChessView::choosePromotion(PieceType& out)
+PieceType ChessView::choosePromotion()
 {
     QMessageBox box(this);
     box.setWindowTitle(tr("Promotion"));
@@ -603,15 +600,12 @@ bool ChessView::choosePromotion(PieceType& out)
     box.exec();
 
     for (int i = 0; i < 4; ++i) {
-        if (box.clickedButton() == buttons[i]) {
-            out = offered[i];
-            return true;
-        }
+        if (box.clickedButton() == buttons[i])
+            return offered[i];
     }
     // Closing the dialog without choosing still has to produce a legal move,
     // and a queen is what all but a handful of promotions want.
-    out = PieceType::Queen;
-    return true;
+    return PieceType::Queen;
 }
 
 const char* ChessView::jingleFor(Result result, Colour human)
@@ -999,8 +993,7 @@ void ChessView::pressSquare(Square pressed)
         if (!matching.empty()) {
             Move chosen = matching.front();
             if (matching.size() > 1) {
-                PieceType promotion = PieceType::Queen;
-                choosePromotion(promotion);
+                const PieceType promotion = choosePromotion();
                 for (const Move& m : matching)
                     if (m.promotion == promotion)
                         chosen = m;

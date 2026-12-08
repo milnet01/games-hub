@@ -88,8 +88,7 @@ private:
     void buildActions();
     void newGame();
     void undo();
-    // The single point that moves the game on, as in Reversi and Draughts.
-    // The single point that moves the game on. The message is what the engine's
+    // The single point that moves the game on, as in Reversi and Draughts. The message is what the engine's
     // own reply needs to say; every other caller lets refresh() compose it.
     void advance(const QString& message = {});
     void playEngineMove();
@@ -132,7 +131,7 @@ private:
     std::vector<chess::Move> movesFrom(chess::Square s) const;
     // Four moves share a destination when a pawn promotes, so the player has
     // to be asked which piece they want.
-    bool choosePromotion(chess::PieceType& out);
+    chess::PieceType choosePromotion();
 
     // GHUB-0065. The piece `move` moved slides from its old square to its new
     // one, and a castle's rook beside it; `before` is the board the move was
