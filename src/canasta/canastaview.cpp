@@ -2790,6 +2790,16 @@ void CanastaView::paintTable(QPainter& p)
         Theme::paintTurnLight(p, turnArea(lit.seat), lit.level, legible);
 }
 
+// The ring round a finished canasta, in the meld row and on the stack alike:
+// gold for a natural one, silver for mixed -- the traditional red/black pile
+// marker, in the table's own metals.
+static void paintCanastaRing(QPainter& p, const QRectF& ring, bool natural)
+{
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(natural ? Theme::kGold : QColor(0xd0, 0xd6, 0xdd), 2.2));
+    p.drawRoundedRect(ring, 6, 6);
+}
+
 void CanastaView::paintMeldBadge(QPainter& p, const ca::Meld& m, const QPointF& topCentre,
                                 bool canasta)
 {
@@ -2800,6 +2810,8 @@ void CanastaView::paintMeldBadge(QPainter& p, const ca::Meld& m, const QPointF& 
     // answers to "what is this pile".
     const double scale = kMeldScale;
     const double bh = meldBadgeHeight();
+    // A meld of threes is always black threes, clubs and spades mixed, so one
+    // spade names the rank rather than saying the suit of every card in it.
     const QString name = m.rank == 3 ? QStringLiteral("3♠") : rankLabel(m.rank);
     // The wild count rides on the badge because a squared or stacked meld
     // shows only slivers, and "is there a joker in there?" is the question it
@@ -2839,19 +2851,14 @@ void CanastaView::paintMelds(QPainter& p)
                 continue;
 
             const bool canasta = m->isCanasta(m_engine.rules());
-            // A canasta gets a ring: gold for a natural one, silver for mixed —
-            // the traditional red/black pile marker, in the table's own metals.
+            // A canasta gets a ring, round the whole column of cards.
             if (canasta) {
                 const QPointF top = meldCardCentre(team, int(s), 0);
                 const QPointF bottom = meldCardCentre(team, int(s), m->size() - 1);
                 QRectF ring(top.x() - cardWidth() * scale * 0.62, top.y() - cardHeight() * scale * 0.62,
                             cardWidth() * scale * 1.24,
                             (bottom.y() - top.y()) + cardHeight() * scale * 1.24);
-                p.setBrush(Qt::NoBrush);
-                p.setPen(QPen(m->isNatural(m_engine.rules()) ? Theme::kGold
-                                                             : QColor(0xd0, 0xd6, 0xdd),
-                              2.2));
-                p.drawRoundedRect(ring, 6, 6);
+                paintCanastaRing(p, ring, m->isNatural(m_engine.rules()));
             }
 
             const bool lit = team == 0 && m_hoverMeld == ranks[s];
@@ -2920,10 +2927,7 @@ void CanastaView::paintCanastaStack(QPainter& p, int team)
         // The ring the meld row gives a canasta, kept: at this size the top
         // card's colour is a small signal, and the owner reads slowly.
         const double pad = stackRingPad();
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(m->isNatural(m_engine.rules()) ? Theme::kGold : QColor(0xd0, 0xd6, 0xdd),
-                      2.2));
-        p.drawRoundedRect(box.adjusted(-pad, -pad, pad, pad), 6, 6);
+        paintCanastaRing(p, box.adjusted(-pad, -pad, pad, pad), m->isNatural(m_engine.rules()));
 
         paintMeldBadge(p, *m, QPointF(box.center().x(), box.bottom() + pad + 3.0), true);
 
