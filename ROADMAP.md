@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=415 -->
+<!-- ants-roadmap-id-high-water: GHUB=416 -->
 
 # Games Hub — Roadmap
 
@@ -11404,7 +11404,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0372] **Ruin Runner and Hold the Line: 12 tidy-ups from the December review.**
+- ✅ [GHUB-0372] **Ruin Runner and Hold the Line: 12 tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - runners-holdline-37 (MEDIUM) Runner, Lanes and Hold the Line each
@@ -11442,6 +11442,9 @@ type. The review reports stay on the reviewing machine.
   src/runner/laneview.cpp:1731
   - runners-holdline-48 (LOW) Hold the Line row-to-species bands are
   written in four places — src/holdline/holdlineview.cpp:31
+  2026-12-08: shipped in 3020e97 and 653e3dc. 38-48 fixed; 47 red then
+  green in uitest. 37 partly: identical parts shared, the rest filed as
+  its own item.
   **Layman:** 12 tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11824,7 +11827,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0254] **The two Ruin Runner views share their score display, panels, hearts and particles.**
+- ✅ [GHUB-0254] **The two Ruin Runner views share their score display, panels, hearts and particles.**
   LaneView (GHUB-0241) copied RunnerView's heartPath, paintPanel,
   paintOverlay's game-over table, burst() and the Particle and Popup
   structs, then changed a few of them (plaques behind the score, a
@@ -11837,6 +11840,9 @@ type. The review reports stay on the reviewing machine.
   (Runner, Lanes and Hold the Line each keep a hand copy of the arcade
   chrome (score table, panels, key handling, effects, status) and the
   copies have drifted), filed inside GHUB-0372. Work them together.
+  2026-12-08: shipped in 3020e97 (src/runner/runnerchrome.h shared by
+  Runner, Lanes and Hold the Line; seeded shots identical before and
+  after).
   **Layman:** Tidy-up: the two runner games draw their score boxes and end-of-run panel with copied code; share one copy so a fix reaches both.
   Kind: refactor.
   Source: self-review-2026-11-16.
@@ -11918,6 +11924,19 @@ type. The review reports stay on the reviewing machine.
   **Layman:** Some comments in the score book still tell old history instead of the current rule.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0378, 0373, 2026-12-08).
+
+- 📋 [GHUB-0416] **Runner, Lanes and Hold the Line: share the rest of the arcade chrome.**
+  Remainder of runners-holdline-37 after GHUB-0254 (3020e97), which
+  shared only what was already identical (src/runner/runnerchrome.h).
+  Still copied, each differing in look or behaviour: the hearts and
+  score strip; the overlay, pause and ready layouts; key and mouse
+  handling; status text; Hold the Line's popups (other font and
+  offsets), panel (glow look), burst and unit() (full circle, closed
+  0..1 range). Each needs a choice of which look wins, or a parameter.
+  Check with seeded --shot before and after, as GHUB-0254 did.
+  **Layman:** The three arcade games still draw some on-screen parts with their own slightly different copies.
+  Kind: refactor.
+  Source: full-review-2026-12-04.
 
 ### Fixes 12 — documents
 
