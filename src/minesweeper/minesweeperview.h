@@ -72,10 +72,8 @@ private:
     std::unique_ptr<Minefield> m_field;
     int m_level = 1;
     // The keyboard cursor. Clamped by newGame(), because the levels are
-    // different sizes and Expert's board is not Beginner's. Deliberately not
-    // saved: the cursor is where you are looking, not part of the position, and
-    // adding it to saveState() would break every save in tests/saves/ for
-    // nothing a player would notice.
+    // different sizes and Expert's board is not Beginner's. Saved from blob
+    // version 2 (GHUB-0168); an older save keeps the cursor on screen.
     int m_cursorRow = 0;
     int m_cursorCol = 0;
     QElapsedTimer m_clock;

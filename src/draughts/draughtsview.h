@@ -136,10 +136,8 @@ private:
     std::optional<Square> m_selected;
     std::vector<DraughtsMove> m_selectedMoves;
     // The keyboard cursor. Red is the human and starts on rows 5 to 7, so row 5
-    // puts the first press of Space on a piece that can move. Deliberately not
-    // saved: the cursor is where you are looking, not part of the position, and
-    // adding it to saveState() would break every save in tests/saves/ for
-    // nothing a player would notice.
+    // puts the first press of Space on a piece that can move. Saved from blob
+    // version 2 (GHUB-0168); an older save leaves it where a fresh game puts it.
     int m_cursorRow = 5;
     int m_cursorCol = 0;
     // Two capture chains from one square can finish on the SAME square while

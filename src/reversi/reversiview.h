@@ -119,10 +119,9 @@ private:
     std::optional<Move> m_lastMove;
     std::vector<Move> m_hints;
     // The keyboard cursor. It starts on one of Black's four opening moves, so
-    // the first press of Space plays rather than doing nothing. Deliberately
-    // not saved: the cursor is where you are looking, not part of the
-    // position, and adding it to saveState() would break every save in
-    // tests/saves/ for nothing a player would notice.
+    // the first press of Space plays rather than doing nothing. Saved from blob
+    // version 2 (GHUB-0168); an older save leaves it where a fresh game
+    // puts it.
     int m_cursorRow = 3;
     int m_cursorCol = 2;
     // A pass leaves the board looking exactly as it did, so the sentence is the

@@ -155,10 +155,8 @@ private:
     std::optional<chess::Square> m_selected;
     std::vector<chess::Move> m_selectedMoves;
     // The keyboard cursor. Row 0 is rank 8, so row 6 is White's pawn rank and
-    // the first press of Space lifts a piece that can move. Deliberately not
-    // saved: the cursor is where you are looking, not part of the position, and
-    // adding it to saveState() would break every save in tests/saves/ for
-    // nothing a player would notice.
+    // the first press of Space lifts a piece that can move. Saved from blob
+    // version 2 (GHUB-0168); an older save leaves it where a fresh game puts it.
     int m_cursorRow = 6;
     int m_cursorCol = 4;
     std::optional<chess::Move> m_lastMove;

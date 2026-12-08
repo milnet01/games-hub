@@ -39,8 +39,8 @@ public:
 
     const twisty::Puzzle& puzzle() const { return m_puzzle; }
     void setShape(twisty::Shape shape);
-    // Turns one layer, shown turning. Every turn the player makes comes
-    // through here, after the drag or the key has picked it.
+    // Turns one layer, shown turning. The entry point for tests: a player's
+    // turn (drag or key) goes straight to queueTurn().
     void playTurn(twisty::Move move) { queueTurn(move); }
     // Turns the layer through `sticker` the way `direction` (screen pixels)
     // points: the one press for a drag and for Shift and an arrow key.
