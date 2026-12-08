@@ -28,14 +28,27 @@ constexpr QColor kBackInkRed { 0x9c, 0x27, 0x33 };
 constexpr QColor kBackInkRedDark { 0x67, 0x16, 0x22 };
 constexpr QColor kBackPaper { 0xf2, 0xf4, 0xf9 };
 
-double corner(const QRectF& r) { return std::max(2.0, r.width() * 0.075); }
+double corner(const QRectF& r) { return CardArt::cornerRadius(r); }
+
+// Whether this card shows pips in the middle: a number card on a card wide
+// enough for them. Everything else is a corner index alone, or a court, an ace
+// or a joker with its own picture.
+bool drawsPips(const Card& c, const QRectF& r)
+{
+    return !isJoker(c) && r.width() >= CardArt::kFaceMinWidth && c.rank >= 2 && c.rank <= 10;
+}
+
+// How deep the drop shadow under a card of this width is. shadowPad() sizes the
+// cache's margin from it, so a deeper shadow here is clipped there unless the
+// two move together.
+double shadowDepth(double width) { return std::max(1.5, width * 0.035); }
 
 struct Pip {
     double x;
     double y;
 };
 
-// The traditional pip arrangements. Columns sit at 0.28 / 0.5 / 0.72 and the
+// The traditional pip arrangements. Columns sit at 0.32 / 0.5 / 0.68 and the
 // rows are spaced so each count reads at a glance, exactly as on a real deck.
 std::vector<Pip> pipLayout(int rank)
 {
@@ -115,8 +128,7 @@ IndexPlacement placeIndex(const Card& c, const QRectF& r, const QFont& base)
     // with an empty font database and put the overlap straight back, and it
     // would cost the invariant indexPipGap() exists to hold.
     const QString label = rankLabel(c.rank);
-    const bool pipsBelow = !isJoker(c) && r.width() >= CardArt::kFaceMinWidth && c.rank >= 2
-        && c.rank <= 10;
+    const bool pipsBelow = drawsPips(c, r);
     out.room = pipsBelow ? r.width() * 0.17 : out.box.width();
     const double want = QFontMetricsF(out.font).horizontalAdvance(label);
     if (want > out.room) {
@@ -324,11 +336,13 @@ void drawJesterCap(QPainter& p, const QRectF& r, const QColor& ink)
 
 namespace CardArt {
 
-// The picture on a face, drawn from scratch. Everything below paintBack is
-// about not having to call this on every frame.
+double cornerRadius(const QRectF& r) { return std::max(2.0, r.width() * 0.075); }
+
+// The picture on a face, drawn from scratch. Everything between here and
+// paintFace is about not having to call this on every frame.
 static void drawFace(QPainter& p, const QRectF& r, const Card& c)
 {
-    Theme::paintDropShadow(p, r, corner(r), std::max(1.5, r.width() * 0.035));
+    Theme::paintDropShadow(p, r, corner(r), shadowDepth(r.width()));
 
     QPainterPath path;
     path.addRoundedRect(r, corner(r), corner(r));
@@ -424,7 +438,7 @@ double indexPipGap(const Card& c, const QRectF& r, const QFont& base)
 {
     // Nothing to clear: a joker, a court card, an ace, or a card too narrow for
     // pips at all. The card's width is "as much room as there could be".
-    if (isJoker(c) || r.width() < kFaceMinWidth || c.rank < 2 || c.rank > 10)
+    if (!drawsPips(c, r))
         return r.width();
 
     const IndexPlacement index = placeIndex(c, r, base);
@@ -451,7 +465,7 @@ static void drawBack(QPainter& p, const QRectF& r, int deck)
     const QColor backInk = red ? kBackInkRed : kBackInk;
     const QColor backInkDark = red ? kBackInkRedDark : kBackInkDark;
 
-    Theme::paintDropShadow(p, r, corner(r), std::max(1.5, r.width() * 0.035));
+    Theme::paintDropShadow(p, r, corner(r), shadowDepth(r.width()));
 
     QPainterPath path;
     path.addRoundedRect(r, corner(r), corner(r));
@@ -487,7 +501,8 @@ static void drawBack(QPainter& p, const QRectF& r, int deck)
         p.drawLine(QPointF(x, inner.top()), QPointF(x + inner.height(), inner.bottom()));
         p.drawLine(QPointF(x + inner.height(), inner.top()), QPointF(x, inner.bottom()));
     }
-    // A centre medallion stops the lattice reading as pure texture.
+    // A centre medallion stops the lattice reading as pure texture. It needs
+    // room: below 40 pixels it would swallow the lattice it is there to break.
     if (r.width() >= 40) {
         p.setPen(QPen(QColor(255, 255, 255, 70), std::max(0.8, r.width() * 0.016)));
         p.setBrush(QColor(backInkDark.red(), backInkDark.green(), backInkDark.blue(), 200));
@@ -508,19 +523,19 @@ static void drawBack(QPainter& p, const QRectF& r, int deck)
 // against a 16 ms timer -- so the game could not meet its own clock, which is
 // the slowdown a player feels as the hand fills up (GHUB-0048).
 //
-// BACKS ONLY, and that is the whole of the design rather than a first step. A
-// cached pixmap drawn under the rotation of a fanned hand is resampled and goes
-// slightly soft. On a back there is nothing to read, so the softening costs
-// nothing. On a FACE it would trade a cost the player cannot see for a blur he
-// can -- this game is read by pip pattern -- so faces stay drawn live. Do not
-// "finish the job" by caching them without measuring what it does to a face at
-// the smallest scale the game draws one.
+// Backs are cached always; faces only when unrotated. A cached pixmap drawn
+// under the rotation of a fanned hand is resampled and goes slightly soft. On
+// a back there is nothing to read, so the softening costs nothing. On a FACE it
+// would trade a cost the player cannot see for a blur he can -- this game is
+// read by pip pattern -- so a rotated face is never cached and stays drawn
+// live. Do not extend the cache to rotated faces without measuring what it
+// does to a face at the smallest scale the game draws one.
 // How far Theme::paintDropShadow reaches outside the card. Its widest stacked
 // rect spreads by depth * 3 * 0.6; the pixmap has to hold that or the cache
 // clips the shadow off and cards stop sitting on the table.
 static double shadowPad(double width)
 {
-    return std::max(1.5, width * 0.035) * 1.8 + 1.0;
+    return shadowDepth(width) * 1.8 + 1.0;
 }
 
 // A bounded pixmap cache. Two bounds, because they answer different questions.
@@ -654,6 +669,8 @@ static bool blitCached(QPainter& p, const QRectF& r, ArtCache& cache, size_t bou
     const int wPx = int(std::ceil(padded.width() * dpr));
     const int hPx = int(std::ceil(padded.height() * dpr));
     const int scaleQ = int(std::lround(dpr * 100.0));
+    // Past 4096 pixels a side the pixmap is not worth keeping: it is drawn
+    // live instead.
     if (wPx <= 0 || hPx <= 0 || wPx > 4096 || hPx > 4096)
         return false;
 

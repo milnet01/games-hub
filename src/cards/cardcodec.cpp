@@ -14,6 +14,11 @@ bool byOrder(const Card& a, const Card& b)
     return a.suit != b.suit ? a.suit < b.suit : a.rank < b.rank;
 }
 
+// The highest pack number a saved card may carry. The games deal at most two
+// packs, so this is slack for one that deals more, and still refuses a garbled
+// byte.
+constexpr int kMaxDeck = 7;
+
 } // namespace
 
 namespace cardcodec {
@@ -34,7 +39,7 @@ bool readCard(QDataStream& in, Card& c)
     // would index past the end of any switch on it, and a rank outside the pack
     // would break the arithmetic every game does on ranks.
     if (in.status() != QDataStream::Ok || suit < 0 || suit > 3 || rank < kJoker || rank > kKing
-        || deck < 0 || deck > 7)
+        || deck < 0 || deck > kMaxDeck)
         return false;
 
     c.suit = Suit(suit);

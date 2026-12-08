@@ -188,7 +188,7 @@ private:
     static constexpr int kTableauKey = 6;
     // The foundation whose pile grew, given the sizes before the move. A
     // successful send does not say which one took the card.
-    int grownFoundation(const std::array<std::size_t, 4>& before) const;
+    int grownFoundation(const std::array<std::size_t, KlondikeTable::kFoundations>& before) const;
 
     std::vector<cardflight::Flight> m_flights;
     // Per-repaint scratch for cardflight::suppressAt. Cleared at the top of

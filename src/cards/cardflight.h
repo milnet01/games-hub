@@ -48,6 +48,11 @@ struct Flight {
 // so a run reads as a sequence rather than a single smear.
 inline constexpr double kStagger = 0.055;
 
+// The flight timer's tick, and the seconds each tick advances the flights by.
+// Every view that animates cards runs its timer at this rate.
+inline constexpr int kFrameMs = 16;
+inline constexpr double kFrameSeconds = kFrameMs / 1000.0;
+
 // Moves every flight on by dt seconds and drops the ones that have arrived.
 // Returns true while anything is still in the air.
 bool advance(std::vector<Flight>& flights, double dt);

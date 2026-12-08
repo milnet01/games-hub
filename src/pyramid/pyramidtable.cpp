@@ -42,14 +42,8 @@ bool PyramidTable::isExposed(int slot) const
 {
     if (slot < 0 || slot >= int(m_pyramid.size()))
         return false;
-    // Walk to the row this slot sits in. Seven rows, so a loop is cheaper to
-    // read than the inverse triangular number and cannot round the wrong way.
-    for (int row = 0; row < kRows; ++row) {
-        const int first = slotIndex(row, 0);
-        if (slot <= first + row)
-            return isExposed(row, slot - first);
-    }
-    return false;
+    const int row = rowOf(slot);
+    return row >= 0 && isExposed(row, slot - slotIndex(row, 0));
 }
 
 bool PyramidTable::available(Source source, int index) const
@@ -166,7 +160,7 @@ bool PyramidTable::restore(const std::vector<Slot>& pyramid, const std::vector<C
 {
     if (int(pyramid.size()) != kPyramidCards)
         return false;
-    if (pairs < 0 || pairs > 52 || redeals < 0 || redeals > kMaxRedeals)
+    if (pairs < 0 || pairs > kPackSize || redeals < 0 || redeals > kMaxRedeals)
         return false;
 
     // Pyramid takes matched pairs out of play, so the pack cannot come back
@@ -187,12 +181,12 @@ bool PyramidTable::restore(const std::vector<Slot>& pyramid, const std::vector<C
     // removed and no pairs reports cleared() at once: a crafted save handing out
     // a win and a best score. A pair takes two cards, but a King goes alone and
     // counts as one all the same, so the exact total is not derivable from
-    // `pairs` -- the bound is. Both shapes above are still refused: each is 52
-    // cards short of anything this range allows.
+    // `pairs` -- the bound is. Both shapes above are still refused: the first is
+    // 24 cards short of anything this range allows, the second 52.
     const int live = int(std::count_if(pyramid.begin(), pyramid.end(),
                                        [](const Slot& s) { return !s.removed; }))
         + int(stock.size()) + int(waste.size());
-    if (live > 52 - pairs || live < 52 - 2 * pairs)
+    if (live > kPackSize - pairs || live < kPackSize - 2 * pairs)
         return false;
 
     m_pyramid = pyramid;

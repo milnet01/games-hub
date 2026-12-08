@@ -11,7 +11,6 @@
 #include <QDataStream>
 #include <QIODevice>
 #include <QKeyEvent>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -202,7 +201,7 @@ QByteArray FreeCellView::saveState() const
         cardcodec::writePile(out, pile(PileKind::Column, col));
     for (int i = 0; i < kCells; ++i)
         cardcodec::writePile(out, pile(PileKind::Cell, i));
-    for (int f = 0; f < 4; ++f)
+    for (int f = 0; f < kFoundations; ++f)
         cardcodec::writePile(out, pile(PileKind::Foundation, f));
     out << qint8(m_cursorCol) << qint8(m_cursorDepth);
     return blob;
@@ -222,7 +221,7 @@ bool FreeCellView::restoreState(const QByteArray& blob)
     // leaves the deal already on screen alone.
     std::array<std::vector<Card>, kColumns> columns;
     std::array<std::vector<Card>, kCells> cells;
-    std::array<std::vector<Card>, 4> foundations;
+    std::array<std::vector<Card>, kFoundations> foundations;
     if (!cardcodec::readPiles(in, columns) || !cardcodec::readPiles(in, cells)
         || !cardcodec::readPiles(in, foundations))
         return false;
@@ -281,7 +280,7 @@ double FreeCellView::cardWidth() const
     constexpr double kHeightCost =
         1.0 + kHeaderGap + (kLongestDealtColumn - 1) * kFanStep + 1.0;
     const double byHeight =
-        (height() - 2 * kMargin - captionBand(QRectF(rect()))) / (1.4 * kHeightCost);
+        (height() - 2 * kMargin - captionBand(QRectF(rect()))) / (CardArt::kAspect * kHeightCost);
     return std::max(32.0, std::min(byWidth, byHeight));
 }
 
@@ -295,7 +294,7 @@ QRectF FreeCellView::pileOrigin(PileKind kind, int pile) const
     case PileKind::Cell:
         return { kMargin + step * pile, kMargin, w, h };
     case PileKind::Foundation:
-        return { kMargin + step * (4 + pile), kMargin, w, h };
+        return { kMargin + step * (kCells + pile), kMargin, w, h };
     case PileKind::Column:
         return { kMargin + step * pile, kMargin + h + h * kHeaderGap, w, h };
     }
@@ -350,7 +349,7 @@ FreeCellView::Spot FreeCellView::hitTest(QPointF pos) const
     for (int i = 0; i < kCells; ++i)
         if (pileOrigin(PileKind::Cell, i).contains(pos))
             return { PileKind::Cell, i, int(m_table.cells()[std::size_t(i)].size()) - 1, true };
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < kFoundations; ++i)
         if (pileOrigin(PileKind::Foundation, i).contains(pos))
             return { PileKind::Foundation, i, int(m_table.foundations()[std::size_t(i)].size()) - 1, true };
     return {};
@@ -371,22 +370,16 @@ void FreeCellView::checkWin()
         QStringLiteral("freecell/best_moves"), m_table.moves()); // untranslated: settings key
     refresh();
 
-    announceLater(200, [this, newBest] {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Solved"));
-        box.setText(tr("Every card home!"));
-        box.setInformativeText(
-            newBest ? tr("Moves: %1 — a new best!").arg(m_table.moves())
-                    : tr("Moves: %1.   Best: %2.")
-                          .arg(m_table.moves())
-                          .arg(Scores::instance().best(
-                              QStringLiteral("freecell/best_moves")))); // untranslated: settings key
-        QAbstractButton* again = box.addButton(tr("New Deal"), QMessageBox::AcceptRole);
-        box.addButton(tr("Close"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == again)
-            newGame();
-    });
+    announceEndLater(
+        200, tr("Solved"), tr("Every card home!"),
+        [this, newBest] {
+            return newBest ? tr("Moves: %1 — a new best!").arg(m_table.moves())
+                           : tr("Moves: %1.   Best: %2.")
+                                 .arg(m_table.moves())
+                                 .arg(Scores::instance().best(
+                                     QStringLiteral("freecell/best_moves"))); // untranslated: settings key
+        },
+        tr("New Deal"), [this] { newGame(); });
 }
 
 void FreeCellView::refresh(const QString& message)
@@ -436,7 +429,7 @@ void FreeCellView::paintEvent(QPaintEvent*)
     // suppress the same destination copy. Reset every repaint.
     m_flightConsumed.assign(m_flights.size(), 0);
 
-    for (int i = 0; i < 4; ++i) {
+    for (int i = 0; i < kFoundations; ++i) {
         const QRectF r = pileOrigin(PileKind::Foundation, i);
         const std::vector<Card>& pile = m_table.foundations()[std::size_t(i)];
         // A foundation shows its top card only, so one still on its way here is
@@ -578,9 +571,8 @@ void FreeCellView::mouseMoveEvent(QMouseEvent* event)
         if (std::hypot(delta.x(), delta.y()) < kDragThreshold)
             return;
         // The table lifts, and banks the undo snapshot BEFORE the cards leave
-        // their pile. Doing it at drop time -- which is what this used to do --
-        // snapshots a table the cards had already left, so undoing a finished
-        // move lost them altogether.
+        // their pile: a snapshot taken at drop time is of a table the cards
+        // have already left, and undoing the move would lose them.
         m_drag = m_table.lift(m_dragFrom.kind, m_dragFrom.pile, m_dragFrom.index);
         if (m_drag.empty())
             return;
@@ -617,7 +609,7 @@ void FreeCellView::mouseReleaseEvent(QMouseEvent* event)
         if (pileOrigin(PileKind::Cell, i).contains(drop))
             target = { PileKind::Cell, i, -1, true };
     }
-    for (int f = 0; f < 4 && !target.valid; ++f) {
+    for (int f = 0; f < kFoundations && !target.valid; ++f) {
         if (pileOrigin(PileKind::Foundation, f).contains(drop))
             target = { PileKind::Foundation, f, -1, true };
     }
@@ -711,8 +703,8 @@ void FreeCellView::mouseDoubleClickEvent(QMouseEvent* event)
     const QRectF fromRect = s.kind == PileKind::Column
         ? cardRect(s.pile, int(source.size()) - 1)
         : pileOrigin(s.kind, s.pile);
-    std::array<std::size_t, 4> before {};
-    for (int f = 0; f < 4; ++f)
+    std::array<std::size_t, kFoundations> before {};
+    for (int f = 0; f < kFoundations; ++f)
         before[std::size_t(f)] = m_table.foundations()[std::size_t(f)].size();
 
     if (m_table.sendToFoundation(s.kind, s.pile)) {
@@ -725,9 +717,9 @@ void FreeCellView::mouseDoubleClickEvent(QMouseEvent* event)
     }
 }
 
-int FreeCellView::grownFoundation(const std::array<std::size_t, 4>& before) const
+int FreeCellView::grownFoundation(const std::array<std::size_t, kFoundations>& before) const
 {
-    for (int f = 0; f < 4; ++f) {
+    for (int f = 0; f < kFoundations; ++f) {
         if (m_table.foundations()[std::size_t(f)].size() > before[std::size_t(f)])
             return f;
     }
@@ -777,9 +769,9 @@ void FreeCellView::startFlights()
 {
     if (m_flightTimer == nullptr) {
         m_flightTimer = new QTimer(this);
-        m_flightTimer->setInterval(16);
+        m_flightTimer->setInterval(cardflight::kFrameMs);
         connect(m_flightTimer, &QTimer::timeout, this, [this] {
-            if (!cardflight::advance(m_flights, 0.016))
+            if (!cardflight::advance(m_flights, cardflight::kFrameSeconds))
                 m_flightTimer->stop();
             update();
         });
@@ -880,7 +872,7 @@ void FreeCellView::moveCursorTo(const Spot& s)
         m_cursorCol = s.pile;
         m_cursorDepth = std::max(0, s.index);
     } else {
-        m_cursorCol = s.kind == PileKind::Cell ? s.pile : 4 + s.pile;
+        m_cursorCol = s.kind == PileKind::Cell ? s.pile : kCells + s.pile;
         m_cursorDepth = -1;
     }
     clampCursor();

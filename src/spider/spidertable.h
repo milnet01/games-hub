@@ -53,12 +53,9 @@ public:
     // and can turn over what it uncovered. The undo snapshot is banked HERE,
     // before the cards leave the column.
     //
-    // The view used to snapshot at DROP time and then PATCH the snapshot,
-    // pushing the held cards back onto its copy of the old column by hand,
-    // because the run had already been lifted. That worked, and it is the only
-    // one of the three dragging solitaires that did it -- Klondike and FreeCell
-    // had the same ordering with no patch and lost the card (GHUB-0126).
-    // Banking before the lift makes the patch unnecessary rather than correct.
+    // Banked at lift, not at drop: a snapshot taken after the cards have left
+    // their column no longer holds them, and undoing the move would lose them
+    // (GHUB-0126).
     std::vector<Card> lift(int column, int index);
     bool holding() const { return !m_held.empty(); }
     const std::vector<Card>& held() const { return m_held; }

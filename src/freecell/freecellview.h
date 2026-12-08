@@ -65,6 +65,7 @@ public:
     // and its tests already used.
     static constexpr int kColumns = FreeCellTable::kColumns;
     static constexpr int kCells = FreeCellTable::kCells;
+    static constexpr int kFoundations = FreeCellTable::kFoundations;
 
     // The bottom edge of the deepest column, and the height it must stay
     // inside. Exists so a test can ask whether a BUILT column -- one longer
@@ -181,7 +182,7 @@ private:
     // Flight destinations past the four foundations' 0-3. A column is
     // kColumnKey plus its index.
     static constexpr int kColumnKey = 4;
-    int grownFoundation(const std::array<std::size_t, 4>& before) const;
+    int grownFoundation(const std::array<std::size_t, kFoundations>& before) const;
 
     std::vector<Card> m_drag;
     Spot m_dragFrom;

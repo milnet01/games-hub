@@ -563,12 +563,12 @@ void ChessView::launchMove(const Move& move, const Board& before)
     if (m_flightTimer == nullptr) {
         m_flightTimer = new QTimer(this);
         // 16ms is the frame budget the bench in gameshub_uitest measures.
-        m_flightTimer->setInterval(16);
+        m_flightTimer->setInterval(cardflight::kFrameMs);
         connect(m_flightTimer, &QTimer::timeout, this, [this] {
             // Only the stretch of board a slide crosses changes; a whole 4K
             // window a tick cost 12.7 ms (GHUB-0345, boards-21).
             update(slideRegion());
-            if (!cardflight::advance(m_flights, 0.016))
+            if (!cardflight::advance(m_flights, cardflight::kFrameSeconds))
                 clearFlights();
         });
     }

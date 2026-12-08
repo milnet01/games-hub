@@ -22,6 +22,7 @@ public:
     static constexpr int kRows = 7;
     static constexpr int kPyramidCards = kRows * (kRows + 1) / 2;   // 28
     static constexpr int kMaxRedeals = 2;
+    static constexpr int kPackSize = 52;
     // What a pair has to add up to. A King is this on its own.
     static constexpr int kPairTotal = 13;
 
@@ -49,6 +50,17 @@ public:
 
     static int slotIndex(int row, int index) { return row * (row + 1) / 2 + index; }
 
+    // The row a slot number sits in, or -1 for a number that is no slot. The
+    // inverse of slotIndex(); a loop over seven rows cannot round the wrong way.
+    static int rowOf(int slot)
+    {
+        for (int row = 0; row < kRows; ++row) {
+            if (slot >= 0 && slot <= slotIndex(row, row))
+                return row;
+        }
+        return -1;
+    }
+
     // A pyramid card can only be taken once both cards resting on it are gone.
     bool isExposed(int row, int index) const;
     bool isExposed(int slot) const;
@@ -74,13 +86,13 @@ public:
 
     bool canUndo() const { return !m_history.empty(); }
     void undo();
-    // Dropped when a game is restored: there is no earlier position to go back
-    // to, and offering one would step into a game that was never played.
 
     // Adopts a position from a save. Pyramid takes matched pairs out of play,
     // so the pack cannot come back whole — what this checks is that nothing
     // was ever outside it, that no card turned up twice, and that the counts
     // are ones the rules could have produced. False leaves this object alone.
+    // The undo history is dropped: there is no earlier position to go back to,
+    // and offering one would step into a game that was never played.
     bool restore(const std::vector<Slot>& pyramid, const std::vector<Card>& stock,
                  const std::vector<Card>& waste, int pairs, int redeals);
 

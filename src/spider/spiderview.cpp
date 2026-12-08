@@ -11,7 +11,6 @@
 #include <QActionGroup>
 #include <QDataStream>
 #include <QIODevice>
-#include <QMessageBox>
 #include <QKeyEvent>
 #include <QPushButton>
 #include <QMouseEvent>
@@ -24,6 +23,15 @@
 namespace {
 constexpr double kMargin = 12.0;
 constexpr double kDragThreshold = 4.0;
+
+// How far the next card sits down its column, in card heights: a face-down
+// card shows a sliver, a face-up one enough to read its index.
+constexpr double kFaceUpStep = 0.26;
+constexpr double kFaceDownStep = 0.11;
+// What a column holds after the deal and every dealt row, in card heights:
+// five face-down cards under one face-up, and each of the five dealt rows
+// adds a face-up card, then the last card's whole height. 2.85 today.
+constexpr double kTallestColumn = 5 * kFaceDownStep + 5 * kFaceUpStep + 1.0;
 }
 
 SpiderView::SpiderView(QWidget* parent)
@@ -245,7 +253,8 @@ bool SpiderView::restoreState(const QByteArray& blob)
     qint32 moves = 0;
     in >> version >> suits >> completed >> moves;
     if ((version != 1 && version != 2) || in.status() != QDataStream::Ok
-        || (suits != 1 && suits != 2 && suits != 4) || completed < 0 || completed > 8 || moves < 0)
+        || !SpiderTable::validSuitCount(suits) || completed < 0 || completed > SpiderTable::kRunsToWin
+        || moves < 0)
         return false;
 
     std::array<std::vector<Card>, kColumns> columns;
@@ -299,19 +308,18 @@ double SpiderView::cardWidth() const
     // The caption's strip comes off the height before the card is sized: the
     // piles are anchored to the top, so a smaller card is what keeps the tail
     // of a long column clear of the sentence under it.
-    // 2.85 card heights is what a column actually reaches, not a guess: the
+    // kTallestColumn is what a column actually reaches, not a guess: the
     // deal leaves five face-down cards under one face-up, and the five dealt
-    // rows add a face-up card each. 5 x 0.11 + 5 x 0.26 + 1 = 2.85. The budget
-    // read 2.2, so a column that had taken every row ran a third of the
+    // rows add a face-up card each. The budget read 2.2, so a column that had taken every row ran a third of the
     // surface past the bottom, under the caption (GHUB-0160).
     const double byHeight =
-        (height() - 2 * kMargin - captionBand(QRectF(rect()))) / (1.4 * 2.85);
+        (height() - 2 * kMargin - captionBand(QRectF(rect()))) / (CardArt::kAspect * kTallestColumn);
     return std::max(30.0, std::min(byWidth, byHeight));
 }
 
 double SpiderView::fanStep(const std::vector<Card>& column, int index) const
 {
-    return column[std::size_t(index)].faceUp ? cardHeight() * 0.26 : cardHeight() * 0.11;
+    return column[std::size_t(index)].faceUp ? cardHeight() * kFaceUpStep : cardHeight() * kFaceDownStep;
 }
 
 QRectF SpiderView::columnOrigin(int column) const
@@ -435,21 +443,16 @@ void SpiderView::checkWin()
     const bool newBest = Scores::instance().recordLow(Scores::spiderBestMoves(m_table.suits()), m_table.moves());
     refresh();
 
-    announceLater(200, [this, newBest] {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Solved"));
-        box.setText(tr("All eight runs complete!"));
-        box.setInformativeText(
-            newBest ? tr("Moves: %1 — a new best!").arg(m_table.moves())
-                    : tr("Moves: %1.   Best: %2.")
-                          .arg(m_table.moves())
-                          .arg(Scores::instance().best(Scores::spiderBestMoves(m_table.suits()))));
-        QAbstractButton* again = box.addButton(tr("New Deal"), QMessageBox::AcceptRole);
-        box.addButton(tr("Close"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == again)
-            newGame();
-    });
+    announceEndLater(
+        200, tr("Solved"), tr("All eight runs complete!"),
+        [this, newBest] {
+            return newBest ? tr("Moves: %1 — a new best!").arg(m_table.moves())
+                           : tr("Moves: %1.   Best: %2.")
+                                 .arg(m_table.moves())
+                                 .arg(Scores::instance().best(
+                                     Scores::spiderBestMoves(m_table.suits())));
+        },
+        tr("New Deal"), [this] { newGame(); });
 }
 
 void SpiderView::refresh()
@@ -535,7 +538,7 @@ void SpiderView::paintEvent(QPaintEvent*)
         const double h = cardHeight();
         for (int i = 0; i < int(m_drag.size()); ++i) {
             const QRectF r(m_dragPos.x() - m_dragGrab.x(),
-                           m_dragPos.y() - m_dragGrab.y() + i * h * 0.26, w, h);
+                           m_dragPos.y() - m_dragGrab.y() + i * h * kFaceUpStep, w, h);
             p.save();
             p.setOpacity(0.96);
             CardArt::paintFace(p, r, m_drag[std::size_t(i)]);
@@ -548,7 +551,7 @@ void SpiderView::paintEvent(QPaintEvent*)
         if (m_keyHolding && !m_drag.empty()) {
             const QRectF first = heldLandingRect();
             for (int i = 0; i < int(m_drag.size()); ++i)
-                CardArt::paintFace(p, first.translated(0, i * cardHeight() * 0.26),
+                CardArt::paintFace(p, first.translated(0, i * cardHeight() * kFaceUpStep),
                                    m_drag[std::size_t(i)]);
         }
         // Only once the keys are in use (GHUB-0219).
@@ -605,6 +608,9 @@ void SpiderView::mousePressEvent(QMouseEvent* event)
             update();
             return;
         }
+        // On the stock: the run is back, and this press carries on into the
+        // tests below. No card is under the pointer (target was < 0), so the
+        // column loop finds nothing and the stock test deals the row.
     }
 
     // Columns first. The stock sits at the bottom right, over the tail of the
@@ -652,8 +658,7 @@ void SpiderView::mouseMoveEvent(QMouseEvent* event)
         if (std::hypot(delta.x(), delta.y()) < kDragThreshold)
             return;
         // The table lifts, and banks the undo snapshot BEFORE the cards leave
-        // the column -- which is what makes the old hand-patched snapshot
-        // below unnecessary rather than merely correct.
+        // the column, so the snapshot is of a table that still holds them.
         m_drag = m_table.lift(m_dragFrom, m_dragIndex);
         if (m_drag.empty())
             return;
@@ -730,7 +735,7 @@ SpiderTable::Drop SpiderView::dropHeldOn(int target, QPointF runTopLeft)
         const double h = cardHeight();
         for (int i = 0; i < int(dragged.size()); ++i) {
             pile.push_back(dragged[std::size_t(i)]);
-            rects.emplace_back(runTopLeft.x(), runTopLeft.y() + i * h * 0.26, w, h);
+            rects.emplace_back(runTopLeft.x(), runTopLeft.y() + i * h * kFaceUpStep, w, h);
         }
         if (int(pile.size()) >= SpiderTable::kRunLength) {
             const std::size_t first = pile.size() - SpiderTable::kRunLength;
@@ -785,7 +790,7 @@ QRectF SpiderView::cursorRect() const
 {
     if (m_keyHolding && !m_drag.empty()) {
         const QRectF first = heldLandingRect();
-        return first.united(first.translated(0, (int(m_drag.size()) - 1) * cardHeight() * 0.26));
+        return first.united(first.translated(0, (int(m_drag.size()) - 1) * cardHeight() * kFaceUpStep));
     }
     if (m_cursorCol == kStockStop)
         return stockRect();
@@ -803,7 +808,7 @@ QRectF SpiderView::heldLandingRect() const
         const std::vector<Card>& column = m_table.columns()[std::size_t(m_cursorCol)];
         if (!column.empty())
             r = cardRect(m_cursorCol, int(column.size()) - 1)
-                    .translated(0, cardHeight() * 0.26 * fanScale(column));
+                    .translated(0, cardHeight() * kFaceUpStep * fanScale(column));
     }
     // Raised off the column, so it reads as held rather than as played.
     return r.translated(cardWidth() * 0.10, -cardHeight() * 0.06);
@@ -960,7 +965,7 @@ void SpiderView::launchDealtRow(const std::array<std::vector<Card>, kColumns>& b
             // was the foot of the column -- heldLandingRect's arithmetic.
             const std::vector<Card>& was = before[std::size_t(col)];
             const QRectF foot = beforeRects[std::size_t(col)].back();
-            const QRectF landed = foot.translated(0, cardHeight() * 0.26 * fanScale(was));
+            const QRectF landed = foot.translated(0, cardHeight() * kFaceUpStep * fanScale(was));
             f.to = landed.topLeft();
             f.destination = -1;
             m_flights.push_back(f);
@@ -1021,9 +1026,9 @@ void SpiderView::startFlights()
 {
     if (m_flightTimer == nullptr) {
         m_flightTimer = new QTimer(this);
-        m_flightTimer->setInterval(16);
+        m_flightTimer->setInterval(cardflight::kFrameMs);
         connect(m_flightTimer, &QTimer::timeout, this, [this] {
-            if (!cardflight::advance(m_flights, 0.016))
+            if (!cardflight::advance(m_flights, cardflight::kFrameSeconds))
                 m_flightTimer->stop();
             update();
         });

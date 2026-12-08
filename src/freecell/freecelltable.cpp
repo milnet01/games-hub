@@ -6,8 +6,8 @@
 #include <utility>
 
 namespace {
-// A drag never runs deeper than the pack, and the history is bounded so a long
-// game does not keep every position it ever held.
+// The undo history is bounded so a long game does not keep every position it
+// ever held.
 constexpr std::size_t kMaxHistory = 300;
 }
 
@@ -79,7 +79,7 @@ int FreeCellTable::maxMoveSize(bool toEmptyColumn) const
     if (toEmptyColumn && emptyColumns > 0)
         --emptyColumns;
 
-    return (freeCells + 1) * int(1u << unsigned(std::min(emptyColumns, 10)));
+    return (freeCells + 1) * int(1u << unsigned(std::min(emptyColumns, kColumns)));
 }
 
 int FreeCellTable::orderedRunLength(int column) const

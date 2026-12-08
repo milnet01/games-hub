@@ -72,6 +72,10 @@ void paintSlot(QPainter& p, const QRectF& r, const QString& glyph = {});
 double slotLabelPointSize(const QFont& base, const QRectF& r, const QString& label);
 double slotLabelWidth(const QFont& base, const QRectF& r, const QString& label);
 
+// The corner radius of a card drawn into `r`, with a floor so a small card
+// still reads as rounded. Anything drawn over a card's outline uses this one.
+double cornerRadius(const QRectF& r);
+
 // Ring drawn around a selected or highlighted card.
 void paintHighlight(QPainter& p, const QRectF& r, const QColor& colour);
 

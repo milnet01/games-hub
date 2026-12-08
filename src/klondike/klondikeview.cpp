@@ -11,7 +11,6 @@
 #include <QActionGroup>
 #include <QDataStream>
 #include <QIODevice>
-#include <QMessageBox>
 #include <QKeyEvent>
 #include <QPushButton>
 #include <QMouseEvent>
@@ -24,9 +23,17 @@
 namespace {
 constexpr double kMargin = 14.0;
 
+// The table's own counts, so a loop here and the pile it walks cannot disagree.
+constexpr int kFoundations = KlondikeTable::kFoundations;
+constexpr int kColumns = KlondikeTable::kColumns;
+
 // A drag only starts once the pointer has actually moved, so a click that
 // happens to wobble still counts as a click.
 constexpr double kDragThreshold = 4.0;
+
+// Seconds between the three cards of a draw-3 turn leaving the stock: longer
+// than cardflight::kStagger, so the three read as three.
+constexpr double kDrawStagger = 0.08;
 }
 
 KlondikeView::KlondikeView(QWidget* parent)
@@ -240,9 +247,9 @@ QByteArray KlondikeView::saveState() const
     out << quint32(2) << qint32(m_table.drawCount()) << qint32(m_table.score());
     cardcodec::writePile(out, pile(PileKind::Stock, 0));
     cardcodec::writePile(out, pile(PileKind::Waste, 0));
-    for (int f = 0; f < 4; ++f)
+    for (int f = 0; f < kFoundations; ++f)
         cardcodec::writePile(out, pile(PileKind::Foundation, f));
-    for (int col = 0; col < 7; ++col)
+    for (int col = 0; col < kColumns; ++col)
         cardcodec::writePile(out, pile(PileKind::Tableau, col));
     out << qint8(m_cursorCol) << qint8(m_cursorDepth);
     return blob;
@@ -263,8 +270,8 @@ bool KlondikeView::restoreState(const QByteArray& blob)
     // leaves the deal already on screen alone.
     std::vector<Card> stock;
     std::vector<Card> waste;
-    std::array<std::vector<Card>, 4> foundations;
-    std::array<std::vector<Card>, 7> tableau;
+    std::array<std::vector<Card>, kFoundations> foundations;
+    std::array<std::vector<Card>, kColumns> tableau;
     if (!cardcodec::readPile(in, stock) || !cardcodec::readPile(in, waste)
         || !cardcodec::readPiles(in, foundations) || !cardcodec::readPiles(in, tableau))
         return false;
@@ -272,7 +279,7 @@ bool KlondikeView::restoreState(const QByteArray& blob)
     qint8 cursorDepth = -1;
     if (version >= 2) {
         in >> cursorCol >> cursorDepth;
-        if (in.status() != QDataStream::Ok || cursorCol < 0 || cursorCol > 6 || cursorDepth < -1)
+        if (in.status() != QDataStream::Ok || cursorCol < 0 || cursorCol >= kColumns || cursorDepth < -1)
             return false;
     }
 
@@ -329,10 +336,10 @@ double KlondikeView::cardWidth() const
     // face-down steps and one whole card. The figure used to be a flat 2.6,
     // which a fresh deal cleared by about six pixels at the smallest window
     // and not at all once the window went wide and short.
-    constexpr double kHeightCost = 1.0 + kGapRatio * kHeaderGap / 1.4
+    constexpr double kHeightCost = 1.0 + kGapRatio * kHeaderGap / CardArt::kAspect
         + (kLongestDealtColumn - 1) * kFaceDownStep + 1.0;
     const double byHeight =
-        (height() - 2 * kMargin - captionBand(QRectF(rect()))) / (1.4 * kHeightCost);
+        (height() - 2 * kMargin - captionBand(QRectF(rect()))) / (CardArt::kAspect * kHeightCost);
     return std::max(34.0, std::min(byWidth, byHeight));
 }
 
@@ -366,7 +373,7 @@ double KlondikeView::fanStep(const std::vector<Card>& pile, int index) const
 double KlondikeView::deepestColumnBottom() const
 {
     double deepest = 0.0;
-    for (int col = 0; col < 7; ++col) {
+    for (int col = 0; col < kColumns; ++col) {
         const std::vector<Card>& column = m_table.tableau()[std::size_t(col)];
         if (!column.empty())
             deepest = std::max(deepest,
@@ -432,7 +439,7 @@ KlondikeView::Spot KlondikeView::hitTest(QPointF pos) const
 {
     // Tableau first and from the bottom of each column up, so the card drawn
     // on top is the one that gets picked.
-    for (int col = 0; col < 7; ++col) {
+    for (int col = 0; col < kColumns; ++col) {
         const std::vector<Card>& column = m_table.tableau()[std::size_t(col)];
         for (int i = int(column.size()) - 1; i >= 0; --i) {
             if (cardRect(PileKind::Tableau, col, i).contains(pos))
@@ -442,7 +449,7 @@ KlondikeView::Spot KlondikeView::hitTest(QPointF pos) const
             return { PileKind::Tableau, col, -1, true };
     }
 
-    for (int f = 0; f < 4; ++f) {
+    for (int f = 0; f < kFoundations; ++f) {
         if (pileOrigin(PileKind::Foundation, f).contains(pos))
             return { PileKind::Foundation, f, int(m_table.foundations()[std::size_t(f)].size()) - 1, true };
     }
@@ -481,31 +488,22 @@ void KlondikeView::dealFromStock()
 
 void KlondikeView::checkWin()
 {
-    int total = 0;
-    for (const auto& f : m_table.foundations())
-        total += int(f.size());
-    if (total != 52 || m_won)
+    if (!m_table.won() || m_won)
         return;
 
     m_won = true;
     Sound::instance().play(Sound::kWin);
     const bool newBest = Scores::instance().recordHigh(Scores::klondikeBestScore(), m_table.score());
     refresh();
-    announceLater(200, [this, newBest] {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Solved"));
-        box.setText(tr("You cleared the table!"));
-        box.setInformativeText(
-            newBest ? tr("Score: %1 — a new best!").arg(m_table.score())
-                    : tr("Score: %1.   Best: %2.")
-                          .arg(m_table.score())
-                          .arg(Scores::instance().best(Scores::klondikeBestScore())));
-        QAbstractButton* again = box.addButton(tr("New Deal"), QMessageBox::AcceptRole);
-        box.addButton(tr("Close"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == again)
-            newGame();
-    });
+    announceEndLater(
+        200, tr("Solved"), tr("You cleared the table!"),
+        [this, newBest] {
+            return newBest ? tr("Score: %1 — a new best!").arg(m_table.score())
+                           : tr("Score: %1.   Best: %2.")
+                                 .arg(m_table.score())
+                                 .arg(Scores::instance().best(Scores::klondikeBestScore()));
+        },
+        tr("New Deal"), [this] { newGame(); });
 }
 
 void KlondikeView::refresh()
@@ -559,7 +557,7 @@ void KlondikeView::paintEvent(QPaintEvent*)
     else
         CardArt::paintFace(p, pileOrigin(PileKind::Waste, 0), waste[wasteShown - 1]);
 
-    for (int f = 0; f < 4; ++f) {
+    for (int f = 0; f < kFoundations; ++f) {
         const QRectF r = pileOrigin(PileKind::Foundation, f);
         const std::vector<Card>& pile = m_table.foundations()[std::size_t(f)];
         // A foundation shows its top card only, so a card still on its way here
@@ -574,7 +572,7 @@ void KlondikeView::paintEvent(QPaintEvent*)
             CardArt::paintFace(p, r, pile[shown - 1]);
     }
 
-    for (int col = 0; col < 7; ++col) {
+    for (int col = 0; col < kColumns; ++col) {
         const std::vector<Card>& column = m_table.tableau()[std::size_t(col)];
         if (column.empty()) {
             CardArt::paintSlot(p, pileOrigin(PileKind::Tableau, col), rankLabel(kKing));
@@ -609,7 +607,7 @@ void KlondikeView::paintEvent(QPaintEvent*)
         const double h = cardHeight();
         for (int i = 0; i < int(m_drag.size()); ++i) {
             const QRectF r(m_dragPos.x() - m_dragGrab.x(),
-                           m_dragPos.y() - m_dragGrab.y() + i * h * 0.28, w, h);
+                           m_dragPos.y() - m_dragGrab.y() + i * h * kFaceUpStep, w, h);
             p.save();
             p.setOpacity(0.96);
             CardArt::paintFace(p, r, m_drag[std::size_t(i)]);
@@ -748,13 +746,13 @@ void KlondikeView::mouseReleaseEvent(QMouseEvent* event)
     // The view decides WHICH pile the drop landed on; the table decides
     // whether the cards may go there, and turns over whatever they uncovered.
     if (m_drag.size() == 1) {
-        for (int f = 0; f < 4 && !placed; ++f) {
+        for (int f = 0; f < kFoundations && !placed; ++f) {
             if (pileOrigin(PileKind::Foundation, f).contains(drop))
                 placed = m_table.dropOnFoundation(f);
         }
     }
 
-    for (int col = 0; col < 7 && !placed; ++col) {
+    for (int col = 0; col < kColumns && !placed; ++col) {
         // Accept a drop anywhere in the column's vertical run, not just on the
         // top card, which is far more forgiving to aim at.
         QRectF zone = pileOrigin(PileKind::Tableau, col);
@@ -816,8 +814,8 @@ void KlondikeView::mouseDoubleClickEvent(QMouseEvent* event)
         return;
     const Card moving = source.back();
     const QRectF fromRect = cardRect(s.kind, s.pile, int(source.size()) - 1);
-    std::array<std::size_t, 4> before {};
-    for (int f = 0; f < 4; ++f)
+    std::array<std::size_t, kFoundations> before {};
+    for (int f = 0; f < kFoundations; ++f)
         before[std::size_t(f)] = m_table.foundations()[std::size_t(f)].size();
 
     if (m_table.sendToFoundation(s.kind, s.pile)) {
@@ -828,9 +826,9 @@ void KlondikeView::mouseDoubleClickEvent(QMouseEvent* event)
     }
 }
 
-int KlondikeView::grownFoundation(const std::array<std::size_t, 4>& before) const
+int KlondikeView::grownFoundation(const std::array<std::size_t, kFoundations>& before) const
 {
-    for (int f = 0; f < 4; ++f) {
+    for (int f = 0; f < kFoundations; ++f) {
         if (m_table.foundations()[std::size_t(f)].size() > before[std::size_t(f)])
             return f;
     }
@@ -876,7 +874,7 @@ void KlondikeView::launchFromStock(bool recycled, std::size_t wasteBefore)
             f.card = waste[i];
             f.from = stockAt;
             f.to = wasteAt;
-            f.delay = double(i - wasteBefore) * 0.08;
+            f.delay = double(i - wasteBefore) * kDrawStagger;
             f.destination = kWasteKey;
             m_flights.push_back(f);
         }
@@ -925,9 +923,9 @@ void KlondikeView::startFlights()
         m_flightTimer = new QTimer(this);
         // 16ms is the frame budget the bench in gameshub_uitest measures
         // against; Klondike's full tableau costs a small fraction of it.
-        m_flightTimer->setInterval(16);
+        m_flightTimer->setInterval(cardflight::kFrameMs);
         connect(m_flightTimer, &QTimer::timeout, this, [this] {
-            if (!cardflight::advance(m_flights, 0.016))
+            if (!cardflight::advance(m_flights, cardflight::kFrameSeconds))
                 m_flightTimer->stop();
             update();
         });
@@ -958,7 +956,7 @@ KlondikeView::Spot KlondikeView::cursorPile() const
 
 void KlondikeView::clampCursor()
 {
-    m_cursorCol = std::clamp(m_cursorCol, 0, 6);
+    m_cursorCol = std::clamp(m_cursorCol, 0, kColumns - 1);
     if (m_cursorDepth < 0) {
         // The top row has no pile above the third column.
         if (m_cursorCol == 2)
@@ -1086,7 +1084,7 @@ void KlondikeView::keyPressEvent(QKeyEvent* event)
         m_cursorCol = std::max(0, m_cursorCol - 1);
         break;
     case Qt::Key_Right:
-        m_cursorCol = std::min(6, m_cursorCol + 1);
+        m_cursorCol = std::min(kColumns - 1, m_cursorCol + 1);
         if (m_cursorDepth < 0 && m_cursorCol == 2)
             m_cursorCol = 3;
         break;

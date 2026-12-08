@@ -11,7 +11,6 @@
 #include <QDataStream>
 #include <QIODevice>
 #include <QKeyEvent>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -27,6 +26,11 @@ namespace {
 // were drawn over the bottom row at every window size.
 constexpr double kMargin = 16.0;
 constexpr double kFanStep = 0.46;
+// The ring round a card the keyboard or a hint points at.
+const QColor kHighlight(0xff, 0xd5, 0x4f);
+// How far the next card in a row sits from the last, in card widths. The
+// painter and the arrow stops share it.
+constexpr double kAcrossStep = 0.56;
 // A function for the reason scores.h's own key helpers are: nothing is built
 // at static-initialisation time, and QStringLiteral's data is static, so the
 // copy this returns costs nothing.
@@ -224,7 +228,7 @@ bool PyramidView::restoreState(const QByteArray& blob)
     // error that points at the `=` (CLAUDE.md § Traps worth knowing).
     qint32 slotCount = 0;
     in >> version >> pairs >> redeals >> slotCount;
-    if ((version != 1 && version != 2) || in.status() != QDataStream::Ok || pairs < 0 || pairs > 52 || redeals < 0
+    if ((version != 1 && version != 2) || in.status() != QDataStream::Ok || pairs < 0 || pairs > PyramidTable::kPackSize || redeals < 0
         || redeals > PyramidTable::kMaxRedeals || slotCount != kPyramidCards)
         return false;
 
@@ -282,7 +286,9 @@ bool PyramidView::restoreState(const QByteArray& blob)
 double PyramidView::cardWidth() const
 {
     // The widest row is seven cards, overlapping by half a card each side.
-    const double byWidth = (width() - 40.0) / (kRows * 0.62 + 0.4) / 1.6;
+    // The budget reserves 0.62 of a card per step where the painter uses
+    // kAcrossStep (0.56): about 8% of slack, kept so the layout is unchanged.
+    const double byWidth = (width() - 40.0) / (kRows * 0.62 + 0.4);
     // What the height must hold, in card heights: six fan steps down the
     // pyramid, the bottom row's whole card, and the stock/waste row that
     // pileTop() anchors to the bottom. kFanStep is pyramidRect()'s own step, so
@@ -290,15 +296,15 @@ double PyramidView::cardWidth() const
     // comes off first, because pileTop() sits above it.
     constexpr double kHeightCost = (kRows - 1) * kFanStep + 1.0 + 1.0;
     const double byHeight =
-        (height() - 2 * kMargin - captionBand(QRectF(rect()))) / (1.4 * kHeightCost);
-    return std::max(30.0, std::min(byWidth * 1.6, byHeight));
+        (height() - 2 * kMargin - captionBand(QRectF(rect()))) / (CardArt::kAspect * kHeightCost);
+    return std::max(30.0, std::min(byWidth, byHeight));
 }
 
 QRectF PyramidView::pyramidRect(int row, int index) const
 {
     const double w = cardWidth();
     const double h = cardHeight();
-    const double stepX = w * 0.56;
+    const double stepX = w * kAcrossStep;
     const double stepY = h * kFanStep;
     const double rowWidth = stepX * row + w;
     const double left = (width() - rowWidth) / 2 + index * stepX;
@@ -331,9 +337,7 @@ QRectF PyramidView::rectOf(Source source, int index) const
         return wasteRect();
     if (source == Source::Stock)
         return stockRect();
-    int row = 0;
-    while (index > slotIndex(row, row))
-        ++row;
+    const int row = PyramidTable::rowOf(index);
     return pyramidRect(row, index - slotIndex(row, 0));
 }
 
@@ -500,9 +504,9 @@ void PyramidView::startFlights()
     if (m_flightTimer == nullptr) {
         m_flightTimer = new QTimer(this);
         // 16ms is the frame budget the bench in gameshub_uitest measures.
-        m_flightTimer->setInterval(16);
+        m_flightTimer->setInterval(cardflight::kFrameMs);
         connect(m_flightTimer, &QTimer::timeout, this, [this] {
-            if (!cardflight::advance(m_flights, 0.016))
+            if (!cardflight::advance(m_flights, cardflight::kFrameSeconds))
                 m_flightTimer->stop();
             update();
         });
@@ -543,18 +547,12 @@ void PyramidView::checkEnd()
     if (m_announced)
         return;
     m_announced = true;
-    announceLater(200, [this, newBest] {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Cleared"));
-        box.setText(tr("The pyramid is gone!"));
-        box.setInformativeText(newBest ? tr("A new best.")
-                                       : tr("Pairs taken: %1.").arg(m_table.pairs()));
-        QAbstractButton* again = box.addButton(tr("New Deal"), QMessageBox::AcceptRole);
-        box.addButton(tr("Close"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == again)
-            newGame();
-    });
+    announceEndLater(
+        200, tr("Cleared"), tr("The pyramid is gone!"),
+        [this, newBest] {
+            return newBest ? tr("A new best.") : tr("Pairs taken: %1.").arg(m_table.pairs());
+        },
+        tr("New Deal"), [this] { newGame(); });
 }
 
 void PyramidView::refresh(const QString& message)
@@ -604,10 +602,10 @@ void PyramidView::paintEvent(QPaintEvent*)
             if (!isExposed(row, i)) {
                 p.setPen(Qt::NoPen);
                 p.setBrush(QColor(0, 0, 0, 105));
-                p.drawRoundedRect(r, r.width() * 0.075, r.width() * 0.075);
+                p.drawRoundedRect(r, CardArt::cornerRadius(r), CardArt::cornerRadius(r));
             }
             if (m_hasSelection && m_selectedSource == Source::Pyramid && m_selectedIndex == slot)
-                CardArt::paintHighlight(p, r, QColor(0xff, 0xd5, 0x4f));
+                CardArt::paintHighlight(p, r, kHighlight);
         }
     }
 
@@ -630,7 +628,7 @@ void PyramidView::paintEvent(QPaintEvent*)
     } else {
         CardArt::paintFace(p, wasteRect(), waste[wasteShown - 1]);
         if (m_hasSelection && m_selectedSource == Source::Waste)
-            CardArt::paintHighlight(p, wasteRect(), QColor(0xff, 0xd5, 0x4f));
+            CardArt::paintHighlight(p, wasteRect(), kHighlight);
     }
 
     // Cards in the air, above the table: taken ones on their way out, drawn
@@ -674,12 +672,10 @@ void PyramidView::mousePressEvent(QMouseEvent* event)
     }
 
     if (const std::optional<int> slot = pyramidAt(event->position())) {
-        for (int row = 0; row < kRows; ++row) {
-            if (*slot <= slotIndex(row, row)) {
-                m_cursorRow = row;
-                m_cursorIndex = *slot - slotIndex(row, 0);
-                break;
-            }
+        const int row = PyramidTable::rowOf(*slot);
+        if (row >= 0) {
+            m_cursorRow = row;
+            m_cursorIndex = *slot - slotIndex(row, 0);
         }
         pressAtCursor();
         return;
@@ -712,10 +708,13 @@ bool PyramidView::isStop(int row, int index) const
 // depending on the window's size.
 QPointF PyramidView::stopPos(int row, int index) const
 {
-    constexpr double kRowStep = kFanStep * 1.4;
+    constexpr double kRowStep = kFanStep * CardArt::kAspect;
     if (row == kPileRow)
+        // 1.9 is a stand-in for the distance down to the pile, which the
+        // painter anchors to the bottom of the widget, not to a fixed number
+        // of cards below the last row; the arrows only need it to be below.
         return { index == 0 ? -0.75 : 0.75, (kRows - 1) * kRowStep + 1.9 };
-    return { (index - row / 2.0) * 0.56, row * kRowStep };
+    return { (index - row / 2.0) * kAcrossStep, row * kRowStep };
 }
 
 QRectF PyramidView::stopRect(int row, int index) const
