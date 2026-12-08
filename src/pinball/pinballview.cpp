@@ -6,7 +6,6 @@
 #include "theme.h"
 
 #include <QKeyEvent>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QLinearGradient>
@@ -166,21 +165,15 @@ void PinballView::announceGameOver()
     Sound::instance().play(Sound::kLose);
     const bool newBest = Scores::instance().recordHigh(Scores::pinballBestScore(), m_table.score());
 
-    announceLater(150, [this, newBest] {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Game over"));
-        box.setText(tr("Out of balls."));
-        box.setInformativeText(
-            newBest ? tr("Score: %1 — a new best!").arg(m_table.score())
-                    : tr("Score: %1   Best: %2")
-                          .arg(m_table.score())
-                          .arg(Scores::instance().best(Scores::pinballBestScore())));
-        QAbstractButton* again = box.addButton(tr("Play Again"), QMessageBox::AcceptRole);
-        box.addButton(tr("Close"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == again)
-            newGame();
-    });
+    announceEndLater(
+        150, tr("Game over"), tr("Out of balls."),
+        [this, newBest] {
+            return newBest ? tr("Score: %1 — a new best!").arg(m_table.score())
+                           : tr("Score: %1   Best: %2")
+                                 .arg(m_table.score())
+                                 .arg(Scores::instance().best(Scores::pinballBestScore()));
+        },
+        tr("Play Again"), [this] { newGame(); });
 }
 
 void PinballView::refresh()

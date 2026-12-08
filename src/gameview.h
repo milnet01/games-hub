@@ -283,6 +283,14 @@ public:
     // and does not use this, because there the box gates the next hand.
     void announceLater(int delayMs, std::function<void()> fn);
 
+    // announceLater() with the end-of-game box most games open: a title, a
+    // sentence, and a detail line read when the box opens (so a best time
+    // banked in between shows). It offers `againLabel` and "Close"; choosing
+    // the first calls `again`.
+    void announceEndLater(int delayMs, const QString& title, const QString& text,
+                          std::function<QString()> detail, const QString& againLabel,
+                          std::function<void()> again);
+
     // Whether the keyboard cursor is drawn: from the first key press, until
     // the next click. Someone playing with the mouse sees no frame on what
     // they are about to click (GHUB-0219). A game paints its cursor only

@@ -8,7 +8,6 @@
 #include <QActionGroup>
 #include <QFontMetricsF>
 #include <QKeyEvent>
-#include <QMessageBox>
 #include <QMouseEvent>
 #include <QDataStream>
 #include <QPainter>
@@ -507,20 +506,14 @@ void SudokuView::checkSolved()
     if (m_announced)
         return;
     m_announced = true;
-    announceLater(200, [this, seconds, newBest] {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Solved"));
-        box.setText(tr("Puzzle complete!"));
-        box.setInformativeText(
-            newBest ? tr("Time: %n seconds — a new best!", nullptr, seconds)
-                    : tr("Time: %n seconds.   Best: %1.", nullptr, seconds)
-                          .arg(Scores::instance().best(levelKey(m_level), seconds)));
-        QAbstractButton* again = box.addButton(tr("New Puzzle"), QMessageBox::AcceptRole);
-        box.addButton(tr("Close"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == again)
-            newGame(m_level);
-    });
+    announceEndLater(
+        200, tr("Solved"), tr("Puzzle complete!"),
+        [this, seconds, newBest] {
+            return newBest ? tr("Time: %n seconds — a new best!", nullptr, seconds)
+                           : tr("Time: %n seconds.   Best: %1.", nullptr, seconds)
+                                 .arg(Scores::instance().best(levelKey(m_level), seconds));
+        },
+        tr("New Puzzle"), [this] { newGame(m_level); });
 }
 
 void SudokuView::refresh(const QString& message)

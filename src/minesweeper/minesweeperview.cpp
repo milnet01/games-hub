@@ -6,7 +6,6 @@
 #include "theme.h"
 #include <QActionGroup>
 #include <QDataStream>
-#include <QMessageBox>
 #include <QPushButton>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -317,33 +316,31 @@ void MinesweeperView::refresh()
         m_tick->stop();
         if (!m_announced) {
             m_announced = true;
-            const bool won = m_field->state() == Minefield::State::Won;
-            Sound::instance().play(won ? Sound::kWin : Sound::kBoom);
-            const bool newBest =
-                won && Scores::instance().recordLow(Scores::minesweeperBestTime(m_level), seconds);
-            // Queued so the final board paints before the dialog covers it.
-            announceLater(won ? 250 : 600, [this, won, seconds, newBest] {
-                QMessageBox box(this);
-                box.setWindowTitle(won ? tr("Cleared") : tr("Boom"));
-                box.setText(won ? tr("You cleared the field!")
-                                : tr("You hit a mine."));
-                if (won) {
-                    const int record = Scores::instance().best(
-                        Scores::minesweeperBestTime(m_level), seconds);
-                    box.setInformativeText(
-                        newBest ? tr("Time: %n seconds — a new best!", nullptr, seconds)
-                                : tr("Time: %n seconds.   Best: %1.", nullptr, seconds)
-                                      .arg(record));
-                }
-                QAbstractButton* again = box.addButton(tr("Play Again"),
-                                                       QMessageBox::AcceptRole);
-                box.addButton(tr("Close"), QMessageBox::RejectRole);
-                box.exec();
-                if (box.clickedButton() == again)
-                    newGame(m_level);
-            });
+            announceEnd(seconds);
         }
     }
+}
+
+// The end of the game, once: its sound, the best time, and the dialog.
+void MinesweeperView::announceEnd(int seconds)
+{
+    const bool won = m_field->state() == Minefield::State::Won;
+    Sound::instance().play(won ? Sound::kWin : Sound::kBoom);
+    const bool newBest =
+        won && Scores::instance().recordLow(Scores::minesweeperBestTime(m_level), seconds);
+    // Queued so the final board paints before the dialog covers it.
+    announceEndLater(
+        won ? 250 : 600, won ? tr("Cleared") : tr("Boom"),
+        won ? tr("You cleared the field!") : tr("You hit a mine."),
+        [this, won, seconds, newBest]() -> QString {
+            if (!won)
+                return {};
+            const int record = Scores::instance().best(
+                Scores::minesweeperBestTime(m_level), seconds);
+            return newBest ? tr("Time: %n seconds — a new best!", nullptr, seconds)
+                           : tr("Time: %n seconds.   Best: %1.", nullptr, seconds).arg(record);
+        },
+        tr("Play Again"), [this] { newGame(m_level); });
 }
 
 void MinesweeperView::paintEvent(QPaintEvent*)

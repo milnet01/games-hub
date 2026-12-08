@@ -105,6 +105,16 @@ Puzzle::Puzzle(Shape shape)
     reset();
 }
 
+// Each shape's case below fills four outputs, and the shared code after the
+// switch turns them into stickers and layer steps:
+//   m_faces  the solid's faces, each a convex ring of corners, anticlockwise
+//            seen from outside; the view colours them in this order.
+//   m_axes   one unit vector per turning axis.
+//   cuts     planes that slice every face into stickers; a plane is a unit
+//            normal and its offset along it.
+//   layers   the turnable slices: {index into m_axes, lo, hi, order}, where lo
+//            and hi are heights along that axis (open ends are +-kInf) and
+//            order is how many steps make a full turn.
 void Puzzle::build()
 {
     std::vector<Cut> cuts;

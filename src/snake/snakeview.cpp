@@ -5,7 +5,6 @@
 #include "theme.h"
 
 #include <QKeyEvent>
-#include <QMessageBox>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPushButton>
@@ -123,21 +122,15 @@ void SnakeView::gameOver()
     update();
     refresh();
 
-    announceLater(200, [this, newBest] {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("Game over"));
-        box.setText(tr("The snake stopped."));
-        box.setInformativeText(newBest
-                                   ? tr("Score: %1 — a new best!").arg(m_board.score())
-                                   : tr("Score: %1.   Best: %2.")
-                                         .arg(m_board.score())
-                                         .arg(Scores::instance().best(bestKey())));
-        QAbstractButton* again = box.addButton(tr("Play Again"), QMessageBox::AcceptRole);
-        box.addButton(tr("Close"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == again)
-            newGame();
-    });
+    announceEndLater(
+        200, tr("Game over"), tr("The snake stopped."),
+        [this, newBest] {
+            return newBest ? tr("Score: %1 — a new best!").arg(m_board.score())
+                           : tr("Score: %1.   Best: %2.")
+                                 .arg(m_board.score())
+                                 .arg(Scores::instance().best(bestKey()));
+        },
+        tr("Play Again"), [this] { newGame(); });
 }
 
 void SnakeView::refresh()

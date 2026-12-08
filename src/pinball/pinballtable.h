@@ -24,8 +24,10 @@ public:
     static constexpr double kDomeRadius = 186.0;
     static constexpr double kGravity = 900.0;
 
-    // A wall is a fat line segment: every collision in the table is a circle
-    // against one of these, which keeps the physics to a single routine.
+    // A wall is a fat line segment: the ball meets a wall as a circle against
+    // it. A bumper is a circle and a flipper a moving segment; each has its own
+    // routine (collideWall, collideBumper, collideFlipper) with the same
+    // push-out-then-reflect steps.
     struct Wall {
         QPointF a;
         QPointF b;

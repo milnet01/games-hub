@@ -58,6 +58,7 @@ private:
     void buildActions();
     void newGame(int levelIndex);
     void refresh();
+    void announceEnd(int seconds);
     QRect fieldRect() const;
     double cellSize() const;
     bool cellAt(QPointF pos, int& row, int& col) const;

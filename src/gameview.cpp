@@ -5,6 +5,8 @@
 
 #include <QEvent>
 #include <QFontMetricsF>
+#include <QMessageBox>
+#include <QPushButton>
 #include <QTimer>
 
 #include <algorithm>
@@ -39,6 +41,25 @@ void GameView::announceLater(int delayMs, std::function<void()> fn)
         if (!isVisible() || left != m_hiddenCount)
             return;
         fn();
+    });
+}
+
+void GameView::announceEndLater(int delayMs, const QString& title, const QString& text,
+                                std::function<QString()> detail, const QString& againLabel,
+                                std::function<void()> again)
+{
+    announceLater(delayMs, [this, title, text, detail = std::move(detail), againLabel,
+                            again = std::move(again)] {
+        QMessageBox box(this);
+        box.setWindowTitle(title);
+        box.setText(text);
+        if (detail)
+            box.setInformativeText(detail());
+        QAbstractButton* playAgain = box.addButton(againLabel, QMessageBox::AcceptRole);
+        box.addButton(tr("Close"), QMessageBox::RejectRole);
+        box.exec();
+        if (box.clickedButton() == playAgain)
+            again();
     });
 }
 

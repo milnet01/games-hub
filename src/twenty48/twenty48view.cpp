@@ -8,7 +8,6 @@
 #include <QDataStream>
 
 #include <QKeyEvent>
-#include <QMessageBox>
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
@@ -166,21 +165,15 @@ void Twenty48View::checkEnd()
     const bool newBest = m_setBest;
     refresh();
 
-    announceLater(200, [this, newBest] {
-        QMessageBox box(this);
-        box.setWindowTitle(tr("No moves left"));
-        box.setText(tr("The board is stuck."));
-        box.setInformativeText(newBest
-                                   ? tr("Score: %1 — a new best!").arg(m_board.score())
-                                   : tr("Score: %1.   Best: %2.")
-                                         .arg(m_board.score())
-                                         .arg(Scores::instance().best(bestKey())));
-        QAbstractButton* again = box.addButton(tr("Play Again"), QMessageBox::AcceptRole);
-        box.addButton(tr("Close"), QMessageBox::RejectRole);
-        box.exec();
-        if (box.clickedButton() == again)
-            newGame();
-    });
+    announceEndLater(
+        200, tr("No moves left"), tr("The board is stuck."),
+        [this, newBest] {
+            return newBest ? tr("Score: %1 — a new best!").arg(m_board.score())
+                           : tr("Score: %1.   Best: %2.")
+                                 .arg(m_board.score())
+                                 .arg(Scores::instance().best(bestKey()));
+        },
+        tr("Play Again"), [this] { newGame(); });
 }
 
 void Twenty48View::refresh(const QString& message)
