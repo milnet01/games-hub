@@ -236,8 +236,7 @@ void SnakeView::paintEvent(QPaintEvent*)
         }
     }
 
-    // Snake never wrote a word on its own board — not the score, and not
-    // "game over". Both were in the status bar only.
+    // The score and "game over" are written on the board itself.
     paintStatusCaption(p, QRectF(rect()));
 }
 

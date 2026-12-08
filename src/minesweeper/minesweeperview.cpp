@@ -560,6 +560,7 @@ void MinesweeperView::keyPressEvent(QKeyEvent* event)
 
 void MinesweeperView::mouseReleaseEvent(QMouseEvent*)
 {
+    // Deliberately empty: a click acts on press, so a release has nothing to do.
 }
 
 // ---------------------------------------------------------------------------

@@ -70,16 +70,17 @@ private:
     QList<QAction*> m_actions;
     QAction* m_undoAction = nullptr;
 
-    // The rules. Everything the view still owns is presentation: whether the
-    // "no moves left" box has been shown, and the undo ACTION's enabled state.
+    // The rules. The view owns only presentation and its own flags: whether
+    // the "no moves left" box has been shown, the resumed and best-saved flags
+    // below, and the undo ACTION's enabled state.
     Twenty48Board m_board;
     bool m_finished = false;
     // Set by restoreState(), cleared by newGame(). Twenty48Board::restore()
     // clears the undo history, and the score only moves on a merge -- so a
     // resumed early game answers "nothing has happened here" to both halves of
     // saveState()'s test and saves an empty blob, which the hub reads as
-    // "delete the stored game". Same flag, same reason, as the six games the
-    // 2026-08-31 audit fixed.
+    // "delete the stored game". Other games carry the same flag for the same
+    // reason.
     bool m_resumed = false;
     // The best is saved as the score passes it (GHUB-0231, owner's call
     // 2026-11-04), so by the time the board sticks there is nothing left to

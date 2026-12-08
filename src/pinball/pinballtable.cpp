@@ -38,8 +38,9 @@ PinballTable::PinballTable()
     newGame();
 }
 
-// Height of the dome's underside directly above the launch lane. The ball has
-// to reach this to get round the table, so the plunger is calibrated from it.
+// The slowest launch speed that gets the ball round the table: it has to rise
+// to the dome's underside directly above the launch lane, and the plunger is
+// calibrated from that.
 double PinballTable::minimumLaunchSpeed()
 {
     const double dx = kLaneCentre - kDomeCentreX;
@@ -361,13 +362,8 @@ void PinballTable::collideFlipper(Flipper& f, double dt)
 
     // The assist on top of the bounce. The blade's rate is fixed, so this is
     // the same 468 on every mid-swing contact, and the cap cannot bind at that
-    // rate -- it is a guard for a rate someone raises later, not a live limit.
-    //
-    // It bound on EVERY contact before the timing fix, when angularSpeed came
-    // through about 7.7x too large, so this term was in practice a flat 520.
-    // The 10% it lost is not what changed the feel: the SURFACE term above fell
-    // by that same 7.7x, and that one was simply wrong. Re-inflating either to
-    // recover the old total would put the bug back (GHUB-0165).
+    // rate: it guards a rate someone raises later. Do not inflate angularSpeed
+    // or the surface term above to get more kick (GHUB-0165).
     const double swing = std::abs(angularSpeed);
     if (swing > 0.5)
         m_velocity += normal * std::min(swing * 26.0, 520.0);

@@ -8,13 +8,9 @@ void SnakeBoard::newGame()
 {
     m_snake.clear();
     const int midRow = kHeight / 2;
-    // push_BACK, so the head is the rightmost segment and the body trails
-    // behind it. The view built this with push_front, which put the head at the
-    // LEFT end of a snake heading right -- so its first step drove straight
-    // into its own neck and the game ended before it began. Pressing Right or D
-    // to start was an instant game over; any other arrow was fine, which is why
-    // it survived. Nothing could see it: these rules lived inside the widget
-    // and no test could reach them (GHUB-0066).
+    // push_BACK: the head is the rightmost segment and the body trails behind
+    // it. push_front would put the head at the left end of a snake heading
+    // right, and its first step would drive into its own neck (GHUB-0066).
     for (int i = 0; i < kStartLength; ++i)
         m_snake.push_back(QPoint(kWidth / 2 - i, midRow));
 

@@ -34,17 +34,21 @@ constexpr int kFrameWidth = 9;
 
 // The digit row under the grid, so the puzzle plays with the mouse alone
 // (GHUB-0223, owner's call 2026-11-04). Sizes are in cells. A key is as tall as
-// a square and its digit is drawn at the grid's own 0.52, so the row reads like
+// a square and its digit is drawn at the grid's own kDigitRatio, so the row reads like
 // the board it writes to; Erase is wider because it carries a word.
 constexpr double kPadGap = 0.3;     // frame to keys
 constexpr double kPadHeight = 1.0;  // a key's height
 constexpr double kEraseUnits = 1.6; // Erase's width, in digit-key widths
 constexpr double kKeySpacing = 0.08; // between keys, in digit-key widths
+// A digit is drawn at this fraction of the cell.
+constexpr double kDigitRatio = 0.52;
+// Paper between the wood frame and the grid.
+constexpr int kFrameMargin = 6;
 
 // Nine pencil marks sit in a fixed 3x3 pattern inside one cell — 5 is always
 // the middle — so each gets a third of the cell and the pattern is how you
 // know which digit without reading it. Both ratios are of the cell, matching
-// the 0.52 a real digit uses.
+// kDigitRatio, the one a real digit uses.
 //
 // kMarkRatio is about as large as the font's LINE box can be and still fit a
 // cell third, which is why it stopped there. The legible size goes deliberately
@@ -326,7 +330,7 @@ double SudokuView::cellSize() const
 {
     // The digit row comes out of the height, below the frame, with a little
     // paper left under it.
-    const int frame = kFrameWidth + 6;
+    const int frame = kFrameWidth + kFrameMargin;
     const double byWidth = (width() - 2 * frame) / double(SudokuGrid::kSize);
     const double byHeight =
         (height() - 2 * frame - 6) / (SudokuGrid::kSize + kPadGap + kPadHeight);
@@ -358,7 +362,7 @@ QRectF SudokuView::padKeyRect(int digit) const
     const double unit = r.width() / (9 + kEraseUnits + 9 * kKeySpacing);
     // 1 to 9 left to right, then Erase -- which the keyboard calls 0.
     const int slot = digit == 0 ? 9 : digit - 1;
-    const double top = r.y() + r.height() + kFrameWidth + 6 + cell * kPadGap;
+    const double top = r.y() + r.height() + kFrameWidth + kFrameMargin + cell * kPadGap;
     return { r.x() + slot * unit * (1 + kKeySpacing), top,
              digit == 0 ? unit * kEraseUnits : unit, cell * kPadHeight };
 }
@@ -367,7 +371,7 @@ void SudokuView::paintPad(QPainter& p) const
 {
     const double cell = cellSize();
     QFont digitFont = font();
-    digitFont.setPointSizeF(cell * 0.52);
+    digitFont.setPointSizeF(cell * kDigitRatio);
     // Pencil mode writes notes, so the keys take the notes' ink to say so.
     const QColor ink = m_pencil ? kPencilInk : kOwnInk;
 
@@ -603,7 +607,7 @@ void SudokuView::paintEvent(QPaintEvent*)
     }
 
     QFont digitFont = font();
-    digitFont.setPointSizeF(cell * 0.52);
+    digitFont.setPointSizeF(cell * kDigitRatio);
     const QFont pencilFont = markFont();
 
     for (int row = 0; row < SudokuGrid::kSize; ++row) {

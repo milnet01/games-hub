@@ -191,7 +191,7 @@ void PinballView::refresh()
     else if (m_table.ballInLane())
         hint = tr("Hold Space to charge, release to launch");
     else
-        hint = tr("Z / M or ← → for the flippers");
+        hint = tr("Z / M, Shift or ← → for the flippers");
 
     Q_EMIT statusChanged(tr("Score %1   Balls %2   Best %3   %4")
                              .arg(m_table.score())

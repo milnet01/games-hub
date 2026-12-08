@@ -8,7 +8,7 @@
 #include <cstdint>
 #include <random>
 
-// Sudoku generation and solving, free of Qt. Puzzles are made by filling a
+// Sudoku generation and solving, free of widgets (it uses QDataStream to save itself). Puzzles are made by filling a
 // grid completely and then removing clues while a unique solution survives —
 // which is what makes a puzzle solvable by reasoning rather than guessing.
 class SudokuGrid
