@@ -11545,7 +11545,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0377] **Hub: 5 tidy-ups from the December review.**
+- ✅ [GHUB-0377] **Hub: 5 tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - hub-18 (LOW) Font growth by pointSizeF()+n at six hub sites (and
@@ -11560,6 +11560,9 @@ type. The review reports stay on the reviewing machine.
   times in the hub — src/hubwindow.cpp:1385
   - hub-24 (LOW) Unused include and empty namespace in donatedialog.cpp
   — src/donatedialog.cpp:17
+  2026-12-08: shipped in e590546. hub-18 red then green in uitest;
+  hub-19 shares growForLargePlay() in src/legiblefont.h with
+  update-build-19.
   **Layman:** 5 tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11631,7 +11634,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0381] **Updater and build: 12 tidy-ups from the December review (part 1 of 2).**
+- ✅ [GHUB-0381] **Updater and build: 12 tidy-ups from the December review (part 1 of 2).**
   Review: Debt / Codebase. Full review 2026-12-04 (tag
   review-full-2026-12-04). One line per finding: ledger row, severity,
   problem, where.
@@ -11670,6 +11673,10 @@ type. The review reports stay on the reviewing machine.
   - update-build-35 (LOW) CMakeLists.txt comments describe the build as
   it used to be and quote words that are not in the file they cite —
   CMakeLists.txt:16
+  2026-12-08: shipped in e590546 and 0420537. update-build-29 now
+  refuses any rule kind on a run step rather than dropping the check.
+  update-build-25 and 26 checked by reading only; wintest-ci.sh will run
+  them.
   **Layman:** 12 tidy-ups from the December review (part 1 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
