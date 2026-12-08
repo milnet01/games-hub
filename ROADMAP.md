@@ -11533,7 +11533,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0376] **Docs: 2 tidy-ups from the December review.**
+- ✅ [GHUB-0376] **Docs: 2 tidy-ups from the December review.**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - docs-25 (LOW) Two ctest output files are tracked at
@@ -11541,6 +11541,9 @@ type. The review reports stay on the reviewing machine.
   Testing/Temporary/CTestCostData.txt
   - docs-27 (LOW) The .gitignore change that keeps docs/reviews/local/
   out of git is uncommitted — .gitignore
+  2026-12-08: shipped in c32a08d (docs-25: Testing/ untracked and
+  ignored). docs-27 dismissed: docs/reviews/local/ was already ignored
+  since bec3a65.
   **Layman:** 2 tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11681,7 +11684,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0382] **Updater and build: 6 tidy-ups from the December review (part 2 of 2).**
+- ✅ [GHUB-0382] **Updater and build: 6 tidy-ups from the December review (part 2 of 2).**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - update-build-44 (LOW) legibility-check.py's comments contradict the
@@ -11700,6 +11703,9 @@ type. The review reports stay on the reviewing machine.
   - update-build-52 (LOW) make_sounds' envelope takes attack and release
   as fractions of the effect's length, not seconds, and the seed is
   written twice with only the second used — tools/make_sounds.py:24
+  2026-12-08: shipped in 3e1f740. update-build-49 red then green in the
+  new ctest case install_qt (KeyError: 'GITHUB_PATH'). Regenerated WAVs
+  and wordmark SVG byte-identical.
   **Layman:** 6 tidy-ups from the December review (part 2 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11807,7 +11813,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0388] **Hub: 2 possible tidy-ups from the December review.**
+- ✅ [GHUB-0388] **Hub: 2 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11818,6 +11824,10 @@ type. The review reports stay on the reviewing machine.
   src/hubwindow.cpp:1026
   2026-12-07: moved to planned at the owner's request to plan what can be
   built now; needs no decision.
+  2026-12-08: shipped in 01a2624 (keepLargeGlyphs to src/glyphcache.h)
+  and 73ff749 (tile art to src/hubtiles.cpp; buildChrome split in four).
+  Hub shots at 1400x900 and 3840x2160, normal and legible,
+  byte-identical.
   **Layman:** 2 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
