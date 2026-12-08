@@ -1,5 +1,7 @@
 #include "biomes.h"
 
+#include "runner/runnerchrome.h"
+
 #include <QCoreApplication>
 #include <QThread>
 #include <QThreadPool>
@@ -40,11 +42,38 @@ const Grade& grade(Look look)
     static const std::array<Grade, kLooks> grades = [] {
         std::array<Grade, kLooks> g {};
         Grade& autumn = g[size_t(Look::Autumn)];
-        autumn = { true, 28.0, 18.0, 1.45, 1.2, QColor(255, 196, 120), 0.08, QColor(255, 166, 104), 0.16, false };
+        autumn = { .on = true,
+                   .hue = 28.0,
+                   .spread = 18.0,
+                   .saturation = 1.45,
+                   .value = 1.2,
+                   .tint = QColor(255, 196, 120),
+                   .tintAmount = 0.08,
+                   .sky = QColor(255, 166, 104),
+                   .skyAmount = 0.16,
+                   .snow = false };
         Grade& winter = g[size_t(Look::Winter)];
-        winter = { true, 150.0, 8.0, 0.42, 0.82, QColor(200, 214, 236), 0.2, QColor(214, 224, 242), 0.38, true };
+        winter = { .on = true,
+                   .hue = 150.0,
+                   .spread = 8.0,
+                   .saturation = 0.42,
+                   .value = 0.82,
+                   .tint = QColor(200, 214, 236),
+                   .tintAmount = 0.2,
+                   .sky = QColor(214, 224, 242),
+                   .skyAmount = 0.38,
+                   .snow = true };
         Grade& dry = g[size_t(Look::Dry)];
-        dry = { true, 52.0, 8.0, 0.8, 1.3, QColor(250, 216, 150), 0.14, QColor(255, 214, 150), 0.26, false };
+        dry = { .on = true,
+                .hue = 52.0,
+                .spread = 8.0,
+                .saturation = 0.8,
+                .value = 1.3,
+                .tint = QColor(250, 216, 150),
+                .tintAmount = 0.14,
+                .sky = QColor(255, 214, 150),
+                .skyAmount = 0.26,
+                .snow = false };
         return g;
     }();
     return grades[size_t(look)];
@@ -55,19 +84,9 @@ Look lookOf(long long stretch)
     return Look(int(((stretch % kLooks) + kLooks) % kLooks));
 }
 
-std::uint32_t mix32(std::uint32_t h)
-{
-    h ^= h >> 15U;
-    h *= 0x2c1b3c6dU;
-    h ^= h >> 12U;
-    h *= 0x297a2d39U;
-    h ^= h >> 15U;
-    return h;
-}
-
 double lattice(int i, int j)
 {
-    return double(mix32(std::uint32_t(i) * 73856093U ^ std::uint32_t(j) * 19349663U)) / 4294967296.0;
+    return RunnerChrome::fraction(std::uint32_t(i) * 73856093U ^ std::uint32_t(j) * 19349663U);
 }
 
 // Smooth noise in 0..1 over pixels, so leaves change colour in patches the

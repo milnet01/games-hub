@@ -163,14 +163,17 @@ public:
     // prove every course is fair, and --shot flies it.
     Input pilot() const;
 
+    // The runner's middle is over a gap that has not yet cost a heart, with
+    // the same margin the fall itself allows. The view hides the runner's
+    // shadow by it.
+    bool overOpenGap() const;
+
 private:
     void step(double dt);
     void spawnAhead();
     Kind pickKind();
     void addCoinRow(double from, double to);
     void addCoinArc(const Obstacle& o, double speed);
-    // The runner's middle is over a gap that has not yet cost a heart.
-    bool overOpenGap() const;
     void takeHit(Obstacle& o, EventKind kind);
     void record(EventKind kind, QPointF at, int value = 0);
     double unit();

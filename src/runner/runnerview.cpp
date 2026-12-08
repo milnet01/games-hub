@@ -3,6 +3,7 @@
 #include "legibility.h"
 #include "runner/bands.h"
 #include "runner/framepacer.h"
+#include "runner/runnerchrome.h"
 #include "sound.h"
 
 #include <QFocusEvent>
@@ -31,44 +32,24 @@ using Course = RunnerCourse;
 // by 1080, as Lanes is (GHUB-0258). A frame costs by the pixel.
 constexpr double kSceneScaleCap = 3.0;
 
+// Course units the runner's legs swing through one radian of stride phase, so
+// a footfall (dust below, drawn feet in paintRunner) comes every pi of
+// phase. The dust and the feet both read this, so they cannot drift apart.
+constexpr double kStrideUnits = 16.0;
+
 // A function for the reason scores.h's own keys are: nothing is built at
 // static-initialisation time. The leaf starts "best_" so Scores::clear(),
 // which matches by that shape, forgets the table with every other record.
 QString tableKey() { return QStringLiteral("runner/best_scores"); } // untranslated: settings key
 
-constexpr QColor kOutline { 0x14, 0x0c, 0x06 };
-constexpr QColor kGold { 0xff, 0xd0, 0x3a };
-constexpr QColor kPath { 0xc9, 0xa8, 0x6a };
-constexpr QColor kPanelEdge { 0xff, 0xc8, 0x5a };
-constexpr QColor kInk { 0xfb, 0xf4, 0xe6 };
-
-double unit(std::mt19937& rng)
-{
-    return double(rng()) / (double(std::mt19937::max()) + 1.0);
-}
+using namespace RunnerChrome;
 
 // A fixed pseudo-random number in 0..1 for a tile of scenery, so the same
 // stretch of jungle looks the same every time it scrolls past. `tile` must be
 // a fixed id of the thing (a world position), never a screen position.
 double tileHash(long long tile, int salt)
 {
-    std::uint32_t h = std::uint32_t(std::uint64_t(tile) * 2654435761ULL) ^ (std::uint32_t(salt) * 40503U);
-    h ^= h >> 15U;
-    h *= 0x2c1b3c6dU;
-    h ^= h >> 12U;
-    h *= 0x297a2d39U;
-    h ^= h >> 15U;
-    return double(h) / 4294967296.0;
-}
-
-// A line drawn twice: dark and wide, then its colour on top, so every limb
-// and root carries an outline whatever it crosses.
-void outlinedLine(QPainter& p, QPointF a, QPointF b, double width, const QColor& colour, double outline)
-{
-    p.setPen(QPen(kOutline, width + 2.0 * outline, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawLine(a, b);
-    p.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawLine(a, b);
+    return fraction(std::uint32_t(std::uint64_t(tile) * 2654435761ULL) ^ (std::uint32_t(salt) * 40503U));
 }
 
 // A point `length` from `from`, at `angle` radians from straight down,
@@ -76,18 +57,6 @@ void outlinedLine(QPainter& p, QPointF a, QPointF b, double width, const QColor&
 QPointF limbEnd(QPointF from, double angle, double length)
 {
     return from + QPointF(std::sin(angle) * length, std::cos(angle) * length);
-}
-
-QPainterPath heartPath(QPointF centre, double size)
-{
-    QPainterPath h;
-    const double s = size / 2.0;
-    h.moveTo(centre + QPointF(0, s * 0.9));
-    h.cubicTo(centre + QPointF(-s * 1.4, -s * 0.1), centre + QPointF(-s * 0.7, -s * 1.3),
-              centre + QPointF(0, -s * 0.45));
-    h.cubicTo(centre + QPointF(s * 0.7, -s * 1.3), centre + QPointF(s * 1.4, -s * 0.1),
-              centre + QPointF(0, s * 0.9));
-    return h;
 }
 }
 
@@ -230,42 +199,12 @@ long long RunnerView::pitSceneryKey(double obstacleX, double distance)
 
 QList<int> RunnerView::highScores()
 {
-    QList<int> table;
-    const QVariantList stored = QSettings().value(tableKey()).toList();
-    for (const QVariant& v : stored)
-        if (v.toInt() > 0)
-            table.append(v.toInt());
-    std::sort(table.begin(), table.end(), std::greater<>());
-    while (table.size() > kTableSize)
-        table.removeLast();
-    return table;
+    return RunnerChrome::highScores(tableKey());
 }
 
 int RunnerView::recordScore(int score, bool store, QList<int>* result)
 {
-    QList<int> table = highScores();
-    int at = -1;
-    if (score > 0) {
-        at = 0;
-        while (at < table.size() && table[at] >= score)
-            ++at;
-        if (at >= kTableSize) {
-            at = -1;
-        } else {
-            table.insert(at, score);
-            while (table.size() > kTableSize)
-                table.removeLast();
-            if (store) {
-                QVariantList stored;
-                for (int v : table)
-                    stored.append(v);
-                QSettings().setValue(tableKey(), stored);
-            }
-        }
-    }
-    if (result != nullptr)
-        *result = table;
-    return at;
+    return RunnerChrome::recordScore(tableKey(), score, store, result);
 }
 
 void RunnerView::gameOver()
@@ -343,10 +282,10 @@ void RunnerView::tick(double dt)
     if (m_course.phase() == Course::Phase::Running && !m_course.airborne()) {
         const QPointF heel(Course::kRunnerX - 2.0, Course::kGroundY);
         if (m_course.ducking()) {
-            if (unit(m_fx) < 0.5)
+            if (randomFraction(m_fx) < 0.5)
                 burst(heel, kPath.lighter(115), 1, 40.0, 10.0);
         } else {
-            const auto stride = (long long)std::floor(m_course.distance() / 16.0 / std::numbers::pi);
+            const auto stride = (long long)std::floor(m_course.distance() / kStrideUnits / std::numbers::pi);
             if (stride != m_stride) {
                 m_stride = stride;
                 burst(heel, kPath.lighter(115), 3, 30.0, 0.0);
@@ -425,14 +364,7 @@ void RunnerView::readEvents()
 
 void RunnerView::burst(QPointF at, const QColor& colour, int count, double speed, double lift)
 {
-    for (int i = 0; i < count; ++i) {
-        // Upward half-circle, so dust kicks up rather than into the ground.
-        const double angle = std::numbers::pi * (1.0 + unit(m_fx));
-        const double v = speed * (0.3 + 0.7 * unit(m_fx));
-        const double life = 0.3 + 0.4 * unit(m_fx);
-        m_particles.push_back({ at, QPointF(std::cos(angle) * v, std::sin(angle) * v - lift), life, life,
-                                1.5 + unit(m_fx) * 2.0, colour.lighter(90 + int(unit(m_fx) * 40)) });
-    }
+    burstDust(m_particles, m_fx, at, colour, count, speed, lift, 1.5, 2.0);
 }
 
 void RunnerView::refresh()
@@ -773,10 +705,7 @@ void RunnerView::paintRunner(QPainter& p) const
 
     // Its shadow on the path, smaller and fainter the higher it jumps, and
     // none over an open pit.
-    bool overPit = false;
-    for (const Course::Obstacle& o : m_course.obstacles())
-        overPit = overPit || (o.kind == Course::Kind::Gap && !o.spent && x > o.x && x < o.right());
-    if (!overPit && feet <= ground + 1.0) {
+    if (!m_course.overOpenGap() && feet <= ground + 1.0) {
         const double lift = std::clamp((ground - feet) / 160.0, 0.0, 1.0);
         const double half = 17.0 * (1.0 - 0.5 * lift);
         p.setOpacity(0.8 * (1.0 - 0.7 * lift));
@@ -799,7 +728,7 @@ void RunnerView::paintRunner(QPainter& p) const
     const bool sliding = m_course.ducking() || m_course.over();
     const bool flying = m_course.airborne() && !sliding;
     const bool running = m_course.phase() == Course::Phase::Running;
-    const double phase = m_course.distance() / 16.0;
+    const double phase = m_course.distance() / kStrideUnits;
 
     // Landing squashes the runner for a moment.
     p.save();
@@ -1034,14 +963,7 @@ void RunnerView::paintWarnings(QPainter& p) const
 
 void RunnerView::paintEffects(QPainter& p) const
 {
-    p.setPen(Qt::NoPen);
-    for (const Particle& q : m_particles) {
-        QColor c = q.colour;
-        const double share = q.life / q.maxLife;
-        c.setAlphaF(float(std::clamp(share, 0.0, 1.0)));
-        p.setBrush(c);
-        p.drawEllipse(q.at, q.size * (0.5 + 0.5 * share), q.size * (0.5 + 0.5 * share));
-    }
+    paintParticles(p, m_particles);
 }
 
 void RunnerView::paintPopups(QPainter& p) const
@@ -1049,16 +971,7 @@ void RunnerView::paintPopups(QPainter& p) const
     QFont f = font();
     f.setBold(true);
     f.setPixelSize(Legibility::instance().enabled() ? 18 : 14);
-    p.setFont(f);
-    for (const Popup& u : m_popups) {
-        QColor c = u.colour.lighter(120);
-        c.setAlphaF(float(std::clamp(1.1 - u.age, 0.0, 1.0)));
-        const QRectF box(u.at.x() - 30, u.at.y() - 22, 60, 20);
-        p.setPen(QColor(0, 0, 0, int(c.alpha() * 0.8)));
-        p.drawText(box.translated(1, 1), Qt::AlignCenter, u.text);
-        p.setPen(c);
-        p.drawText(box, Qt::AlignCenter, u.text);
-    }
+    RunnerChrome::paintPopups(p, m_popups, f);
 }
 
 void RunnerView::paintHud(QPainter& p) const
@@ -1096,12 +1009,7 @@ void RunnerView::paintHud(QPainter& p) const
 
 void RunnerView::paintPanel(QPainter& p, const QRectF& r) const
 {
-    QLinearGradient fill(r.topLeft(), r.bottomLeft());
-    fill.setColorAt(0.0, QColor(0x2a, 0x1e, 0x12, 238));
-    fill.setColorAt(1.0, QColor(0x14, 0x0e, 0x08, 238));
-    p.setPen(QPen(kPanelEdge, 2.5));
-    p.setBrush(fill);
-    p.drawRoundedRect(r, 14, 14);
+    RunnerChrome::paintPanel(p, r, false);
 }
 
 void RunnerView::paintOverlay(QPainter& p) const
@@ -1148,20 +1056,8 @@ void RunnerView::paintOverlay(QPainter& p) const
                          : tr("Score %1").arg(m_course.score()),
              17, kInk);
         y += rowH * 1.1;
-        for (int i = 0; i < m_table.size(); ++i) {
-            const bool mine = i == m_rank;
-            const QRectF row(panel.left() + 40 * s, y, panel.width() - 80 * s, rowH);
-            if (mine) {
-                p.setPen(Qt::NoPen);
-                p.setBrush(QColor(kGold.red(), kGold.green(), kGold.blue(), 60));
-                p.drawRoundedRect(row.adjusted(-8 * s, 1, 8 * s, -1), 6, 6);
-            }
-            p.setFont(courseFont(16, mine));
-            p.setPen(mine ? kGold : kInk);
-            p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, tr("%1.").arg(i + 1));
-            p.drawText(row, Qt::AlignRight | Qt::AlignVCenter, QString::number(m_table[i]));
-            y += rowH;
-        }
+        y = paintScoreRows(p, panel, y, rowH, s, m_table, m_rank, kInk, kGold, courseFont(16, false),
+                           courseFont(16, true));
         y += rowH * 0.2;
         line(QRectF(panel.left(), y, panel.width(), rowH), tr("Space or a click runs again"), 14, kGold,
              false);

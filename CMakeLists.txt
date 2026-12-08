@@ -244,6 +244,7 @@ set(GAME_VIEW_SOURCES
     src/holdline/holdlineview.cpp
     src/runner/runnerview.cpp
     src/runner/runnerart.cpp
+    src/runner/runnerchrome.cpp
     src/runner/bands.cpp
     src/runner/biomes.cpp
     src/runner/framepacer.cpp

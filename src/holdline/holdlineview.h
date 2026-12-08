@@ -3,6 +3,7 @@
 #include "dealseed.h"
 #include "gameview.h"
 #include "holdline/holdlinefield.h"
+#include "runner/runnerchrome.h"
 
 #include <QColor>
 #include <QPixmap>
@@ -47,7 +48,7 @@ public:
 
     // The saved table, best first, at most kTableSize long.
     static QList<int> highScores();
-    static constexpr int kTableSize = 5;
+    static constexpr int kTableSize = RunnerChrome::kTableSize;
 
     const HoldLineField& field() const { return m_field; }
 
@@ -112,14 +113,7 @@ private:
     QList<int> m_table;
 
     // Presentation only: none of this changes what happens in the game.
-    struct Particle {
-        QPointF at;       // field units
-        QPointF velocity; // units a second
-        double life = 0.0;
-        double maxLife = 1.0;
-        double size = 2.0;
-        QColor colour;
-    };
+    using Particle = RunnerChrome::Particle; // field units
     struct Ring {
         QPointF at;
         double age = 0.0;

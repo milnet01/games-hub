@@ -1271,7 +1271,10 @@ The play is clipped to the course, and the scenery beyond its edges is
 dimmed, so a wide window shows nothing early.
 
 **Ruin Runner Lanes, the view from behind, shares this game's score and
-table** (`RunnerView::recordScore`).
+table** (`RunnerView::recordScore`). What the two runners and Hold the Line
+draw or keep alike (the stored table, dust, panel, game-over rows, palette,
+hash mixer) is in `runnerchrome.h`; hearts, the score strip and key handling
+stay in each view, because they differ.
 Three hearts end a run; a hit leaves a moment of safety. A pit that has cost
 a heart is bridged, and the runner climbs out onto it. There is no save. The
 five best scores are a list under `runner/best_scores`, whose leaf starts

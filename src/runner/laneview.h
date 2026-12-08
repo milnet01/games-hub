@@ -4,6 +4,7 @@
 #include "gameview.h"
 #include "runner/biomes.h"
 #include "runner/lanecourse.h"
+#include "runner/runnerchrome.h"
 
 #include <QColor>
 #include <QFuture>
@@ -144,20 +145,8 @@ private:
     QList<int> m_table;
 
     // Presentation only: none of this changes what happens in the run.
-    struct Particle {
-        QPointF at;       // canvas units
-        QPointF velocity; // units a second
-        double life = 0.0;
-        double maxLife = 1.0;
-        double size = 2.0;
-        QColor colour;
-    };
-    struct Popup {
-        QPointF at;
-        QString text;
-        double age = 0.0;
-        QColor colour;
-    };
+    using Particle = RunnerChrome::Particle; // canvas units
+    using Popup = RunnerChrome::Popup;
     // A leaf drifting down through the picture.
     struct Leaf {
         QPointF at;

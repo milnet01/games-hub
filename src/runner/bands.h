@@ -13,6 +13,9 @@ namespace Bands {
 // Runs `paint` once a band over `image`, each on a painter that writes only
 // that band's rows and is translated so the whole picture's coordinates
 // still hold. `paint` must read only what no band writes, and draw no text.
+// Call it only from the GUI thread, never from a task on the global thread
+// pool: it waits on that pool, so called from there it could wait on itself.
+// (Biomes::split does the same over a pool of its own, so it has no such limit.)
 void paint(QImage& image, const std::function<void(QPainter&)>& paint);
 
 } // namespace Bands

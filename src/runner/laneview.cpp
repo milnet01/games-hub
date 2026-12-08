@@ -4,6 +4,7 @@
 #include "runner/bands.h"
 #include "runner/biomes.h"
 #include "runner/runnerart.h"
+#include "runner/runnerchrome.h"
 #include "runner/framepacer.h"
 #include "runner/laneart.h"
 #include "runner/runnerview.h"
@@ -58,32 +59,17 @@ constexpr double kCameraFollow = 0.35;
 constexpr double kSignSeconds = 2.6;
 // A coin missed is no longer drawn this far behind the runner, in metres.
 constexpr double kCoinGone = -1.5;
+// Metres the runner's legs swing through one radian of stride phase, so a
+// footfall (dust in tick, drawn feet in paintRunner) comes every pi of phase.
+constexpr double kStrideMetres = 0.9;
 
-constexpr QColor kOutline { 0x14, 0x0c, 0x06 };
-constexpr QColor kGold { 0xff, 0xd0, 0x3a };
-constexpr QColor kPath { 0xc9, 0xa8, 0x6a };
-constexpr QColor kRoot { 0xe0, 0x74, 0x2c };
-constexpr QColor kStone { 0xa6, 0xb4, 0xbe };
-constexpr QColor kWall { 0x8e, 0x7c, 0xa6 };
-constexpr QColor kPanelEdge { 0xff, 0xc8, 0x5a };
-constexpr QColor kInk { 0xfb, 0xf4, 0xe6 };
-
-double unit(std::mt19937& rng)
-{
-    return double(rng()) / (double(std::mt19937::max()) + 1.0);
-}
+using namespace RunnerChrome;
 
 // A fixed pseudo-random number in 0..1 for a piece of the course's look, so
 // the same stretch looks the same every time it comes past.
 double tileHash(long long tile, int salt)
 {
-    std::uint32_t h = std::uint32_t(std::uint64_t(tile) * 2654435761ULL) ^ (std::uint32_t(salt) * 40503U);
-    h ^= h >> 15U;
-    h *= 0x2c1b3c6dU;
-    h ^= h >> 12U;
-    h *= 0x297a2d39U;
-    h ^= h >> 15U;
-    return double(h) / 4294967296.0;
+    return fraction(std::uint32_t(std::uint64_t(tile) * 2654435761ULL) ^ (std::uint32_t(salt) * 40503U));
 }
 
 // `c` seen through `amount` of the haze, 0 to 1.
@@ -93,18 +79,6 @@ QColor hazed(const QColor& c, double amount)
     return QColor::fromRgbF(float(c.redF() * (1.0 - a) + kHaze.redF() * a),
                             float(c.greenF() * (1.0 - a) + kHaze.greenF() * a),
                             float(c.blueF() * (1.0 - a) + kHaze.blueF() * a), c.alphaF());
-}
-
-QPainterPath heartPath(QPointF centre, double size)
-{
-    QPainterPath h;
-    const double s = size / 2.0;
-    h.moveTo(centre + QPointF(0, s * 0.9));
-    h.cubicTo(centre + QPointF(-s * 1.4, -s * 0.1), centre + QPointF(-s * 0.7, -s * 1.3),
-              centre + QPointF(0, -s * 0.45));
-    h.cubicTo(centre + QPointF(s * 0.7, -s * 1.3), centre + QPointF(s * 1.4, -s * 0.1),
-              centre + QPointF(0, s * 0.9));
-    return h;
 }
 
 QPolygonF quad(QPointF a, QPointF b, QPointF c, QPointF d)
@@ -198,11 +172,11 @@ void LaneView::scatterLeaves()
     m_leaves.clear();
     for (int i = 0; i < 9; ++i) {
         Leaf l;
-        l.at = QPointF(unit(m_fx) * kCanvasW, unit(m_fx) * kCanvasH);
-        l.angle = unit(m_fx) * 360.0;
-        l.spin = (unit(m_fx) - 0.5) * 160.0;
-        l.fall = 14.0 + 16.0 * unit(m_fx);
-        l.sway = 0.8 + 1.4 * unit(m_fx);
+        l.at = QPointF(randomFraction(m_fx) * kCanvasW, randomFraction(m_fx) * kCanvasH);
+        l.angle = randomFraction(m_fx) * 360.0;
+        l.spin = (randomFraction(m_fx) - 0.5) * 160.0;
+        l.fall = 14.0 + 16.0 * randomFraction(m_fx);
+        l.sway = 0.8 + 1.4 * randomFraction(m_fx);
         m_leaves.push_back(l);
     }
 }
@@ -299,7 +273,7 @@ bool LaneView::advanceForShot(int turns)
     m_landAge = 10.0;
     m_lookShown = Biomes::at(m_course.distance()).main();
     m_cameraX = laneX(m_course.lane()) * kCameraFollow;
-    m_stride = m_course.distance() / 0.9;
+    m_stride = m_course.distance() / kStrideMetres;
     if (m_course.over())
         gameOver();
     refresh();
@@ -339,7 +313,7 @@ void LaneView::tick(double dt)
     m_cameraX += (laneX(m_course.lane()) * kCameraFollow - m_cameraX) * std::min(1.0, dt * 8.0);
 
     // Dust where a foot comes down, and a trail of it under a slide.
-    const double stride = m_course.distance() / 0.9;
+    const double stride = m_course.distance() / kStrideMetres;
     const bool onGround = m_course.phase() == Course::Phase::Running && !m_course.airborne();
     if (onGround && !m_course.sliding()) {
         for (int i = 0; i < 2; ++i) {
@@ -348,7 +322,7 @@ void LaneView::tick(double dt)
                 burst(project(laneX(m_course.lane()) + (i == 0 ? -0.13 : 0.13), 0, 0), kPath.lighter(115), 3,
                       35.0, 0.0);
         }
-    } else if (onGround && unit(m_fx) < 0.6) {
+    } else if (onGround && randomFraction(m_fx) < 0.6) {
         burst(project(laneX(m_course.lane()), 0, 0.1), kPath.lighter(110), 1, 50.0, 10.0);
     }
     m_stride = stride;
@@ -374,8 +348,8 @@ void LaneView::tick(double dt)
         l.at.rx() += std::sin(m_time * l.sway + l.spin) * 16.0 * dt + (l.at.x() - kCanvasW / 2.0) * rush * dt / 300.0;
         l.angle += l.spin * dt;
         if (l.at.y() > kCanvasH + 10.0 || l.at.x() < -20.0 || l.at.x() > kCanvasW + 20.0) {
-            l.at = QPointF(unit(m_fx) * kCanvasW, -10.0);
-            l.fall = 14.0 + 16.0 * unit(m_fx);
+            l.at = QPointF(randomFraction(m_fx) * kCanvasW, -10.0);
+            l.fall = 14.0 + 16.0 * randomFraction(m_fx);
         }
     }
 
@@ -436,13 +410,7 @@ void LaneView::readEvents()
 
 void LaneView::burst(QPointF at, const QColor& colour, int count, double speed, double lift)
 {
-    for (int i = 0; i < count; ++i) {
-        const double angle = std::numbers::pi * (1.0 + unit(m_fx));
-        const double v = speed * (0.3 + 0.7 * unit(m_fx));
-        const double life = 0.3 + 0.4 * unit(m_fx);
-        m_particles.push_back({ at, QPointF(std::cos(angle) * v, std::sin(angle) * v - lift), life, life,
-                                2.0 + unit(m_fx) * 2.5, colour.lighter(90 + int(unit(m_fx) * 40)) });
-    }
+    burstDust(m_particles, m_fx, at, colour, count, speed, lift, 2.0, 2.5);
 }
 
 void LaneView::refresh()
@@ -1234,7 +1202,7 @@ void LaneView::paintRunner(QPainter& p) const
     const bool sliding = m_course.sliding() || m_course.over();
     const bool flying = m_course.airborne() && !sliding;
     const bool running = m_course.phase() == Course::Phase::Running;
-    const double stride = m_course.distance() / 0.9;
+    const double stride = m_course.distance() / kStrideMetres;
 
     // Drawn in metres about the feet, y up, then placed and leant into a
     // switch.
@@ -1424,14 +1392,7 @@ void LaneView::paintAir(QPainter& p) const
 
 void LaneView::paintEffects(QPainter& p) const
 {
-    p.setPen(Qt::NoPen);
-    for (const Particle& q : m_particles) {
-        QColor c = q.colour;
-        const double share = q.life / q.maxLife;
-        c.setAlphaF(float(std::clamp(share, 0.0, 1.0)));
-        p.setBrush(c);
-        p.drawEllipse(q.at, q.size * (0.5 + 0.5 * share), q.size * (0.5 + 0.5 * share));
-    }
+    paintParticles(p, m_particles);
 }
 
 void LaneView::paintPopups(QPainter& p) const
@@ -1439,16 +1400,7 @@ void LaneView::paintPopups(QPainter& p) const
     QFont f = font();
     f.setBold(true);
     f.setPixelSize(Legibility::instance().enabled() ? 18 : 14);
-    p.setFont(f);
-    for (const Popup& u : m_popups) {
-        QColor c = u.colour.lighter(120);
-        c.setAlphaF(float(std::clamp(1.1 - u.age, 0.0, 1.0)));
-        const QRectF box(u.at.x() - 30, u.at.y() - 22, 60, 20);
-        p.setPen(QColor(0, 0, 0, int(c.alpha() * 0.8)));
-        p.drawText(box.translated(1, 1), Qt::AlignCenter, u.text);
-        p.setPen(c);
-        p.drawText(box, Qt::AlignCenter, u.text);
-    }
+    RunnerChrome::paintPopups(p, m_popups, f);
 }
 
 void LaneView::paintSign(QPainter& p, QPointF c, double r, Sign sign, double outline)
@@ -1604,15 +1556,7 @@ QRectF LaneView::scorePlaqueRect() const
 
 void LaneView::paintPanel(QPainter& p, const QRectF& r) const
 {
-    QLinearGradient fill(r.topLeft(), r.bottomLeft());
-    fill.setColorAt(0.0, QColor(0x2a, 0x1e, 0x12, 238));
-    fill.setColorAt(1.0, QColor(0x14, 0x0e, 0x08, 238));
-    p.setPen(QPen(kPanelEdge, 2.5));
-    p.setBrush(fill);
-    p.drawRoundedRect(r, 14, 14);
-    p.setPen(QPen(QColor(kPanelEdge.red(), kPanelEdge.green(), kPanelEdge.blue(), 90), 1.0));
-    p.setBrush(Qt::NoBrush);
-    p.drawRoundedRect(r.adjusted(5, 5, -5, -5), 10, 10);
+    RunnerChrome::paintPanel(p, r, true);
 }
 
 void LaneView::paintOverlay(QPainter& p) const
@@ -1656,20 +1600,8 @@ void LaneView::paintOverlay(QPainter& p) const
                          : tr("Score %1").arg(m_course.score()),
              17, kInk);
         y += rowH * 1.1;
-        for (int i = 0; i < m_table.size(); ++i) {
-            const bool mine = i == m_rank;
-            const QRectF row(panel.left() + 40 * s, y, panel.width() - 80 * s, rowH);
-            if (mine) {
-                p.setPen(Qt::NoPen);
-                p.setBrush(QColor(kGold.red(), kGold.green(), kGold.blue(), 60));
-                p.drawRoundedRect(row.adjusted(-8 * s, 1, 8 * s, -1), 6, 6);
-            }
-            p.setFont(canvasFont(16, mine));
-            p.setPen(mine ? kGold : kInk);
-            p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, tr("%1.").arg(i + 1));
-            p.drawText(row, Qt::AlignRight | Qt::AlignVCenter, QString::number(m_table[i]));
-            y += rowH;
-        }
+        y = paintScoreRows(p, panel, y, rowH, s, m_table, m_rank, kInk, kGold, canvasFont(16, false),
+                           canvasFont(16, true));
         y += rowH * 0.2;
         line(QRectF(panel.left(), y, panel.width(), rowH), tr("Space or a click runs again"), 14, kGold,
              false);

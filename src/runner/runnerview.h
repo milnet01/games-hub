@@ -3,6 +3,7 @@
 #include "dealseed.h"
 #include "gameview.h"
 #include "runner/runnerart.h"
+#include "runner/runnerchrome.h"
 #include "runner/runnercourse.h"
 
 #include <QColor>
@@ -57,7 +58,7 @@ public:
     // or -1 when it did not make the table.
     // `store` false (a --shot run) fills `table` and the rank but writes nothing.
     static int recordScore(int score, bool store = true, QList<int>* table = nullptr);
-    static constexpr int kTableSize = 5;
+    static constexpr int kTableSize = RunnerChrome::kTableSize;
     // Hands memory the program has freed back to the system, where the C
     // library would otherwise keep it. Both runners call it on leaving.
     static void giveBackFreedMemory();
@@ -130,20 +131,8 @@ private:
     QList<int> m_table;
 
     // Presentation only: none of this changes what happens in the run.
-    struct Particle {
-        QPointF at;       // course units
-        QPointF velocity; // units a second
-        double life = 0.0;
-        double maxLife = 1.0;
-        double size = 2.0;
-        QColor colour;
-    };
-    struct Popup {
-        QPointF at;
-        QString text;
-        double age = 0.0;
-        QColor colour;
-    };
+    using Particle = RunnerChrome::Particle; // course units
+    using Popup = RunnerChrome::Popup;
     std::vector<Particle> m_particles;
     std::vector<Popup> m_popups;
     // The scatter of particles. From dealSeed() like every other random

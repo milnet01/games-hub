@@ -1,5 +1,7 @@
 #include "laneart.h"
 
+#include "runner/runnerchrome.h"
+
 #include <QLinearGradient>
 #include <QMutex>
 #include <QMutexLocker>
@@ -22,13 +24,7 @@ constexpr double kPi = std::numbers::pi;
 // every machine, and owes nothing to the course's seed.
 double noise(int i, int salt)
 {
-    std::uint32_t h = std::uint32_t(i) * 2654435761U ^ (std::uint32_t(salt) * 40503U + 0x9e3779b9U);
-    h ^= h >> 15U;
-    h *= 0x2c1b3c6dU;
-    h ^= h >> 12U;
-    h *= 0x297a2d39U;
-    h ^= h >> 15U;
-    return double(h) / 4294967296.0;
+    return RunnerChrome::fraction(std::uint32_t(i) * 2654435761U ^ (std::uint32_t(salt) * 40503U + 0x9e3779b9U));
 }
 
 QImage blank(int w, int h)

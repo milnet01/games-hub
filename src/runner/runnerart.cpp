@@ -1,6 +1,7 @@
 #include "runnerart.h"
 
 #include "runner/laneart.h"
+#include "runner/runnerchrome.h"
 #include "runner/runnercourse.h"
 
 #include <QLinearGradient>
@@ -20,22 +21,13 @@ using Course = RunnerCourse;
 constexpr double kPi = std::numbers::pi;
 constexpr double kGround = Course::kGroundY;
 
-constexpr QColor kOutline { 0x14, 0x0c, 0x06 };
-constexpr QColor kGold { 0xff, 0xd0, 0x3a };
-constexpr QColor kRoot { 0xe0, 0x74, 0x2c };
-constexpr QColor kStone { 0xa6, 0xb4, 0xbe };
-constexpr QColor kWall { 0x8e, 0x7c, 0xa6 };
+using namespace RunnerChrome;
 
-// A fixed number in 0..1 for (i, salt), so the art is the same every run.
+// A fixed number in 0..1 for (i, salt), so the art is the same every run. The
+// offset is this file's own, so its art differs from the lanes' for a salt.
 double noise(int i, int salt)
 {
-    std::uint32_t h = std::uint32_t(i) * 2654435761U ^ (std::uint32_t(salt) * 40503U + 0x7f4a7c15U);
-    h ^= h >> 15U;
-    h *= 0x2c1b3c6dU;
-    h ^= h >> 12U;
-    h *= 0x297a2d39U;
-    h ^= h >> 15U;
-    return double(h) / 4294967296.0;
+    return fraction(std::uint32_t(i) * 2654435761U ^ (std::uint32_t(salt) * 40503U + 0x7f4a7c15U));
 }
 
 QColor withAlpha(QColor c, int alpha)
@@ -644,14 +636,6 @@ void groundShadow(QPainter& p, double centreX, double half, int alpha)
 }
 
 // ---- obstacles ----
-
-void outlinedLine(QPainter& p, QPointF a, QPointF b, double width, const QColor& colour, double outline)
-{
-    p.setPen(QPen(kOutline, width + 2.0 * outline, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawLine(a, b);
-    p.setPen(QPen(colour, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawLine(a, b);
-}
 
 void leaf(QPainter& p, QPointF at, double angle, double length, double outline)
 {

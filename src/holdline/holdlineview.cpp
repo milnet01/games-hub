@@ -1,6 +1,7 @@
 #include "holdlineview.h"
 
 #include "legibility.h"
+#include "runner/runnerchrome.h"
 #include "sound.h"
 
 #include <QFocusEvent>
@@ -156,15 +157,7 @@ bool HoldLineView::effectsSettled() const
 
 QList<int> HoldLineView::highScores()
 {
-    QList<int> table;
-    const QVariantList stored = QSettings().value(tableKey()).toList();
-    for (const QVariant& v : stored)
-        if (v.toInt() > 0)
-            table.append(v.toInt());
-    std::sort(table.begin(), table.end(), std::greater<>());
-    while (table.size() > kTableSize)
-        table.removeLast();
-    return table;
+    return RunnerChrome::highScores(tableKey());
 }
 
 void HoldLineView::gameOver()
@@ -172,29 +165,9 @@ void HoldLineView::gameOver()
     if (m_recorded)
         return;
     m_recorded = true;
-    QList<int> table = highScores();
-    const int score = m_field.score();
-    m_rank = -1;
-    if (score > 0) {
-        int at = 0;
-        while (at < table.size() && table[at] >= score)
-            ++at;
-        if (at < kTableSize) {
-            table.insert(at, score);
-            while (table.size() > kTableSize)
-                table.removeLast();
-            m_rank = at;
-            // A --shot run is not a game anyone played: it shows its rank on
-            // the panel and stores nothing (GHUB-0287).
-            if (!m_shooting) {
-                QVariantList stored;
-                for (int v : table)
-                    stored.append(v);
-                QSettings().setValue(tableKey(), stored);
-            }
-        }
-    }
-    m_table = m_shooting ? table : highScores();
+    // A --shot run is not a game anyone played: it shows its rank on the
+    // panel and stores nothing (GHUB-0287).
+    m_rank = RunnerChrome::recordScore(tableKey(), m_field.score(), !m_shooting, &m_table);
 }
 
 bool HoldLineView::advanceForShot(int turns)
@@ -939,14 +912,7 @@ void HoldLineView::paintShotsAndBombs(QPainter& p) const
 
 void HoldLineView::paintEffects(QPainter& p) const
 {
-    p.setPen(Qt::NoPen);
-    for (const Particle& q : m_particles) {
-        QColor c = q.colour;
-        const double share = q.life / q.maxLife;
-        c.setAlphaF(float(std::clamp(share, 0.0, 1.0)));
-        p.setBrush(c);
-        p.drawEllipse(q.at, q.size * (0.5 + 0.5 * share), q.size * (0.5 + 0.5 * share));
-    }
+    RunnerChrome::paintParticles(p, m_particles);
     p.setBrush(Qt::NoBrush);
     for (const Ring& r : m_rings) {
         const double t = r.age / r.maxAge;
@@ -1083,20 +1049,8 @@ void HoldLineView::paintOverlay(QPainter& p) const
                          : tr("Score %1").arg(m_field.score()),
              18, ink);
         y += rowH * 1.2;
-        for (int i = 0; i < table.size(); ++i) {
-            const bool mine = i == m_rank;
-            const QRectF row(panel.left() + 40 * s, y, panel.width() - 80 * s, rowH);
-            if (mine) {
-                p.setPen(Qt::NoPen);
-                p.setBrush(QColor(kGold.red(), kGold.green(), kGold.blue(), 60));
-                p.drawRoundedRect(row.adjusted(-8 * s, 1, 8 * s, -1), 6, 6);
-            }
-            p.setFont(fieldFont(17, mine));
-            p.setPen(mine ? kGold : ink);
-            p.drawText(row, Qt::AlignLeft | Qt::AlignVCenter, tr("%1.").arg(i + 1));
-            p.drawText(row, Qt::AlignRight | Qt::AlignVCenter, QString::number(table[i]));
-            y += rowH;
-        }
+        y = RunnerChrome::paintScoreRows(p, panel, y, rowH, s, table, m_rank, ink, kGold, fieldFont(17, false),
+                                         fieldFont(17, true));
         y += rowH * 0.3;
         line(QRectF(panel.left(), y, panel.width(), rowH), tr("Space or a click plays again"), 15,
              QColor(0x9c, 0xf6, 0xff), false);
