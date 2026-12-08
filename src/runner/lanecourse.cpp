@@ -341,15 +341,15 @@ void LaneCourse::spawnAhead()
         const double z = m_nextZ;
         const int row = ++m_rows;
 
-        // How many lanes this row fills. A full row is never a block, so
-        // every row leaves a way through.
         // How hard the course is where this row lies (GHUB-0259).
         const double hard = hardness(m_distance + z);
+        // How many lanes this row fills. A full row is never a block, so
+        // every row leaves a way through.
         int count = 1;
         if (metres() >= kTwoWideFromMetres) {
             const double full = 1.0 / 6.0 + (kHardFull - 1.0 / 6.0) * hard;
             const double two = 1.0 / 3.0 + (kHardTwoWide - 1.0 / 3.0) * hard;
-            const double roll = unit();
+            const double roll = randomFraction();
             count = roll < full ? 3 : roll < full + two ? 2 : 1;
         }
         bool taken[kLanes] = {};
@@ -402,7 +402,7 @@ void LaneCourse::spawnAhead()
         // both shorter the harder the course is here.
         const double recover = kRecoverSeconds + (kHardRecoverSeconds - kRecoverSeconds) * hard;
         const double spread = kSpreadSeconds + (kHardSpreadSeconds - kSpreadSeconds) * hard;
-        m_nextZ = rowFar + v * (kAirTime / 2.0 + recover) + unit() * v * spread;
+        m_nextZ = rowFar + v * (kAirTime / 2.0 + recover) + randomFraction() * v * spread;
     }
 }
 
@@ -415,7 +415,7 @@ void LaneCourse::record(EventKind kind, double height, int value)
     m_events.push_back({ kind, m_lane, height, value });
 }
 
-double LaneCourse::unit()
+double LaneCourse::randomFraction()
 {
     return double(m_rng()) / (double(std::mt19937::max()) + 1.0);
 }

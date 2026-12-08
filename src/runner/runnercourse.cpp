@@ -15,6 +15,13 @@ constexpr double kFallDepth = 26.0;
 // Obstacles are laid this far past the screen's edge, which reaches the
 // first one newGame() places, so a Ready course already holds it.
 constexpr double kSpawnMargin = 300.0;
+// An obstacle is dropped once its right edge is this far behind the left
+// edge of the screen. (A coin goes at 30 units behind.)
+constexpr double kDropBehind = 60.0;
+// A pit whose right edge is no more than this far behind the runner still
+// counts as one it has fallen into while the course scrolls it away, so the
+// climb-out hop starts from it.
+constexpr double kPitBehind = 60.0;
 }
 
 void RunnerCourse::newGame()
@@ -159,7 +166,7 @@ void RunnerCourse::step(double dt)
         c.at.rx() -= dx;
     m_nextX -= dx;
     m_distance += dx;
-    std::erase_if(m_obstacles, [](const Obstacle& o) { return o.right() < -60.0; });
+    std::erase_if(m_obstacles, [](const Obstacle& o) { return o.right() < -kDropBehind; });
     std::erase_if(m_coins, [](const Coin& c) { return c.at.x() < -30.0; });
     spawnAhead();
 
@@ -194,7 +201,7 @@ void RunnerCourse::step(double dt)
                 Obstacle* pit = nullptr;
                 for (Obstacle& o : m_obstacles)
                     if (o.kind == Kind::Gap && !o.spent && o.x < kRunnerX + kRunnerHalfWidth
-                        && o.right() > kRunnerX - 60.0)
+                        && o.right() > kRunnerX - kPitBehind)
                         pit = &o;
                 // Climbs out with a hop, onto ground the spent pit no longer
                 // takes away.
@@ -296,7 +303,7 @@ void RunnerCourse::spawnAhead()
             addCoinArc(o, v);
 
         // Landed, recovered, and then a while longer at random.
-        const double next = o.right() + v * (kAirTime + kRecoverSeconds) + unit() * v * kSpreadSeconds;
+        const double next = o.right() + v * (kAirTime + kRecoverSeconds) + randomFraction() * v * kSpreadSeconds;
         // Coins on the ground between the two, clear of both jumps.
         const double rowFrom = (o.kind == Kind::Arch ? o.right() : o.centre() + jumpLead(v)) + 24.0;
         const double rowTo = next - jumpLead(v) - 24.0;
@@ -334,7 +341,7 @@ void RunnerCourse::record(EventKind kind, QPointF at, int value)
     m_events.push_back({ kind, at, value });
 }
 
-double RunnerCourse::unit()
+double RunnerCourse::randomFraction()
 {
     return double(m_rng()) / (double(std::mt19937::max()) + 1.0);
 }

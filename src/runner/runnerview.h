@@ -44,8 +44,9 @@ public:
     // synchronously and silently, and leaves no effect in the air.
     bool advanceForShot(int turns) override;
 
-    // Runs `seconds` with nobody at the keys, through the same path the
-    // clock takes, so a test can reach the end of a run without waiting.
+    // Runs `seconds` with nobody at the keys, straight through the course and
+    // readEvents() rather than the clock's tick(), so a test can reach the
+    // end of a run without waiting.
     void runUnattendedForTest(double seconds);
 
     // The saved table, best first, at most kTableSize long. The view from
@@ -92,7 +93,7 @@ private:
     QRectF courseRect() const;
 
     // What the art is painted for at this size (GHUB-0262).
-    RunnerArt::Frame artFrame() const;
+    RunnerArt::Viewport artFrame() const;
     // Everything on the course but its words, in scene pixels. Run in bands
     // at once, so it reads members and writes nothing.
     void paintScene(QPainter& q, QPoint shake) const;
@@ -153,7 +154,7 @@ private:
     long long m_stride = 0;
 
     // The art for this size, and the picture the course is painted into,
-    // no sharper than RunnerArt's cap however large the window.
+    // no sharper than kSceneScaleCap (runnerview.cpp) however large the window.
     // One set a season (GHUB-0260), the jungle first; the obstacles, motes
     // and shadows are the jungle set's.
     std::array<RunnerArt::Layers, Biomes::kLooks> m_looks;

@@ -109,7 +109,8 @@ private:
     void paintCoin(QPainter& p, const LaneCourse::Coin& c) const;
     void paintRunner(QPainter& p) const;
     void paintLeaves(QPainter& p) const;
-    // Motes drifting in the low sun (GHUB-0262).
+    // What drifts in the air, by season (GHUB-0260, GHUB-0262): motes, leaves,
+    // snow or dust.
     void paintAir(QPainter& p) const;
     void paintEffects(QPainter& p) const;
     void paintPopups(QPainter& p) const;

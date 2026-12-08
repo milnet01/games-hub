@@ -4361,6 +4361,17 @@ void runnerPausesAndKeepsItsTable()
     game.resize(900, 560);
     game.show();
     check(game.focusPolicy() == Qt::StrongFocus, "ruin runner: takes the keyboard");
+    {
+        // The help texts quote the code's own numbers (runners-holdline-47).
+        const auto quotes = [](const QString& rules) {
+            return rules.contains(QStringLiteral("You have %1 hearts").arg(RunnerCourse::kHearts))
+                   && rules.contains(QStringLiteral("%1 points for every coin").arg(RunnerCourse::kCoinPoints))
+                   && rules.contains(QStringLiteral("Your %1 best scores").arg(RunnerView::kTableSize));
+        };
+        LaneView lanes;
+        check(quotes(game.rulesText()) && quotes(lanes.rulesText()),
+              "ruin runner: both help texts quote the hearts, coin points and table size from the code");
+    }
     game.activate();
     check(activeTimers(&game) > 0, "ruin runner: its clock runs while it is on screen");
     game.deactivate();
@@ -5722,7 +5733,7 @@ void runnerSeasonsComeInTurn()
               && shape.pixelColor(4, 2).alpha() == 0,
           "runner seasons: snow settles on the top of a shape, and nowhere else");
 
-    RunnerArt::Frame frame;
+    RunnerArt::Viewport frame;
     frame.top = -20.0;
     frame.right = 640.0;
     frame.bottom = 380.0;

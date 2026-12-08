@@ -39,14 +39,14 @@ const Palette& jungle();
 
 // What the art is painted for: how sharp, and which part of the course the
 // scene shows, in course units.
-struct Frame {
+struct Viewport {
     double pixels = 1.0; // scene pixels to a course unit
     double left = 0.0;
     double top = 0.0;
     double right = 0.0;
     double bottom = 0.0;
     double outline = 1.6;
-    bool operator==(const Frame&) const = default;
+    bool operator==(const Viewport&) const = default;
 };
 
 // A band of scenery that repeats every `period` course units and moves
@@ -66,7 +66,7 @@ struct Piece {
 };
 
 struct Layers {
-    Frame frame;
+    Viewport frame;
     QImage sky;              // the whole scene, opaque
     std::vector<Strip> back; // far to near, behind the path
     Strip ground;            // the path, its grass and the earth under it
@@ -81,7 +81,7 @@ struct Layers {
     QImage glow;   // a soft gold dot
 };
 
-Layers build(const Palette& palette, const Frame& frame);
+Layers build(const Palette& palette, const Viewport& frame);
 
 // The jungle's layers in another season's colours (GHUB-0260). The
 // obstacles are shared, never recoloured.
@@ -99,10 +99,10 @@ void paintWeather(QPainter& p, Biomes::Look look, double share, double time, dou
 
 // Copies `strip` across a scene `sceneWidth` pixels wide, `scroll` course
 // units along. The painter is in scene pixels.
-void drawStrip(QPainter& p, const Strip& strip, const Frame& frame, double scroll, int sceneWidth);
+void drawStrip(QPainter& p, const Strip& strip, const Viewport& frame, double scroll, int sceneWidth);
 
 // Copies `piece` for an obstacle meeting the ground at `base`, on whole
 // scene pixels. The painter is in scene pixels.
-void drawPiece(QPainter& p, const Piece& piece, const Frame& frame, QPointF base);
+void drawPiece(QPainter& p, const Piece& piece, const Viewport& frame, QPointF base);
 
 } // namespace RunnerArt

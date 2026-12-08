@@ -200,6 +200,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner: the runner's shadow follows where a fall begins** (runners-holdline-38)
+  The shadow now goes out only where the runner would really fall, a few
+  units inside the rim, instead of the moment it touches it. The help
+  texts of the two runners and of Hold the Line now write their numbers
+  (hearts, points, scores kept) as digits, read from the game itself.
+
 - **Canasta: Restore Defaults in the House rules gives the House set** (GHUB-0384)
   The button used to put back the Classic rules, so the House rules you
   started with were gone after one click. It now restores the House set a

@@ -58,7 +58,7 @@ void wrapped(double x, double half, double period, F paint)
 // A strip `period` units long from `top` to `bottom`, painted in course
 // units. The picture is a whole number of pixels long, so it joins itself.
 template <class F>
-Strip makeStrip(const Frame& f, double top, double bottom, double period, double factor, F paint)
+Strip makeStrip(const Viewport& f, double top, double bottom, double period, double factor, F paint)
 {
     Strip s;
     s.top = top;
@@ -79,7 +79,7 @@ Strip makeStrip(const Frame& f, double top, double bottom, double period, double
 }
 
 template <class F>
-Piece makePiece(const Frame& f, const QRectF& box, F paint)
+Piece makePiece(const Viewport& f, const QRectF& box, F paint)
 {
     Piece piece;
     piece.offset = box.topLeft();
@@ -139,7 +139,7 @@ void drawSprite(QPainter& p, const LaneArt::Sprite& sprite, double centreX, doub
 
 // ---- the sky ----
 
-QImage paintSky(const Palette& c, const Frame& f, QSize size)
+QImage paintSky(const Palette& c, const Viewport& f, QSize size)
 {
     QImage image(size, QImage::Format_RGB32);
     QPainter p(&image);
@@ -196,7 +196,7 @@ QImage paintSky(const Palette& c, const Frame& f, QSize size)
 
 // ---- scenery strips ----
 
-Strip ridges(const Palette& c, const Frame& f)
+Strip ridges(const Palette& c, const Viewport& f)
 {
     constexpr double kPeriod = 1280.0;
     Strip s = makeStrip(f, 40.0, kGround + 2.0, kPeriod, 0.05, [&](QPainter& p) {
@@ -233,7 +233,7 @@ Strip ridges(const Palette& c, const Frame& f)
     return s;
 }
 
-Strip temples(const Palette& c, const Frame& f)
+Strip temples(const Palette& c, const Viewport& f)
 {
     constexpr double kPeriod = 1280.0;
     Strip s = makeStrip(f, 80.0, kGround + 2.0, kPeriod, 0.13, [&](QPainter& p) {
@@ -285,7 +285,7 @@ Strip temples(const Palette& c, const Frame& f)
     return s;
 }
 
-Strip midJungle(const Palette& c, const Frame& f)
+Strip midJungle(const Palette& c, const Viewport& f)
 {
     constexpr double kPeriod = 1280.0;
     const LaneArt::Set& art = LaneArt::art();
@@ -327,7 +327,7 @@ Strip midJungle(const Palette& c, const Frame& f)
     return s;
 }
 
-Strip nearJungle(const Palette& c, const Frame& f)
+Strip nearJungle(const Palette& c, const Viewport& f)
 {
     constexpr double kPeriod = 1280.0;
     const LaneArt::Set& art = LaneArt::art();
@@ -357,7 +357,7 @@ Strip nearJungle(const Palette& c, const Frame& f)
     return s;
 }
 
-Strip ground(const Palette& c, const Frame& f)
+Strip ground(const Palette& c, const Viewport& f)
 {
     constexpr double kPeriod = 960.0;
     const double bottom = std::max(f.bottom + 1.0, kGround + 40.0);
@@ -412,9 +412,9 @@ Strip ground(const Palette& c, const Frame& f)
             });
         }
 
-        // Two courses of worn blocks along the top: the path, and the wall
+        // Two rows of worn blocks along the top: the path, and the wall
         // that holds it up.
-        const auto course = [&](double top, double height, double shortest, double spread, int salt, int darker) {
+        const auto blockRow = [&](double top, double height, double shortest, double spread, int salt, int darker) {
             double x = 0.0;
             int i = 0;
             while (x < kPeriod - 0.01) {
@@ -454,8 +454,8 @@ Strip ground(const Palette& c, const Frame& f)
         };
         p.setBrush(c.pathJoint);
         p.drawRect(QRectF(0, kGround, kPeriod, 32.0));
-        course(kGround, 18.0, 38.0, 26.0, 160, 100);
-        course(kGround + 18.0, 14.0, 28.0, 24.0, 170, 125);
+        blockRow(kGround, 18.0, 38.0, 26.0, 160, 100);
+        blockRow(kGround + 18.0, 14.0, 28.0, 24.0, 170, 125);
         // A shadow under the wall's foot.
         const double foot = kGround + 32.0;
         const double shade = 14.0;
@@ -499,7 +499,7 @@ Strip ground(const Palette& c, const Frame& f)
     });
 }
 
-Strip front(const Palette& c, const Frame& f)
+Strip front(const Palette& c, const Viewport& f)
 {
     constexpr double kPeriod = 1280.0;
     const double top = kGround + 36.0;
@@ -524,7 +524,7 @@ Strip front(const Palette& c, const Frame& f)
     });
 }
 
-Strip vines(const Palette& c, const Frame& f)
+Strip vines(const Palette& c, const Viewport& f)
 {
     constexpr double kPeriod = 1280.0;
     const double reach = 120.0;
@@ -568,7 +568,7 @@ Strip vines(const Palette& c, const Frame& f)
 
 // ---- light ----
 
-QImage paintLight(const Palette& c, const Frame& f, QSize size)
+QImage paintLight(const Palette& c, const Viewport& f, QSize size)
 {
     QImage image = blank(size.width(), size.height());
     QPainter p(&image);
@@ -648,7 +648,7 @@ void leaf(QPainter& p, QPointF at, double angle, double length, double outline)
     p.restore();
 }
 
-Piece stone(const Frame& f, int look)
+Piece stone(const Viewport& f, int look)
 {
     const double w = Course::kStoneWidth;
     const double h = Course::kStoneHeight;
@@ -734,7 +734,7 @@ Piece stone(const Frame& f, int look)
     });
 }
 
-Piece root(const Frame& f, int look)
+Piece root(const Viewport& f, int look)
 {
     const double w = Course::kRootWidth;
     const double h = Course::kRootHeight;
@@ -783,7 +783,7 @@ Piece root(const Frame& f, int look)
     });
 }
 
-Piece wall(const Frame& f, int look)
+Piece wall(const Viewport& f, int look)
 {
     const double w = Course::kArchWidth;
     const double top = f.top - 10.0 - kGround;
@@ -904,7 +904,7 @@ const Palette& jungle()
     return p;
 }
 
-Layers build(const Palette& palette, const Frame& frame)
+Layers build(const Palette& palette, const Viewport& frame)
 {
     Layers l;
     l.frame = frame;
@@ -1027,7 +1027,7 @@ void paintWeather(QPainter& p, Biomes::Look look, double share, double time, dou
     p.restore();
 }
 
-void drawStrip(QPainter& p, const Strip& strip, const Frame& frame, double scroll, int sceneWidth)
+void drawStrip(QPainter& p, const Strip& strip, const Viewport& frame, double scroll, int sceneWidth)
 {
     if (strip.image.isNull())
         return;
@@ -1042,7 +1042,7 @@ void drawStrip(QPainter& p, const Strip& strip, const Frame& frame, double scrol
         p.drawImage(QPoint(x, y), strip.image);
 }
 
-void drawPiece(QPainter& p, const Piece& piece, const Frame& frame, QPointF base)
+void drawPiece(QPainter& p, const Piece& piece, const Viewport& frame, QPointF base)
 {
     const QPointF at = (base + piece.offset - QPointF(frame.left, frame.top)) * frame.pixels;
     p.drawImage(QPoint(int(std::lround(at.x())), int(std::lround(at.y()))), piece.image);

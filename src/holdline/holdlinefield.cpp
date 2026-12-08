@@ -7,9 +7,9 @@
 
 namespace {
 // The physics step. Small enough that a shot (the fastest thing on the field)
-// moves less than an attacker is tall, so it can never step over one. The
-// shot's tip is also tested along the way it moved, so it cannot step over a
-// shelter one block thick either.
+// moves less than an attacker is tall, so it can never step over an attacker.
+// A shelter block is thinner than that, so the shot's tip is also tested
+// along the way it moved, and it cannot step over a block either.
 constexpr double kStep = 1.0 / 120.0;
 
 // Which blocks a fresh shelter has: a low mound, rounded over the top and
@@ -240,13 +240,15 @@ void HoldLineField::moveShot(double dt)
     m_shot.ry() -= kShotSpeed * dt;
     const QPointF tip(m_shot.x(), m_shot.y() - kShotHalfLength);
 
-    if (tip.y() < 40.0) {
+    // The top of the play: the view draws its side rails down from this
+    // line (HoldLineView's rails hang from kShotCeiling + 4).
+    if (tip.y() < kShotCeiling) {
         m_shotLive = false;
         return;
     }
 
     for (Attacker& a : m_attackers) {
-        if (a.alive && attackerBox(a).adjusted(-1.5, 0, 1.5, 0).contains(tip)) {
+        if (a.alive && attackerBox(a).adjusted(-kReachAttacker, 0, kReachAttacker, 0).contains(tip)) {
             a.alive = false;
             m_shotLive = false;
             const int points = kRowPoints[std::size_t(a.row)];
@@ -266,8 +268,8 @@ void HoldLineField::moveShot(double dt)
 
     // A shot meeting a bomb takes both out of the air.
     for (auto it = m_bombs.begin(); it != m_bombs.end(); ++it) {
-        const QRectF box(it->centre.x() - kBombHalfWidth - 2, it->centre.y() - kBombHalfLength,
-                         2 * kBombHalfWidth + 4, 2 * kBombHalfLength);
+        const QRectF box(it->centre.x() - kReachBomb - kBombHalfWidth, it->centre.y() - kBombHalfLength,
+                         2 * (kReachBomb + kBombHalfWidth), 2 * kBombHalfLength);
         if (box.contains(tip)) {
             record(EventKind::BombBurst, it->centre);
             m_bombs.erase(it);
@@ -295,7 +297,8 @@ void HoldLineField::dropBomb()
     if (int(m_bombs.size()) >= kMaxBombs)
         return;
     // The lowest attacker of a column chosen at random among those still
-    // standing. Drawn from rng() directly rather than a distribution, so one
+    // standing. A column is found as index % kColumns, which holds only
+    // because a dead attacker stays in m_attackers (see there). Drawn from rng() directly rather than a distribution, so one
     // seed plays the same game on every compiler (see shuffleCards).
     std::array<int, kColumns> lowestInColumn {};
     lowestInColumn.fill(-1);

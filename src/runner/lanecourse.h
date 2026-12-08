@@ -216,7 +216,7 @@ private:
     bool touches(const Obstacle& o) const;
     void takeHit(Obstacle& o, EventKind kind);
     void record(EventKind kind, double height, int value = 0);
-    double unit();
+    double randomFraction();
 
     std::mt19937 m_rng { dealSeed() };
 

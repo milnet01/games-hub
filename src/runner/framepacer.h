@@ -11,8 +11,8 @@ class QWidget;
 class QWindow;
 
 // The clock both Ruin Runner views run on (GHUB-0261). It calls `frame` with
-// the wall time since the last call, capped at a tenth of a second, so a late
-// frame never slows the run.
+// the wall time since the last call, capped at a tenth of a second: a longer
+// stall slows the run instead of carrying it on unseen.
 //
 // Under Wayland it follows the screen: a frame starts when the compositor says
 // the last one has been shown, so each painted frame is one the screen shows.
@@ -48,6 +48,6 @@ private:
     QTimer* m_timer;
     QElapsedTimer m_clock;
     QPointer<QWindow> m_window;
-    bool m_followScreen;
+    bool m_onWayland;
     bool m_running = false;
 };

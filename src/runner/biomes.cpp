@@ -17,9 +17,16 @@
 namespace Biomes {
 namespace {
 
-// The run starts this far into the first stretch, so a change never comes
-// with a hundred-metre banner of its own.
+// The run starts this far into the first stretch, so a change (centred on
+// each multiple of kMetresEach, kChangeMetres wide) falls between the
+// hundred-metre milestone banners (kMilestoneMetres in the two courses)
+// rather than on one.
 constexpr double kOffset = 50.0;
+// What counts as foliage when a season is coloured in: pixels whose hue lies
+// in the jungle's greens and yellow-greens, in degrees. Stone, bark and sky
+// fall outside and keep their colour.
+constexpr double kFoliageHueFrom = 55.0;
+constexpr double kFoliageHueTo = 175.0;
 
 // How one look recolours the jungle: the leaves move to `hue` (degrees),
 // give or take `spread` from patch to patch, with their saturation and
@@ -246,7 +253,7 @@ void colour(QImage& image, Look look, Part part, double snowDepth)
                 double sat = 0.0;
                 double val = 0.0;
                 toHsv(c[0], c[1], c[2], hue, sat, val);
-                if (sat >= 0.16 && val >= 0.06 && hue >= 55.0 && hue <= 175.0) {
+                if (sat >= 0.16 && val >= 0.06 && hue >= kFoliageHueFrom && hue <= kFoliageHueTo) {
                     const double moved = g.hue + g.spread * (2.0 * patch(x, y) - 1.0) + (hue - 115.0) * 0.25;
                     fromHsv(moved, std::min(1.0, sat * g.saturation), std::min(1.0, val * g.value), c[0], c[1], c[2]);
                     if (g.snow && part == Part::Sky)

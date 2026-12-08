@@ -176,7 +176,7 @@ private:
     void addCoinArc(const Obstacle& o, double speed);
     void takeHit(Obstacle& o, EventKind kind);
     void record(EventKind kind, QPointF at, int value = 0);
-    double unit();
+    double randomFraction();
 
     std::mt19937 m_rng { dealSeed() };
 

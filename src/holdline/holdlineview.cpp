@@ -27,14 +27,30 @@ using Field = HoldLineField;
 // which matches by that shape, forgets the table with every other record.
 QString tableKey() { return QStringLiteral("holdline/best_scores"); } // untranslated: settings key
 
-// Each species' colour, by row: the top row's wisps, the middle rows' mantas
-// and the bottom rows' pods.
-QColor speciesColour(int row)
+// The three kinds of attacker, by row: the top row's wisps, the next two
+// rows' mantas and the bottom two rows' pods. The one place the rows are
+// split into kinds; the points (HoldLineField::kRowPoints) follow the same
+// split, and the rules text reads them from there.
+enum class Species { Wisp, Manta, Pod };
+
+Species speciesOf(int row)
 {
     if (row == 0)
+        return Species::Wisp;
+    return row <= 2 ? Species::Manta : Species::Pod;
+}
+
+// Each species' colour.
+QColor speciesColour(int row)
+{
+    switch (speciesOf(row)) {
+    case Species::Wisp:
         return { 0xff, 0x5c, 0xc8 };
-    if (row <= 2)
+    case Species::Manta:
         return { 0x3c, 0xe0, 0xe8 };
+    case Species::Pod:
+        break;
+    }
     return { 0xff, 0xb0, 0x30 };
 }
 
@@ -62,7 +78,7 @@ HoldLineView::HoldLineView(QWidget* parent)
     m_timer->setTimerType(Qt::PreciseTimer);
     connect(m_timer, &QTimer::timeout, this, &HoldLineView::tick);
 
-    // Three layers of stars, far ones small and slow.
+    // Stars at a continuous depth, far ones small and slow.
     for (int i = 0; i < 150; ++i)
         m_stars.push_back({ QPointF(unit(m_fx), unit(m_fx)), unit(m_fx), unit(m_fx) * 6.28 });
 
@@ -508,12 +524,14 @@ void HoldLineView::buildBackdrop()
         p.fillRect(QRectF(all.left(), ground - 3 * s, all.width(), 6 * s), rim);
     }
 
-    // The field's edges, as two faint light rails.
+    // The field's edges, as two faint light rails, hung from just under where
+    // the shot ends (kShotCeiling).
     {
+        constexpr double kRailTop = HoldLineField::kShotCeiling + 4.0;
         QPen rail(QColor(0x6a, 0xd8, 0xff, 50), std::max(1.0, 1.5 * s));
         p.setPen(rail);
-        p.drawLine(QPointF(f.left(), f.top() + 44 * s), QPointF(f.left(), ground));
-        p.drawLine(QPointF(f.right(), f.top() + 44 * s), QPointF(f.right(), ground));
+        p.drawLine(QPointF(f.left(), f.top() + kRailTop * s), QPointF(f.left(), ground));
+        p.drawLine(QPointF(f.right(), f.top() + kRailTop * s), QPointF(f.right(), ground));
     }
 }
 
@@ -661,7 +679,8 @@ void HoldLineView::paintAttacker(QPainter& p, const Field::Attacker& a) const
 
     const QPen outline(kOutline, outlineWidth(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
 
-    if (a.row == 0) {
+    const Species species = speciesOf(a.row);
+    if (species == Species::Wisp) {
         // The wisp: a jellyfish's bell with four trailing tendrils.
         p.setPen(QPen(colour.lighter(115), 2.0, Qt::SolidLine, Qt::RoundCap));
         p.setBrush(Qt::NoBrush);
@@ -700,7 +719,7 @@ void HoldLineView::paintAttacker(QPainter& p, const Field::Attacker& a) const
         p.setBrush(kOutline);
         p.drawEllipse(QPointF(-5, -0.4), 1.2, 1.4);
         p.drawEllipse(QPointF(5, -0.4), 1.2, 1.4);
-    } else if (a.row <= 2) {
+    } else if (species == Species::Manta) {
         // The manta: wide wings that beat with the march, and a long tail.
         const double tip = pose ? -6.0 : 3.0;
         QPainterPath tail;
@@ -1211,10 +1230,10 @@ QString HoldLineView::rulesText() const
 
         "<h3>Scoring</h3>"
         "<ul>"
-        "<li>Glowing jellyfish, on the top row: 30 points.</li>"
-        "<li>Winged mantas, on the next two rows: 20 points.</li>"
-        "<li>Armoured pods, on the bottom two rows: 10 points.</li>"
-        "<li>Your five best scores are kept, and shown when a game ends.</li>"
+        "<li>Glowing jellyfish, on the top row: %1 points.</li>"
+        "<li>Winged mantas, on the next two rows: %2 points.</li>"
+        "<li>Armoured pods, on the bottom two rows: %3 points.</li>"
+        "<li>Your %4 best scores are kept, and shown when a game ends.</li>"
         "</ul>"
 
         "<h3>Controls</h3>"
@@ -1226,5 +1245,9 @@ QString HoldLineView::rulesText() const
         "<li>When a game ends, Space or a click starts the next.</li>"
         "<li>New Game button, or Ctrl+N: start again.</li>"
         "<li>If you leave for another game, this one pauses until you come back.</li>"
-        "</ul>");
+        "</ul>")
+        .arg(Field::kRowPoints[0])
+        .arg(Field::kRowPoints[1])
+        .arg(Field::kRowPoints[3])
+        .arg(kTableSize);
 }

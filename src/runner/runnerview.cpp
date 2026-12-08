@@ -432,11 +432,11 @@ void RunnerView::resizeEvent(QResizeEvent* event)
 
 // ---- painting ----
 
-RunnerArt::Frame RunnerView::artFrame() const
+RunnerArt::Viewport RunnerView::artFrame() const
 {
     const QRectF f = courseRect();
     const double s = scale();
-    RunnerArt::Frame a;
+    RunnerArt::Viewport a;
     a.pixels = std::min(s * devicePixelRatioF(), kSceneScaleCap);
     a.left = -f.left() / s;
     a.top = -f.top() / s;
@@ -450,7 +450,7 @@ void RunnerView::paintEvent(QPaintEvent*)
 {
     const QRectF f = courseRect();
     const double s = scale();
-    const RunnerArt::Frame frame = artFrame();
+    const RunnerArt::Viewport frame = artFrame();
     if (m_looks[0].sky.isNull() || !(m_looks[0].frame == frame)) {
         m_looks[0] = RunnerArt::build(RunnerArt::jungle(), frame);
         m_seasonsReady = false;
@@ -524,7 +524,7 @@ void RunnerView::paintEvent(QPaintEvent*)
 void RunnerView::paintScene(QPainter& q, QPoint shake) const
 {
     const RunnerArt::Layers& art = m_looks[0];
-    const RunnerArt::Frame& frame = art.frame;
+    const RunnerArt::Viewport& frame = art.frame;
     const int w = m_scene.width();
     const double scroll = m_course.distance();
 
@@ -918,7 +918,7 @@ void RunnerView::paintAir(QPainter& p) const
     // jungle, leaves in autumn, snow, and dust in the dry season.
     const double scroll = m_course.distance();
     const Biomes::Place place = Biomes::at(scroll / Course::kUnitsPerMetre);
-    const RunnerArt::Frame& frame = m_looks[0].frame;
+    const RunnerArt::Viewport& frame = m_looks[0].frame;
     const QRectF area(0, frame.top, Course::kWidth, Course::kGroundY - frame.top);
     RunnerArt::paintWeather(p, place.from, 1.0 - place.blend, m_time, scroll * 0.3, area, 1.0, m_looks[0].mote);
     if (place.blend > 0.0)
@@ -1201,15 +1201,15 @@ QString RunnerView::rulesText() const
         "<li>Every jump is the same height. A jump pressed just before landing "
         "happens as soon as you land.</li>"
         "<li>Some coins follow the curve of a good jump, as a hint of when to go.</li>"
-        "<li>You have three hearts. Each hit or fall costs one, and the runner "
+        "<li>You have %1 hearts. Each hit or fall costs one, and the runner "
         "flickers for a moment, when nothing can hurt it. The third hit ends the run.</li>"
         "</ul>"
 
         "<h3>Scoring</h3>"
         "<ul>"
         "<li>One point for every metre run.</li>"
-        "<li>Five points for every coin.</li>"
-        "<li>Your five best scores are kept, and shown when a run ends.</li>"
+        "<li>%2 points for every coin.</li>"
+        "<li>Your %3 best scores are kept, and shown when a run ends.</li>"
         "</ul>"
 
         "<h3>Controls</h3>"
@@ -1221,5 +1221,8 @@ QString RunnerView::rulesText() const
         "<li>When a run ends, Space or a click starts the next.</li>"
         "<li>New Game button, or Ctrl+N: start again.</li>"
         "<li>If you leave for another game, this one pauses until you come back.</li>"
-        "</ul>");
+        "</ul>")
+        .arg(Course::kHearts)
+        .arg(RunnerCourse::kCoinPoints)
+        .arg(RunnerChrome::kTableSize);
 }

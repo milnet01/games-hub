@@ -859,6 +859,8 @@ Set build()
     s.ruins.push_back(finish(stele(), 1.3, 3.06, true));
     s.plants.push_back(finish(fern(), 1.8, 1.04, true));
     s.plants.push_back(finish(bush(), 1.8, 1.18, true));
+    // The faces are a unit square here; the obstacles' real proportions are
+    // laneview.cpp's, where paintObstacle stretches them over the box.
     for (int i = 0; i < 4; ++i) {
         s.blockFaces[size_t(i)] = finish(blockFace(i), 1.0, 1.0, false);
         s.trunkFaces[size_t(i)] = finish(trunkFace(i), 1.0, 1.0, false);
@@ -1020,11 +1022,11 @@ Set dress(const Set& jungle, Biomes::Look look)
     const auto dressed = [&](const std::vector<Sprite>& group) {
         std::vector<Sprite> out;
         for (const Sprite& from : group) {
-            Sprite sprite;
-            sprite.sizes = from.sizes;
-            sprite.hazes = from.hazes;
-            sprite.widthMetres = from.widthMetres;
-            sprite.heightMetres = from.heightMetres;
+            // The whole sprite, so a field added later comes along; then the
+            // season's own haze and no hazed copies yet (they are made on
+            // first use, from the recoloured sizes).
+            Sprite sprite = from;
+            sprite.hazed = {};
             sprite.haze = Biomes::haze(look, kHaze);
             for (QImage& size : sprite.sizes)
                 Biomes::colour(size, look, Biomes::Part::Scenery, size.height() * 0.03);

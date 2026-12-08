@@ -643,17 +643,17 @@ void LaneView::paintEvent(QPaintEvent*)
     if (!m_seasonsReady && m_heldForShot)
         m_dressing.waitForFinished();
     if (!m_seasonsReady && m_dressing.isFinished()) {
-        const Seasons seasons = m_dressing.result();
-        if (seasons.generation == m_dressingGeneration) {
+        const Seasons dressed = m_dressing.result();
+        if (dressed.generation == m_dressingGeneration) {
             for (int i = 1; i < Biomes::kLooks; ++i) {
-                m_backdrop[size_t(i)] = seasons.backdrop[size_t(i)];
-                m_sceneSky[size_t(i)] = seasons.sky[size_t(i)];
-                m_sceneOverlay[size_t(i)] = seasons.overlay[size_t(i)];
+                m_backdrop[size_t(i)] = dressed.backdrop[size_t(i)];
+                m_sceneSky[size_t(i)] = dressed.sky[size_t(i)];
+                m_sceneOverlay[size_t(i)] = dressed.overlay[size_t(i)];
             }
             m_seasonsReady = true;
         }
     }
-    const auto season = [&](Biomes::Look look) { return m_seasonsReady ? size_t(look) : size_t(0); };
+    const auto seasonIndex = [&](Biomes::Look look) { return m_seasonsReady ? size_t(look) : size_t(0); };
     QPointF shake;
     if (m_shake > 0.0) {
         const double amount = 5.0 * m_shake * m_shake * m_scenePixels / s;
@@ -678,11 +678,11 @@ void LaneView::paintEvent(QPaintEvent*)
         inSight[size_t(seen.from)] = inSight[size_t(seen.to)] = true;
     }
     LaneArt::releaseHaze(inSight);
-    const auto seasons = [&](QPainter& q, const std::array<QImage, Biomes::kLooks>& images, QPointF at) {
-        q.drawImage(at, images[season(place.from)]);
+    const auto drawSeasonBlend = [&](QPainter& q, const std::array<QImage, Biomes::kLooks>& images, QPointF at) {
+        q.drawImage(at, images[seasonIndex(place.from)]);
         if (place.blend > 0.0) {
             q.setOpacity(place.blend);
-            q.drawImage(at, images[season(place.to)]);
+            q.drawImage(at, images[seasonIndex(place.to)]);
             q.setOpacity(1.0);
         }
     };
@@ -693,7 +693,7 @@ void LaneView::paintEvent(QPaintEvent*)
     Bands::paint(m_scene, [&](QPainter& q) {
         q.setRenderHint(QPainter::Antialiasing, true);
         q.setRenderHint(QPainter::SmoothPixmapTransform, true);
-        seasons(q, m_sceneSky, QPointF(0, 0));
+        drawSeasonBlend(q, m_sceneSky, QPointF(0, 0));
         q.translate(shake);
         q.scale(m_scenePixels, m_scenePixels);
         q.setClipRect(QRectF(0, 0, kCanvasW, kCanvasH));
@@ -713,7 +713,7 @@ void LaneView::paintEvent(QPaintEvent*)
         paintAir(q);
         paintLeaves(q);
         q.restore();
-        seasons(q, m_sceneOverlay, QPointF(0, 0));
+        drawSeasonBlend(q, m_sceneOverlay, QPointF(0, 0));
         q.scale(m_scenePixels, m_scenePixels);
         paintSigns(q);
     }
@@ -732,10 +732,10 @@ void LaneView::paintEvent(QPaintEvent*)
     const QRect covered = sceneCovered();
     p.save();
     p.setClipRegion(QRegion(rect()).subtracted(QRegion(covered)));
-    backdrop(p, season(place.from));
+    backdrop(p, seasonIndex(place.from));
     if (place.blend > 0.0) {
         p.setOpacity(place.blend);
-        backdrop(p, season(place.to));
+        backdrop(p, seasonIndex(place.to));
         p.setOpacity(1.0);
     }
     p.restore();
@@ -893,7 +893,7 @@ void LaneView::paintGround(QPainter& p) const
 void LaneView::paintPit(QPainter& p, const Course::Obstacle& o) const
 {
     const double outline = outlineWidth();
-    const double depth = 1.4;
+    const double holeDepth = 1.4;
     const double x0 = laneX(o.lane) - kLaneWidth / 2.0 + 0.06;
     const double x1 = laneX(o.lane) + kLaneWidth / 2.0 - 0.06;
     const double z0 = std::max(o.z, kNearest);
@@ -905,21 +905,21 @@ void LaneView::paintPit(QPainter& p, const Course::Obstacle& o) const
     p.setBrush(QColor(0x06, 0x03, 0x02));
     p.drawPolygon(hole);
     // The inside: the far wall, lit, and whichever side wall faces the
-    // camera, in shadow, so the depth reads.
+    // camera, in shadow, so the holeDepth reads.
     p.save();
     QPainterPath clip;
     clip.addPolygon(hole);
     p.setClipPath(clip, Qt::IntersectClip);
-    QLinearGradient far(project(0, 0, z1), project(0, -depth, z1));
+    QLinearGradient far(project(0, 0, z1), project(0, -holeDepth, z1));
     far.setColorAt(0.0, QColor(0x7a, 0x56, 0x30));
     far.setColorAt(1.0, QColor(0x10, 0x08, 0x04));
     p.setBrush(far);
-    p.drawPolygon(quad(project(x0, 0, z1), project(x1, 0, z1), project(x1, -depth, z1), project(x0, -depth, z1)));
+    p.drawPolygon(quad(project(x0, 0, z1), project(x1, 0, z1), project(x1, -holeDepth, z1), project(x0, -holeDepth, z1)));
     p.setBrush(QColor(0x2a, 0x1a, 0x0c));
     if (m_cameraX > x0)
-        p.drawPolygon(quad(project(x0, 0, z0), project(x0, 0, z1), project(x0, -depth, z1), project(x0, -depth, z0)));
+        p.drawPolygon(quad(project(x0, 0, z0), project(x0, 0, z1), project(x0, -holeDepth, z1), project(x0, -holeDepth, z0)));
     if (m_cameraX < x1)
-        p.drawPolygon(quad(project(x1, 0, z0), project(x1, 0, z1), project(x1, -depth, z1), project(x1, -depth, z0)));
+        p.drawPolygon(quad(project(x1, 0, z0), project(x1, 0, z1), project(x1, -holeDepth, z1), project(x1, -holeDepth, z0)));
     p.restore();
 
     p.setPen(QPen(kOutline, outline));
@@ -1778,15 +1778,15 @@ QString LaneView::rulesText() const
         "go round. A lane with no sign is clear.</li>"
         "<li>Every jump is the same height. A jump pressed just before landing "
         "happens as soon as you land.</li>"
-        "<li>You have three hearts. Each hit or fall costs one, and the runner "
+        "<li>You have %1 hearts. Each hit or fall costs one, and the runner "
         "flickers for a moment, when nothing can hurt it. The third hit ends the run.</li>"
         "</ul>"
 
         "<h3>Scoring</h3>"
         "<ul>"
         "<li>One point for every metre run.</li>"
-        "<li>Five points for every coin.</li>"
-        "<li>Your five best scores are kept, and shown when a run ends.</li>"
+        "<li>%2 points for every coin.</li>"
+        "<li>Your %3 best scores are kept, and shown when a run ends.</li>"
         "</ul>"
 
         "<h3>Controls</h3>"
@@ -1800,5 +1800,8 @@ QString LaneView::rulesText() const
         "<li>When a run ends, Space or a click starts the next.</li>"
         "<li>New Game button, or Ctrl+N: start again.</li>"
         "<li>If you leave for another game, this one pauses until you come back.</li>"
-        "</ul>");
+        "</ul>")
+        .arg(Course::kHearts)
+        .arg(RunnerCourse::kCoinPoints)
+        .arg(RunnerChrome::kTableSize);
 }

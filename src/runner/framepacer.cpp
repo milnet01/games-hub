@@ -20,7 +20,7 @@ FramePacer::FramePacer(QWidget* view, std::function<void(double)> frame)
     , m_view(view)
     , m_frame(std::move(frame))
     , m_timer(new QTimer(this))
-    , m_followScreen(QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) // untranslated: Qt's platform id
+    , m_onWayland(QGuiApplication::platformName().startsWith(QLatin1String("wayland"))) // untranslated: Qt's platform id
 {
     m_timer->setInterval(kFrameMs);
     m_timer->setTimerType(Qt::PreciseTimer);
@@ -63,7 +63,7 @@ void FramePacer::painted()
 
 bool FramePacer::followScreen()
 {
-    QWindow* window = m_followScreen ? m_view->window()->windowHandle() : nullptr;
+    QWindow* window = m_onWayland ? m_view->window()->windowHandle() : nullptr;
     if (window == nullptr)
         return false;
     if (window != m_window) {

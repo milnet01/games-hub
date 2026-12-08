@@ -39,6 +39,12 @@ public:
 
     static constexpr double kShotSpeed = 520.0;
     static constexpr double kShotHalfLength = 8.0;
+    // A shot hits a little wide of what it touches, by this much each side,
+    // which favours the player.
+    static constexpr double kReachAttacker = 1.5;
+    static constexpr double kReachBomb = 2.0;
+    // The shot ends here, and the view hangs its rails from just under it.
+    static constexpr double kShotCeiling = 40.0;
 
     // An attacker's box, and the grid the wave keeps.
     static constexpr double kAttackerHalfWidth = 15.0;
@@ -190,6 +196,8 @@ private:
     bool m_shotLive = false;
     QPointF m_shot;
 
+    // Never erased: a dead attacker keeps its slot (alive = false), so the
+    // index is row * kColumns + column for the whole game.
     std::vector<Attacker> m_attackers;
     int m_marchDirection = 1;
     double m_marchClock = 0.0;
