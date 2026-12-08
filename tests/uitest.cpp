@@ -7823,6 +7823,24 @@ int main(int argc, char* argv[])
         QSettings().remove(group);
     }
 
+    // ---- canastaRestoreDefaultsIsTheHouseSet (GHUB-0384 canasta-view-15) ----
+    //
+    // Restore Defaults in the House dialog reset to Classic, which is not what
+    // a fresh profile's House set is. It now asks houseDefaults(), and that has
+    // to be exactly what a fresh profile loads.
+    {
+        const QString group = QStringLiteral("canasta/house");
+        QSettings().remove(group);
+        const canasta::Rules fresh = loadHouse();
+        const canasta::Rules defaults = houseDefaults();
+        check(canasta::rulesInForce(defaults) == canasta::rulesInForce(fresh)
+                  && defaults.concealedGoingOutBonus == fresh.concealedGoingOutBonus
+                  && defaults.name == fresh.name,
+              "canasta: the House defaults are what a fresh profile loads");
+        check(!canasta::rulesInForce(defaults).isEmpty(),
+              "canasta: and they differ from Classic, so Restore Defaults is not a Classic reset");
+    }
+
     // ---- announcementsStopAtThePageYouLeft (GHUB-0179) ----
     //
     // A game that ends on a clock -- Pinball draining, Snake hitting a wall --

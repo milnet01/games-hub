@@ -19,6 +19,9 @@ class QTimer;
 // saved one. Out here, rather than private, so the UI test can check what a
 // fresh profile gets.
 canasta::Rules loadHouse();
+// What loadHouse gives a profile that has never saved a House rule, which is
+// also what Restore Defaults in the House dialog puts back.
+canasta::Rules houseDefaults();
 
 // Canasta's table. Presentation and timing only — every rule lives in
 // canasta::Engine, and every computer decision in canasta::Ai.
@@ -385,5 +388,8 @@ private:
     QString m_message;
     bool m_awaitingContinue = false;
     int m_cursorRow = kHandRow;
+    // What it means depends on the row: a position in the hand (kHandRow), a
+    // meld's RANK, not its position (kMeldRow), or 0 for the stock and 1 for
+    // the pile (kCentreRow). See cursorSpot().
     int m_cursorIndex = 0;
 };

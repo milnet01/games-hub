@@ -286,14 +286,44 @@ void storeHouse(const ca::Rules& r)
 
 } // namespace
 
-ca::Rules loadHouse()
+ca::Rules houseDefaults()
 {
     ca::Rules r = ca::Rules::classic();
     r.name = QStringLiteral(QT_TRANSLATE_NOOP("canasta::Rules", "House"));
+    // The family gives no bonus for going out concealed: it is an ordinary
+    // going out (GHUB-0233). Classic keeps its bonus.
+    r.concealedGoingOutBonus = r.goingOutBonus;
+    // Each of these is on in the House set where Classic has it off. They are
+    // the owner's family rules rather than variations offered, and the default
+    // only reaches a profile that has never saved house rules -- a stored 0 is
+    // a choice and stays a 0.
+    //  - canastaNeededToScore: catching them a minus (GHUB-0098). Its stored
+    //    key keeps its old spelling; renaming it would silently untick it.
+    //  - noMeldingFirstRound, goingOutNeedsADiscard: how the family plays and
+    //    ends a hand.
+    //  - bothReachingTargetIsADraw: they win by REACHING the target, so a hand
+    //    carrying both sides past it is a draw.
+    //  - deadHandIfNobodyGoesOut: scoring a hand nobody could finish rewards
+    //    the side that sat on a frozen pile.
+    //  - freezeCardMakesATee, canastasStackOnRedThrees: how they lay the table.
+    r.canastaNeededToScore = true;
+    r.noMeldingFirstRound = true;
+    r.goingOutNeedsADiscard = true;
+    r.bothReachingTargetIsADraw = true;
+    r.deadHandIfNobodyGoesOut = true;
+    r.freezeCardMakesATee = true;
+    r.canastasStackOnRedThrees = true;
+    return r;
+}
+
+ca::Rules loadHouse()
+{
+    ca::Rules r = houseDefaults();
     QSettings s;
     const auto get = [&](const char* key, int fallback) {
         return s.value(QString::fromLatin1(kHouseGroup) + QLatin1String(key), fallback).toInt();
     };
+    const auto flag = [&](const char* key, bool fallback) { return get(key, fallback ? 1 : 0) != 0; };
     // Every one of these is clamped by its spin box in editHouseRules(). This is
     // the path a hand-edited or corrupt settings file takes, and it had no clamp
     // at all -- handSize alone reaches an unguarded pop_back in Engine::dealFrom.
@@ -313,40 +343,22 @@ ca::Rules loadHouse()
     r.redThreeValue = clamped("redThree", r.redThreeValue, 0, 500); // untranslated: settings key
     r.allRedThreesValue = clamped("allRedThrees", r.allRedThreesValue, 0, 2000); // untranslated: settings key
     r.goingOutBonus = clamped("goingOut", r.goingOutBonus, 0, 1000); // untranslated: settings key
-    // The family gives no bonus for going out concealed: it is an ordinary
-    // going out (GHUB-0233). Classic keeps its bonus.
+    // Follows the going-out bonus as stored, not the default one (GHUB-0233).
     r.concealedGoingOutBonus = clamped("concealed", r.goingOutBonus, 0, 1000); // untranslated: settings key
-    r.requireCanastaToGoOut = get("requireCanasta", 1) != 0; // untranslated: settings key
-    r.blackThreeBlocksPile = get("blackThreeBlocks", 1) != 0; // untranslated: settings key
-    r.unfrozenPileTakeableWithWild = get("wildTake", 1) != 0; // untranslated: settings key
-    r.wildsFewerThanNaturals = get("wildsFewer", 0) != 0; // untranslated: settings key
-    r.pileFrozenUntilOpened = get("frozenUntilOpen", 1) != 0; // untranslated: settings key
-    // On by default in the House set: the owner's family plays it, and calls
-    // it catching them a minus (GHUB-0098). The stored key keeps its old
-    // spelling -- renaming it would silently untick the rule for anyone who
-    // has already set it.
-    r.canastaNeededToScore = get("canastaToScore", 1) != 0; // untranslated: settings key
-    r.canastaMakesRankSafe = get("closedCanasta", 0) != 0; // untranslated: settings key
-    // On by default in the House set: the owner's family rule rather than a
-    // variation offered. The default only reaches a profile that has never
-    // saved house rules — a stored 0 is a choice and stays a 0.
-    r.noMeldingFirstRound = get("noMeldFirstRound", 1) != 0; // untranslated: settings key
-    // On by default in the House set, for the same reason: it is how the
-    // owner's family ends a hand rather than a variation offered.
-    r.goingOutNeedsADiscard = get("discardOut", 1) != 0; // untranslated: settings key
-    // On here too: the owner's family wins by REACHING the target rather than
-    // by being ahead when somebody does, so a hand carrying both sides past it
-    // is a draw. Classic hands it to the higher score.
-    r.bothReachingTargetIsADraw = get("drawOnBoth", 1) != 0; // untranslated: settings key
-    r.pileMeldCountsToOpen = get("pileOpens", 1) != 0; // untranslated: settings key
-    // On by default in the House set, where classic has it off: a hand the
-    // stock kills is void here unless it is turned off, because scoring a hand
-    // nobody could finish rewards the side that sat on a frozen pile.
-    r.deadHandIfNobodyGoesOut = get("deadHand", 1) != 0; // untranslated: settings key
-    // Both on by default here: they are how the owner's family lays the table,
-    // and House is the set that exists to match them. Classic keeps both off.
-    r.freezeCardMakesATee = get("teeFreeze", 1) != 0; // untranslated: settings key
-    r.canastasStackOnRedThrees = get("stackCanastas", 1) != 0; // untranslated: settings key
+    r.requireCanastaToGoOut = flag("requireCanasta", r.requireCanastaToGoOut); // untranslated: settings key
+    r.blackThreeBlocksPile = flag("blackThreeBlocks", r.blackThreeBlocksPile); // untranslated: settings key
+    r.unfrozenPileTakeableWithWild = flag("wildTake", r.unfrozenPileTakeableWithWild); // untranslated: settings key
+    r.wildsFewerThanNaturals = flag("wildsFewer", r.wildsFewerThanNaturals); // untranslated: settings key
+    r.pileFrozenUntilOpened = flag("frozenUntilOpen", r.pileFrozenUntilOpened); // untranslated: settings key
+    r.canastaNeededToScore = flag("canastaToScore", r.canastaNeededToScore); // untranslated: settings key
+    r.canastaMakesRankSafe = flag("closedCanasta", r.canastaMakesRankSafe); // untranslated: settings key
+    r.noMeldingFirstRound = flag("noMeldFirstRound", r.noMeldingFirstRound); // untranslated: settings key
+    r.goingOutNeedsADiscard = flag("discardOut", r.goingOutNeedsADiscard); // untranslated: settings key
+    r.bothReachingTargetIsADraw = flag("drawOnBoth", r.bothReachingTargetIsADraw); // untranslated: settings key
+    r.pileMeldCountsToOpen = flag("pileOpens", r.pileMeldCountsToOpen); // untranslated: settings key
+    r.deadHandIfNobodyGoesOut = flag("deadHand", r.deadHandIfNobodyGoesOut); // untranslated: settings key
+    r.freezeCardMakesATee = flag("teeFreeze", r.freezeCardMakesATee); // untranslated: settings key
+    r.canastasStackOnRedThrees = flag("stackCanastas", r.canastasStackOnRedThrees); // untranslated: settings key
     return r;
 }
 
@@ -596,7 +608,8 @@ bool editHouseRules(QWidget* parent, ca::Rules& rules)
     QObject::connect(buttons, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
     QObject::connect(buttons->button(QDialogButtonBox::RestoreDefaults), &QPushButton::clicked,
                      [&] {
-                         const ca::Rules c = ca::Rules::classic();
+                         // The House set a fresh profile gets, not Classic.
+                         const ca::Rules c = houseDefaults();
                          handSize->setValue(c.handSize);
                          canastaSize->setValue(c.canastaSize);
                          maxWilds->setValue(c.maxWildsPerMeld);

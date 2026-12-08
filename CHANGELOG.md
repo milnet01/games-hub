@@ -192,6 +192,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Canasta: Restore Defaults in the House rules gives the House set** (GHUB-0384)
+  The button used to put back the Classic rules, so the House rules you
+  started with were gone after one click. It now restores the House set a
+  new profile begins with.
+
 - **Canasta: a new game or next hand lets go of anything you were holding** (GHUB-0369)
   Starting a new game with Ctrl+N while dragging a card kept the drag, and
   dealing the next hand kept any cards you had picked up. Both now start
