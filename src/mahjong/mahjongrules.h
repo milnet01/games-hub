@@ -42,7 +42,10 @@ struct Meld {
 
 // One scoring pattern. Hong Kong's come first, in GHUB-0239 § 4.4's order
 // and then its limit hands; then the Chinese Official patterns no Hong Kong
-// one already means (GHUB-0243 § 4.4). A Fan means one thing under every
+// one already means (GHUB-0243 § 4.4). The order is load-bearing:
+// HongKongRules::fanValue treats everything from SmallFourWinds on as a limit
+// hand and fanList stops at EarthlyHand, so a new Fan goes where its rule set
+// reads it. A Fan means one thing under every
 // rule set that scores it, so the view has one name and one sentence for it.
 enum class Fan : std::uint8_t {
     SelfDrawn,
@@ -332,6 +335,9 @@ std::vector<Face> waitingTiles(const RuleSet& rules, const std::vector<Face>& co
 // Whether every reading of `concealed` as `needed` sets and a pair holds a
 // pung of `tile` -- false when there is no such reading.
 bool pungInEveryReading(const std::vector<Face>& concealed, int needed, Face tile);
+
+// `tiles` with up to `count` copies of `tile` taken out (fewer if it holds fewer).
+std::vector<Face> without(std::vector<Face> tiles, Face tile, int count);
 
 // A dragon or a wind.
 bool isHonour(Face tile);

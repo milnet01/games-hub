@@ -183,6 +183,12 @@ private:
 
     SeatTiles& seatAt(int s) { return m_seats[std::size_t(s)]; }
     void takeFrom(int seat, Face tile, int count);
+    // No claim and no kong yet this hand: the test heavenly and earthly hands
+    // and the first go-round share.
+    bool noCallsYet() const;
+    // Before `seat`'s first throw, with no call yet and the hand not arranged
+    // past it: what riichi's first-go-round hands and double riichi need.
+    bool firstGoRound(int seat) const;
     bool drawInto(int seat, bool fromBack);
     void startTurn(int seat);
     void openClaims();

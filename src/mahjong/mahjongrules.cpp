@@ -36,6 +36,16 @@ bool isValueHonour(Face tile, int seatWind, int prevailingWind)
     return s == Suit::Dragon || (s == Suit::Wind && (rankOf(tile) == seatWind || rankOf(tile) == prevailingWind));
 }
 
+std::vector<Face> without(std::vector<Face> tiles, Face tile, int count)
+{
+    for (int i = 0; i < count; ++i) {
+        const auto at = std::find(tiles.begin(), tiles.end(), tile);
+        if (at != tiles.end())
+            tiles.erase(at);
+    }
+    return tiles;
+}
+
 bool isNumbered(Face f)
 {
     const Suit s = suitOf(f);

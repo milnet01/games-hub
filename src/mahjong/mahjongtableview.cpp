@@ -24,6 +24,7 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <functional>
 
 using mahjong::Action;
 using mahjong::Face;
@@ -239,7 +240,7 @@ void MahjongTableView::buildActions()
     separator->setSeparator(true);
     m_actions.append(separator);
 
-    // Only the rule sets this build has: GHUB-0244 joins here.
+    // One entry per rule set the build has, in menu order.
     m_ruleGroup = new QActionGroup(this);
     m_ruleGroup->setExclusive(true);
     for (mahjong::RuleSetId id : mahjong::ruleSets()) {
@@ -309,6 +310,32 @@ void MahjongTableView::setLength(mahjong::Length length)
 // and the controls as mousePressEvent, keyPressEvent and buildActions take
 // them. The pattern list comes from the rule set, grouped by value, each with
 // the words the end of a hand uses and one plain sentence (GHUB-0243 § 4.8).
+namespace {
+
+// A pattern list grouped by value, highest first: each run of equal values
+// gets a heading, then one <li> per pattern, in the list's own order.
+QString groupedByValue(std::vector<mahjong::ScoreItem> list, const std::function<QString(int)>& heading,
+                       const std::function<QString(const mahjong::ScoreItem&)>& line)
+{
+    std::stable_sort(list.begin(), list.end(),
+                     [](const mahjong::ScoreItem& a, const mahjong::ScoreItem& b) { return a.value > b.value; });
+    QString out;
+    for (std::size_t i = 0; i < list.size(); ++i) {
+        if (i == 0 || list[i].value != list[i - 1].value) {
+            if (i > 0)
+                out.append(QStringLiteral("</ul>")); // untranslated: markup
+            out.append(QStringLiteral("<p><b>%1</b></p><ul>") // untranslated: markup
+                           .arg(heading(list[i].value).toHtmlEscaped()));
+        }
+        out.append(line(list[i]));
+    }
+    if (!list.empty())
+        out.append(QStringLiteral("</ul>")); // untranslated: markup
+    return out;
+}
+
+} // namespace
+
 QString MahjongTableView::rulesText() const
 {
     const mahjong::RuleSetId id = m_game.ruleSetId();
@@ -317,22 +344,13 @@ QString MahjongTableView::rulesText() const
     const bool official = id == mahjong::RuleSetId::ChineseOfficial;
     const bool riichi = id == mahjong::RuleSetId::JapaneseRiichi;
 
-    std::vector<mahjong::ScoreItem> list = riichi ? std::vector<mahjong::ScoreItem>() : rules.fanList();
-    std::stable_sort(list.begin(), list.end(),
-                     [](const mahjong::ScoreItem& a, const mahjong::ScoreItem& b) { return a.value > b.value; });
-    QString fans = riichi ? riichiYakuList() : QString();
-    for (std::size_t i = 0; i < list.size(); ++i) {
-        if (i == 0 || list[i].value != list[i - 1].value) {
-            if (i > 0)
-                fans.append(QStringLiteral("</ul>")); // untranslated: markup
-            fans.append(QStringLiteral("<p><b>%1</b></p><ul>") // untranslated: markup
-                            .arg(valueText(id, list[i].value).toHtmlEscaped()));
-        }
-        fans.append(QStringLiteral("<li><b>%1.</b> %2</li>") // untranslated: markup
-                        .arg(fanName(list[i].fan).toHtmlEscaped(), fanMeaning(list[i].fan).toHtmlEscaped()));
-    }
-    if (!list.empty())
-        fans.append(QStringLiteral("</ul>")); // untranslated: markup
+    QString fans = riichi ? riichiYakuList()
+                          : groupedByValue(
+                              rules.fanList(), [id](int value) { return valueText(id, value); },
+                              [](const mahjong::ScoreItem& item) {
+                                  return QStringLiteral("<li><b>%1.</b> %2</li>") // untranslated: markup
+                                      .arg(fanName(item.fan).toHtmlEscaped(), fanMeaning(item.fan).toHtmlEscaped());
+                              });
 
     QString scoring;
     if (official) {
@@ -463,7 +481,7 @@ QString MahjongTableView::rulesText() const
            "<p><b>With the keyboard:</b></p>"
            "<ul>"
            "<li>Left and Right move along your hand. Enter or Space throws the tile picked "
-           "out.</li>"
+           "out, or goes on to the next hand once a hand is over.</li>"
            "<li>The number keys press the buttons: 1 the first, 2 the second, and so on. Each "
            "button shows its number.</li>"
            "</ul>"
@@ -485,33 +503,23 @@ QString MahjongTableView::rulesText() const
 QString MahjongTableView::riichiYakuList() const
 {
     const int yakuman = mahjong::RiichiRules::kYakuman;
-    std::vector<mahjong::ScoreItem> list = mahjong::ruleSet(mahjong::RuleSetId::JapaneseRiichi).fanList();
-    std::stable_sort(list.begin(), list.end(),
-                     [](const mahjong::ScoreItem& a, const mahjong::ScoreItem& b) { return a.value > b.value; });
-    QString out;
-    for (std::size_t i = 0; i < list.size(); ++i) {
-        const mahjong::ScoreItem& item = list[i];
-        if (i == 0 || item.value != list[i - 1].value) {
-            if (i > 0)
-                out.append(QStringLiteral("</ul>")); // untranslated: markup
-            const QString heading = item.value >= yakuman ? tr("Yakuman: the most a hand can score")
-                                                          : tr("%n han", nullptr, item.value);
-            out.append(QStringLiteral("<p><b>%1</b></p><ul>").arg(heading.toHtmlEscaped())); // untranslated: markup
-        }
-        QString open;
-        if (item.value < yakuman) {
-            const int value = mahjong::RiichiRules::openValue(item.fan);
-            if (value == 0)
-                open = tr("Only with no set claimed.");
-            else if (value < item.value)
-                open = tr("%n han once a set is claimed.", nullptr, value);
-        }
-        out.append(QStringLiteral("<li><b>%1.</b> %2 %3</li>") // untranslated: markup
-                       .arg(fanName(item.fan).toHtmlEscaped(), fanMeaning(item.fan).toHtmlEscaped(),
-                            open.toHtmlEscaped()));
-    }
-    if (!list.empty())
-        out.append(QStringLiteral("</ul>")); // untranslated: markup
+    QString out = groupedByValue(
+        mahjong::ruleSet(mahjong::RuleSetId::JapaneseRiichi).fanList(),
+        [yakuman](int value) {
+            return value >= yakuman ? tr("Yakuman: the most a hand can score") : tr("%n han", nullptr, value);
+        },
+        [yakuman](const mahjong::ScoreItem& item) {
+            QString open;
+            if (item.value < yakuman) {
+                const int value = mahjong::RiichiRules::openValue(item.fan);
+                if (value == 0)
+                    open = tr("Only with no set claimed.");
+                else if (value < item.value)
+                    open = tr("%n han once a set is claimed.", nullptr, value);
+            }
+            return QStringLiteral("<li><b>%1.</b> %2 %3</li>") // untranslated: markup
+                .arg(fanName(item.fan).toHtmlEscaped(), fanMeaning(item.fan).toHtmlEscaped(), open.toHtmlEscaped());
+        });
     out.append(QStringLiteral("<p><b>%1</b></p><ul>") // untranslated: markup
                    .arg(tr("Not yaku: counted after them, a han each").toHtmlEscaped()));
     for (mahjong::Fan fan : { mahjong::Fan::Dora, mahjong::Fan::UraDora })
@@ -1147,7 +1155,7 @@ std::vector<MahjongTableView::PanelLine> MahjongTableView::riichiEndLines(const 
                                     : tr("%1 — not ready, %2").arg(seatName(s), paid),
                               ready ? PanelLine::Strong : PanelLine::Plain });
         }
-        const int sticks = r.sticksAfter / mahjong::RiichiRules::kRiichiStake;
+        const int sticks = r.sticksAfter / std::max(1, rules.table().riichiStake);
         if (sticks == 1)
             lines.push_back({ tr("1 riichi stick stays on the table."), PanelLine::Plain });
         else if (sticks > 1)
@@ -1395,8 +1403,9 @@ QRectF MahjongTableView::roomRect() const
 
 double MahjongTableView::handTileWidth() const
 {
-    // Fourteen tiles and the gap before the drawn one across the bottom, at
-    // no more than a seventh of the room's height.
+    // Fourteen tiles and the gap before the drawn one (half a tile) across the
+    // bottom, with a tile's width to spare: 14 + 0.5 + 1 = 15.5 widths. At
+    // no more than a seventh (0.14) of the room's height.
     const QRectF room = roomRect();
     return std::max(16.0, std::min((room.width() - 2 * kMargin) / 15.5, room.height() * 0.14 / kTileAspect));
 }
@@ -1532,9 +1541,10 @@ std::vector<QRectF> MahjongTableView::layOutButtons(int* rows) const
     const std::vector<Button> all = buttons();
     std::vector<QRectF> out(all.size());
     const QRectF room = roomRect();
-    const double h = buttonHeight();
-    const QFontMetricsF fm(buttonFont(h));
+    const double height = buttonHeight();
+    const QFontMetricsF fm(buttonFont(height));
     const double right = room.width() - kMargin;
+    // Ten pixels clear of the plate.
     const double plateRight = plateRect().right() + 10.0;
     double left = plateRight;
     if (const mahjong::Hand* hand = m_game.hand()) {
@@ -1549,13 +1559,13 @@ std::vector<QRectF> MahjongTableView::layOutButtons(int* rows) const
     int count = all.empty() ? 0 : 1;
     for (int i = int(all.size()) - 1; i >= 0; --i) {
         const QString text = buttonText(i, all[std::size_t(i)].label);
-        const double w = std::min(fm.horizontalAdvance(text) + (h + 6.0) * 0.8, right - left);
+        const double w = std::min(fm.horizontalAdvance(text) + (height + 6.0) * 0.8, right - left);
         if (x - w < left - 0.5 && x < right) {
             x = right;
-            top -= h + 6.0;
+            top -= height + 6.0;
             ++count;
         }
-        out[std::size_t(i)] = QRectF(x - w, top, w, h);
+        out[std::size_t(i)] = QRectF(x - w, top, w, height);
         x -= w + 8.0;
     }
     if (rows != nullptr)

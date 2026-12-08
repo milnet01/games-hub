@@ -11,12 +11,6 @@ namespace {
 // Counts of the suit tiles and honours, which are all a reckoning needs.
 using Counts = std::array<int, kFlowerFirst>;
 
-bool numbered(Face t)
-{
-    const Suit s = suitOf(t);
-    return s == Suit::Circles || s == Suit::Bamboo || s == Suit::Characters;
-}
-
 Counts countTiles(const std::vector<Face>& tiles)
 {
     Counts c {};
@@ -45,7 +39,7 @@ void reckon(Counts& c, Face i, int sets, int partials, bool pair, Reckoning& r)
         r.best = std::min(r.best, 2 * (r.needed - sets) - usable - (pair ? 1 : 0));
         return;
     }
-    const bool run = r.chows && numbered(i);
+    const bool run = r.chows && isNumbered(i);
     const int rank = rankOf(i);
     if (c[i] >= 3 && sets < r.needed) {
         c[i] -= 3;
@@ -96,6 +90,8 @@ void reckon(Counts& c, Face i, int sets, int partials, bool pair, Reckoning& r)
 // tiles it holds: a hand worth the 3-fan minimum rarely happens by accident.
 struct Plan {
     Suit suit = Suit::None; // the numbered suit it holds most of
+    // The fan counts are Hong Kong's; the plan only ranks what to keep, and the
+    // other rule sets borrow it as a rough guide.
     bool oneSuit = false;   // Mixed or Pure one suit, 3 or 7 fan
     bool pungs = false;     // All pungs, 3 fan
     // Under riichi rules, an open hand whose only yaku is All simples throws
@@ -125,7 +121,7 @@ Plan planFor(const SeatTiles& s)
     for (Face t : counted) {
         if (isHonour(t))
             ++honours;
-        else if (numbered(t))
+        else if (isNumbered(t))
             ++bySuit[std::size_t(suitOf(t))];
     }
     Plan p;
@@ -152,12 +148,12 @@ bool offPlan(const Plan& plan, Face t)
 {
     if (plan.simples && (isHonour(t) || isTerminal(t)))
         return true;
-    return plan.oneSuit && numbered(t) && suitOf(t) != plan.suit;
+    return plan.oneSuit && isNumbered(t) && suitOf(t) != plan.suit;
 }
 
 bool simple(Face t)
 {
-    return numbered(t) && !isTerminal(t);
+    return isNumbered(t) && !isTerminal(t);
 }
 
 bool meldSimple(const Meld& m)
@@ -203,16 +199,6 @@ double keepValue(const std::vector<Face>& tiles, Face t, const Plan& plan, int s
     if ((rank > 1 && has(Face(t - 1))) || (rank < 9 && has(Face(t + 1))))
         keep += 1.0;
     return keep;
-}
-
-std::vector<Face> without(std::vector<Face> tiles, Face t, int count)
-{
-    for (int i = 0; i < count; ++i) {
-        const auto at = std::find(tiles.begin(), tiles.end(), t);
-        if (at != tiles.end())
-            tiles.erase(at);
-    }
-    return tiles;
 }
 
 // The discard that leaves `tiles` best placed, with its reckoning. Only the

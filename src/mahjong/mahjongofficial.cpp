@@ -531,6 +531,7 @@ HandScore ChineseOfficialRules::score(const WinContext& win) const
             add(Fan::BigFourWinds);
         if (windPungs == 3 && pairSuit == Suit::Wind)
             add(Fan::SmallFourWinds);
+        // Four wind pungs add this row too; the two four-winds limit hands strike it.
         if (windPungs >= 3)
             add(Fan::BigThreeWinds);
         if (dragonPungs == 3)

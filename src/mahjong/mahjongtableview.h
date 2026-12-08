@@ -11,9 +11,10 @@
 
 class QActionGroup;
 
-// Four-player Mahjong against three computer players (GHUB-0239): Hong Kong
-// rules, every scoring feature written out on the table, and a Rule set menu
-// the later rule sets join. The rules are mahjong::Game's; this is the table.
+// Four-player Mahjong against three computer players (GHUB-0239), under Hong
+// Kong, Chinese Official or Japanese Riichi rules from the Rule set menu, with
+// every scoring feature written out on the table. The rules are
+// mahjong::Game's; this is the table.
 class MahjongTableView : public GameView
 {
     Q_OBJECT

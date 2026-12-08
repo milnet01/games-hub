@@ -306,6 +306,8 @@ int minipoints(const WinContext& win, const Facts& f, bool pinfu)
                 || (win.winningTile == m.tile && rankOf(m.tile) == 7)))
             fu += 2;
     }
+    // An open hand that adds up to the bare 20 is paid as 22, which rounds up
+    // to 30 (§ 4.8 step 6).
     if (win.claimedASet && fu == 20)
         fu = 22;
     return roundUpTo(fu, 10);
@@ -353,6 +355,7 @@ HandScore countYaku(const WinContext& win, const Facts& f)
         add(Fan::SeatWindPung);
     if (f.prevailingWindPung)
         add(Fan::PrevailingWindPung);
+    // A win on a kong's replacement tile is not also a last-tile win.
     if (win.kongReplacement)
         add(Fan::KongReplacement);
     else if (win.lastTile)

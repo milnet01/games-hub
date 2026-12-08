@@ -12,12 +12,6 @@ bool isBonus(Face t)
     return s == Suit::Flower || s == Suit::Season;
 }
 
-bool numbered(Face t)
-{
-    const Suit s = suitOf(t);
-    return s == Suit::Circles || s == Suit::Bamboo || s == Suit::Characters;
-}
-
 int countOf(const std::vector<Face>& tiles, Face t)
 {
     return int(std::count(tiles.begin(), tiles.end(), t));
@@ -26,16 +20,6 @@ int countOf(const std::vector<Face>& tiles, Face t)
 void insertSorted(std::vector<Face>& tiles, Face t)
 {
     tiles.insert(std::upper_bound(tiles.begin(), tiles.end(), t), t);
-}
-
-std::vector<Face> without(std::vector<Face> tiles, Face t, int count)
-{
-    for (int i = 0; i < count; ++i) {
-        const auto at = std::find(tiles.begin(), tiles.end(), t);
-        if (at != tiles.end())
-            tiles.erase(at);
-    }
-    return tiles;
 }
 
 bool nothingClaimed(const std::vector<Meld>& melds)
@@ -218,7 +202,7 @@ WinContext Hand::contextFor(int who) const
     how.riichi = m_riichi[at] && !m_doubleRiichi[at];
     how.doubleRiichi = m_doubleRiichi[at];
     how.ippatsu = m_ippatsu[at];
-    how.firstGoRound = !m_pastFirstRound && m_claims == 0 && m_kongs == 0 && m_thrown[at].empty();
+    how.firstGoRound = firstGoRound(who);
     how.doraIndicators = doraIndicators();
     if (m_riichi[at])
         how.uraIndicators = uraIndicators();
@@ -257,7 +241,7 @@ std::optional<std::pair<WinContext, HandScore>> Hand::winFor(int seat) const
     how.winningTile = s.drawn;
     how.lastOfItsKind = onView(s.drawn) == 3;
     how.kongReplacement = m_afterKong;
-    how.heavenly = seat == m_dealer && m_discards == 0 && m_claims == 0 && m_kongs == 0;
+    how.heavenly = seat == m_dealer && m_discards == 0 && noCallsYet();
     return bestWin(*m_rules, s.concealed, s.melds, how);
 }
 
@@ -273,7 +257,7 @@ std::optional<std::pair<WinContext, HandScore>> Hand::winOn(int seat, Face tile,
     how.robbedKong = robbing;
     how.lastTileClaim = !robbing && wallLeft() == 0;
     how.lastOfItsKind = onView(tile) == 3;
-    how.earthly = !robbing && m_discards == 1 && payer == m_dealer && m_claims == 0 && m_kongs == 0;
+    how.earthly = !robbing && m_discards == 1 && payer == m_dealer && noCallsYet();
     return bestWin(*m_rules, tiles, s.melds, how);
 }
 
@@ -412,7 +396,7 @@ bool Hand::play(const Move& move)
             const bool declaring = move.action == Action::Riichi;
             // Double riichi: declared on the seat's first throw, with nothing
             // claimed or konged before it.
-            const bool first = !m_pastFirstRound && m_thrown[at].empty() && m_claims == 0 && m_kongs == 0;
+            const bool first = firstGoRound(who);
             takeFrom(who, move.tile, 1);
             s.drawn = 0;
             m_afterKong = false;
@@ -473,11 +457,17 @@ bool Hand::play(const Move& move)
 void Hand::takeFrom(int seat, Face tile, int count)
 {
     std::vector<Face>& c = seatAt(seat).concealed;
-    for (int i = 0; i < count; ++i) {
-        const auto at = std::find(c.begin(), c.end(), tile);
-        if (at != c.end())
-            c.erase(at);
-    }
+    c = without(std::move(c), tile, count);
+}
+
+bool Hand::noCallsYet() const
+{
+    return m_claims == 0 && m_kongs == 0;
+}
+
+bool Hand::firstGoRound(int seat) const
+{
+    return !m_pastFirstRound && noCallsYet() && m_thrown[std::size_t(seat)].empty();
 }
 
 bool Hand::drawInto(int seat, bool fromBack)
@@ -542,7 +532,7 @@ void Hand::openClaims()
                 opts.push_back({ st, Action::Kong, t, 0 });
             if (count >= 2 && canThrowAfter(without(held, t, 2), { t }))
                 opts.push_back({ st, Action::Pung, t, 0 });
-            if (o == next && m_rules->chowAllowed() && numbered(t)) {
+            if (o == next && m_rules->chowAllowed() && isNumbered(t)) {
                 const int rank = rankOf(t);
                 for (int low = std::max(1, rank - 2); low <= std::min(7, rank); ++low) {
                     const Face first = Face(t - (rank - low));

@@ -144,6 +144,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Mahjong: the help names Enter and Space between hands** (GHUB-0378)
+  The Controls section now says Enter or Space also goes on to the next
+  hand once a hand is over, as the keys already did.
+
 - **Mahjong: claim buttons are sized for the text they show** (GHUB-0370)
   Each button is now measured in the same size of type it is drawn in, so
   a button is a touch wider than before and a long label keeps its room.
