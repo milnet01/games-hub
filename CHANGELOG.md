@@ -170,6 +170,9 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   Left Shift works the left flipper and right Shift the right one.
   Before, both Shift keys worked the left flipper.
 
+- **Pinball's hint names the Shift keys** (GHUB-0379)
+  It now reads "Z / M, Shift or ← → for the flippers".
+
 - **Canasta's House rules give no bonus for going out concealed** (GHUB-0233)
   A House set that has never been edited now scores going out concealed
   as an ordinary going out, as the family plays it. Classic keeps its

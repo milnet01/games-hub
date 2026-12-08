@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=407 -->
+<!-- ants-roadmap-id-high-water: GHUB=409 -->
 
 # Games Hub — Roadmap
 
@@ -11176,29 +11176,32 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 11 — code that is hard to maintain
 
-- 📋 [GHUB-0365] **Puzzle and arcade games: Twisty: playTurn comment says every player turn goes through it; only tests call it.**
+- ✅ [GHUB-0365] **Puzzle and arcade games: Twisty: playTurn comment says every player turn goes through it; only tests call it.**
   Review: Debt. Severity HIGH. Full review 2026-12-04, ledger row
   puzzles-arcade-24.
   Where: src/twisty/twistyview.h:42.
   Fix: Say playTurn is the test entry and player turns enter at
   queueTurn.
   Test: no red run: comment only.
+  Shipped 2026-12-08 in 47ec155 (comment only; no red run possible).
   **Layman:** Twisty: playTurn comment says every player turn goes through it; only tests call it.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0366] **Puzzle and arcade games: Comment says the Minesweeper cursor is deliberately not saved; it is saved from blob version 2.**
+- ✅ [GHUB-0366] **Puzzle and arcade games: Comment says the Minesweeper cursor is deliberately not saved; it is saved from blob version 2.**
   Review: Debt. Severity HIGH. Full review 2026-12-04, ledger row
   puzzles-arcade-25.
   Where: src/minesweeper/minesweeperview.h:76.
   Fix: Rewrite the member comment. Same false comment in
   chess/reversi/draughts headers: fix all four in one commit.
   Test: no red run: comment only.
+  Shipped 2026-12-08 in 47ec155 (comments in Minesweeper, Chess,
+  Reversi, Draughts); also closes boards-09.
   **Layman:** Comment says the Minesweeper cursor is deliberately not saved; it is saved from blob version 2.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0367] **Board games: 7 tidy-ups from the December review.**
+- ✅ [GHUB-0367] **Board games: 7 tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - boards-09 (MEDIUM) Comments say the keyboard cursor is "Deliberately
@@ -11220,6 +11223,8 @@ type. The review reports stay on the reviewing machine.
   src/chess/chessai.cpp:144
   - boards-15 (LOW) Comments that are wrong, or say how the code used to
   be (Chess, Reversi, Draughts) — src/chess/chessai.cpp:117
+  Shipped 2026-12-08 in 371dfa8: boards-10, -11, -12, -14, -15, -16.
+  boards-14's nodes() part dismissed: rootScores reads it.
   **Layman:** 7 tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11352,7 +11357,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0371] **Puzzle and arcade games: 12 tidy-ups from the December review (part 1 of 2).**
+- ✅ [GHUB-0371] **Puzzle and arcade games: 12 tidy-ups from the December review (part 1 of 2).**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - puzzles-arcade-26 (MEDIUM) Twisty starting pitch is written in three
@@ -11385,6 +11390,8 @@ type. The review reports stay on the reviewing machine.
   pauses"; Snake pauses on Space — src/twisty/twistyview.cpp:119
   - puzzles-arcade-31 (LOW) Twisty Anim::durationMs default 260
   disagrees with kTurnMs 280 — src/twisty/twistyview.h:69
+  Shipped 2026-12-08 in cb2be94, except puzzles-arcade-41 (shared
+  GameClock), moved to its own item.
   **Layman:** 12 tidy-ups from the December review (part 1 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11556,7 +11563,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0379] **Puzzle and arcade games: 8 tidy-ups from the December review (part 2 of 2).**
+- ✅ [GHUB-0379] **Puzzle and arcade games: 8 tidy-ups from the December review (part 2 of 2).**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - puzzles-arcade-32 (LOW) Snake: bug history in comments around a
@@ -11578,6 +11585,8 @@ type. The review reports stay on the reviewing machine.
   - puzzles-arcade-50 (LOW) Twenty48View comments are stale: "six games"
   count, owned-members list, garbled tile-colour comment —
   src/twenty48/twenty48view.h:81
+  Shipped 2026-12-08 in 2a10bed, except puzzles-arcade-33 (Twisty nudge
+  and draw-order comments), moved to its own item.
   **Layman:** 8 tidy-ups from the December review (part 2 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11665,7 +11674,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0383] **Board games: 1 possible tidy-ups from the December review.**
+- 🚫 [GHUB-0383] **Board games: 1 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11675,6 +11684,9 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: moved to planned at the owner's request to plan what can be
   built now; needs no decision. Its precondition (boards-02, -03)
   shipped in b375793.
+  Dismissed 2026-12-08 (boards-13): the engine-thread scaffolding is
+  about 15 lines per view and differs in payload and stale-timer guard;
+  a shared template helper would add more than it removes.
   **Layman:** 1 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11798,6 +11810,22 @@ type. The review reports stay on the reviewing machine.
   **Layman:** Tidy-up: the two runner games draw their score boxes and end-of-run panel with copied code; share one copy so a fix reaches both.
   Kind: refactor.
   Source: self-review-2026-11-16.
+
+- 📋 [GHUB-0408] **Twisty: the nudge and draw-order comments still mislead (puzzles-arcade-33).**
+  Left over from GHUB-0379 when run A stopped. Full detail: the
+  puzzles-arcade-33 row in the 2026-12-04 review's verify ledger.
+  **Layman:** Two comments in Twisty Cube describe the code wrongly.
+  Kind: review-fix.
+  Source: review-full-2026-12-04 (split from GHUB-0371 and GHUB-0379, 2026-12-08).
+
+- 📋 [GHUB-0409] **The game views each keep their own clock; share one (puzzles-arcade-41).**
+  Left over from GHUB-0371. A cross-view refactor; the finding's
+  remedy says to do it together with two clock bug fixes. Check
+  whether those bugs are still open before starting. Detail: the
+  puzzles-arcade-41 row in the 2026-12-04 review's verify ledger.
+  **Layman:** Several games time a game their own way; one shared timer would be simpler to keep right.
+  Kind: review-fix.
+  Source: review-full-2026-12-04 (split from GHUB-0371 and GHUB-0379, 2026-12-08).
 
 ### Fixes 12 — documents
 
@@ -13965,7 +13993,7 @@ the opening minimums, guarded by scripts/scorepad-check.py.
   Kind: ux.
   Source: user-request-2026-08-24.
 
-- 💭 [GHUB-0119] **A short address for the score book, blocked at the registrar.**
+- 📋 [GHUB-0119] **A short address for the score book, blocked at the registrar.**
   The owner asked for csc.antsprojectshub.co.za instead of
   milnet01.github.io/games-hub/scorepad/. Everything on our side is
   ready: the subdomain is unused, the domain already resolves to GitHub
@@ -14017,6 +14045,9 @@ the opening minimums, guarded by scripts/scorepad-check.py.
   canasta.antsprojectshub.co.za (GitHub committed CNAME, be71f53). A
   root index.html forwards the bare address to scorepad/ (9a208d8, live
   on the next push). Left: the https certificate, then enforce https.
+  2026-12-08: unblocked. DNS, custom domain and enforced https are done
+  (owner OK 2026-12-07). Left: push 9a208d8, then check the bare address
+  opens the score book.
   **Layman:** The score book works, but its web address is long; a shorter one needs a change the domain provider will not let us make ourselves.
   Kind: chore.
   Source: user-request-2026-08-24.
