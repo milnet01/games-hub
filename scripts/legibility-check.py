@@ -175,8 +175,8 @@ def ink_for(value: int | None) -> tuple[int, int, int]:
     return named_colour(TWENTY48, above if bright else below)
 
 
-# The pair list and the thresholds. Everything at 3.0 is a graphical object or
-# large text; nothing here is small body text, so nothing is required at 4.5.
+# The pair list and the thresholds. Graphical objects and large text are held
+# to 3.0. The one row required at 4.5 is the caption, which is body text.
 # Minesweeper's 4.35 is the row to notice: required at 3.0 it passes, and
 # requiring it at 4.5 would fail a game nobody has complained about, which is
 # how a check gets disabled.
@@ -196,13 +196,10 @@ PAIRS: list[tuple[str, object, object, float]] = [
     ("Minesweeper kNumberColours[1] on kDug",
      lambda: array_colour("minesweeper/minesweeperview.cpp", "kNumberColours", 1),
      lambda: named_colour("minesweeper/minesweeperview.cpp", "kDug"), 3.0),
-    # The one pair in this list required at 4.5, and the reason the note above
-    # says "nothing HERE is small body text" rather than "nothing ever is". The
-    # caption is a sentence a partially sighted player reads slowly, not a
-    # glyph they spot, so WCAG's normal-text bar is the one that applies to it.
-    # It is also the only pair whose two colours exist solely to be read
-    # against each other, so there is no third constraint pulling either way
-    # and no reason to accept less.
+    # Required at 4.5, the normal-text bar: the caption is a sentence a
+    # partially sighted player reads slowly, not a glyph they spot. Its two
+    # colours exist only to be read against each other, so nothing else pulls
+    # either way and there is no reason to accept less.
     ("Theme kCaptionInk on kCaptionPlate",
      lambda: named_colour("theme.h", "kCaptionInk"),
      lambda: named_colour("theme.h", "kCaptionPlate"), 4.5),
@@ -212,9 +209,8 @@ def check_contrast() -> int:
     failures = 0
     pairs = list(PAIRS)
 
-    # Every tile 2048 can paint, its own ink against its own colour — the
-    # post-fix pairs, not §2.3's pre-fix measurement. `None` is the `default:`
-    # arm, which the enumerated cases never reach.
+    # Every tile 2048 can paint, its own ink against its own colour. `None` is
+    # the `default:` arm, which the enumerated cases never reach.
     try:
         values = tile_values()
     except NotFound as missing:
@@ -222,6 +218,8 @@ def check_contrast() -> int:
         failures += 1
         values = []
     for value in values:
+        # The inner lambdas bind `value` now; a bare closure would see only the
+        # loop's last value when it is called later.
         pairs.append((
             f"2048 ink on tile {'default (v > 2048)' if value is None else value}",
             (lambda v: lambda: ink_for(v))(value),
@@ -251,7 +249,7 @@ def check_contrast() -> int:
 # INV-4: the 46-pixel threshold has exactly one definition, in cardart.h.
 #
 # The value is READ from that definition, so the scan follows it if it moves.
-# The three exclusions each earn their place. The leading character class
+# Each of the three exclusions earns its place. The leading character class
 # rejects hex digits and a decimal point, so `0x46` and `h * 0.46` do not match;
 # the second drops the DEFINITION itself, on its own line in cardart.h only, and
 # the rest of that line is still scanned; the last drops comment lines, some of

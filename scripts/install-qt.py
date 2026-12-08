@@ -39,7 +39,12 @@ def run(*cmd):
     subprocess.run(cmd, check=True)
 
 
-def append(var, line):
+def append_to_file_named_by(var, line):
+    """Append `line` to the file whose path is in environment variable `var`.
+
+    Not a change to `var` itself: GITHUB_ENV and GITHUB_PATH each name a file
+    the runner reads after the step.
+    """
     with open(os.environ[var], 'a', encoding='utf-8') as f:
         f.write(line + '\n')
 
@@ -76,16 +81,17 @@ def main():
     root = os.path.dirname(os.path.dirname(found[0]))
     print(f'Qt root: {root}')
 
-    # Outside Actions (a local trial run) there is no GITHUB_ENV to write.
-    if 'GITHUB_ENV' not in os.environ:
+    # Outside Actions (a local trial run) there is nothing to write to. Both
+    # files must exist: appending to one without the other raises KeyError.
+    if 'GITHUB_ENV' not in os.environ or 'GITHUB_PATH' not in os.environ:
         return
-    append('GITHUB_PATH', os.path.join(root, 'bin'))
-    append('GITHUB_ENV', f'QT_ROOT_DIR={root}')
-    append('GITHUB_ENV', f'QT_PLUGIN_PATH={os.path.join(root, "plugins")}')
+    append_to_file_named_by('GITHUB_PATH', os.path.join(root, 'bin'))
+    append_to_file_named_by('GITHUB_ENV', f'QT_ROOT_DIR={root}')
+    append_to_file_named_by('GITHUB_ENV', f'QT_PLUGIN_PATH={os.path.join(root, "plugins")}')
     if host == 'linux':
         lib = os.path.join(root, 'lib')
         old = os.environ.get('LD_LIBRARY_PATH')
-        append('GITHUB_ENV', f'LD_LIBRARY_PATH={old}:{lib}' if old else f'LD_LIBRARY_PATH={lib}')
+        append_to_file_named_by('GITHUB_ENV', f'LD_LIBRARY_PATH={old}:{lib}' if old else f'LD_LIBRARY_PATH={lib}')
 
 
 if __name__ == '__main__':

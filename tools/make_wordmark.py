@@ -25,16 +25,19 @@ ICON_SIZE = 200
 GAP = 26          # icon to lettering
 CAP = 66          # cap height, and the ascender of b
 XH = 48           # x-height
-W = 11            # stroke width
-H = W / 2         # a stroke's centre sits this far inside the letter's box
+# Names avoid single capitals H, V, M, A, R: those are SVG path commands, and
+# the f-strings below put both kinds side by side.
+STROKE = 11       # stroke width
+HALF = STROKE / 2  # a stroke's centre sits this far inside the letter's box
 TRACK = 10        # space between letters
 # Two lines, so the logo comes out near 3:1 rather than 5:1. Caps run
 # 22-88 and 112-178: a 24-unit gap, centred on the icon.
 LINES = [("Games", "#f5f3ec", 88), ("Hub", "#f2b13c", 178)]  # the icon's cream and gold
 
-R = (XH - W) / 2  # radius of every lowercase bowl, measured to the stroke centre
-BX = H + R        # x of a bowl's centre
-BY = -XH / 2      # y of a bowl's centre; y runs down from the baseline at 0
+# radius of every lowercase bowl, measured to the stroke centre
+BOWL_R = (XH - STROKE) / 2
+BX = HALF + BOWL_R  # x of a bowl's centre
+BY = -XH / 2  # y of a bowl's centre; y runs down from the baseline at 0
 
 
 def n(v):
@@ -51,68 +54,71 @@ def arc(r, large, sweep, x, y):
 
 
 def bowl():
-    return f'<circle cx="{n(BX)}" cy="{n(BY)}" r="{n(R)}"/>'
+    return f'<circle cx="{n(BX)}" cy="{n(BY)}" r="{n(BOWL_R)}"/>'
 
 
 def letter_G():
-    r = (CAP - W) / 2
-    cx, cy = H + r, -CAP / 2
-    k = r * 0.7071  # the opening's upper corner, at 45 degrees
+    r = (CAP - STROKE) / 2
+    cx, cy = HALF + r, -CAP / 2
+    k = r * 0.7071  # sin 45 degrees: the opening's upper corner
     d = (f"M{pt(cx + k, cy - k)} {arc(r, 1, 0, cx + r, cy)} "
          f"H{n(cx + 3)}")
-    return f'<path d="{d}"/>', 2 * r + W
+    return f'<path d="{d}"/>', 2 * r + STROKE
 
 
 def letter_a():
-    stem = BX + R
-    return (bowl() + f'<path d="M{pt(stem, -XH + H)} V{n(-H)}"/>',
-            2 * R + W)
+    stem = BX + BOWL_R
+    return (bowl() + f'<path d="M{pt(stem, -XH + HALF)} V{n(-HALF)}"/>',
+            2 * BOWL_R + STROKE)
 
 
 def letter_m():
-    r = 13
-    x1, x2, x3 = H, H + 2 * r, H + 4 * r
-    top = -XH + H + r  # arch centres, so the arches meet the x-height
-    d = (f"M{pt(x1, -XH + H)} V{n(-H)} "
-         f"M{pt(x1, top)} {arc(r, 0, 1, x2, top)} V{n(-H)} "
-         f"M{pt(x2, top)} {arc(r, 0, 1, x3, top)} V{n(-H)}")
-    return f'<path d="{d}"/>', 4 * r + W
+    r = 13  # arch radius, chosen by eye
+    x1, x2, x3 = HALF, HALF + 2 * r, HALF + 4 * r
+    top = -XH + HALF + r  # arch centres, so the arches meet the x-height
+    d = (f"M{pt(x1, -XH + HALF)} V{n(-HALF)} "
+         f"M{pt(x1, top)} {arc(r, 0, 1, x2, top)} V{n(-HALF)} "
+         f"M{pt(x2, top)} {arc(r, 0, 1, x3, top)} V{n(-HALF)}")
+    return f'<path d="{d}"/>', 4 * r + STROKE
 
 
 def letter_e():
-    k = R * 0.7071
-    d = (f"M{pt(H, BY)} H{n(BX + R)} "
-         f"{arc(R, 1, 0, BX + k, BY + k)}")
-    return f'<path d="{d}"/>', 2 * R + W
+    k = BOWL_R * 0.7071  # sin 45 degrees: where the stroke ends
+    d = (f"M{pt(HALF, BY)} H{n(BX + BOWL_R)} "
+         f"{arc(BOWL_R, 1, 0, BX + k, BY + k)}")
+    return f'<path d="{d}"/>', 2 * BOWL_R + STROKE
 
 
 def letter_s():
+    # 0.866 is cos 30 degrees and 0.5 is sin 30: the stroke ends sit 30 degrees
+    # off the horizontal.
     # Two half-ovals, one over the other, meeting at the middle.
-    rx, ry = R - 1, (XH - W) / 4
+    rx, ry = BOWL_R - 1, (XH - STROKE) / 4
     cx = BX - 1
-    top, low = -XH + H + ry, -H - ry
+    top, low = -XH + HALF + ry, -HALF - ry
     d = (f"M{pt(cx + rx * 0.866, top - ry * 0.5)} "
          f"A{n(rx)},{n(ry)} 0 1 0 {pt(cx, BY)} "
          f"A{n(rx)},{n(ry)} 0 1 1 {pt(cx - rx * 0.866, low + ry * 0.5)}")
-    return f'<path d="{d}"/>', 2 * R + W - 2
+    return f'<path d="{d}"/>', 2 * BOWL_R + STROKE - 2
 
 
 def letter_H():
-    x1, x2 = H, H + 44
-    d = (f"M{pt(x1, -CAP + H)} V{n(-H)} M{pt(x2, -CAP + H)} V{n(-H)} "
+    # 44 is the distance between the two stems, chosen by eye.
+    x1, x2 = HALF, HALF + 44
+    d = (f"M{pt(x1, -CAP + HALF)} V{n(-HALF)} M{pt(x2, -CAP + HALF)} V{n(-HALF)} "
          f"M{pt(x1, -CAP / 2)} H{n(x2)}")
-    return f'<path d="{d}"/>', 44 + W
+    return f'<path d="{d}"/>', 44 + STROKE
 
 
 def letter_u():
-    d = (f"M{pt(H, -XH + H)} V{n(BY)} {arc(R, 0, 0, BX + R, BY)} "
-         f"M{pt(BX + R, -XH + H)} V{n(-H)}")
-    return f'<path d="{d}"/>', 2 * R + W
+    d = (f"M{pt(HALF, -XH + HALF)} V{n(BY)} {arc(BOWL_R, 0, 0, BX + BOWL_R, BY)} "
+         f"M{pt(BX + BOWL_R, -XH + HALF)} V{n(-HALF)}")
+    return f'<path d="{d}"/>', 2 * BOWL_R + STROKE
 
 
 def letter_b():
-    return (bowl() + f'<path d="M{pt(H, -CAP + H)} V{n(-H)}"/>',
-            2 * R + W)
+    return (bowl() + f'<path d="M{pt(HALF, -CAP + HALF)} V{n(-HALF)}"/>',
+            2 * BOWL_R + STROKE)
 
 
 LETTERS = {"G": letter_G, "a": letter_a, "m": letter_m, "e": letter_e,
@@ -127,7 +133,7 @@ def line(text, colour, baseline, x0):
         shape, width = LETTERS[ch]()
         parts.append(f'<g transform="translate({pt(x, baseline)})">{shape}</g>')
         x += width + TRACK
-    group = (f'  <g fill="none" stroke="{colour}" stroke-width="{n(W)}" '
+    group = (f'  <g fill="none" stroke="{colour}" stroke-width="{n(STROKE)}" '
              f'stroke-linecap="round" stroke-linejoin="round">'
              + "".join(parts) + "</g>")
     return group, x - TRACK

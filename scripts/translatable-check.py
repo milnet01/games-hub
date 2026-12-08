@@ -144,12 +144,16 @@ class Scanner:
                 self.closed_translation = ch == ")" and is_translation(name)
         self.prev = ("punct", ch)
 
+    def token(self, kind: str, value: str = "") -> None:
+        """Record `kind` as the last token and clear the tr()-join flag."""
+        self.prev = (kind, value)
+        self.closed_translation = False
+
     def ident(self, name: str, line: int) -> None:
         if self.prev == ("punct", "+") and is_translation(name):
             self.problems.append(f"{self.rel}:{line}: '+' joins something to a "
                                  f"translation call; translate the whole sentence")
-        self.closed_translation = False
-        self.prev = ("ident", name)
+        self.token("ident", name)
 
     # -- the walk -----------------------------------------------------------
 
@@ -212,8 +216,7 @@ class Scanner:
                     j += 2 if text[j] == "\\" else 1
                 line += text.count("\n", i, j)  # a line splice inside it
                 i = j + 1
-                self.prev = ("literal", "")
-                self.closed_translation = False
+                self.token("literal")
                 continue
             if ch.isdigit() or (ch == "." and i + 1 < n and text[i + 1].isdigit()):
                 j = i + 1
@@ -221,8 +224,7 @@ class Scanner:
                                  or (text[j] in "+-" and text[j - 1] in "eEpP")):
                     j += 1
                 i = j
-                self.prev = ("number", "")
-                self.closed_translation = False
+                self.token("number")
                 continue
             if ch.isalpha() or ch == "_":
                 j = i + 1
@@ -232,17 +234,7 @@ class Scanner:
                 if word in STRING_PREFIXES and j < n and text[j] == '"':
                     i, line = self.string_at(j, line, raw="R" in word)
                     continue
-                # Fold `a::b::c` into one qualified name.
-                while text.startswith("::", j):
-                    k = j + 2
-                    while k < n and text[k] in " \t":
-                        k += 1
-                    m = k
-                    while m < n and (text[m].isalnum() or text[m] == "_"):
-                        m += 1
-                    if m == k:
-                        break
-                    word, j = text[i:m].replace(" ", "").replace("\t", ""), m
+                word, j = self.qualified_name(i, j)
                 self.ident(word, line)
                 i = j
                 continue
@@ -251,17 +243,33 @@ class Scanner:
                 i += 2
                 continue
             if text.startswith("++", i):
-                self.prev = ("punct", "++")
-                self.closed_translation = False
+                self.token("punct", "++")
                 i += 2
                 continue
             if text.startswith("->", i):
-                self.prev = ("punct", "->")
-                self.closed_translation = False
+                self.token("punct", "->")
                 i += 2
                 continue
             self.punct(ch, line)
             i += 1
+
+    def qualified_name(self, start: int, end: int) -> tuple[str, int]:
+        """Fold `a::b::c` into one name. `text[start:end]` is the first word;
+        returns the whole name, spaces removed, and the index after it."""
+        text, n = self.text, len(self.text)
+        j = end
+        while text.startswith("::", j):
+            k = j + 2
+            while k < n and text[k] in " \t":
+                k += 1
+            m = k
+            while m < n and (text[m].isalnum() or text[m] == "_"):
+                m += 1
+            if m == k:
+                break
+            j = m
+        name = text[start:j].replace(" ", "").replace("\t", "")
+        return name, j
 
     def string_at(self, i: int, line: int, raw: bool) -> tuple[int, int]:
         """`i` is the opening quote. Returns the index after the literal."""
@@ -283,9 +291,11 @@ class Scanner:
             j += 1
         while j < n and (text[j].isalnum() or text[j] == "_"):   # _s, _L1
             j += 1
+        # holds_letter() strips escapes such as \n before looking for letters.
+        # A raw string has no escapes, so double its backslashes: each then
+        # strips as an escaped backslash and the letters after it still count.
         self.literal(body if not raw else body.replace("\\", "\\\\"), start_line)
-        self.prev = ("literal", "")
-        self.closed_translation = False
+        self.token("literal")
         return j, line
 
     # -- verdict ------------------------------------------------------------

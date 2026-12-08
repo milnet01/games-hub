@@ -472,6 +472,12 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME translatable
              COMMAND ${Python3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/scripts/translatable-check.py)
+
+    # update-build-49: install-qt.py raised KeyError when GITHUB_ENV was set
+    # and GITHUB_PATH was not. It runs against a stand-in Qt, so no download.
+    add_test(NAME install_qt
+             COMMAND ${Python3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/install-qt-test.py)
 elseif(UNIX)
     # Only on Linux. These are pure Python and platform-independent, so they
     # have to run SOMEWHERE rather than everywhere, and Linux is where the
@@ -482,6 +488,7 @@ elseif(UNIX)
     add_test(NAME legibility_needs_python COMMAND ${CMAKE_COMMAND} -E false)
     add_test(NAME legibility_contrast_needs_python COMMAND ${CMAKE_COMMAND} -E false)
     add_test(NAME translatable_needs_python COMMAND ${CMAKE_COMMAND} -E false)
+    add_test(NAME install_qt_needs_python COMMAND ${CMAKE_COMMAND} -E false)
 else()
     # Windows with no interpreter CMake will use. Said out loud, because the
     # alternative is a silent one: the owner's Windows box has only the Store

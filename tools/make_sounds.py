@@ -22,7 +22,11 @@ OUT = pathlib.Path(__file__).resolve().parent.parent / "assets" / "sounds"
 
 
 def envelope(i, n, attack=0.01, release=0.6, curve=2.0):
-    """Percussive shape: near-instant attack, then a curved decay."""
+    """Percussive shape: near-instant attack, then a curved decay.
+
+    Sample `i` of `n`. `attack` and `release` are fractions of the effect's
+    whole length (0.01 is 1% of it), not seconds. `curve` is the decay's power.
+    """
     t = i / n
     a = min(1.0, t / attack) if attack > 0 else 1.0
     r = max(0.0, 1.0 - (t - attack) / max(1e-6, release)) if t > attack else 1.0
@@ -73,7 +77,9 @@ def render(name, seconds, fn, gain=0.72):
     print(f"  {name}.wav  {seconds*1000:.0f}ms")
 
 
-rng = random.Random(7)  # fixed seed: regenerating gives byte-identical files
+# Seeded afresh before each effect in the main block, so one recipe's change
+# never shifts another's noise.
+rng = random.Random()
 
 
 def noise():
@@ -261,6 +267,6 @@ RECIPES = [
 if __name__ == "__main__":
     print(f"writing {len(RECIPES)} effects to {OUT}")
     for name, seconds, fn in RECIPES:
-        rng.seed(7)  # per-effect reset keeps output reproducible
+        rng.seed(7)  # fixed seed: regenerating gives byte-identical files
         render(name, seconds, fn)
     print("done")
