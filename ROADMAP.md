@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=409 -->
+<!-- ants-roadmap-id-high-water: GHUB=412 -->
 
 # Games Hub — Roadmap
 
@@ -11460,7 +11460,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0374] **Solitaire games: 12 tidy-ups from the December review (part 1 of 2).**
+- ✅ [GHUB-0374] **Solitaire games: 12 tidy-ups from the December review (part 1 of 2).**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - solitaire-16 (MEDIUM) Klondike card size budgets the gap and aspect
@@ -11498,6 +11498,9 @@ type. The review reports stay on the reviewing machine.
   - solitaire-26 (LOW) Bare counts instead of named constants
   (foundations 4, columns 7, last column 6, pack 52, FreeCell cells 4)
   and a colour typed twice — src/klondike/klondikeview.cpp
+  Shipped 2026-12-08 in 29720a6: solitaire-07, -16, -18, -19, -21,
+  -23..-26; -17, -20, -22 in part. Leftovers in the follow-up items
+  filed the same day.
   **Layman:** 12 tidy-ups from the December review (part 1 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11591,7 +11594,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0380] **Solitaire games: 3 tidy-ups from the December review (part 2 of 2).**
+- ✅ [GHUB-0380] **Solitaire games: 3 tidy-ups from the December review (part 2 of 2).**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04). One
   line per finding: ledger row, severity, problem, where.
   - solitaire-27 (LOW) Unexplained thresholds: pack number <= 7, 4096 px
@@ -11604,6 +11607,8 @@ type. The review reports stay on the reviewing machine.
   - solitaire-29 (LOW) Spider mousePress relies on a deliberate
   fall-through to deal the stock while a run is held —
   src/spider/spiderview.cpp:557-594
+  Shipped 2026-12-08 in 29720a6: solitaire-27, -28; -29 documented only,
+  its restructure left in a follow-up item.
   **Layman:** 3 tidy-ups from the December review (part 2 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11731,7 +11736,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0386] **Puzzle and arcade games: 4 possible tidy-ups from the December review.**
+- ✅ [GHUB-0386] **Puzzle and arcade games: 4 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11749,6 +11754,9 @@ type. The review reports stay on the reviewing machine.
   src/minesweeper/minesweeperview.cpp:277
   2026-12-07: moved to planned at the owner's request to plan what can be
   built now; needs no decision.
+  Shipped 2026-12-08 in f407843: puzzles-arcade-34, -43, -44 fixed; -38
+  comment fixed, its collision-helper merge left to the owner (bumper
+  feel).
   **Layman:** 4 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11811,9 +11819,10 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: self-review-2026-11-16.
 
-- 📋 [GHUB-0408] **Twisty: the nudge and draw-order comments still mislead (puzzles-arcade-33).**
+- ✅ [GHUB-0408] **Twisty: the nudge and draw-order comments still mislead (puzzles-arcade-33).**
   Left over from GHUB-0379 when run A stopped. Full detail: the
   puzzles-arcade-33 row in the 2026-12-04 review's verify ledger.
+  Shipped 2026-12-08 in 918d2ee (comments only).
   **Layman:** Two comments in Twisty Cube describe the code wrongly.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0371 and GHUB-0379, 2026-12-08).
@@ -11826,6 +11835,34 @@ type. The review reports stay on the reviewing machine.
   **Layman:** Several games time a game their own way; one shared timer would be simpler to keep right.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0371 and GHUB-0379, 2026-12-08).
+
+- 📋 [GHUB-0410] **Solitaires: finish the held-run drop helper, the Undo refresh and the stock fall-through (solitaire-22, -29).**
+  Left over from 29720a6. solitaire-22: Klondike's held-run drop
+  helper, and undo and put-back agreeing on refreshing the Undo
+  action. solitaire-29: replace the documented fall-through into the
+  stock test with a direct dealRow() call. Detail: those rows in the
+  2026-12-04 review's verify ledger.
+  **Layman:** Three code tidy-ups left over in Klondike, Spider and FreeCell.
+  Kind: review-fix.
+  Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
+
+- 💭 [GHUB-0411] **Pyramid: let width-limited cards grow by about 8% (solitaire-17).**
+  Owner's call. 29720a6 named the 0.56 step and removed the
+  cancelling /1.6, but kept the 0.62 width budget. Dropping that
+  slack makes cards about 8% larger when width limits them. Check
+  with a shot at 3840x2160 and at the smallest window before deciding.
+  **Layman:** Pyramid could draw its cards a little bigger on a narrow window.
+  Kind: accessibility.
+  Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
+
+- 💭 [GHUB-0412] **Pinball: merge the three collision routines into one (puzzles-arcade-38).**
+  Owner's call. The routines differ in restitution (bumpers bounce
+  at 1.5), so one helper risks changing the feel. The review itself
+  says do it only after a play-test. f407843 fixed the misleading
+  comment.
+  **Layman:** A code tidy-up in Pinball that could change how the ball bounces.
+  Kind: refactor.
+  Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
 
 ### Fixes 12 — documents
 
