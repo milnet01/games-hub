@@ -666,6 +666,9 @@ bool TwistyView::turnFrom(int sticker, const QPointF& direction)
         const twisty::Vec3& axis = puzzle.axes()[size_t(puzzle.layers()[size_t(l)].axis)];
         if (std::abs(axis.dot(s.normal)) > 0.95)
             continue;
+        // A small negative angle is a clockwise step (rotate() is anticlockwise
+        // for a positive one), so a positive cosine below means the drag went
+        // the same way as a clockwise turn of this layer.
         const QPointF moved = cam.project(twisty::rotate(s.centre, axis, -0.05)) - from;
         const double speed = std::hypot(moved.x(), moved.y());
         if (speed < 1e-3)

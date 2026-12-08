@@ -381,7 +381,10 @@ void paintPuzzle(QPainter& p, const Puzzle& puzzle, const Camera& camera, Spin s
     // With a layer turning, the puzzle is three solid pieces: below the
     // layer, the layer, and above it. Each is convex, so within one a surface
     // facing the eye is never hidden by another; and the pieces are drawn far
-    // to near along the axis.
+    // to near along the axis. With the eye outside the layer's slab that is
+    // one end to the other; with the eye inside the slab, the two outer pieces
+    // lie behind it on opposite sides and cannot cover each other, so they go
+    // first and the layer itself last.
     const bool spinning = spin.layer >= 0;
     Vec3 axis;
     double lo = 0.0;
