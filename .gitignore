@@ -14,3 +14,6 @@ compile_commands.json
 # Review reports stay on this machine (owner, 2026-12-04). The tracked logs
 # beside this folder predate that decision.
 docs/reviews/local/
+
+# ctest writes its logs here when run from the source root.
+Testing/
