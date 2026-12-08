@@ -181,7 +181,6 @@ catches an edit to the shipped numbers, and it does not catch — and cannot —
 a rule the players change in the game's own House dialog, which is stored per
 machine in QSettings and never reaches this file. If your table plays a house
 opening minimum, the phone shows the shipped one and the check stays green.
-This paragraph used to claim otherwise.
 
 `tools/make_scorepad_icon.py` draws the home-screen icon. Generated rather than
 drawn by hand, like the sound effects: re-running it is byte-identical and no

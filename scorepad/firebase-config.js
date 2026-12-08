@@ -2,7 +2,9 @@
  *
  * Paste the block the Firebase console gives you under
  *   Project settings -> Your apps -> web app
- * over the `null` below. It looks like this:
+ * over the object below, and bump CACHE in sw.js: this file is in the service
+ * worker's shell list, so phones keep the old copy until CACHE changes. It
+ * looks like this:
  *
  *   window.FIREBASE_CONFIG = {
  *     apiKey: "...",

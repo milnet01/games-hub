@@ -32,11 +32,9 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; padding: 0; }
-/* A+/A- scales the ROOT, not the body. Every size in this sheet is in rem and
-   rem resolves against the root, so setting --scale on the body left the
-   running total, the deal, the opening minimum and every note fixed while the
-   button labels grew -- the wrong way round for the reader it is there for.
-   16px is the browser default, so nothing moves at scale 1. */
+/* A+/A- scales the ROOT, not the body: every size in this sheet is in rem, and
+   rem resolves against the root, so the whole page grows together. 16px is the
+   browser default, so nothing moves at scale 1. */
 html { font-size: calc(16px * var(--scale)); }
 body {
   background: var(--bg);
@@ -87,7 +85,7 @@ label { display: block; font-size: .92rem; color: var(--dim); margin: .1rem 0 .2
         padding: .7rem .5rem; text-align: center; box-shadow: var(--shadow); }
 .team.lead { border-color: var(--ok); }
 .team .who { font-size: 1.05rem; font-weight: 600; word-break: break-word; }
-.team .total { font-size: calc(2.9rem * 1); font-weight: 700; line-height: 1.05; margin: .1rem 0;
+.team .total { font-size: 2.9rem; font-weight: 700; line-height: 1.05; margin: .1rem 0;
                font-variant-numeric: tabular-nums; }
 .team .open { font-size: .95rem; color: var(--dim); }
 .team .open b { color: var(--ink); font-size: 1.15rem; }
@@ -286,22 +284,36 @@ function asList(x) {
   return items.filter((v) => v && typeof v === "object" && !Array.isArray(v));
 }
 
+/* One hand as the book keeps it: the fields of a hand are listed here and in
+   newHand() and the hand sheet's draft and record (openHand), and nowhere else.
+   A field added to a hand goes in all of them, or it is dropped from every
+   shared and filed game. */
+function cleanHand(h) {
+  return {
+    a: Number(h.a || 0), b: Number(h.b || 0),
+    outSeat: (h.outSeat === undefined || h.outSeat === null) ? null : Number(h.outSeat),
+    outBonus: Number(h.outBonus || 0),
+    cutTeam: (h.cutTeam === undefined || h.cutTeam === null) ? null : Number(h.cutTeam)
+  };
+}
+function cleanHands(x) { return asList(x).map(cleanHand); }
+
+/* A hand not yet played, as the hand sheet opens it. */
+function newHand() {
+  return { a: "", b: "", outSeat: null, outBonus: DEFAULT_OUT_BONUS, cutTeam: null };
+}
+
 /* Firebase drops nulls and stores an empty list as nothing at all, so what
    comes back is not shaped quite like what went in. Put it back together
    rather than letting undefined leak into the arithmetic. */
 function sanitise(book) {
   const b = Object.assign(blank(), book || {});
-  // String(), not just a whitelist. The fields were checked and the TYPES were
-  // not, so a room whose players came back as numbers reached nameOf(), which
-  // calls .trim() -- a TypeError inside render(), which freezes the phone of
-  // anyone watching. Reachable by anybody who guesses a four-letter code.
+  // Every field is coerced to its type, not only checked for being there: a
+  // player that is a number would make nameOf()'s .trim() throw inside
+  // render() and freeze every watcher. Anybody who guesses a four-letter
+  // room code can write that room.
   b.players = [0, 1, 2, 3].map((i) => String((b.players && b.players[i]) || ""));
-  b.hands = asList(b.hands).map((h) => ({
-    a: Number(h.a || 0), b: Number(h.b || 0),
-    outSeat: (h.outSeat === undefined || h.outSeat === null) ? null : Number(h.outSeat),
-    outBonus: Number(h.outBonus || 0),
-    cutTeam: (h.cutTeam === undefined || h.cutTeam === null) ? null : Number(h.cutTeam)
-  }));
+  b.hands = cleanHands(b.hands);
   b.firstDealer = Number(b.firstDealer || 0);
   b.target = Number(b.target || DEFAULT_TARGET);
   b.started = !!b.started;
@@ -311,12 +323,7 @@ function sanitise(book) {
     target: Number(g.target || DEFAULT_TARGET),
     firstDealer: Number.isFinite(Number(g.firstDealer)) && g.firstDealer !== null && g.firstDealer !== undefined && g.firstDealer !== ""
       ? Number(g.firstDealer) % 4 : undefined,   // an older filed game has none
-    hands: asList(g.hands).map((h) => ({
-      a: Number(h.a || 0), b: Number(h.b || 0),
-      outSeat: (h.outSeat === undefined || h.outSeat === null) ? null : Number(h.outSeat),
-      outBonus: Number(h.outBonus || 0),
-      cutTeam: (h.cutTeam === undefined || h.cutTeam === null) ? null : Number(h.cutTeam)
-    }))
+    hands: cleanHands(g.hands)
   }));
   return b;
 }
@@ -339,12 +346,11 @@ function onRoom(v) {
   scorerHere = String(v.scorerName || "");
   heardAt = Date.now();
 
-  // Somebody else has taken over scoring. scorerId was written on every push
-  // and read nowhere, so "take over" made a SECOND scorer without demoting
-  // the first: both then wrote, and the book flipped between two phones.
-  // Reading it is what makes the hand-over real.
-  // Its book may be the only full copy -- the new scorer can be a phone that
-  // was offline, or a stranger -- so it is put aside first (GHUB-0325).
+  // Somebody else has taken over scoring: scorerId names the one scorer, so
+  // this phone steps down, or two phones would both write and the book would
+  // flip between them. Its book may be the only full copy -- the new scorer
+  // can be a phone that was offline, or a stranger -- so it is put aside
+  // first (GHUB-0325).
   if (room.scorer && v.scorerId && v.scorerId !== myId()) {
     room.scorer = false;
     putAside(S);
@@ -352,8 +358,8 @@ function onRoom(v) {
   }
 
   // A write still waiting when the page closed is lost, not queued, so a
-  // scorer back from a reload answers a room older than its own book with
-  // the book (GHUB-0327). Only on the first value: the rest are its echo.
+  // scorer on its first value from a room older than its own book answers
+  // with the book (GHUB-0327). Later values are its own echo.
   if (first && room.scorer && v.scorerId === myId()
       && JSON.stringify(sanitise(v.book)) !== JSON.stringify(sanitise(S))) pushBook();
 
@@ -380,10 +386,9 @@ async function startSharing() {
   sync = "connecting"; render();       // paint the indicator before we go away to connect
   if (!(await connect())) { render(); return; }
 
-  // Nothing ever deletes a room, so the code space only fills up -- and the
-  // code was claimed without ever looking, so a new share could land on a game
-  // in progress and overwrite somebody else's book with this phone's. Look
-  // first, and try again if it is taken.
+  // Nothing ever deletes a room, so the code space only fills up. Look before
+  // claiming a code, and try another if it is taken, so a new share never
+  // lands on a game in progress and overwrites somebody else's book.
   let code = "";
   for (let attempt = 0; attempt < 5 && !code; attempt++) {
     const candidate = newCode();
@@ -391,8 +396,8 @@ async function startSharing() {
       const snap = await fb.get(fb.ref(db, "rooms/" + candidate));
       if (!snap.exists()) code = candidate;
     } catch (e) {
-      // Cannot read to check. Claiming it is what this did before, every time,
-      // so falling back to that is no worse than the behaviour being replaced.
+      // Cannot read to check: claim the code unchecked, since refusing would
+      // leave nobody able to share.
       code = candidate;
     }
   }
@@ -406,8 +411,8 @@ async function joinRoom(code) {
   if (!(await connect())) { render(); return; }
   room = { code: String(code).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4), scorer: false };
   if (room.code.length < 4) {
-    // Leaving sync on "connecting" here stranded the panel with no way back:
-    // it has no cancel, so the join field was gone until the page reloaded.
+    // A short code ends the attempt: the connecting panel has no cancel, so
+    // sync must not stay on "connecting".
     room = null;
     sync = db ? "off" : "unavailable";
     render();
@@ -495,8 +500,8 @@ function restoreAside(dropCurrent) {
    shows you the two sides it worked out. */
 const teamOfSeat = (i) => i % 2;
 const seatsOf = (t) => [t, t + 2];
-// One initial, however it was typed: 'a ', 'A' and ' A' are one person in
-// the record, in games filed before readNames trimmed too (GHUB-0328).
+// One initial, however it was typed: 'a ', 'A' and ' A' are one person, in
+// the record and in games filed before readNames trimmed (GHUB-0328).
 const cleanName = (s) => String(s || "").trim().toUpperCase() || "?";
 const nameOf = (i) => cleanName(S.players[i]);
 const teamName = (t) => seatsOf(t).map(nameOf).join(" + ");
@@ -545,7 +550,7 @@ function winnerOfGame(g) {
 
 function theRecord() {
   const who = {};   // initial -> tally
-  const of = (n) => (who[n] = who[n] || { name: n, played: 0, won: 0, hands: 0, out: 0, cuts: 0, best: 0 });
+  const of = (n) => (who[n] = who[n] || { name: n, played: 0, won: 0, out: 0, cuts: 0 });
   const records = { hand: null, margin: null, score: null, longest: null };
 
   for (const g of S.history) {
@@ -554,9 +559,7 @@ function theRecord() {
     for (let seat = 0; seat < 4; seat++) {
       const e = of(cleanName(g.players[seat]));
       e.played++;
-      e.hands += g.hands.length;
       if (w !== null && teamOfSeat(seat) === w) e.won++;
-      e.best = Math.max(e.best, t[teamOfSeat(seat)]);
     }
     for (const h of g.hands) {
       if (h.outSeat !== null && h.outSeat !== undefined) of(cleanName(g.players[h.outSeat])).out++;
@@ -610,11 +613,9 @@ let view = "game";   // game | dashboard
 
 function render() {
   document.documentElement.style.setProperty("--scale", String(scale));
-  // Gate on having nothing to show, not on setup state: joinRoom sets
-  // S.started before it renders, so this could never fire and a joining phone
-  // went straight to an empty board reading 0/0 -- which is what the README
-  // says would look broken. A watcher still holding last week's book sees that
-  // instead of a spinner, which is also what it says.
+  // A watcher with no book yet waits on the spinner. Gate on having nothing to
+  // show, not on setup state, since joinRoom sets S.started before it renders.
+  // A watcher still holding an older book sees that instead.
   if (room && !room.scorer && !gotBook && !S.hands.length) {
     app.innerHTML = waitingView();
     const u = document.getElementById("unshare");
@@ -831,9 +832,8 @@ function sharePanel() {
       <p role="status">Connecting&hellip;</p></div>`;
 
   if (!room)
-    // `state` carries the error text and this branch used to drop it on the
-    // floor: a failed connection left the share panel looking untouched, so the
-    // button simply appeared to do nothing.
+    // `state` carries the error text: show it, so a failed connection is not a
+    // button that appears to do nothing.
     return `<div class="panel stack"><h2>The table</h2>
       ${sync === "error" ? `<p class="note" role="status">${state}</p>` : ""}
       <p class="note">Put the same book on everyone's phone. One person keeps score;
@@ -950,8 +950,7 @@ const sheetBody = document.getElementById("sheetBody");
 
 function openHand(index) {
   const editing = index !== null;
-  const h = editing ? S.hands[index]
-                    : { a: "", b: "", outSeat: null, outBonus: DEFAULT_OUT_BONUS, cutTeam: null };
+  const h = editing ? S.hands[index] : newHand();
   const n = editing ? index : S.hands.length;
   const draft = { a: h.a, b: h.b, outSeat: h.outSeat ?? null, outBonus: h.outBonus ?? DEFAULT_OUT_BONUS,
                   cutTeam: h.cutTeam ?? null };

@@ -28,7 +28,7 @@ function declaration(name, required = true) {
   return lines.slice(start, end + 1).join("\n");
 }
 
-const source = ["DEFAULT_TARGET", "blank", "asList", "sanitise"]
+const source = ["DEFAULT_TARGET", "blank", "asList", "cleanHand", "cleanHands", "sanitise"]
   .map((n) => declaration(n, n !== "asList"))
   .join("\n") + "\nthis.sanitise = sanitise;";
 const sandbox = {};

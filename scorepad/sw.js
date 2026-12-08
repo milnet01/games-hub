@@ -7,7 +7,7 @@
  *
  * Bump CACHE when any file below changes, or the old copy is served forever.
  */
-const CACHE = "canasta-scorebook-v7";
+const CACHE = "canasta-scorebook-v8";
 const OURS = "canasta-scorebook-";   // every CACHE this file has ever named starts so
 const SHELL = [
   "./",
@@ -52,9 +52,9 @@ function worthCaching(url) {
   return url.href.startsWith(SDK_PREFIX);
 }
 
-/* Cache first, network second, for the shell. The scores live in localStorage
- * and never leave the phone, so there is nothing here that needs to be fresh —
- * only correct. */
+/* Cache first, network second, for the shell. The shell is static and versioned
+ * by CACHE, so it needs to be correct, not fresh; the shared book never passes
+ * through this cache (see worthCaching). */
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
 
