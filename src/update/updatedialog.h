@@ -25,7 +25,7 @@ private:
 // The first-run question (§ 4.5). True for yes.
 bool askToCheckDaily(QWidget* parent);
 
-// A one-sentence message, with a button opening `page` when it is valid.
+// A one-sentence message, with a button opening `page` when it is a GitHub page (isGitHubPage).
 void tellPlayer(QWidget* parent, const QString& text, const QUrl& page);
 
 } // namespace update

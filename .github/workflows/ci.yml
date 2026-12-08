@@ -1,9 +1,9 @@
 ---
 name: CI
 
-# Fourteen games that only ever built on one openSUSE machine. This runs the
-# same two test binaries on Linux and on Windows for every change, so a
-# platform break is found by the machine rather than at release time.
+# Games that only ever built on one openSUSE machine. This runs the same test
+# binaries on Linux and on Windows for every change, so a platform break is
+# found by the machine rather than at release time.
 # Contract: docs/specs/GHUB-0025-downloadable-builds.md
 
 # A change touching nothing but documentation builds nothing, so it runs
@@ -11,8 +11,8 @@ name: CI
 # instead. The list is the pre-push hook's
 # own documentation set, so CI and the hook agree on what counts. A change
 # touching anything else as well runs everything, workflows included. The list
-# is written out twice rather than shared through a YAML anchor, which not
-# every linter here reads.
+# is written out twice here and a third time in .ants/gate.conf,
+# rather than shared through a YAML anchor, which not every linter here reads.
 on:
   push:
     branches: [master]

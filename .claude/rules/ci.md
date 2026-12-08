@@ -52,7 +52,7 @@ gate on that record (`~/.claude/standards/local-gate.md` § 7.1).
 **Two traps this script hit while being written**, both of which produce a
 green run that checked nothing. `$(...)` strips NUL bytes, so the
 NUL-separated step list came back empty and the run "passed" having executed
-zero steps — hence the `STEPS_RUN` guard. And a newline-separated record
+zero steps — hence the `STEPS_READ` guard. And a newline-separated record
 splits a multi-line `run:` block mid-body, so a step executes only its first
 line, silently.
 

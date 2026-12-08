@@ -250,25 +250,25 @@ void Updater::checkNow()
     runCheck(false);
 }
 
-void Updater::runCheck(bool automatic)
+void Updater::runCheck(bool scheduled)
 {
     if (m_install == Install::Inert)
         return;
     if (m_busy) {
-        if (!automatic)
+        if (!scheduled)
             tell(tr("Games is already checking for updates."), {});
         return;
     }
     m_busy = true;
     armDeadline();
     m_cancel = m_network.get(QUrl(QString::fromLatin1(kReleasesUrl)), kListCap, nullptr, {},
-                             [self = QPointer<Updater>(this), automatic](const Network::Reply& reply) {
+                             [self = QPointer<Updater>(this), scheduled](const Network::Reply& reply) {
                                  if (self && !self->m_dying)
-                                     self->onReleases(reply, automatic);
+                                     self->onReleases(reply, scheduled);
                              });
 }
 
-void Updater::onReleases(const Network::Reply& reply, bool automatic)
+void Updater::onReleases(const Network::Reply& reply, bool scheduled)
 {
     m_cancel = nullptr;
     m_deadline.stop();
@@ -276,7 +276,7 @@ void Updater::onReleases(const Network::Reply& reply, bool automatic)
         = reply.ok ? parseReleases(reply.body) : std::nullopt;
     if (!releases) {
         // An automatic check that fails says nothing: the player did not ask.
-        if (!automatic)
+        if (!scheduled)
             tell(tr("The update server could not be reached."), {});
         finish();
         return;
@@ -287,10 +287,10 @@ void Updater::onReleases(const Network::Reply& reply, bool automatic)
     const std::optional<Version> running = parseVersion(QStringLiteral(GAMESHUB_VERSION));
     const std::optional<Offer> offer
         = running ? chooseOffer(*releases, *running, m_install,
-                                QSettings().value(skippedKey()).toString(), automatic)
+                                QSettings().value(skippedKey()).toString(), scheduled)
                   : std::nullopt;
     if (!offer) {
-        if (!automatic)
+        if (!scheduled)
             tell(noOfferText(*releases, running), {});
         finish();
         return;

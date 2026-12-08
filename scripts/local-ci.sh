@@ -82,10 +82,13 @@ done
 # They used to be a hand-written loop here, which was a second copy of the
 # check; now the job is the only copy, and --lint runs that job alone.
 # Steps this script handles without executing them verbatim. Anything not
-# named here stops the run.
-#   provision  — sets up a fresh GitHub runner; this machine is already set
-#                up, so the local equivalent is to check the tool is present
-#   action     — a `uses:` step; the real action cannot run outside Actions
+# named here stops the run, except actions/checkout, which is exempt: the
+# working tree is already here.
+#   provision     — sets up a fresh GitHub runner; this machine is already set
+#                   up, so the local equivalent is to check the tool is present
+#   action        — a `uses:` step; the real action cannot run outside Actions
+#   windows-only  — documentation only: a Windows step is recognised by its
+#                   kind (WINDOWS) and skipped before any rule is looked up
 STEP_RULES=$(cat <<'RULES'
 Install the workflow linters|provision|actionlint --version && yamllint --version && zizmor --version
 Cache Qt|action|qmake6 --version
@@ -102,11 +105,11 @@ bold "Steps from $WORKFLOW (Linux legs)"
 
 # Via a temp file, not $(...): command substitution strips NUL bytes, so the
 # whole step list came back empty and the run reported success having
-# executed nothing. STEPS_RUN below is the guard that makes that impossible
+# executed nothing. STEPS_READ below is the guard that makes that impossible
 # to mistake for a pass a second time.
 STEPS_FILE=$(mktemp)
 trap 'rm -f "$STEPS_FILE"' EXIT
-STEPS_RUN=0
+STEPS_READ=0
 
 python3 - "${WORKFLOWS[@]}" > "$STEPS_FILE" <<'PY'
 import os, sys, re, shlex, yaml
@@ -200,7 +203,7 @@ PARSE_RC=$?
 [ $PARSE_RC -eq 0 ] || { echo "could not parse $WORKFLOW (is python3-yaml installed?)"; exit 1; }
 
 while IFS= read -r -d '' REC; do
-    STEPS_RUN=$((STEPS_RUN + 1))
+    STEPS_READ=$((STEPS_READ + 1))
     KIND=${REC%%$'\x1e'*}
     REST=${REC#*$'\x1e'}
     NAME=${REST%%$'\x1e'*}
@@ -307,8 +310,8 @@ while IFS= read -r -d '' REC; do
         fi
         continue
     fi
-    if [ -n "$RULE_KIND" ] && [ "$RULE_KIND" != "$NAME" ]; then
-        bad "step '$NAME' has rule '$RULE_KIND', which this script does not implement"
+    if [ -n "$RULE_KIND" ]; then
+        bad "step '$NAME' has rule '$RULE_KIND', which does not apply to a run step"
         continue
     fi
     if grep -q '\${{' <<< "$BODY"; then
@@ -316,8 +319,10 @@ while IFS= read -r -d '' REC; do
         continue
     fi
 
-    # GitHub's own invocation for a bash step, flag for flag, so no profile
-    # or rc file on this machine changes what the step does.
+    # GitHub's invocation for a bash step, so no profile or rc file on this
+    # machine changes what the step does. GitHub's default `bash -e {0}` has no
+    # pipefail; it is added here on purpose, because stricter is the safe
+    # direction: a step that only passes without it was hiding a failure.
     if [ "$VERBOSE" -eq 1 ]; then
         echo "  → $NAME"
         if bash --noprofile --norc -eo pipefail -c "$BODY" 2>&1 | sed 's/^/      /'; then
@@ -344,7 +349,7 @@ done < "$STEPS_FILE"
 # 2. Say what was not covered — silence would read as coverage
 # --------------------------------------------------------------------------
 # A step list that came back empty must never read as a pass.
-if [ "$STEPS_RUN" -eq 0 ]; then
+if [ "$STEPS_READ" -eq 0 ]; then
     bad "no steps were read from $WORKFLOW — the parse produced nothing"
 fi
 

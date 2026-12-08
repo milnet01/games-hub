@@ -22,7 +22,8 @@ QString Version::toString() const
 std::optional<Version> parseVersion(const QString& text)
 {
     // No leading zeros beyond a lone 0, and no sign: "01.2.3" is not a tag
-    // release.yml would make, so it is not one this reads.
+    // release.yml would make, so it is not one this reads. At most six digits
+    // a part, so toInt() below cannot overflow.
     static const QRegularExpression shape(
         QStringLiteral("^(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})$"));
     const QRegularExpressionMatch m = shape.match(text);
@@ -70,6 +71,8 @@ std::optional<QList<Release>> parseReleases(const QByteArray& json)
     QList<Release> releases;
     for (const QJsonValue value : doc.array()) {
         const QJsonObject o = value.toObject();
+        // A missing field counts as draft / pre-release, on purpose: a release
+        // that does not say it is final is not offered.
         if (o.value(QStringLiteral("draft")).toBool(true)
             || o.value(QStringLiteral("prerelease")).toBool(true))
             continue;
@@ -244,6 +247,8 @@ bool looksLikeAppImage(QIODevice& device)
     return device.seek(0) && head.size() == 11 && head.startsWith(elf) && head.mid(8, 3) == mark;
 }
 
+// Anything else gets no page, on purpose: a player is never sent to a release
+// whose download failed verification, or to an address a hostile feed chose.
 bool isGitHubPage(const QUrl& url)
 {
     return url.isValid() && url.scheme() == QLatin1String("https") // untranslated: a URL scheme

@@ -433,6 +433,8 @@ int unpackneg(gf r[4], const u8 p[32])
     return 0;
 }
 
+// NOLINTEND(bugprone-signed-bitwise)
+
 // Not in TweetNaCl. RFC 8032 § 5.1.7 refuses a signature whose S is not below
 // the group order L; without this, S and S + L both verify, so one valid
 // signature has a second spelling. That cannot make a forged file verify, but
@@ -447,8 +449,6 @@ bool scalarIsCanonical(const u8 s[32])
     }
     return false; // equal to L
 }
-
-// NOLINTEND(bugprone-signed-bitwise)
 
 } // namespace
 

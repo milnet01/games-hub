@@ -92,7 +92,7 @@ public:
     // without a modal dialog or a relaunch. The defaults are the real ones.
     std::function<bool()> askConsent;
     std::function<Choice(const Offer&)> present;
-    // A one-sentence message; `page`, when valid, adds a button opening it.
+    // A one-sentence message; `page`, when it is a GitHub page (isGitHubPage), adds a button opening it.
     std::function<void(const QString& text, const QUrl& page)> tell;
     std::function<QDateTime()> clock;
     // Starts the new image once this process has gone, and closes the window.
@@ -112,8 +112,8 @@ signals:
 private:
     void askThenCheck();
     void automaticCheckIfDue();
-    void runCheck(bool automatic);
-    void onReleases(const Network::Reply& reply, bool automatic);
+    void runCheck(bool scheduled);
+    void onReleases(const Network::Reply& reply, bool scheduled);
     void openPage(const Offer& offer);
     void install(const Offer& offer);
     void onSignature(const Network::Reply& reply, const Offer& offer);

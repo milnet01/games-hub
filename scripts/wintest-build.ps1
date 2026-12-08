@@ -1,15 +1,17 @@
 # Build and test the Windows leg on the wintest box. Driven by
 # scripts/wintest-ci.sh, which ships the tree over and invokes this.
 #
-# It runs ci.yml's three Windows commands VERBATIM -- Configure, Build, Test --
-# for the same reason scripts/local-ci.sh reads its steps out of the workflow: a
+# Only Configure's flags are read from ci.yml (see -Defines below), for the
+# same reason scripts/local-ci.sh reads its steps out of the workflow: a
 # hand-written mirror of a pipeline drifts, and then passes locally for a build
-# that fails on GitHub. What this script supplies is the ENVIRONMENT those
-# commands run in, which on the runner comes from two actions:
+# that fails on GitHub. The Configure, Build and Test commands themselves are
+# written out in the batch file below, in the same order as ci.yml's. What this
+# script supplies is the ENVIRONMENT those commands run in, which on the runner
+# comes from two scripts:
 #
-#   scripts/setup-msvc.ps1     -> vcvars64.bat (was ilammy/msvc-dev-cmd
-#                                 until GHUB-0031)
-#   jurplel/install-qt-action  -> CMAKE_PREFIX_PATH, and Qt's bin on PATH
+#   scripts/setup-msvc.ps1     -> vcvarsall.bat x64, found with vswhere
+#   scripts/install-qt.py      -> Qt under $RUNNER_TEMP\Qt, with its bin on PATH
+#                                 (this box sets CMAKE_PREFIX_PATH itself)
 #
 # The toolchain it expects is what GHUB-0091 installed: MSVC x64 from VS 2022
 # Build Tools, Qt msvc2022_64 under C:\Qt\<QtVersion>, and CMake + Ninja under
@@ -39,10 +41,13 @@ if ($QtVersion -notmatch '^[0-9]+\.[0-9]+\.[0-9]+$') { Write-Error "not a Qt ver
 
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 if (-not (Test-Path $vswhere)) { Write-Error "vswhere not found -- no Visual Studio installer on this box"; exit 2 }
-$inst = & $vswhere -products '*' -all -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
-                   -property installationPath -latest
+# The same vswhere flags and the same batch file as scripts/setup-msvc.ps1, so
+# this box finds the toolchain the runner finds.
+$inst = & $vswhere -latest -products '*' `
+                   -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 `
+                   -property installationPath
 if (-not $inst) { Write-Error "no MSVC x64 toolchain installed"; exit 2 }
-$vcvars = Join-Path $inst 'VC\Auxiliary\Build\vcvars64.bat'
+$vcvars = Join-Path $inst 'VC\Auxiliary\Build\vcvarsall.bat'
 
 $cmakeExe = Get-ChildItem 'C:\devtools\cmake' -Filter 'cmake.exe' -Recurse -ErrorAction SilentlyContinue |
             Select-Object -First 1
@@ -63,7 +68,7 @@ Write-Output "CMake: $cmakeBin"
 # recipe has to run as a single batch file rather than as separate calls.
 $bat = @"
 @echo off
-call "$vcvars" >nul || exit /b 1
+call "$vcvars" x64 >nul || exit /b 1
 set "PATH=$cmakeBin;$ninjaBin;$qt\bin;%PATH%"
 set "CMAKE_PREFIX_PATH=$qt"
 cd /d "$Src" || exit /b 1

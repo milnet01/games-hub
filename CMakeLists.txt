@@ -13,11 +13,8 @@ set(CMAKE_AUTORCC ON)
 # exactly as before. Neither changes a byte of output: ccache replays a
 # compilation it has already done, and mold emits the same program GNU ld does.
 #
-# ccache earns most of its keep here for a reason peculiar to this project:
-# every core and view source is compiled once PER TARGET, and there are three
-# targets. Measured 2026-09-04 on this tree: 118 objects for about 60 distinct
-# sources, so roughly half of a full build is the same work done twice. The
-# second and third compilations are cache hits.
+# ccache now earns its keep on rebuilds: a clean build, a branch switch or a
+# second checkout replays every compilation it has already done.
 #
 # Turn either off with -DGAMESHUB_FAST_BUILD=OFF, which is the switch to reach
 # for when a build behaves oddly and you want the plainest possible toolchain.
@@ -258,10 +255,8 @@ set(GAME_VIEW_SOURCES
     src/pinball/pinballview.cpp
 )
 
-# Compiled ONCE each, then linked into every target that needs them. The three
-# executables used to list the source variables directly, so a core file was
-# handed to the compiler three times and a view file twice -- 118 objects for
-# about 60 files, all but the entry points built more than once.
+# Compiled once, linked everywhere: each source is built into an object library
+# and linked into every target that needs it, rather than listed in each target.
 #
 # This is deliberately not a faster way of compiling anything. It is the same
 # compiler doing the same work fewer times, so nothing about the output moves.
@@ -424,7 +419,7 @@ set_tests_properties(shot_plays_forward PROPERTIES
 # An absent checker registers a FAILING test rather than no test at all. A
 # configure without bash or python used to drop the test silently, and ctest
 # then reported 100% passed over a smaller suite -- which is exactly the
-# "silently skipped step" scripts/local-ci.sh refuses by name. A red test says
+# silently skipped step that scripts/local-ci.sh refuses. A red test says
 # which tool is missing; a green run over a shorter suite says nothing at all.
 # Deliberately no figures here: the count moves every time a case is added, and
 # a stale one sends somebody hunting for a case that was never registered on
@@ -459,7 +454,7 @@ if(Python3_Interpreter_FOUND)
 
     # GHUB-0017 names --thresholds as INV-4's test, and nothing ran it: it
     # passed only when somebody thought to run it by hand. It asserts that
-    # CardArt::kFaceMinWidth is the only statement of the 46-pixel threshold,
+    # CardArt::kFaceMinWidth is the only statement of the face-width threshold,
     # which is the sort of thing a second copy breaks quietly.
     add_test(NAME legibility
              COMMAND ${Python3_EXECUTABLE}
