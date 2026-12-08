@@ -3,6 +3,7 @@
 #include "cards/card.h"
 
 #include <QPointF>
+#include <QTimer>
 
 #include <limits>
 #include <vector>
@@ -69,5 +70,39 @@ QPointF positionOf(const Flight& flight);
 // top of every paintEvent; it is what makes the match one-per-flight.
 bool suppressAt(const std::vector<Flight>& flights, std::vector<char>& consumed,
                 int destination, const Card& card);
+
+// The flight timer every card view runs, made on first use: each tick moves
+// the flights on, stops the timer once nothing is in the air, and repaints
+// `owner`. Starts it when there is something to fly. A template so that this
+// header still needs nothing from QtWidgets -- `owner` is any widget.
+//
+// Chess and Draughts keep their own, since they clear more than the flights
+// when a move lands and repaint only the stretch of board it crosses.
+template <class Widget>
+void startFlightTimer(QTimer*& timer, Widget* owner, std::vector<Flight>& flights)
+{
+    if (timer == nullptr) {
+        timer = new QTimer(owner);
+        // 16ms is the frame budget the bench in gameshub_uitest measures.
+        timer->setInterval(kFrameMs);
+        QObject::connect(timer, &QTimer::timeout, owner, [timer, owner, &flights] {
+            if (!advance(flights, kFrameSeconds))
+                timer->stop();
+            owner->update();
+        });
+    }
+    if (!flights.empty())
+        timer->start();
+}
+
+// Drops every flight and stops the timer: what a view does when the layout is
+// about to move or the position is replaced, since a flight carries a
+// destination captured when it left. `timer` may be null (never started).
+inline void landFlights(std::vector<Flight>& flights, QTimer* timer)
+{
+    flights.clear();
+    if (timer != nullptr)
+        timer->stop();
+}
 
 } // namespace cardflight

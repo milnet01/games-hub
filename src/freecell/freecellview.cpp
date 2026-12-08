@@ -242,9 +242,7 @@ bool FreeCellView::restoreState(const QByteArray& blob)
 
     // A dealt card in the air would land on an address that now means
     // nothing, as Spider, Klondike and Pyramid already clear (GHUB-0302).
-    m_flights.clear();
-    if (m_flightTimer != nullptr)
-        m_flightTimer->stop();
+    cardflight::landFlights(m_flights, m_flightTimer);
 
     m_drag.clear();
     m_dragging = false;
@@ -767,17 +765,7 @@ void FreeCellView::launchDeal()
 
 void FreeCellView::startFlights()
 {
-    if (m_flightTimer == nullptr) {
-        m_flightTimer = new QTimer(this);
-        m_flightTimer->setInterval(cardflight::kFrameMs);
-        connect(m_flightTimer, &QTimer::timeout, this, [this] {
-            if (!cardflight::advance(m_flights, cardflight::kFrameSeconds))
-                m_flightTimer->stop();
-            update();
-        });
-    }
-    if (!m_flights.empty())
-        m_flightTimer->start();
+    cardflight::startFlightTimer(m_flightTimer, this, m_flights);
 }
 
 void FreeCellView::landDealtCards()
@@ -800,9 +788,7 @@ void FreeCellView::settleForChange()
     // the drag or the keyboard has been LIFTED off its pile, so it goes back
     // there; putBack() also drops the snapshot the lift banked, since nothing
     // actually happened.
-    m_flights.clear();
-    if (m_flightTimer != nullptr)
-        m_flightTimer->stop();
+    cardflight::landFlights(m_flights, m_flightTimer);
     if ((m_dragging || m_keyHolding) && !m_drag.empty())
         m_table.putBack(m_dragFrom.kind, m_dragFrom.pile, m_drag);
     m_drag.clear();
@@ -1017,9 +1003,7 @@ void FreeCellView::resizeEvent(QResizeEvent* event)
     // Only once on screen: the size a hidden page is given before it is shown
     // is not a layout anybody watched the cards leave.
     if (isVisible() && !m_flights.empty()) {
-        m_flights.clear();
-        if (m_flightTimer != nullptr)
-            m_flightTimer->stop();
+        cardflight::landFlights(m_flights, m_flightTimer);
         update();
     }
     GameView::resizeEvent(event);

@@ -886,25 +886,12 @@ void HeartsView::launchDeal()
         }
     }
 
-    if (m_flightTimer == nullptr) {
-        m_flightTimer = new QTimer(this);
-        // 16ms is the frame budget the bench in gameshub_uitest measures.
-        m_flightTimer->setInterval(cardflight::kFrameMs);
-        connect(m_flightTimer, &QTimer::timeout, this, [this] {
-            if (!cardflight::advance(m_flights, cardflight::kFrameSeconds))
-                m_flightTimer->stop();
-            update();
-        });
-    }
-    if (!m_flights.empty())
-        m_flightTimer->start();
+    cardflight::startFlightTimer(m_flightTimer, this, m_flights);
 }
 
 void HeartsView::landDeal()
 {
-    m_flights.clear();
-    if (m_flightTimer != nullptr)
-        m_flightTimer->stop();
+    cardflight::landFlights(m_flights, m_flightTimer);
     update();
 }
 

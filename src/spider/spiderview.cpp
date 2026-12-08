@@ -278,9 +278,7 @@ bool SpiderView::restoreState(const QByteArray& blob)
 
     // A dealt card in the air would hide the restored column's foot until it
     // landed, at an address that now means nothing.
-    m_flights.clear();
-    if (m_flightTimer != nullptr)
-        m_flightTimer->stop();
+    cardflight::landFlights(m_flights, m_flightTimer);
 
     m_drag.clear();
     m_dragging = false;
@@ -1024,17 +1022,7 @@ void SpiderView::launchDeal()
 
 void SpiderView::startFlights()
 {
-    if (m_flightTimer == nullptr) {
-        m_flightTimer = new QTimer(this);
-        m_flightTimer->setInterval(cardflight::kFrameMs);
-        connect(m_flightTimer, &QTimer::timeout, this, [this] {
-            if (!cardflight::advance(m_flights, cardflight::kFrameSeconds))
-                m_flightTimer->stop();
-            update();
-        });
-    }
-    if (!m_flights.empty())
-        m_flightTimer->start();
+    cardflight::startFlightTimer(m_flightTimer, this, m_flights);
 }
 
 void SpiderView::landDealtCards()
@@ -1059,9 +1047,7 @@ void SpiderView::settleForChange()
     // lifting anything ever again (GHUB-0160). putBack() is the table's own
     // answer to the second, and it drops the snapshot the lift banked, since
     // nothing actually happened.
-    m_flights.clear();
-    if (m_flightTimer != nullptr)
-        m_flightTimer->stop();
+    cardflight::landFlights(m_flights, m_flightTimer);
     if (m_table.holding())
         m_table.putBack();
     m_drag.clear();
@@ -1088,9 +1074,7 @@ void SpiderView::resizeEvent(QResizeEvent* event)
     // Only once on screen: the size a hidden page is given before it is shown
     // is not a layout anybody watched the cards leave.
     if (isVisible() && !m_flights.empty()) {
-        m_flights.clear();
-        if (m_flightTimer != nullptr)
-            m_flightTimer->stop();
+        cardflight::landFlights(m_flights, m_flightTimer);
         update();
     }
     GameView::resizeEvent(event);
