@@ -9,10 +9,29 @@ namespace {
 const Card kTwoOfClubs { Suit::Clubs, 2, true };
 const Card kQueenOfSpades { Suit::Spades, kQueen, true };
 
+// What one hand is worth in all: thirteen hearts and the queen of spades.
+// Taking every point is shooting the moon.
+constexpr int kHandPoints = 26;
+
 // Aces high for trick-taking, so an Ace sorts above a King.
 int trickValue(const Card& c)
 {
     return c.rank == kAce ? 14 : c.rank;
+}
+
+// How much trouble a card is to hold, for the computer's two choices of what to
+// get rid of (the pass, and a throw while void). Bigger is worse: the Queen of
+// spades, then the spades above it (which draw her out), then hearts, then the
+// rest by rank. The bands are far enough apart that rank never crosses one.
+int danger(const Card& c)
+{
+    if (c == kQueenOfSpades)
+        return 1000;
+    if (c.suit == Suit::Spades && trickValue(c) > trickValue(kQueenOfSpades))
+        return 900 + trickValue(c);
+    if (c.suit == Suit::Hearts)
+        return 400 + trickValue(c);
+    return trickValue(c);
 }
 
 void sortHand(std::vector<Card>& hand)
@@ -54,8 +73,8 @@ void HeartsEngine::deal()
     shuffleCards(deck, m_rng);
 
     for (int p = 0; p < kPlayers; ++p) {
-        m_hands[std::size_t(p)].assign(deck.begin() + std::ptrdiff_t(p) * 13,
-                                       deck.begin() + std::ptrdiff_t(p + 1) * 13);
+        m_hands[std::size_t(p)].assign(deck.begin() + std::ptrdiff_t(p) * kCardsPerHand,
+                                       deck.begin() + std::ptrdiff_t(p + 1) * kCardsPerHand);
         for (Card& c : m_hands[std::size_t(p)])
             c.faceUp = (p == 0);
         sortHand(m_hands[std::size_t(p)]);
@@ -146,12 +165,6 @@ void HeartsEngine::removeCard(int player, const Card& c)
         hand.erase(it);
 }
 
-bool HeartsEngine::hasSuit(int player, Suit s) const
-{
-    const std::vector<Card>& hand = m_hands[std::size_t(player)];
-    return std::any_of(hand.begin(), hand.end(), [s](const Card& c) { return c.suit == s; });
-}
-
 std::vector<Card> HeartsEngine::legalPlays(int player) const
 {
     const std::vector<Card>& hand = m_hands[std::size_t(player)];
@@ -212,6 +225,30 @@ bool HeartsEngine::isLegal(int player, const Card& c) const
     return std::find(legal.begin(), legal.end(), c) != legal.end();
 }
 
+HeartsEngine::Refusal HeartsEngine::refusalFor(int player, const Card& c) const
+{
+    if (isLegal(player, c))
+        return Refusal::None;
+    if (m_phase != Phase::Playing || player != m_current || trickComplete())
+        return Refusal::NotYourTurn;
+
+    const std::vector<Card>& hand = m_hands[std::size_t(player)];
+    const bool firstTrick = m_tricksPlayed == 0;
+    // The same order the rules are checked in by legalPlays.
+    if (m_trick.empty()) {
+        if (firstTrick && std::find(hand.begin(), hand.end(), kTwoOfClubs) != hand.end())
+            return Refusal::TwoOfClubsLeads;
+        if (c.suit == Suit::Hearts)
+            return Refusal::HeartsNotBroken;
+    } else {
+        const Suit led = m_trick.front().second.suit;
+        if (c.suit != led
+            && std::any_of(hand.begin(), hand.end(), [led](const Card& h) { return h.suit == led; }))
+            return Refusal::MustFollow;
+    }
+    return Refusal::NoPointsFirstTrick;
+}
+
 int HeartsEngine::pointsFor(const Card& c)
 {
     if (c == kQueenOfSpades)
@@ -269,22 +306,22 @@ void HeartsEngine::collectTrick()
     m_trick.clear();
     ++m_tricksPlayed;
 
-    if (m_tricksPlayed == 13)
+    if (m_tricksPlayed == kCardsPerHand)
         scoreHand();
 }
 
 void HeartsEngine::scoreHand()
 {
-    // Shooting the moon: one player takes all 26, so everyone else takes 26
+    // Shooting the moon: one player takes all of it, so everyone else takes the same
     // instead. Far more fun than the alternative of subtracting.
     int shooter = -1;
     for (int p = 0; p < kPlayers; ++p)
-        if (m_handPoints[std::size_t(p)] == 26)
+        if (m_handPoints[std::size_t(p)] == kHandPoints)
             shooter = p;
 
     if (shooter >= 0) {
         for (int p = 0; p < kPlayers; ++p)
-            m_totals[std::size_t(p)] += (p == shooter) ? 0 : 26;
+            m_totals[std::size_t(p)] += (p == shooter) ? 0 : kHandPoints;
     } else {
         for (int p = 0; p < kPlayers; ++p)
             m_totals[std::size_t(p)] += m_handPoints[std::size_t(p)];
@@ -325,15 +362,6 @@ std::vector<Card> HeartsEngine::chooseAiPass(int player) const
     // Rank each card by how much trouble it is worth shedding. High spades are
     // the priority: the Queen alone is half the points in the hand.
     std::sort(hand.begin(), hand.end(), [](const Card& a, const Card& b) {
-        auto danger = [](const Card& c) {
-            if (c == kQueenOfSpades)
-                return 1000;
-            if (c.suit == Suit::Spades && trickValue(c) > trickValue(kQueenOfSpades))
-                return 900 + trickValue(c);
-            if (c.suit == Suit::Hearts)
-                return 400 + trickValue(c);
-            return trickValue(c) * 10;
-        };
         return danger(a) > danger(b);
     });
 
@@ -379,8 +407,8 @@ Card HeartsEngine::chooseAiCard(int player) const
                 under.push_back(c);
 
         if (!under.empty()) {
-            // Playing last with a clean trick, take it as cheaply as possible
-            // rather than wasting a high card.
+            // Duck: the highest card that still stays under the winner, so the
+            // trick is not taken and no low card is wasted.
             return *std::max_element(under.begin(), under.end(), [](const Card& a, const Card& b) {
                 return trickValue(a) < trickValue(b);
             });
@@ -398,16 +426,7 @@ Card HeartsEngine::chooseAiCard(int player) const
 
     // Void in the led suit — the moment to unload the dangerous cards.
     return *std::max_element(legal.begin(), legal.end(), [](const Card& a, const Card& b) {
-        auto value = [](const Card& c) {
-            if (c == kQueenOfSpades)
-                return 1000;
-            if (c.suit == Suit::Spades && trickValue(c) > trickValue(kQueenOfSpades))
-                return 800 + trickValue(c);
-            if (c.suit == Suit::Hearts)
-                return 300 + trickValue(c);
-            return trickValue(c);
-        };
-        return value(a) < value(b);
+        return danger(a) < danger(b);
     });
 }
 
@@ -560,9 +579,9 @@ bool HeartsEngine::load(QDataStream& in)
     // handed to everyone else on a moon shot -- so a total cannot exceed 26 a
     // hand, and `hand` is already bounded above.
     for (int p = 0; p < kPlayers; ++p) {
-        if (handPoints[std::size_t(p)] < 0 || handPoints[std::size_t(p)] > 26)
+        if (handPoints[std::size_t(p)] < 0 || handPoints[std::size_t(p)] > kHandPoints)
             return false;
-        if (totals[std::size_t(p)] < 0 || totals[std::size_t(p)] > 26 * (hand + 1))
+        if (totals[std::size_t(p)] < 0 || totals[std::size_t(p)] > kHandPoints * (hand + 1))
             return false;
     }
 

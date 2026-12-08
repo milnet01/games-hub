@@ -526,6 +526,75 @@ void heartsFullGames()
     check(true, "hearts: 20 full AI games finish with consistent scores");
 }
 
+// refusalFor is the engine's own answer to "why not that card", which the view
+// used to re-derive by hand (canasta-core-hearts-09). Probed at every card of
+// every seat through whole games: a card is refused exactly when it is not
+// legal, and each reason holds the facts it names.
+void heartsRefusalsAgreeWithTheRules()
+{
+    using R = HeartsEngine::Refusal;
+    const SeedPin pin(3);
+    bool agrees = true;
+    bool reasonsHold = true;
+    std::array<int, 6> seen {};
+    for (int game = 0; game < 4; ++game) {
+        HeartsEngine e;
+        int guard = 0;
+        while (e.phase() != HeartsEngine::Phase::GameOver && guard++ < 4000) {
+            if (e.phase() == HeartsEngine::Phase::Passing) {
+                for (int p = 0; p < HeartsEngine::kPlayers; ++p)
+                    e.setPass(p, e.chooseAiPass(p));
+                e.executePass();
+                continue;
+            }
+            if (e.phase() == HeartsEngine::Phase::HandOver) {
+                e.nextHand();
+                continue;
+            }
+            if (e.trickComplete()) {
+                e.collectTrick();
+                continue;
+            }
+            for (int p = 0; p < HeartsEngine::kPlayers; ++p) {
+                for (const Card& c : e.hand(p)) {
+                    const R why = e.refusalFor(p, c);
+                    ++seen[std::size_t(why)];
+                    agrees = agrees && ((why == R::None) == e.isLegal(p, c));
+                    const bool leading = e.trick().empty();
+                    switch (why) {
+                    case R::None:
+                        break;
+                    case R::NotYourTurn:
+                        reasonsHold = reasonsHold && p != e.currentPlayer();
+                        break;
+                    case R::TwoOfClubsLeads:
+                        reasonsHold = reasonsHold && leading && e.tricksPlayed() == 0;
+                        break;
+                    case R::HeartsNotBroken:
+                        reasonsHold = reasonsHold && leading && c.suit == Suit::Hearts
+                            && !e.heartsBroken();
+                        break;
+                    case R::MustFollow:
+                        reasonsHold = reasonsHold && !leading
+                            && c.suit != e.trick().front().second.suit;
+                        break;
+                    case R::NoPointsFirstTrick:
+                        reasonsHold = reasonsHold && e.tricksPlayed() == 0;
+                        break;
+                    }
+                }
+            }
+            const int seat = e.currentPlayer();
+            e.playCard(seat, e.chooseAiCard(seat));
+        }
+    }
+    check(agrees, "hearts: refusalFor names a reason for exactly the cards that are not legal");
+    check(reasonsHold, "hearts: and each reason holds the facts it names");
+    check(seen[std::size_t(R::NotYourTurn)] > 0 && seen[std::size_t(R::TwoOfClubsLeads)] > 0
+              && seen[std::size_t(R::HeartsNotBroken)] > 0 && seen[std::size_t(R::MustFollow)] > 0,
+          "hearts: the games probed reach the four common reasons");
+}
+
 // winner() is the lowest total, and std::min_element returns the FIRST such
 // seat -- which is seat 0, the human. So a shared low was announced as "You
 // win!" and recorded as a best score, in the player's favour and silently
@@ -12020,6 +12089,7 @@ int main()
     heartsRules();
     heartsFullGames();
     heartsTieIsNotAWin();
+    heartsRefusalsAgreeWithTheRules();
     heartsMoonShot();
 
     section("Canasta");

@@ -11,8 +11,9 @@
 #include <utility>
 #include <vector>
 
-// Hearts for four: one human (seat 0) and three computer opponents. No Qt, so
-// the whole rule set is testable headlessly.
+// Hearts for four: one human (seat 0) and three computer opponents. No widgets
+// (QDataStream is the only Qt it touches, for saving), so the whole rule set is
+// testable headlessly.
 class HeartsEngine
 {
 public:
@@ -73,9 +74,21 @@ public:
     // Play phase
     std::vector<Card> legalPlays(int player) const;
     bool isLegal(int player, const Card& c) const;
+    // Why `c` cannot be played by `player` now, or None when it can. The one
+    // place that knows, so the view's explanation cannot drift from the rules
+    // (canasta-core-hearts-09). MustFollow's suit is the one on trick().
+    enum class Refusal {
+        None,
+        NotYourTurn,
+        TwoOfClubsLeads,
+        HeartsNotBroken,
+        MustFollow,
+        NoPointsFirstTrick
+    };
+    Refusal refusalFor(int player, const Card& c) const;
     // Plays c for player. Returns false if it is not that player's turn or the
     // card is not legal. Completing a trick leaves it on the table so the UI
-    // can show it; the next play clears it.
+    // can show it; collectTrick() clears it, and no card can be played before.
     bool playCard(int player, const Card& c);
     bool trickComplete() const { return m_trick.size() == kPlayers; }
     // Clears a finished trick and hands the lead to its winner.
@@ -116,7 +129,6 @@ private:
     void scoreHand();
     static int pointsFor(const Card& c);
     void removeCard(int player, const Card& c);
-    bool hasSuit(int player, Suit s) const;
 
     std::array<std::vector<Card>, kPlayers> m_hands;
     std::array<std::vector<Card>, kPlayers> m_passes;

@@ -17,11 +17,14 @@ class HeartsView : public GameView
 public:
     explicit HeartsView(QWidget* parent = nullptr);
 
+    // A card in the trick, as a share of a hand card's width.
+    static constexpr double kTrickCardScale = 0.9;
+
     QList<QAction*> gameActions() override { return m_actions; }
     QString rulesText() const override;
     // The TRICK is the smallest face this game draws, at 0.9 of a hand card --
     // reporting the hand card overstated the floor by that factor.
-    double smallestCardWidth() const override { return cardWidth() * 0.9; }
+    double smallestCardWidth() const override { return cardWidth() * kTrickCardScale; }
     // Names the suit that was led. That sentence exists nowhere else in this
     // game: the led card is one of up to four in a heap in the middle, and
     // which suit it is decides every legal play you have.
@@ -93,8 +96,9 @@ private:
     // Deal the next hand. Reached from the hand-over box's accept button and
     // from the toolbar, so declining the box no longer ends the match.
     void startNextHand();
-    // Runs the computer seats until it is the human's turn again, or the trick
-    // is full. Driven by a timer so the play is watchable.
+    // One timer tick: plays one computer seat, or sweeps up a full trick, and
+    // re-arms the timer until it is the human's turn. Driven by a timer so the
+    // play is watchable.
     void step();
     // The deal, one card to each seat in turn from the middle of the table,
     // as a dealer goes round: face up to your hand, face down to the others'

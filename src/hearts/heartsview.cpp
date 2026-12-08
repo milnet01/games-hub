@@ -103,11 +103,9 @@ void HeartsView::buildActions()
     connect(m_passAction, &QAction::triggered, this, &HeartsView::confirmPass);
     m_actions.append(m_passAction);
 
-    // nextHand() had exactly one caller: the hand-over box's accept button. So
-    // Close ended the match for good -- the phase stays HandOver, step() returns
-    // at once, no click is accepted, and saveState() stores that state, so it
-    // survived a restart too. The only way out was New Game, which threw away
-    // every accumulated total.
+    // Next Hand is on the toolbar as well as on the hand-over box, so closing
+    // the box does not end the match: the phase stays HandOver until a hand is
+    // asked for, and New Game is not the only way on.
     m_nextHandAction = new QAction(tr("Next Hand"), this);
     m_nextHandAction->setEnabled(false);
     connect(m_nextHandAction, &QAction::triggered, this, &HeartsView::startNextHand);
@@ -574,28 +572,9 @@ void HeartsView::refresh(const QString& reason)
         m_turnTimer->start();
     update();
 
-    QString state;
-    switch (m_engine.phase()) {
-    case HeartsEngine::Phase::Passing:
-        state = tr("Choose 3 cards to pass %1 (%2 chosen)")
-                    .arg(directionName(m_engine.passDirection()))
-                    .arg(m_selected.size());
-        break;
-    case HeartsEngine::Phase::Playing:
-        state = m_engine.currentPlayer() == 0
-            ? tr("Your turn")
-            : tr("%1 is thinking…")
-                  .arg(tr(kSeatNames[m_engine.currentPlayer()]));
-        break;
-    case HeartsEngine::Phase::HandOver:
-        state = tr("Hand over");
-        break;
-    case HeartsEngine::Phase::GameOver:
-        state = tr("Game over");
-        break;
-    }
-    if (!m_reason.isEmpty())
-        state = m_reason;
+    // The same sentence as the caption on the table, so the two cannot drift;
+    // captionText() already puts a refusal's reason first.
+    const QString state = captionText();
 
     m_passAction->setEnabled(m_engine.phase() == HeartsEngine::Phase::Passing
                              && m_selected.size() == 3);
@@ -646,7 +625,7 @@ QRectF HeartsView::handCardRect(int index) const
 
 QRectF HeartsView::trickCardRect(int seat) const
 {
-    const double w = cardWidth() * 0.9;
+    const double w = cardWidth() * kTrickCardScale;
     const double h = w * 1.4;
     const QPointF c(width() / 2.0, height() / 2.0 - cardHeight() * 0.25);
     const double dx = w * 0.85;
@@ -965,26 +944,19 @@ void HeartsView::mousePressEvent(QMouseEvent* event)
 // about a card the engine has just refused.
 QString HeartsView::refusalFor(const Card& card) const
 {
-    if (m_engine.currentPlayer() != 0 || m_engine.trickComplete())
+    // The engine decides why; this only puts it into words.
+    switch (m_engine.refusalFor(0, card)) {
+    case HeartsEngine::Refusal::NotYourTurn:
         return tr("Wait for your turn.");
-
-    const std::vector<Card>& hand = m_engine.hand(0);
-    const auto holds = [&hand](auto pred) {
-        return std::any_of(hand.begin(), hand.end(), pred);
-    };
-    const bool firstTrick = m_engine.tricksPlayed() == 0;
-    const std::vector<std::pair<int, Card>>& trick = m_engine.trick();
-
-    if (trick.empty()) {
-        const Card twoOfClubs { Suit::Clubs, 2, true };
-        if (firstTrick && holds([&](const Card& c) { return c == twoOfClubs; }))
-            return tr("The two of clubs leads the first trick.");
-        if (card.suit == Suit::Hearts)
-            return tr("Hearts are not broken yet, so you cannot lead one.");
-    } else {
-        const Suit led = trick.front().second.suit;
-        if (card.suit != led && holds([led](const Card& c) { return c.suit == led; }))
-            return tr("You must follow %1.").arg(suitName(led));
+    case HeartsEngine::Refusal::TwoOfClubsLeads:
+        return tr("The two of clubs leads the first trick.");
+    case HeartsEngine::Refusal::HeartsNotBroken:
+        return tr("Hearts are not broken yet, so you cannot lead one.");
+    case HeartsEngine::Refusal::MustFollow:
+        return tr("You must follow %1.").arg(suitName(m_engine.trick().front().second.suit));
+    case HeartsEngine::Refusal::None: // not asked of a legal card; fall to the last reason
+    case HeartsEngine::Refusal::NoPointsFirstTrick:
+        break;
     }
     return tr("No points on the first trick.");
 }

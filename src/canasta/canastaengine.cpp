@@ -350,12 +350,8 @@ void Engine::nextHand()
 {
     if (m_phase != Phase::HandOver)
         return;
-    // THIS is the next hand, so this is where the three numbers applyRules had
-    // to pin -- pack size, jokers and hand size -- finally take effect. They
-    // cannot change under cards already dealt, which is why applyRules carries
-    // them on as dealt; but only newGame() consumed m_pendingRules, so in
-    // practice they waited for a whole new GAME. The header promises the next
-    // hand, and promises it so that nobody has to abandon a game to correct a
+    // This is where the three numbers applyRules pins -- pack size, jokers and
+    // hand size -- take effect, so nobody has to abandon a game to correct a
     // house rule. m_rules differs from m_pendingRules in those three alone,
     // applyRules having already applied everything else at once, so the whole
     // assignment is the same edit and mirrors newGame().
@@ -388,17 +384,15 @@ Card readCard(QDataStream& in)
     in >> suit >> rank >> faceUp >> deck;
     // The same bounds cardcodec::readCard applies. Canasta keeps its own reader
     // because the format differs -- a wider rank field, so the two are not
-    // interchangeable without breaking every stored game -- but it validated
-    // NOTHING, on the one input SECURITY.md names as untrusted. A rank outside
-    // the pack is then consumed by every rank-keyed lookup in the engine and
-    // the AI.
+    // interchangeable without breaking every stored game. A rank outside the
+    // pack would be consumed by every rank-keyed lookup in the engine and the
+    // AI, and a save is untrusted input.
     if (suit < 0 || suit > 3 || rank < kJoker || rank > kKing || deck < 0 || deck > 7) {
         in.setStatus(QDataStream::ReadCorruptData);
-        // Returned rather than fallen through, which is what cardcodec does and
-        // what the comment above claimed this did. Setting the status alone
-        // still ran the cast on the value just rejected -- forcing an
-        // out-of-range number into the enum, and handing it to any caller that
-        // reads the Card before it reads the stream.
+        // Returned rather than fallen through (as cardcodec does): the cast
+        // must not run on the value just rejected, or an out-of-range number
+        // is forced into the enum and handed to any caller that reads the Card
+        // before it reads the stream.
         return Card {};
     }
     return Card { Suit(suit), int(rank), faceUp, int(deck) };
@@ -416,11 +410,11 @@ std::vector<Card> readCards(QDataStream& in)
     qint32 n = 0;
     in >> n;
     std::vector<Card> cards;
-    // A count from a corrupt file must not be trusted into an allocation; two
-    // packs plus jokers is 108, and nothing here can legitimately exceed that.
-    // Truncating at the ceiling and carrying on left the stream DESYNCHRONISED
-    // and the load then survived or failed by luck of the downstream count
-    // check, so an impossible count is corruption rather than a short read.
+    // A count from a corrupt file must not be trusted into an allocation.
+    // plausibleRules allows at most 8 decks and 64 jokers, 480 cards, so
+    // nothing legitimate exceeds the ceiling below. Truncating at the ceiling
+    // and carrying on left the stream DESYNCHRONISED, so an impossible count is
+    // corruption rather than a short read.
     if (n < 0 || n > 512) {
         in.setStatus(QDataStream::ReadCorruptData);
         return cards;
@@ -1457,10 +1451,6 @@ bool Engine::validateTake(const std::vector<Card>& layDown, std::vector<Meld>& g
     return true;
 }
 
-// The rules leave one shape of position unplayable: down to a single card with
-// no canasta, you may not go out, and discarding that card would be going out.
-// Nothing legal remains, and the turn cannot be finished. So the lay-down that
-// would get you there is what has to be refused.
 // The four black threes laid together, which is the one lay-down allowed to
 // empty a hand under goingOutNeedsADiscard. Asked of the GROUPS rather than of
 // the hand, because it is the shape of the move that earns the exception: all
@@ -1476,6 +1466,10 @@ static bool laysFourBlackThrees(const std::vector<Meld>& groups)
     return false;
 }
 
+// The rules leave one shape of position unplayable: down to a single card with
+// no canasta, you may not go out, and discarding that card would be going out.
+// Nothing legal remains, and the turn cannot be finished. So the lay-down that
+// would get you there is what has to be refused.
 bool Engine::keepsADiscard(int team, std::size_t handAfter, const std::vector<Meld>& groups,
                            QString& error) const
 {

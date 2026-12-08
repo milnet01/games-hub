@@ -33,6 +33,15 @@ inline int partnerOf(int seat) { return (seat + 2) % kSeats; }
 // Canasta — families keep the shape and move the numbers. Nothing in the engine
 // hard-codes a score, a threshold or a permission; it all comes from here, so a
 // second rule set is a different Rules value rather than a second engine.
+//
+// ADDING A FIELD means touching several hand-kept lists, and a missed one does
+// not fail -- it loses the rule on a save or a restart (GHUB-0120):
+//   - engine: rulesInForce (the sentence), and for a number writeRules and
+//     readRules, for a flag a new save tail (Engine::kTail, the pair written
+//     after the last one in Engine::save, and its readPair in Engine::load);
+//   - view (canastaview.cpp): the settings store and load, the House dialog
+//     widget and its Restore Defaults and read-back;
+//   - tests/selftest.cpp: the withFlag list, so the round trip covers it.
 struct Rules {
     // Written into the save as it stands, so it stays English and is
     // translated only where it is shown -- in the "canasta::Rules" context.
@@ -246,9 +255,10 @@ public:
     explicit Engine(Rules rules = Rules::classic());
 
     const Rules& rules() const { return m_rules; }
-    // Applied at the next newGame(), never mid-hand — changing the target score
-    // or an opening minimum partway through a hand would rewrite the position
-    // under the players.
+    // Held until the next newGame() or nextHand(), never applied mid-hand —
+    // changing the target score or an opening minimum partway through a hand
+    // would rewrite the position under the players. applyRules is the way to
+    // change the game in progress.
     void setRules(Rules r) { m_pendingRules = std::move(r); }
     const Rules& pendingRules() const { return m_pendingRules; }
     // Changes the rules of the game ALREADY IN PROGRESS, keeping the position
@@ -374,8 +384,10 @@ public:
     // at the top of a turn to decide whether a hand can continue at all once
     // the stock has gone — before there is a phase to check.
     bool canTakePileAtAll() const;
-    // The cards from the current seat's hand that would take the pile, or empty
-    // when it cannot be taken (or needs nothing but an existing meld).
+    // Finds the cards from the current seat's hand that take the pile and puts
+    // them in `out`. True with `out` empty means an existing meld alone takes
+    // it; false means it cannot be taken (and `out` is empty too), so read the
+    // return value, never the size of `out`.
     bool findPileTake(std::vector<Card>& out) const;
     bool canMeldCards(const std::vector<Card>& cards, int targetRank = -1) const;
     bool canDiscard(const Card& c) const;
@@ -384,7 +396,7 @@ public:
 
     const QString& lastError() const { return m_error; }
 
-    // Total cards in play. Every one of the 108 is somewhere; the self-test
+    // Total cards in play. Every card of the pack is somewhere; the self-test
     // leans on this to prove no action loses or duplicates a card.
     int cardsInPlay() const;
 

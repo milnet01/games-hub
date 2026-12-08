@@ -50,6 +50,10 @@ double perCardHeld(const std::vector<Card>& ourCards, const Rules& r)
 // the pack to come back or for a plan to change.
 constexpr int kEndgameStock = 8;
 
+// The pack size below which freezing, keeping a pair back as a key and fishing
+// are not worth it: a thin pack is not worth advertising a rank for.
+constexpr int kFreezeMinPile = 5;
+
 double discardRisk(const Team& theirs, int rank, int pileSize, bool frozen, const Rules& r)
 {
     const Meld* m = theirs.meldOfRank(rank);
@@ -155,7 +159,7 @@ double fishingWorth(int held, int packSize, int unseen)
         return 0.0;
     // Nothing to win. The same five cards a freeze asks for, and for the same
     // reason -- a thin pack is not worth advertising a rank for.
-    if (packSize < 5)
+    if (packSize < kFreezeMinPile)
         return 0.0;
     // And nobody left to take the bait. If every card of the rank is already
     // accounted for -- melded, in the pack, or in this hand -- then no seat is
@@ -358,6 +362,13 @@ int Ai::seen(const Engine& e, int rank) const
     return seenSoFar(e.hand(e.currentSeat()), e.pile(), e.team(0), e.team(1), rank);
 }
 
+int Ai::unseen(const Engine& e, int rank) const
+{
+    // Off the pack rather than a hardcoded eight (GHUB-0149): a save may carry
+    // one deck, and the difference went negative there.
+    return 4 * e.rules().decks - seen(e, rank);
+}
+
 bool Ai::worthHolding(const Engine& e, int rank, int naturals) const
 {
     // Hard as well as Expert (GHUB-0129). Without it Hard pruned its opening
@@ -379,15 +390,14 @@ bool Ai::worthHolding(const Engine& e, int rank, int naturals) const
         return false;
     // Bait only works if somebody can still throw one. A rank with every card
     // accounted for will never come, so those points belong on the table. How
-    // many that is comes off the pack: a save may carry one deck, and against a
-    // hardcoded eight this gate could never fire at all (GHUB-0149).
-    const int unseen = 4 * e.rules().decks - seen(e, rank);
-    if (unseen <= 0)
+    // many that is comes off the pack (see Ai::unseen, GHUB-0149).
+    const int unseenCount = unseen(e, rank);
+    if (unseenCount <= 0)
         return false;
     // Holding a rank keeps the pile takeable the moment one is thrown, and the
     // bigger the pile the more that is worth -- graded by how live the rank
     // still is rather than the flat four it was (GHUB-0129).
-    if (int(e.pile().size()) < packWorthHoldingFor(unseen))
+    if (int(e.pile().size()) < packWorthHoldingFor(unseenCount))
         return false;
     // Never hold so much that going out becomes impossible, and never hold a
     // rank the opponents have shown they are collecting.
@@ -665,7 +675,7 @@ std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) 
         // spends a wild card apiece for keys to the same lock. And only where
         // there is a pack worth holding a key to — the same five cards a freeze
         // asks for, since freezing it is the move this sets up.
-        if ((m_level == Level::Hard || m_level == Level::Expert) && int(e.pile().size()) >= 5) {
+        if ((m_level == Level::Hard || m_level == Level::Expert) && int(e.pile().size()) >= kFreezeMinPile) {
             std::vector<Card> wilds = wildsAvailable();
             std::reverse(wilds.begin(), wilds.end()); // dearest first
             int total = 0;
@@ -872,7 +882,7 @@ bool Ai::wantsToFreeze(const Engine& e, Card& wild) const
     const Team& theirs = e.team(1 - teamOf(seat));
     // Freezing is only worth 20 points of wild card when the pile is big enough
     // to be worth coming back for, and only if we hold the pair that takes it.
-    if (int(e.pile().size()) < 5)
+    if (int(e.pile().size()) < kFreezeMinPile)
         return false;
     // "Freeze only if you hold natural pairs so you can break the freeze
     // yourself" — and that is ANY pair, not a pair of whatever happens to be on
@@ -887,16 +897,6 @@ bool Ai::wantsToFreeze(const Engine& e, Card& wild) const
             holdsAKey = true;
     if (!holdsAKey)
         return false;
-    // Never freeze a pack this side is already positioned to claim: a freeze
-    // locks everyone out, us included, so it throws away the very thing it was
-    // meant to protect. packWorthStayingFor asks exactly that question and
-    // answers in points, nonzero meaning the pack is coming back to us as
-    // things stand.
-    //
-    // The other half of that advice — do not freeze a pack you could take on
-    // THIS turn — cannot arise and so is not coded. Ai::draw has already taken
-    // any pack it could take and wanted, and wantsPile wants every pack of
-    // three cards or more at these two levels, while a freeze needs five.
     // Never freeze a pack this side is already positioned to claim: a freeze
     // locks everyone out, us included, so it throws away the very thing it was
     // meant to protect. packWorthStayingFor asks exactly that question and
@@ -926,6 +926,8 @@ bool Ai::wantsToFreeze(const Engine& e, Card& wild) const
     if (!freezeIsWorthTheWild(h, mine, theirs, r))
         return false;
 
+    // A freeze spends one wild card, so it takes two to keep one back: a seat
+    // left with none has nothing to finish a canasta with.
     int spare = 0;
     for (const Card& c : h)
         if (isWild(c))
@@ -964,7 +966,7 @@ Card Ai::chooseDiscard(const Engine& e) const
         : 1.0;
 
     // A seat with no cards has nothing to throw, and front() on an empty hand
-    // is undefined rather than merely wrong. Engine::playAndDiscard never asks
+    // is undefined rather than merely wrong. Ai::playAndDiscard never asks
     // in that state; this is the guard that says so out loud (GHUB-0149).
     if (h.empty())
         return {};
@@ -1064,11 +1066,11 @@ Card Ai::chooseDiscard(const Engine& e) const
             // makes it the safest card there is — and the fewer that are
             // unseen, the less likely the pair that would punish the throw.
             //
-            // Off the pack rather than a hardcoded eight (GHUB-0149): a save
-            // may carry one deck, and the difference went negative there, which
-            // flipped packCountSafety's second term positive with no bound.
-            const int ofRank = 4 * r.decks;
-            safety += packCountSafety(ofRank - seen(e, c.rank), pileSize);
+            // Off the pack rather than a hardcoded eight (GHUB-0149): the
+            // difference went negative on a one-deck save, which flipped
+            // packCountSafety's second term positive with no bound.
+            const int unseenOfRank = unseen(e, c.rank);
+            safety += packCountSafety(unseenOfRank, pileSize);
 
             // Never break a pair while an unpaired card would do, and never
             // feed a rank this seat is holding as bait for the pile.
@@ -1083,7 +1085,7 @@ Card Ai::chooseDiscard(const Engine& e) const
             // Nothing thrown on a free turn can be taken by anybody, so there
             // is no follow-up to fish for either.
             if (!freeThrow && m_level == Level::Expert)
-                score += fishingWorth(countRank(h, c.rank), pileSize, ofRank - seen(e, c.rank));
+                score += fishingWorth(countRank(h, c.rank), pileSize, unseenOfRank);
             // A wild card thrown away is a canasta thrown away.
             if (isWild(c))
                 score -= 60.0;

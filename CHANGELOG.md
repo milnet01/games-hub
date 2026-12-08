@@ -144,6 +144,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Hearts: the status line says the same as the caption on the table** (GHUB-0368)
+  The line under the board now reads like the caption over the cards, for
+  example "Choose 3 cards to pass left — 2 chosen." and who led which suit,
+  where it used to word them a little differently.
+
 - **Ruin Runner Lanes gets harder as a run goes on** (GHUB-0259)
   Past the first few hundred metres, rows of obstacles come closer
   together and more of them fill two or three lanes, until about 1,500

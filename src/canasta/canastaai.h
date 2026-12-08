@@ -17,11 +17,6 @@ enum class Level { Easy, Medium, Hard, Expert };
 // produces can be checked against a hand-built position rather than one played
 // into existence.
 
-// A computer seat.
-//
-// Judgement rather than search: it scores the handful of moves in front of it
-// instead of looking ahead. A whole turn costs microseconds, so unlike the chess
-// engine this needs no work budget to keep the window responsive.
 double discardRisk(const Team& theirs, int rank, int pileSize, bool frozen, const Rules& r);
 
 // What ending the hand RIGHT NOW would take off the other side, over and above
@@ -145,9 +140,9 @@ bool closeFirstUnderAMinus(const Meld& a, const Meld& b);
 double blackThreeWorth(int packSize, double caution);
 
 // How many of a rank are already accounted for — melded by either side, lying
-// in the pack, or in this seat's own hand (GHUB-0106). Two packs, so eight of
-// every rank exist, and a rank with all eight visible is a throw nobody at the
-// table can use.
+// in the pack, or in this seat's own hand (GHUB-0106). Four of every rank exist
+// per deck in play (Rules::decks), and a rank with all of them visible is a
+// throw nobody at the table can use.
 //
 // A free function so the count can be checked on a hand-built table rather than
 // on one played into existence; Ai::seen is a one-line call to it against the
@@ -156,9 +151,11 @@ int seenSoFar(const std::vector<Card>& hand, const std::vector<Card>& pile, cons
               const Team& two, int rank);
 
 // What counting the pack is worth on a throw of one rank, as a safety figure —
-// bigger is safer (GHUB-0106). `unseen` is 8 less what seenSoFar found.
+// bigger is safer (GHUB-0106). `unseen` is 4 x Rules::decks less what
+// seenSoFar found (Ai::unseen) -- never a bare eight, which goes negative on a
+// one-deck save (GHUB-0149).
 //
-// There is no separate cliff for a rank with all eight seen, and that is
+// There is no separate cliff for a rank with every card seen, and that is
 // deliberate rather than an omission: unseen 0 is already the maximum of this
 // term, carrying the bonus in full with no penalty against it, so the cliff is
 // the top of the slope. Easy and Medium do not count the pack at all; Hard and
@@ -214,6 +211,11 @@ bool freezeCostsUsThePack(const std::vector<Card>& pile, const std::vector<Card>
 // pack has to be taken twice in between to unfreeze it.
 bool freezeBudgetLeft(int freezesThisHand);
 
+// A computer seat.
+//
+// Judgement rather than search: it scores the handful of moves in front of it
+// instead of looking ahead. A whole turn costs microseconds, so unlike the chess
+// engine this needs no work budget to keep the window responsive.
 class Ai
 {
 public:
@@ -255,12 +257,14 @@ private:
     // runTheHandDead asked of the position in front of this seat.
     bool killingTheHand(const Engine& e) const;
     // How many of a rank are already accounted for — melded by anyone, sitting
-    // in the pile, or in this seat's own hand. A rank with all eight visible is
-    // a discard nobody can use, which is the safest card in the game.
+    // in the pile, or in this seat's own hand. A rank with every card of it
+    // visible is a discard nobody can use, which is the safest card in the game.
     int seen(const Engine& e, int rank) const;
+    // How many of a rank are still hidden: 4 x Rules::decks less seen().
+    int unseen(const Engine& e, int rank) const;
     // Whether laying this rank down now is worth more than keeping it in hand
-    // to take the pile with. Expert only: the others lay down everything they
-    // legally can, which is the single biggest thing separating a good player
+    // to take the pile with. Hard and Expert only (GHUB-0129): the others lay down
+    // everything they legally can, which is the single biggest thing separating a good player
     // from a beginner.
     bool worthHolding(const Engine& e, int rank, int naturals) const;
     // Whether the frozen pile is worth more than laying this rank down. Every
