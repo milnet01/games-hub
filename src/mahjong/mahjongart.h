@@ -15,6 +15,9 @@ namespace mahjong {
 
 // The ink for each suit: blue circles, green bamboo, red diamonds. Each suit
 // also has its own SHAPE, so colour is never the only thing telling them apart.
+// The inks are shared beyond the suits, so recolouring one recolours these too:
+// blue is also the white dragon's frame and the seasons, green the green
+// dragon's tree and the flowers, red the red dragon's flame and the wind arrows.
 inline constexpr QColor kCircleInk { 0x1d, 0x4f, 0xb0 };
 inline constexpr QColor kBambooInk { 0x1a, 0x7a, 0x38 };
 inline constexpr QColor kDiamondInk { 0xc0, 0x22, 0x22 };

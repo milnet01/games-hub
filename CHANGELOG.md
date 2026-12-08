@@ -144,6 +144,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Mahjong: claim buttons are sized for the text they show** (GHUB-0370)
+  Each button is now measured in the same size of type it is drawn in, so
+  a button is a touch wider than before and a long label keeps its room.
+
 - **Hearts: the status line says the same as the caption on the table** (GHUB-0368)
   The line under the board now reads like the caption over the cards, for
   example "Choose 3 cards to pass left — 2 chosen." and who led which suit,

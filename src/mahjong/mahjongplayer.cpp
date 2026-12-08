@@ -107,19 +107,22 @@ Plan planFor(const SeatTiles& s)
 {
     std::array<int, 8> bySuit {};
     int honours = 0;
-    std::vector<Face> all = s.concealed;
+    // The tiles to count by suit and honour. A laid set counts as three
+    // copies of its first tile, a chow included, so this is right for suit
+    // and honour counts only, never for ranks.
+    std::vector<Face> counted = s.concealed;
     bool chowLaid = false;
     int pairs = 0;
     for (const Meld& m : s.melds) {
-        all.push_back(m.tile);
-        all.push_back(m.tile);
-        all.push_back(m.tile);
+        counted.push_back(m.tile);
+        counted.push_back(m.tile);
+        counted.push_back(m.tile);
         if (m.kind == SetKind::Chow)
             chowLaid = true;
         else
             ++pairs;
     }
-    for (Face t : all) {
+    for (Face t : counted) {
         if (isHonour(t))
             ++honours;
         else if (numbered(t))
@@ -143,13 +146,6 @@ Plan planFor(const SeatTiles& s)
             ++pairs;
     p.pungs = !chowLaid && pairs >= 4;
     return p;
-}
-
-bool valueHonour(Face t, int seatWind, int prevailing)
-{
-    if (suitOf(t) == Suit::Dragon)
-        return true;
-    return suitOf(t) == Suit::Wind && (rankOf(t) == seatWind || rankOf(t) == prevailing);
 }
 
 bool offPlan(const Plan& plan, Face t)
@@ -183,7 +179,7 @@ bool allSimple(const SeatTiles& s)
 bool holdsValuePung(const SeatTiles& s, int seatWind, int prevailing)
 {
     return std::any_of(s.melds.begin(), s.melds.end(), [&](const Meld& m) {
-        return m.kind != SetKind::Chow && !m.concealed && valueHonour(m.tile, seatWind, prevailing);
+        return m.kind != SetKind::Chow && !m.concealed && isValueHonour(m.tile, seatWind, prevailing);
     });
 }
 
@@ -193,7 +189,7 @@ double keepValue(const std::vector<Face>& tiles, Face t, const Plan& plan, int s
 {
     const int n = int(std::count(tiles.begin(), tiles.end(), t));
     if (isHonour(t)) {
-        if (valueHonour(t, seatWind, prevailing))
+        if (isValueHonour(t, seatWind, prevailing))
             return n >= 2 ? 6.0 : 1.5;
         return n >= 2 ? 3.0 : (plan.oneSuit ? 0.5 : 0.0);
     }
@@ -336,7 +332,7 @@ Move chooseMove(const Hand& hand, int seat)
     // when the hand and the claim hold no one, nine or honour.
     const bool yakuHeld = holdsValuePung(s, wind, prevailing);
     const bool simplesOpen = needsYaku && simple(t) && allSimple(s);
-    const bool wanted = valueHonour(t, wind, prevailing) || plan.pungs
+    const bool wanted = isValueHonour(t, wind, prevailing) || plan.pungs
         || (plan.oneSuit && (isHonour(t) || suitOf(t) == plan.suit)) || simplesOpen || (needsYaku && yakuHeld);
     for (Action set : { Action::Kong, Action::Pung }) {
         const Move* claim = find(legal, set);
@@ -346,7 +342,7 @@ Move chooseMove(const Hand& hand, int seat)
         // A kong draws its replacement; a pung must throw a tile.
         const int after = set == Action::Kong ? tilesFromReady(rest, melds + 1, !plan.pungs)
                                               : bestDiscard(rest, melds + 1, plan, wind, prevailing).second;
-        if (valueHonour(t, wind, prevailing) || (wanted && after < now))
+        if (isValueHonour(t, wind, prevailing) || (wanted && after < now))
             return *claim;
     }
     // A chow gives up the concealed hand's fan, so only a seat building one

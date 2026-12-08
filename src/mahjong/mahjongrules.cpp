@@ -30,6 +30,12 @@ bool isGreen(Face t)
     return r == 2 || r == 3 || r == 4 || r == 6 || r == 8;
 }
 
+bool isValueHonour(Face tile, int seatWind, int prevailingWind)
+{
+    const Suit s = suitOf(tile);
+    return s == Suit::Dragon || (s == Suit::Wind && (rankOf(tile) == seatWind || rankOf(tile) == prevailingWind));
+}
+
 bool isNumbered(Face f)
 {
     const Suit s = suitOf(f);
@@ -294,9 +300,7 @@ HandScore HongKongRules::score(const WinContext& win) const
 
     // A pair "scores nothing" when it is not a dragon, your wind or the
     // prevailing wind.
-    const bool pairScores = pairSuit == Suit::Dragon
-        || (pairSuit == Suit::Wind
-            && (rankOf(win.pair) == win.seatWind || rankOf(win.pair) == win.prevailingWind));
+    const bool pairScores = isValueHonour(win.pair, win.seatWind, win.prevailingWind);
     if (chows == 4 && !pairScores)
         add(Fan::AllChows);
 
@@ -430,8 +434,12 @@ int tileCount(const Counts& c)
     return n;
 }
 
-// Whether the tiles in `c` make `needed` sets and a pair.
-bool setsComplete(Counts c, int needed)
+// Tries each pair in `c` in turn and splits the rest into `needed` sets. For
+// each pair that leaves at least one reading, calls fn(pair, readings) with `c`
+// restored; fn returns false to stop. The one loop behind setsComplete,
+// bestWin's set shapes and pungInEveryReading.
+template <class Fn>
+void forEachPairReading(Counts& c, int needed, Fn&& fn)
 {
     for (Face pair = 1; pair < kFlowerFirst; ++pair) {
         if (c[pair] < 2)
@@ -441,10 +449,20 @@ bool setsComplete(Counts c, int needed)
         std::vector<Meld> sets;
         decompose(c, sets, needed, readings);
         c[pair] += 2;
-        if (!readings.empty())
-            return true;
+        if (!readings.empty() && !fn(pair, readings))
+            return;
     }
-    return false;
+}
+
+// Whether the tiles in `c` make `needed` sets and a pair.
+bool setsComplete(Counts c, int needed)
+{
+    bool complete = false;
+    forEachPairReading(c, needed, [&complete](Face, const std::vector<std::vector<Meld>>&) {
+        complete = true;
+        return false;
+    });
+    return complete;
 }
 
 bool isSevenPairs(const Counts& c)
@@ -478,7 +496,8 @@ bool fitsHonoursAndKnitted(const Counts& c, const KnitPerm& perm)
 }
 
 // Whether `c`, with `melds` sets laid down beside it, is a winning hand of any
-// shape `rules` allows -- the scoring and the minimum aside.
+// shape `rules` allows -- the scoring and the minimum aside. bestWin below
+// lists the same shapes in the same order; a shape added here needs adding there.
 bool complete(const RuleSet& rules, const Counts& c, int melds)
 {
     const int needed = 4 - melds;
@@ -568,14 +587,7 @@ std::optional<std::pair<WinContext, HandScore>> bestWin(const RuleSet& rules,
     };
 
     if (rules.shapeAllowed(Shape::Sets)) {
-        for (Face pair = 1; pair < kFlowerFirst; ++pair) {
-            if (c[pair] < 2)
-                continue;
-            c[pair] -= 2;
-            std::vector<std::vector<Meld>> found;
-            std::vector<Meld> sets;
-            decompose(c, sets, needed, found);
-            c[pair] += 2;
+        forEachPairReading(c, needed, [&](Face pair, const std::vector<std::vector<Meld>>& found) {
             for (const std::vector<Meld>& reading : found) {
                 WinContext ctx = how;
                 ctx.shape = Shape::Sets;
@@ -584,7 +596,8 @@ std::optional<std::pair<WinContext, HandScore>> bestWin(const RuleSet& rules,
                 ctx.sets.insert(ctx.sets.end(), reading.begin(), reading.end());
                 place(ctx);
             }
-        }
+            return true;
+        });
     }
     if (melds.empty() && rules.shapeAllowed(Shape::SevenPairs) && isSevenPairs(c)) {
         WinContext ctx = how;
@@ -608,14 +621,7 @@ std::optional<std::pair<WinContext, HandScore>> bestWin(const RuleSet& rules,
             Counts rest = c;
             for (Face t : knit)
                 --rest[t];
-            for (Face pair = 1; pair < kFlowerFirst; ++pair) {
-                if (rest[pair] < 2)
-                    continue;
-                rest[pair] -= 2;
-                std::vector<std::vector<Meld>> found;
-                std::vector<Meld> sets;
-                decompose(rest, sets, needed - 3, found);
-                rest[pair] += 2;
+            forEachPairReading(rest, needed - 3, [&](Face pair, const std::vector<std::vector<Meld>>& found) {
                 for (const std::vector<Meld>& reading : found) {
                     WinContext ctx = how;
                     ctx.shape = Shape::KnittedStraight;
@@ -627,7 +633,8 @@ std::optional<std::pair<WinContext, HandScore>> bestWin(const RuleSet& rules,
                     if (std::find(knit.begin(), knit.end(), how.winningTile) != knit.end())
                         readings.push_back(ctx); // the winning tile in the knitted run
                 }
-            }
+                return true;
+            });
         }
         if (melds.empty() && rules.shapeAllowed(Shape::HonoursAndKnitted) && fitsHonoursAndKnitted(c, perm)) {
             WinContext ctx = how;
@@ -706,21 +713,20 @@ bool pungInEveryReading(const std::vector<Face>& concealed, int needed, Face til
         if (t > 0 && t < kFlowerFirst)
             ++c[t];
     bool any = false;
-    for (Face pair = 1; pair < kFlowerFirst; ++pair) {
-        if (c[pair] < 2)
-            continue;
-        c[pair] -= 2;
-        std::vector<std::vector<Meld>> found;
-        std::vector<Meld> sets;
-        decompose(c, sets, needed, found);
-        c[pair] += 2;
-        for (const std::vector<Meld>& reading : found) {
-            any = true;
-            const Meld pung { SetKind::Pung, tile, true };
+    bool pungInAll = true;
+    forEachPairReading(c, needed, [&](Face, const std::vector<std::vector<Meld>>& found) {
+        any = true;
+        const Meld pung { SetKind::Pung, tile, true };
+        for (const std::vector<Meld>& reading : found)
             if (std::find(reading.begin(), reading.end(), pung) == reading.end())
+            {
+                pungInAll = false;
                 return false;
-        }
-    }
+            }
+        return true;
+    });
+    if (!pungInAll)
+        return false;
     return any;
 }
 

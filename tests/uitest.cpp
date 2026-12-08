@@ -3808,6 +3808,18 @@ void mahjongTableKeepsItsCorner()
         check(count >= 3 && inside,
               "mahjong table: at the smallest window every claim button clears your plate, your hand, the "
               "edge and each other");
+        // The label is measured in the font it is drawn in (GHUB-0370, mahjong-33).
+        bool labelFits = true;
+        const QStringList labels = view.buttonLabels();
+        for (int i = 0; i < count; ++i) {
+            const QRectF r = view.buttonRect(i);
+            QFont f = view.font();
+            f.setBold(true);
+            f.setPixelSize(std::max(13, int(r.height() * 0.44)));
+            const QString text = QStringLiteral("%1  %2").arg(i + 1).arg(labels.value(i));
+            labelFits = labelFits && QFontMetricsF(f).horizontalAdvance(text) <= r.width() - 0.4 * r.height();
+        }
+        check(labelFits, "mahjong table: every claim button is wide enough for its label in the drawn font");
         view.deactivate();
     }
 

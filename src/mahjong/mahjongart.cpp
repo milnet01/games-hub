@@ -248,14 +248,14 @@ void paintSeason(QPainter& p, const QRectF& r, int rank)
 
 } // namespace
 
-void paintTileFace(QPainter& p, const QRectF& r, Face face, bool legible, const QFont& base)
+void paintTileFace(QPainter& p, const QRectF& face, Face tile, bool legible, const QFont& base)
 {
-    const double w = r.width();
+    const double w = face.width();
     const double radius = w * 0.10;
     // The art, inside a margin.
-    const QRectF art = r.adjusted(w * 0.09, w * 0.09, -w * 0.09, -w * 0.09);
-    const Suit suit = mahjong::suitOf(face);
-    const int rank = mahjong::rankOf(face);
+    const QRectF art = face.adjusted(w * 0.09, w * 0.09, -w * 0.09, -w * 0.09);
+    const Suit suit = mahjong::suitOf(tile);
+    const int rank = mahjong::rankOf(tile);
     const auto numeral = [&](const QColor& ink) {
         QFont f = base;
         f.setBold(true);
@@ -323,7 +323,7 @@ void paintTileFace(QPainter& p, const QRectF& r, Face face, bool legible, const 
         const QColor band = suit == Suit::Flower ? QColor(0xe0, 0x4a, 0x8c) : QColor(0xd8, 0xa0, 0x20);
         p.setBrush(Qt::NoBrush);
         p.setPen(QPen(band, std::max(1.5, w * 0.035)));
-        p.drawRoundedRect(r.adjusted(w * 0.05, w * 0.05, -w * 0.05, -w * 0.05), radius * 0.7,
+        p.drawRoundedRect(face.adjusted(w * 0.05, w * 0.05, -w * 0.05, -w * 0.05), radius * 0.7,
                           radius * 0.7);
         numeral(band.darker(130));
         const QRectF field = art.adjusted(0, art.height() * 0.12, 0, 0);

@@ -148,11 +148,7 @@ Facts factsOf(const WinContext& win)
     f.numberedSuits = int(std::count(suits.begin(), suits.end(), true));
     if (win.tiles.empty()) // only a test's bare context; no "all" holds of nothing
         f.allHonours = f.allTerminals = f.allTerminalsAndHonours = f.allGreen = false;
-    const Suit pairSuit = suitOf(win.pair);
-    f.pairScores = win.pair != 0
-        && (pairSuit == Suit::Dragon
-            || (pairSuit == Suit::Wind
-                && (rankOf(win.pair) == win.seatWind || rankOf(win.pair) == win.prevailingWind)));
+    f.pairScores = win.pair != 0 && isValueHonour(win.pair, win.seatWind, win.prevailingWind);
     return f;
 }
 
@@ -279,7 +275,7 @@ int doraIn(const std::vector<Face>& tiles, const std::vector<Face>& indicators)
 }
 
 // GHUB-0244 § 4.8 step 6.
-int minipoints(const WinContext& win, bool pinfu)
+int minipoints(const WinContext& win, const Facts& f, bool pinfu)
 {
     if (win.shape == Shape::SevenDifferentPairs)
         return 25;
@@ -298,9 +294,7 @@ int minipoints(const WinContext& win, bool pinfu)
             pung *= 4;
         fu += pung;
     }
-    const Suit pairSuit = suitOf(win.pair);
-    if (pairSuit == Suit::Dragon
-        || (pairSuit == Suit::Wind && (rankOf(win.pair) == win.seatWind || rankOf(win.pair) == win.prevailingWind)))
+    if (f.pairScores)
         fu += 2;
     // An edge, closed or pair wait in this reading.
     if (win.winningIn == -1) {
@@ -403,7 +397,7 @@ HandScore countYaku(const WinContext& win, const Facts& f)
     if (ura > 0)
         s.items.push_back({ Fan::UraDora, ura });
     s.total = han + dora + ura;
-    s.fu = minipoints(win, pinfu);
+    s.fu = minipoints(win, f, pinfu);
     s.points = RiichiRules::basicPoints(s.total, s.fu);
     s.tier = RiichiRules::tierFor(s.total, s.fu);
     s.limit = s.tier != Limit::None;
@@ -524,7 +518,7 @@ HandScore RiichiRules::score(const WinContext& win) const
         man.items.push_back({ Fan::BlessingOfMan, han });
         man.total = han;
         man.qualifying = han;
-        man.fu = minipoints(win, false);
+        man.fu = minipoints(win, f, false);
         man.points = basicPoints(han, man.fu);
         man.tier = tierFor(han, man.fu);
         man.limit = true;

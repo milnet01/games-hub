@@ -333,10 +333,15 @@ std::vector<Face> waitingTiles(const RuleSet& rules, const std::vector<Face>& co
 // pung of `tile` -- false when there is no such reading.
 bool pungInEveryReading(const std::vector<Face>& concealed, int needed, Face tile);
 
-// Whether `tile` is a dragon, wind, or a one or nine of a numbered suit.
+// A dragon or a wind.
 bool isHonour(Face tile);
+// A one or nine of a numbered suit.
 bool isTerminal(Face tile);
+// A tile of circles, bamboo or characters.
 bool isNumbered(Face tile);
+// A dragon, or a wind that is `seatWind` or `prevailingWind` (rank 1 to 4):
+// the honour tiles whose pair or pung scores.
+bool isValueHonour(Face tile, int seatWind, int prevailingWind);
 // The green dragon, and the 2, 3, 4, 6 and 8 of bamboo: All green's tiles.
 bool isGreen(Face tile);
 

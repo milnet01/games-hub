@@ -182,6 +182,11 @@ private:
     // top when `rows` is asked for alone.
     std::vector<QRectF> layOutButtons(int* rows) const;
     double buttonHeight() const;
+    // The font a button's label is measured and drawn in, and its words.
+    QFont buttonFont(double height) const;
+    static QString buttonText(int index, const QString& label);
+    // A name plate's height: the same for every seat, so the rows line up.
+    double plateHeight() const;
     // Your sets and bonus tiles, measured in tile widths.
     double setsSpan(const mahjong::SeatTiles& s) const;
     // How narrow a set or discard may be drawn: the floor under large play.

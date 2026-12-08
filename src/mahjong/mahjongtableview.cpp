@@ -35,6 +35,12 @@ namespace {
 constexpr quint32 kBlobVersion = 1;
 constexpr double kTileAspect = 1.3;
 constexpr double kMargin = 10.0;
+// The smallest line height of a result panel, in pixels: larger under the
+// legibility switch. Both panel layouts size their lines from it.
+double panelLeastLine(bool legible)
+{
+    return legible ? 22.0 : 14.0;
+}
 // How far the tile picked out of your hand stands up, as a share of its
 // height: clear of its neighbours, short of the buttons above.
 constexpr double kPickedRise = 0.1;
@@ -1412,7 +1418,7 @@ QRectF MahjongTableView::seatArea(int seat) const
     // A second row of buttons takes its height from the centre, not from you.
     const double bottomTop = baseRowTop() - std::max(0, rows - 1) * (buttonHeight() + 6.0);
     const double side = std::max(150.0, room.width() * 0.17);
-    const double plate = std::max(34.0, room.height() * 0.055);
+    const double plate = plateHeight();
     const double topHeight = std::max(plate, sw * kTileAspect) + sw * kTileAspect + 14.0;
     switch (seat) {
     case 0: return { kMargin, bottomTop, room.width() - 2 * kMargin, room.bottom() - kMargin - bottomTop };
@@ -1478,12 +1484,30 @@ QRectF MahjongTableView::plateRect() const
 {
     const QRectF room = roomRect();
     return { kMargin, baseRowTop(), std::min(230.0, (room.width() - 2 * kMargin) * 0.22),
-             std::max(34.0, room.height() * 0.055) };
+             plateHeight() };
 }
 
 double MahjongTableView::buttonHeight() const
 {
     return std::max(24.0, smallTileWidth() * kTileAspect - 2.0);
+}
+
+QFont MahjongTableView::buttonFont(double height) const
+{
+    QFont f = font();
+    f.setBold(true);
+    f.setPixelSize(std::max(13, int(height * (Legibility::instance().enabled() ? 0.5 : 0.44))));
+    return f;
+}
+
+QString MahjongTableView::buttonText(int index, const QString& label)
+{
+    return QStringLiteral("%1  %2").arg(index + 1).arg(label);
+}
+
+double MahjongTableView::plateHeight() const
+{
+    return std::max(34.0, roomRect().height() * 0.055);
 }
 
 double MahjongTableView::setsSpan(const mahjong::SeatTiles& s) const
@@ -1509,10 +1533,7 @@ std::vector<QRectF> MahjongTableView::layOutButtons(int* rows) const
     std::vector<QRectF> out(all.size());
     const QRectF room = roomRect();
     const double h = buttonHeight();
-    QFont f = font();
-    f.setBold(true);
-    f.setPixelSize(std::max(13, int((h + 6.0) * (Legibility::instance().enabled() ? 0.46 : 0.4))));
-    const QFontMetricsF fm(f);
+    const QFontMetricsF fm(buttonFont(h));
     const double right = room.width() - kMargin;
     const double plateRight = plateRect().right() + 10.0;
     double left = plateRight;
@@ -1527,7 +1548,7 @@ std::vector<QRectF> MahjongTableView::layOutButtons(int* rows) const
     double top = baseRowTop() + 2.0;
     int count = all.empty() ? 0 : 1;
     for (int i = int(all.size()) - 1; i >= 0; --i) {
-        const QString text = QStringLiteral("%1  %2").arg(i + 1).arg(all[std::size_t(i)].label);
+        const QString text = buttonText(i, all[std::size_t(i)].label);
         const double w = std::min(fm.horizontalAdvance(text) + (h + 6.0) * 0.8, right - left);
         if (x - w < left - 0.5 && x < right) {
             x = right;
@@ -1780,9 +1801,8 @@ void MahjongTableView::paintSeat(QPainter& p, int seat) const
     if (h == nullptr || seat < 0 || seat >= mahjong::kSeats)
         return;
     const QRectF area = seatArea(seat);
-    const QRectF room = roomRect();
     const double sw = smallTileWidth();
-    const double plateH = std::max(34.0, room.height() * 0.055);
+    const double plateH = plateHeight();
     const int wind = h->seatWind(seat);
     const QString title = seat == h->dealer() ? tr("%1 — %2, dealer").arg(seatName(seat), windName(wind))
                                               : tr("%1 — %2").arg(seatName(seat), windName(wind));
@@ -2039,12 +2059,9 @@ void MahjongTableView::paintButtons(QPainter& p) const
         p.setPen(QPen(Theme::kGold, legible ? 3.0 : 2.0));
         p.setBrush(QColor(0x2a, 0x1e, 0x08));
         p.drawRoundedRect(r, 8, 8);
-        QFont f = font();
-        f.setBold(true);
-        f.setPixelSize(std::max(13, int(r.height() * (legible ? 0.5 : 0.44))));
-        p.setFont(f);
+        p.setFont(buttonFont(r.height()));
         p.setPen(kInk);
-        p.drawText(r, Qt::AlignCenter, QStringLiteral("%1  %2").arg(i + 1).arg(all[std::size_t(i)].label));
+        p.drawText(r, Qt::AlignCenter, buttonText(i, all[std::size_t(i)].label));
         p.restore();
     }
 }
@@ -2088,7 +2105,7 @@ void MahjongTableView::paintPanelLines(QPainter& p, const std::vector<PanelLine>
     // run past the panel's foot; either way every line is sized to fit its
     // column's width rather than run into the next.
     const bool legible = Legibility::instance().enabled();
-    const double least = legible ? 22.0 : 14.0;
+    const double least = panelLeastLine(legible);
     const int count = int(lines.size());
     const auto layout = [&](int columns, double* lineH) {
         *lineH = std::clamp(area.height() / std::max(4, (count + columns - 1) / columns), least, 40.0);
@@ -2153,7 +2170,7 @@ void MahjongTableView::paintEndOfHand(QPainter& p) const
     // several hands and their many lines cannot both fit, the lines win: they
     // are the result, and hands that small could not be read anyway.
     std::vector<int> seats = shownSeats();
-    const double least = Legibility::instance().enabled() ? 22.0 : 14.0;
+    const double least = panelLeastLine(Legibility::instance().enabled());
     const double linesNeed = double(lines.size()) * least;
     if (seats.size() > 1
         && inner.height() - linesNeed < double(seats.size()) * (minimumFaceWidth() * kTileAspect + 6.0))

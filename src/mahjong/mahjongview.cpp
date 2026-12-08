@@ -248,10 +248,6 @@ void MahjongView::setDimHeld(bool dim)
 
 void MahjongView::pressAt(int slot)
 {
-    if (m_won) {
-        newGame();
-        return;
-    }
     if (!m_board.present(slot))
         return;
     m_hint.reset();
@@ -466,9 +462,9 @@ double MahjongView::tileWidth() const
     const double columns = mahjong::layoutWidth() / 2.0;
     const double rows = mahjong::layoutHeight() / 2.0;
     // The heap's span in tile widths: the columns, plus a depth step per
-    // layer and the side of the bottom tile. A depth step is 0.11 of a width.
-    const double across = columns + 0.11 * (mahjong::layoutLayers() + 1);
-    const double down = rows * kTileAspect + 0.11 * (mahjong::layoutLayers() + 1);
+    // layer and the side of the bottom tile. A depth step is kDepthRatio of a width.
+    const double across = columns + kDepthRatio * (mahjong::layoutLayers() + 1);
+    const double down = rows * kTileAspect + kDepthRatio * (mahjong::layoutLayers() + 1);
     const double w = std::min((width() - 2 * kMargin) / across,
                               (room - sentenceHeight(room) - 2 * kMargin) / down);
     return std::max(8.0, w);

@@ -72,7 +72,11 @@ private:
     void showHint();
     void shuffle();
     // The one place a press on a tile is handled, for the click and the keys.
+    // Both callers start a new game first once the game is won, so this
+    // never sees a won board.
     void pressAt(int slot);
+    // Removes a matched pair. animate false (the shot path) also skips the
+    // take and win sounds, not only the fade.
     void take(int a, int b, bool animate = true);
     void refresh();
     void step();
@@ -84,7 +88,10 @@ private:
     QString boardSentence() const;
     QString noPairSentence() const;
     double tileWidth() const;
-    double depth() const { return tileWidth() * 0.11; }
+    // One depth step of the heap, as a fraction of a tile width; tileWidth()
+    // sizes the heap with the same ratio.
+    static constexpr double kDepthRatio = 0.11;
+    double depth() const { return tileWidth() * kDepthRatio; }
     QPointF origin() const;
     QRectF sentenceRect() const;
     int slotAt(QPointF pos) const;
