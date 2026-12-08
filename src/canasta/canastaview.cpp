@@ -39,10 +39,10 @@ namespace ca = canasta;
 
 namespace {
 
-// The save format (GHUB-0283). Since version 12 the blob says how much it
-// carries: after the version, the engine's tail count and the view's own field
-// count, so either can grow without moving the other. Version 12 is the last
-// version number this format needs.
+// The save format (GHUB-0283). The blob says how much it carries: after the
+// version (kCountedVersion), the engine's tail count and the view's own field
+// count, so either can grow without moving the other and the version never
+// needs to change for that. Older versions are read by legacyLayout.
 //
 // The view's fields after the four every save has (level, rule set, target,
 // sort): 1 is the seats' freeze budget (GHUB-0149), 2 the keyboard cursor
@@ -55,11 +55,10 @@ struct SaveLayout {
     int viewFields = 0;
 };
 
-// Versions 1 to 11 carried no counts: the version WAS the layout, derived from
-// the engine's tail count at the time, so growing that count would have
-// misread every one of them. Their meaning is frozen here as literals.
-// Up to 9 the version was the engine tail count plus one and the view had no
-// fields; 10 added the budget and 11 the cursor, both over 8 engine tails.
+// Versions 1 to 11 carry no counts: the version IS the layout, so it is frozen
+// here as literals rather than derived from the engine's current tail count.
+// Up to 9 it is the engine tail count plus one with no view fields; 10 and 11
+// add the freeze budget and the cursor, both over 8 engine tails.
 constexpr bool legacyLayout(quint32 version, SaveLayout& layout)
 {
     if (version < 1 || version > 11)
@@ -74,11 +73,13 @@ constexpr bool legacyLayout(quint32 version, SaveLayout& layout)
 static_assert(ca::Engine::kTail >= 8);
 
 constexpr double kTick = 1.0 / 60.0;
-// Long enough to follow, short enough that three computer seats do not become
-// a wait. Each half-turn gets one of these.
-// Long enough to follow what the other three are doing. It was 0.42, which is
-// fine if you can read a card at a glance and far too fast if you cannot.
+// How long each computer half-turn takes, in seconds: long enough to follow
+// what the other three are doing for a player who cannot read a card at a
+// glance, short enough that three computer seats do not become a wait.
 constexpr double kAiPause = 0.95;
+
+// The strongest computer level as a number, for clamping a stored one.
+constexpr int kHighestLevel = int(ca::Level::Expert);
 constexpr double kFlourish = 1.3;
 // Melded cards are drawn smaller than the ones in your hand: six melds a side
 // plus the red threes leave no room for full-size stacks. At every table size
@@ -222,8 +223,11 @@ QString ruleSetName(const ca::Rules& rules)
 }
 
 // The targets the toolbar offers, and so the only ones a setting or a save
-// may hold (GHUB-0300).
+// may hold (GHUB-0300). The Help text (rulesText) names them in prose, so a
+// change here is a change there too.
 constexpr std::array<int, 4> kTargets { 1000, 2000, 3000, 5000 };
+// What a fresh profile plays to, as Rules::classic() does.
+constexpr int kDefaultTarget = 5000;
 
 bool isTarget(int t)
 {
@@ -232,10 +236,10 @@ bool isTarget(int t)
 
 int loadTarget()
 {
-    const int t = QSettings().value(QStringLiteral("canasta/target"), 5000).toInt();
+    const int t = QSettings().value(QStringLiteral("canasta/target"), kDefaultTarget).toInt();
     // Anything else in the file is somebody's hand edit; fall back rather than
     // deal a game that can never end.
-    return isTarget(t) ? t : 5000;
+    return isTarget(t) ? t : kDefaultTarget;
 }
 
 // --- house rules, saved between sessions -----------------------------------
@@ -267,6 +271,9 @@ void storeHouse(const ca::Rules& r)
     put("wildsFewer", r.wildsFewerThanNaturals ? 1 : 0); // untranslated: settings key
     put("frozenUntilOpen", r.pileFrozenUntilOpened ? 1 : 0); // untranslated: settings key
     put("canastaToScore", r.canastaNeededToScore ? 1 : 0); // untranslated: settings key
+    // The key keeps the name "closedCanasta" from when this rule was first
+    // written the wrong way round: renaming it would silently untick it for
+    // anyone who has already set it. loadHouse reads the same key.
     put("closedCanasta", r.canastaMakesRankSafe ? 1 : 0); // untranslated: settings key
     put("noMeldFirstRound", r.noMeldingFirstRound ? 1 : 0); // untranslated: settings key
     put("pileOpens", r.pileMeldCountsToOpen ? 1 : 0); // untranslated: settings key
@@ -320,26 +327,24 @@ ca::Rules loadHouse()
     // has already set it.
     r.canastaNeededToScore = get("canastaToScore", 1) != 0; // untranslated: settings key
     r.canastaMakesRankSafe = get("closedCanasta", 0) != 0; // untranslated: settings key
-    // On by default in the House set, unlike every other house flag: it is the
-    // owner's family rule rather than a variation offered. Only reaches a
-    // profile that has never saved house rules — a stored 0 is a choice and
-    // stays a 0.
+    // On by default in the House set: the owner's family rule rather than a
+    // variation offered. The default only reaches a profile that has never
+    // saved house rules — a stored 0 is a choice and stays a 0.
     r.noMeldingFirstRound = get("noMeldFirstRound", 1) != 0; // untranslated: settings key
-    // On by default in the House set, for the same reason as the two above: it
-    // is how the owner's family ends a hand rather than a variation offered.
+    // On by default in the House set, for the same reason: it is how the
+    // owner's family ends a hand rather than a variation offered.
     r.goingOutNeedsADiscard = get("discardOut", 1) != 0; // untranslated: settings key
     // On here too: the owner's family wins by REACHING the target rather than
     // by being ahead when somebody does, so a hand carrying both sides past it
     // is a draw. Classic hands it to the higher score.
     r.bothReachingTargetIsADraw = get("drawOnBoth", 1) != 0; // untranslated: settings key
     r.pileMeldCountsToOpen = get("pileOpens", 1) != 0; // untranslated: settings key
-    // The one house default that deliberately differs from classic: a hand the
+    // On by default in the House set, where classic has it off: a hand the
     // stock kills is void here unless it is turned off, because scoring a hand
     // nobody could finish rewards the side that sat on a frozen pile.
     r.deadHandIfNobodyGoesOut = get("deadHand", 1) != 0; // untranslated: settings key
-    // Both on by default here for the same reason as the minus: they are how
-    // the owner's family lays the table, and House is the set that exists to
-    // match them. Classic keeps both off.
+    // Both on by default here: they are how the owner's family lays the table,
+    // and House is the set that exists to match them. Classic keeps both off.
     r.freezeCardMakesATee = get("teeFreeze", 1) != 0; // untranslated: settings key
     r.canastasStackOnRedThrees = get("stackCanastas", 1) != 0; // untranslated: settings key
     return r;
@@ -523,9 +528,6 @@ bool editHouseRules(QWidget* parent, ca::Rules& rules)
                                         "CanastaView", "A side with no canasta is caught a minus: "
                                                        "its own melds count against it"),
                                     rules.canastaNeededToScore);
-    // Key still reads "closedCanasta" from when this rule was first written the
-    // wrong way round: renaming it would silently untick it for anyone who has
-    // already set it, and the setting itself is the same one.
     auto* closedCanasta = tick(QCoreApplication::translate(
                                    "CanastaView", "A canasta makes its rank a safe discard"),
                                rules.canastaMakesRankSafe);
@@ -677,7 +679,8 @@ CanastaView::CanastaView(QWidget* parent)
     connect(m_timer, &QTimer::timeout, this, &CanastaView::tick);
 
     m_level = ca::Level(std::clamp(
-        QSettings().value(QStringLiteral("canasta/level"), int(ca::Level::Medium)).toInt(), 0, 3));
+        QSettings().value(QStringLiteral("canasta/level"), int(ca::Level::Medium)).toInt(),
+        0, kHighestLevel));
     m_useHouse = QSettings().value(QStringLiteral("canasta/useHouse"), false).toBool();
     m_sortHand = QSettings().value(QStringLiteral("canasta/sortHand"), true).toBool();
     m_sharpPartner = QSettings().value(QStringLiteral("canasta/sharpPartner"), false).toBool();
@@ -976,16 +979,10 @@ void CanastaView::newGame()
     // A fresh deal has nothing behind it.
     forgetUndo();
 
-    m_flights.clear();
-    m_selected.clear();
-    m_hover = -1;
-    m_hoverMeld = -1;
+    settleTable();
     m_pause = 0.0;
-    m_celebrate = 0.0;
     m_canastasShown = 0;
     m_awaitingContinue = false;
-    m_message.clear();
-    m_lastThrownBy = -1;
 
     // Before the deal flies, so each card is aimed at the slot it will keep.
     sortHand();
@@ -993,6 +990,19 @@ void CanastaView::newGame()
     flyTheDeal();
     m_timer->start();
     refresh();
+}
+
+void CanastaView::settleTable()
+{
+    m_flights.clear();
+    m_selected.clear();
+    m_hover = -1;
+    m_hoverMeld = -1;
+    m_pressIndex = -1;
+    m_dragging = false;
+    m_celebrate = 0.0;
+    m_lastThrownBy = -1;
+    m_message.clear();
 }
 
 bool CanastaView::advanceForShot(int turns)
@@ -1022,16 +1032,8 @@ bool CanastaView::advanceForShot(int turns)
     // Settled, not merely stopped. The same tidy-up a restored game does, and
     // for the same reason: what is on screen has to be the position the engine
     // is actually in.
-    m_flights.clear();
-    m_selected.clear();
-    m_hover = -1;
-    m_hoverMeld = -1;
-    m_pressIndex = -1;
-    m_dragging = false;
+    settleTable();
     m_pause = kAiPause;
-    m_celebrate = 0.0;
-    m_lastThrownBy = -1;
-    m_message.clear();
     m_canastaOrder = {};
     trackCanastas();
     m_canastasShown = canastaCount(m_engine.team(0), m_engine.rules());
@@ -1144,7 +1146,7 @@ bool CanastaView::restoreState(const QByteArray& blob)
     m_engine = saved.engine;
     m_useHouse = saved.useHouse;
     m_sortHand = saved.sortHand;
-    m_level = ca::Level(std::clamp<int>(saved.level, 0, 3));
+    m_level = ca::Level(std::clamp<int>(saved.level, 0, kHighestLevel));
     m_target = saved.target;
     if (saved.hasBudget) {
         for (std::size_t i = 0; i < m_ai.size(); ++i)
@@ -1162,16 +1164,8 @@ bool CanastaView::restoreState(const QByteArray& blob)
     forgetUndo();
 
     // Nothing was in the air when the game was put away, and nothing is now.
-    m_flights.clear();
-    m_selected.clear();
-    m_hover = -1;
-    m_hoverMeld = -1;
-    m_pressIndex = -1;
-    m_dragging = false;
+    settleTable();
     m_pause = kAiPause;
-    m_celebrate = 0.0;
-    m_lastThrownBy = -1;
-    m_message.clear();
     m_canastasShown = canastaCount(m_engine.team(0), m_engine.rules());
     // Rebuilt from the melds, so a resumed game stacks them in the engine's
     // order rather than the order they were really completed in. The real
@@ -1286,31 +1280,7 @@ void CanastaView::tick()
         } else {
             const ca::Engine::Phase ph = m_engine.phase();
             if (ph == ca::Engine::Phase::HandOver || ph == ca::Engine::Phase::GameOver) {
-                const bool over = ph == ca::Engine::Phase::GameOver;
-                if (over) {
-                    const int w = m_engine.winner();
-                    // A draw is nobody's win, so it does not get the winning
-                    // sound; it is still not the sound of losing either, and
-                    // there is no third effect to reach for.
-                    Sound::instance().play(w == 0 ? Sound::kWin : Sound::kLose);
-                    Scores::instance().recordHigh(Scores::canastaBestScore(),
-                                                  m_engine.team(0).score);
-                }
-                // Say what just happened in the words the owner's family uses.
-                // Only when somebody actually went out: a hand the stock
-                // killed catches nobody, and a dead one scores nothing at all.
-                const int out = m_engine.wentOutSeat();
-                for (int t = 0; out >= 0 && t < ca::kTeams; ++t) {
-                    if (t == ca::teamOf(out)
-                        || !ca::caughtAMinus(m_engine.team(t), m_engine.rules()))
-                        continue;
-                    announce(t == 0
-                                 ? tr("Caught a minus — you had no canasta, so your "
-                                      "own melds counted against you.")
-                                 : tr("Caught them a minus — West and East had no "
-                                      "canasta, so their melds counted against "
-                                      "them."));
-                }
+                handEnded();
                 m_awaitingContinue = true;
                 redraw = true;
                 refresh();
@@ -1323,6 +1293,31 @@ void CanastaView::tick()
 
     if (redraw)
         update();
+}
+
+// What happens once, as a hand or the game ends and the animations have landed:
+// the sound and high score for a finished game, and the words for a minus.
+void CanastaView::handEnded()
+{
+    if (m_engine.phase() == ca::Engine::Phase::GameOver) {
+        // Only a win gets the winning sound. A draw is not a win, and there is
+        // no third effect to reach for, so it plays the losing one.
+        Sound::instance().play(m_engine.winner() == 0 ? Sound::kWin : Sound::kLose);
+        Scores::instance().recordHigh(Scores::canastaBestScore(), m_engine.team(0).score);
+    }
+    // Say what just happened in the words the owner's family uses. Only when
+    // somebody actually went out: a hand the stock killed catches nobody, and a
+    // dead one scores nothing at all.
+    const int out = m_engine.wentOutSeat();
+    for (int t = 0; out >= 0 && t < ca::kTeams; ++t) {
+        if (t == ca::teamOf(out) || !ca::caughtAMinus(m_engine.team(t), m_engine.rules()))
+            continue;
+        announce(t == 0 ? tr("Caught a minus — you had no canasta, so your "
+                             "own melds counted against you.")
+                        : tr("Caught them a minus — West and East had no "
+                             "canasta, so their melds counted against "
+                             "them."));
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2016,10 +2011,11 @@ bool CanastaView::suppressed(Dest dest, int seatOrTeam, int rank, const Card& c)
 void CanastaView::humanDraw()
 {
     // Nothing moves the game on while cards are still flying. mousePressEvent
-    // has always refused, but Space reaches humanMeld() and Return
-    // humanDiscard() straight from the toolbar actions, past that guard -- and
-    // a move accepted mid-flight draws one card in two places, because a
-    // flight carries a destination captured when it left. GHUB-0153.
+    // refuses a press then, but the keyboard (keyPressEvent) and the toolbar's
+    // Discard reach the human moves directly, past that guard -- and a move
+    // accepted mid-flight draws one card in two places, because a flight
+    // carries a destination captured when it left (GHUB-0153). Each of the four
+    // human moves starts with the same check.
     if (animating())
         return;
     if (m_engine.currentSeat() != 0)
@@ -2049,11 +2045,7 @@ void CanastaView::humanDraw()
 
 void CanastaView::humanTakePile()
 {
-    // Nothing moves the game on while cards are still flying. mousePressEvent
-    // has always refused, but Space reaches humanMeld() and Return
-    // humanDiscard() straight from the toolbar actions, past that guard -- and
-    // a move accepted mid-flight draws one card in two places, because a
-    // flight carries a destination captured when it left. GHUB-0153.
+    // Not while cards are flying: see humanDraw.
     if (animating())
         return;
     if (m_engine.currentSeat() != 0)
@@ -2099,11 +2091,7 @@ void CanastaView::humanTakePile()
 
 void CanastaView::humanMeld(int targetRank)
 {
-    // Nothing moves the game on while cards are still flying. mousePressEvent
-    // has always refused, but Space reaches humanMeld() and Return
-    // humanDiscard() straight from the toolbar actions, past that guard -- and
-    // a move accepted mid-flight draws one card in two places, because a
-    // flight carries a destination captured when it left. GHUB-0153.
+    // Not while cards are flying: see humanDraw.
     if (animating())
         return;
     if (m_engine.currentSeat() != 0)
@@ -2144,11 +2132,7 @@ void CanastaView::humanMeld(int targetRank)
 
 void CanastaView::humanDiscard()
 {
-    // Nothing moves the game on while cards are still flying. mousePressEvent
-    // has always refused, but Space reaches humanMeld() and Return
-    // humanDiscard() straight from the toolbar actions, past that guard -- and
-    // a move accepted mid-flight draws one card in two places, because a
-    // flight carries a destination captured when it left. GHUB-0153.
+    // Not while cards are flying: see humanDraw.
     if (animating())
         return;
     if (m_engine.currentSeat() != 0)
@@ -2223,13 +2207,7 @@ void CanastaView::aiHalfTurn()
         m_pause = kAiPause;
     }
 
-    // A canasta on your side is worth marking.
-    const int now = canastaCount(m_engine.team(0), m_engine.rules());
-    if (now > m_canastasShown) {
-        m_canastasShown = now;
-        m_celebrate = kFlourish;
-        Sound::instance().play(Sound::kBumper);
-    }
+    // refresh() marks a canasta on your side.
     refresh();
 }
 
@@ -2253,7 +2231,8 @@ void CanastaView::refresh()
     const ca::Team& us = m_engine.team(0);
     const ca::Team& them = m_engine.team(1);
 
-    // Keep the flourish honest even when the human's own meld made the canasta.
+    // A canasta on your side is worth marking, whoever's move made it: the human's
+    // own meld or a computer partner's.
     const int now = canastaCount(us, m_engine.rules());
     if (now > m_canastasShown) {
         m_canastasShown = now;
@@ -2642,10 +2621,9 @@ void CanastaView::continueAfterHand()
         return;
     }
     m_awaitingContinue = false;
-    m_message.clear();
+    settleTable();
     m_engine.nextHand();
     m_canastasShown = 0;
-    m_lastThrownBy = -1;
     sortHand();
     Sound::instance().play(Sound::kShuffle);
     flyTheDeal();

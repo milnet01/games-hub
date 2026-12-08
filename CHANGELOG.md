@@ -192,6 +192,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Canasta: a new game or next hand lets go of anything you were holding** (GHUB-0369)
+  Starting a new game with Ctrl+N while dragging a card kept the drag, and
+  dealing the next hand kept any cards you had picked up. Both now start
+  from a clean table.
+
 - **Ruin Runner and Lanes: about 300 MB handed back when you leave them**
   At 4K the two runners hold the largest pictures of any game, and kept them
   for the rest of the session once opened. They are now let go when you go

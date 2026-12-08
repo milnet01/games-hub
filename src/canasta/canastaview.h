@@ -39,12 +39,12 @@ public:
     // destinations were worked out from the old geometry, and the switch moves
     // the geometry — so this is a re-layout point rather than a repaint.
     void applyLegibility(bool enabled) override;
-    // A game to 5000 is several sittings, so the whole table is kept and put
-    // back. Nothing in the air is saved — a restored game shows the position as
-    // it settles, which is where the cards were going anyway.
     // Plays every seat, seat 0 included -- there is no player at a screenshot.
     // See GameView::advanceForShot for what the flag is for.
     bool advanceForShot(int turns) override;
+    // A game to 5000 is several sittings, so the whole table is kept and put
+    // back. Nothing in the air is saved — a restored game shows the position as
+    // it settles, which is where the cards were going anyway.
     QByteArray saveState() const override;
     bool restoreState(const QByteArray& blob) override;
 
@@ -73,6 +73,10 @@ public:
     static constexpr int kMeldRow = 1;
     static constexpr int kCentreRow = 2;
     QPoint cursorSpot() const { return { m_cursorIndex, m_cursorRow }; }
+    // Whether a drag is in hand, and how many cards are picked up. Exposed for
+    // the tests: both have to be gone once the table is settled for a new game.
+    bool dragging() const { return m_dragging; }
+    int pickedCount() const { return int(m_selected.size()); }
 
     // True when the table is big enough to lay this card out on its own, with
     // cardWidth()'s floor never having to lift it. Floor and minimum size move
@@ -150,6 +154,12 @@ private:
     void undo();
     void rememberForUndo(const QByteArray& point);
     void forgetUndo();
+    // Lets go of everything in hand or in the air: flights, picked cards, hover,
+    // a press or drag, the flourish, the last thrown card and the message. Every
+    // way onto a fresh table (new game, next hand, a restored game, a shot)
+    // calls this, so a new piece of transient state is added in one place. What
+    // is NOT here is m_pause, which differs: a deal waits, a restore does not.
+    void settleTable();
     // Puts the toolbar's rule set onto the game in progress, without dealing.
     // What moved decides what is announced: picking a new target is not a
     // change of rule set, and saying it was is what GHUB-0154 found.
@@ -234,6 +244,8 @@ private:
     void pressAtCursor();
     // A scored hand waits for a click; this is that click, and the keys'.
     void continueAfterHand();
+    // The once-only work when a hand or the game has just ended; see tick().
+    void handEnded();
     void paintCursor(QPainter& p);
 
     // --- moves ---

@@ -4819,6 +4819,68 @@ void spiderDealRowPutsTheHeldRunBack()
           "spider deal while held: and undoing the row gives back the opening deal");
 }
 
+// ---- canastaNewGameLetsGoOfADrag (GHUB-0368 canasta-view-09) ----
+//
+// The table was settled by hand in four places and they drifted: New Game
+// (Ctrl+N) kept a drag that was in hand, so the next release dropped a card
+// from a hand that no longer existed.
+void canastaNewGameLetsGoOfADrag()
+{
+    const auto settle = [](CanastaView& view) {
+        for (int i = 0; i < 80 && view.hasPendingAnimation(); ++i)
+            pump(50);
+    };
+    CanastaView canasta;
+    canasta.resize(1400, 760);
+    // Play on to your own turn: the table ignores a press on anyone else's.
+    for (int turn = 0; turn < 600; ++turn) {
+        QDataStream in(canasta.saveState());
+        in.setVersion(QDataStream::Qt_6_0);
+        quint32 version = 0;
+        qint32 engineTail = 0;
+        qint32 viewFields = 0;
+        in >> version >> engineTail >> viewFields;
+        canasta::Engine e;
+        e.load(in, engineTail);
+        if (e.phase() == canasta::Engine::Phase::Draw && e.currentSeat() == 0)
+            break;
+        canasta.advanceForShot(1);
+    }
+    settle(canasta);
+
+    // A press on the hand and a move past the drag threshold, with no release.
+    // The hand's height is not exposed, so look for a card from the bottom up.
+    for (double y = canasta.height() - 20.0; y > canasta.height() - 220.0 && !canasta.dragging();
+         y -= 10.0) {
+        const QPointF from(canasta.width() / 2.0, y);
+        QMouseEvent press(QEvent::MouseButtonPress, from, canasta.mapToGlobal(from),
+                          Qt::LeftButton, Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&canasta, &press);
+        const QPointF to = from + QPointF(0, -120);
+        QMouseEvent move(QEvent::MouseMove, to, canasta.mapToGlobal(to), Qt::NoButton,
+                         Qt::LeftButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(&canasta, &move);
+        if (!canasta.dragging()) {
+            QMouseEvent release(QEvent::MouseButtonRelease, to, canasta.mapToGlobal(to),
+                                Qt::LeftButton, Qt::NoButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(&canasta, &release);
+        }
+    }
+    check(canasta.dragging() && canasta.pickedCount() == 1,
+          "canasta new game: a card is being dragged before the new game");
+
+    QAction* fresh = nullptr;
+    for (QAction* a : canasta.gameActions())
+        if (a->text().remove(QLatin1Char('&')) == QStringLiteral("New Game"))
+            fresh = a;
+    check(fresh != nullptr, "canasta new game: the toolbar has a New Game action");
+    if (fresh == nullptr)
+        return;
+    fresh->trigger();
+    check(!canasta.dragging() && canasta.pickedCount() == 0,
+          "canasta new game: a new game lets go of the drag and the picked cards");
+}
+
 // ---- canastaSaysWhyAMoveIsOutOfTurn (GHUB-0296) ----
 //
 // canasta-view-03. Melding before the draw and drawing a second time were
@@ -12685,6 +12747,7 @@ int main(int argc, char* argv[])
     canastaTakesTheKeyboard();
     heartsHoldHandComputerLeadsAfterTheDeal();
     spiderDealRowPutsTheHeldRunBack();
+    canastaNewGameLetsGoOfADrag();
     canastaSaysWhyAMoveIsOutOfTurn();
     spiderDealFliesFaceDown();
     heartsRecordsAWinWhileHidden();
