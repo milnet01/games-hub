@@ -40,7 +40,7 @@ std::vector<QPointF> pipPattern(int n)
 
 double pipRadius(int n, double side)
 {
-    const double share = n == 1 ? 0.30 : n <= 3 ? 0.15 : n <= 5 ? 0.15 : n <= 8 ? 0.12 : 0.11;
+    const double share = n == 1 ? 0.30 : n <= 5 ? 0.15 : n <= 8 ? 0.12 : 0.11;
     return side * share;
 }
 

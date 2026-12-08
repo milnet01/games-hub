@@ -369,18 +369,34 @@ std::vector<ScoreItem> ChineseOfficialRules::fanList() const
     return all;
 }
 
-HandScore ChineseOfficialRules::score(const WinContext& win) const
-{
-    std::vector<Fan> found;
-    const auto add = [&found](Fan f) { found.push_back(f); };
+namespace {
 
-    // What the tiles are, whatever the shape.
+// What the tiles of a win are, whatever the shape.
+struct TileFacts {
     std::array<int, kFlowerFirst> count {};
-    std::array<bool, 3> suits {};
     bool honours = false, winds = false, dragons = false;
     bool allTerminal = true, allHonour = true, allTerminalOrHonour = true, simples = true;
     bool green = true, reversible = true;
     int lowRank = 10, highRank = 0;
+    int suitCount = 0; // numbered suits among the tiles
+};
+
+TileFacts tileFactsOf(const WinContext& win)
+{
+    TileFacts tf;
+    std::array<bool, 3> suits {};
+    auto& count = tf.count;
+    bool& honours = tf.honours;
+    bool& winds = tf.winds;
+    bool& dragons = tf.dragons;
+    bool& allTerminal = tf.allTerminal;
+    bool& allHonour = tf.allHonour;
+    bool& allTerminalOrHonour = tf.allTerminalOrHonour;
+    bool& simples = tf.simples;
+    bool& green = tf.green;
+    bool& reversible = tf.reversible;
+    int& lowRank = tf.lowRank;
+    int& highRank = tf.highRank;
     for (Face t : win.tiles) {
         if (t == 0 || t >= kFlowerFirst)
             continue;
@@ -404,7 +420,21 @@ HandScore ChineseOfficialRules::score(const WinContext& win) const
         else
             allTerminal = allTerminalOrHonour = false;
     }
-    const int suitCount = int(std::count(suits.begin(), suits.end(), true));
+    tf.suitCount = int(std::count(suits.begin(), suits.end(), true));
+    return tf;
+}
+
+// The patterns of the tiles alone: suits, ranks, honours and the shape's own.
+void addTilePatterns(const WinContext& win, const TileFacts& tf, std::vector<Fan>& found)
+{
+    const auto& count = tf.count;
+    const bool honours = tf.honours, winds = tf.winds, dragons = tf.dragons;
+    const bool allTerminal = tf.allTerminal, allHonour = tf.allHonour;
+    const bool allTerminalOrHonour = tf.allTerminalOrHonour, simples = tf.simples;
+    const bool green = tf.green, reversible = tf.reversible;
+    const int lowRank = tf.lowRank, highRank = tf.highRank, suitCount = tf.suitCount;
+    const auto add = [&found](Fan f) { found.push_back(f); };
+
     const bool setsOrPairs = win.shape == Shape::Sets || win.shape == Shape::SevenPairs;
 
     if (green)
@@ -473,7 +503,14 @@ HandScore ChineseOfficialRules::score(const WinContext& win) const
         break;
     case Shape::Sets: break;
     }
+}
 
+// The patterns of sets and the pair: Sets, and the set of a knitted straight.
+void addSetPatterns(const WinContext& win, const TileFacts& tf, std::vector<Fan>& found)
+{
+    const bool honours = tf.honours;
+    const int suitCount = tf.suitCount;
+    const auto add = [&found](Fan f) { found.push_back(f); };
     // The patterns of sets and the pair: Sets, and the set of a knitted straight.
     if (win.shape == Shape::Sets || win.shape == Shape::KnittedStraight) {
         std::vector<Run> chows, pungs;
@@ -554,6 +591,9 @@ HandScore ChineseOfficialRules::score(const WinContext& win) const
             add(Fan::AllEvenPungs);
 
         // Nine gates: 1112345678999 of one suit held, won on any tile of it.
+        // Unlike Hong Kong and Riichi, which test all fourteen tiles, this takes
+        // the winning tile out first and wants exactly the thirteen: the hand
+        // must have been waiting on the nine gates.
         if (fourSets && !win.claimedASet && kongs == 0 && suitCount == 1 && !honours && win.winningTile != 0) {
             std::array<int, 10> byRank {};
             for (Face t : win.tiles)
@@ -636,8 +676,12 @@ HandScore ChineseOfficialRules::score(const WinContext& win) const
             }
         }
     }
+}
 
-    // How the hand was won.
+// How the hand was won.
+void addHowWon(const WinContext& win, std::vector<Fan>& found)
+{
+    const auto add = [&found](Fan f) { found.push_back(f); };
     if (!win.claimedASet)
         add(win.selfDrawn ? Fan::FullyConcealed : Fan::ConcealedHand);
     if (win.selfDrawn)
@@ -652,6 +696,19 @@ HandScore ChineseOfficialRules::score(const WinContext& win) const
         add(Fan::RobbingAKong);
     if (win.lastOfItsKind)
         add(Fan::LastOfItsKind);
+}
+
+} // namespace
+
+HandScore ChineseOfficialRules::score(const WinContext& win) const
+{
+    // GHUB-0243 § 4.5: step 1 and 2 (finding the patterns) are the three
+    // helpers; steps 3 to 5 (strike, chicken hand, flowers) follow here.
+    std::vector<Fan> found;
+    const TileFacts tf = tileFactsOf(win);
+    addTilePatterns(win, tf, found);
+    addSetPatterns(win, tf, found);
+    addHowWon(win, found);
 
     // Strike what a scored pattern's row rules out (book § 3.9.1, Non-Repeat).
     std::vector<Fan> struck;

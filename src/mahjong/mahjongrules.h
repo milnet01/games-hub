@@ -336,6 +336,12 @@ std::vector<Face> waitingTiles(const RuleSet& rules, const std::vector<Face>& co
 // pung of `tile` -- false when there is no such reading.
 bool pungInEveryReading(const std::vector<Face>& concealed, int needed, Face tile);
 
+// Whether `tiles`, taken as one suit's, hold 1112345678999 and any one more:
+// three ones, three nines, and each rank between at least once. Hong Kong and
+// Riichi test the fourteen tiles like this; Chinese Official asks for more
+// (see its nine gates clause). The caller checks the suit and the sets.
+bool holdsNineGates(const std::vector<Face>& tiles);
+
 // `tiles` with up to `count` copies of `tile` taken out (fewer if it holds fewer).
 std::vector<Face> without(std::vector<Face> tiles, Face tile, int count);
 

@@ -156,13 +156,7 @@ bool nineGates(const WinContext& win, const Facts& f)
 {
     if (win.claimedASet || f.kongs > 0 || f.numberedSuits != 1 || f.honours || win.tiles.size() != 14)
         return false;
-    std::array<int, 10> byRank {};
-    for (Face t : win.tiles)
-        ++byRank[std::size_t(rankOf(t))];
-    bool gates = byRank[1] >= 3 && byRank[9] >= 3;
-    for (int r = 2; r <= 8; ++r)
-        gates = gates && byRank[std::size_t(r)] >= 1;
-    return gates;
+    return holdsNineGates(win.tiles);
 }
 
 std::vector<Fan> yakumanOf(const WinContext& win, const Facts& f)

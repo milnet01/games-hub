@@ -36,6 +36,17 @@ bool isValueHonour(Face tile, int seatWind, int prevailingWind)
     return s == Suit::Dragon || (s == Suit::Wind && (rankOf(tile) == seatWind || rankOf(tile) == prevailingWind));
 }
 
+bool holdsNineGates(const std::vector<Face>& tiles)
+{
+    std::array<int, 10> byRank {};
+    for (Face t : tiles)
+        ++byRank[std::size_t(rankOf(t))];
+    bool gates = byRank[1] >= 3 && byRank[9] >= 3;
+    for (int r = 2; r <= 8; ++r)
+        gates = gates && byRank[std::size_t(r)] >= 1;
+    return gates;
+}
+
 std::vector<Face> without(std::vector<Face> tiles, Face tile, int count)
 {
     for (int i = 0; i < count; ++i) {
@@ -259,13 +270,7 @@ HandScore HongKongRules::score(const WinContext& win) const
         // Nine gates: 1112345678999 in one suit plus any tile of it, held
         // concealed throughout -- so no set laid down and no kong.
         if (!win.claimedASet && win.tiles.size() == 14 && numberedSuits == 1 && !honours) {
-            std::array<int, 10> byRank {};
-            for (Face t : win.tiles)
-                ++byRank[std::size_t(rankOf(t))];
-            bool gates = byRank[1] >= 3 && byRank[9] >= 3;
-            for (int r = 2; r <= 8; ++r)
-                gates = gates && byRank[std::size_t(r)] >= 1;
-            if (gates && kongs == 0)
+            if (holdsNineGates(win.tiles) && kongs == 0)
                 limits.push_back(Fan::NineGates);
         }
     }
