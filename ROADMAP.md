@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=412 -->
+<!-- ants-roadmap-id-high-water: GHUB=413 -->
 
 # Games Hub — Roadmap
 
@@ -11229,7 +11229,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0368] **Canasta and Hearts: 10 tidy-ups from the December review.**
+- ✅ [GHUB-0368] **Canasta and Hearts: 10 tidy-ups from the December review.**
   Review: Debt / Codebase. Full review 2026-12-04 (tag
   review-full-2026-12-04). One line per finding: ledger row, severity,
   problem, where.
@@ -11274,11 +11274,13 @@ type. The review reports stay on the reviewing machine.
   pending rules; findPileTake empty-out ambiguity; why spare<2
   unexplained; history in nextHand/readCard comments) —
   src/canasta/canastaengine.h:249
+  Shipped 2026-12-08 in 0225219: all 10 findings; canasta-core-hearts-09
+  red then green in selftest (HeartsEngine::refusalFor).
   **Layman:** 10 tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0369] **Canasta: 12 tidy-ups from the December review (part 1 of 2).**
+- ✅ [GHUB-0369] **Canasta: 12 tidy-ups from the December review (part 1 of 2).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - canasta-view-09 (MEDIUM) The 'settle the table' reset is copied
@@ -11315,6 +11317,9 @@ type. The review reports stay on the reviewing machine.
   src/canasta/canastaview.cpp:1275
   - canasta-view-24 (LOW) Highest AI level is the bare number 3 at the
   restore clamp and the settings load — src/canasta/canastaview.cpp:1120
+  Shipped 2026-12-08 in 70af98a; canasta-view-09 red then green in
+  uitest. canasta-view-14 in part: the Help prose still names the
+  targets by hand; that remainder is in a follow-up item.
   **Layman:** 12 tidy-ups from the December review (part 1 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11505,7 +11510,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0375] **Canasta: 2 tidy-ups from the December review (part 2 of 2).**
+- ✅ [GHUB-0375] **Canasta: 2 tidy-ups from the December review (part 2 of 2).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - canasta-view-25 (LOW) The silver-ring colour, width and radius are
@@ -11514,6 +11519,7 @@ type. The review reports stay on the reviewing machine.
   - canasta-view-26 (LOW) Black-three meld badge always says '3 spade'
   with no comment, even for club threes —
   src/canasta/canastaview.cpp:2784
+  Shipped 2026-12-08 in 95ab6dd.
   **Layman:** 2 tidy-ups from the December review (part 2 of 2).
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11696,7 +11702,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0384] **Canasta: 4 possible tidy-ups from the December review.**
+- ✅ [GHUB-0384] **Canasta: 4 possible tidy-ups from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11714,6 +11720,9 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. In scope: Restore
   Defaults resets to House defaults; m_cursorIndex renamed or commented.
   The five-list and humanX findings are left as is.
+  Shipped 2026-12-08 in 147c57d: canasta-view-15 red then green in
+  uitest (Restore Defaults gives the House set); canasta-view-23 by
+  comment. -08 and -10 left, as the owner decided 2026-12-07.
   **Layman:** 4 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11761,7 +11770,7 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0387] **Canasta and Hearts: 1 possible tidy-ups from the December review.**
+- ✅ [GHUB-0387] **Canasta and Hearts: 1 possible tidy-ups from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -11771,6 +11780,9 @@ type. The review reports stay on the reviewing machine.
   src/hearts/heartsview.cpp:898
   2026-12-07: moved to planned at the owner's request to plan what can be
   built now; needs no decision.
+  Shipped 2026-12-08 in 322e790: one flight timer for six card views.
+  Chess and Draughts keep their own on purpose: their timers clear more
+  than flights.
   **Layman:** 1 possible tidy-ups from the December review.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -11846,23 +11858,36 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
 
-- 💭 [GHUB-0411] **Pyramid: let width-limited cards grow by about 8% (solitaire-17).**
+- 📋 [GHUB-0411] **Pyramid: let width-limited cards grow by about 8% (solitaire-17).**
   Owner's call. 29720a6 named the 0.56 step and removed the
   cancelling /1.6, but kept the 0.62 width budget. Dropping that
   slack makes cards about 8% larger when width limits them. Check
   with a shot at 3840x2160 and at the smallest window before deciding.
+  Owner decided 2026-12-08: yes, bigger cards. Shots at 3840x2160 and
+  the smallest window before and after; back it out if anything crowds.
   **Layman:** Pyramid could draw its cards a little bigger on a narrow window.
   Kind: accessibility.
   Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
 
-- 💭 [GHUB-0412] **Pinball: merge the three collision routines into one (puzzles-arcade-38).**
+- 📋 [GHUB-0412] **Pinball: merge the three collision routines into one (puzzles-arcade-38).**
   Owner's call. The routines differ in restitution (bumpers bounce
   at 1.5), so one helper risks changing the feel. The review itself
   says do it only after a play-test. f407843 fixed the misleading
   comment.
+  Owner decided 2026-12-08: yes, merge; the owner play-tests afterwards.
+  Keep each routine's restitution (bumpers 1.5) exactly, and pin it with
+  a selftest before the merge.
   **Layman:** A code tidy-up in Pinball that could change how the ball bounces.
   Kind: refactor.
   Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
+
+- 📋 [GHUB-0413] **Canasta: the Help text names the game targets by hand (canasta-view-14).**
+  Left over from 70af98a, which named kDefaultTarget. The Help prose
+  still spells out 1000, 2000, 3000 or 5000; build that sentence from
+  kTargets instead, keeping it tr()'d. Note sits at kTargets.
+  **Layman:** If the list of Canasta target scores changes, the Help page would still show the old ones.
+  Kind: review-fix.
+  Source: review-full-2026-12-04 (split from GHUB-0369, 2026-12-08).
 
 ### Fixes 12 — documents
 
