@@ -1,7 +1,7 @@
 #include "donate.h"
 #include "donatedialog.h"
 #include "dealseed.h"
-#include "legiblefont.h"
+#include "glyphcache.h"
 #include "gameview.h"
 #include "hubwindow.h"
 #include "legibility.h"

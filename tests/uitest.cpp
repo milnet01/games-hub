@@ -4,6 +4,7 @@
 
 #include "donate.h"
 #include "donatedialog.h"
+#include "glyphcache.h"
 #include "legiblefont.h"
 #include "preferencesdialog.h"
 #include "funding.h"
