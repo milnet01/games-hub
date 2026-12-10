@@ -658,9 +658,7 @@ void KlondikeView::mousePressEvent(QMouseEvent* event)
             update();
             return;
         }
-        m_table.putBack();
-        m_keyHolding = false;
-        m_drag.clear();
+        dropKeyHold();
         if (!s.valid) {
             clampCursor();
             update();
@@ -790,9 +788,7 @@ void KlondikeView::mouseDoubleClickEvent(QMouseEvent* event)
     // before looking, or the pile's top is the card beneath it and the send
     // below plays a card nobody pointed at.
     if (m_keyHolding) {
-        m_table.putBack();
-        m_keyHolding = false;
-        m_drag.clear();
+        dropKeyHold();
     }
 
     const Spot s = hitTest(event->position());
@@ -1032,9 +1028,7 @@ void KlondikeView::dropAtCursor()
 {
     const Spot s = cursorPile();
     if (s.kind == m_dragFrom.kind && s.pile == m_dragFrom.pile) {
-        m_table.putBack();
-        m_keyHolding = false;
-        m_drag.clear();
+        dropKeyHold();
         return;
     }
 
@@ -1102,9 +1096,7 @@ void KlondikeView::keyPressEvent(QKeyEvent* event)
             GameView::keyPressEvent(event);
             return;
         }
-        m_table.putBack();
-        m_keyHolding = false;
-        m_drag.clear();
+        dropKeyHold();
         break;
     default:
         GameView::keyPressEvent(event);
@@ -1113,6 +1105,14 @@ void KlondikeView::keyPressEvent(QKeyEvent* event)
 
     clampCursor();
     update();
+}
+
+void KlondikeView::dropKeyHold()
+{
+    m_table.putBack();
+    m_keyHolding = false;
+    m_drag.clear();
+    m_undoAction->setEnabled(m_table.canUndo());
 }
 
 void KlondikeView::settleForChange()

@@ -606,9 +606,11 @@ void SpiderView::mousePressEvent(QMouseEvent* event)
             update();
             return;
         }
-        // On the stock: the run is back, and this press carries on into the
-        // tests below. No card is under the pointer (target was < 0), so the
-        // column loop finds nothing and the stock test deals the row.
+        // On the stock: the run is back, and the press deals the row.
+        m_cursorCol = kStockStop;
+        clampCursor();
+        dealRow();
+        return;
     }
 
     // Columns first. The stock sits at the bottom right, over the tail of the

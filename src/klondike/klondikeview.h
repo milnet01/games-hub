@@ -80,6 +80,9 @@ private:
     // Lands any card in flight and returns a run held in mid-drag, so a change
     // to the table underneath never strands either. See the definition.
     void settleForChange();
+    // Puts a keyboard- or click-held run back where it came from. The one
+    // place that does it, and it refreshes the Undo action like a drop does.
+    void dropKeyHold();
 
     using PileKind = KlondikeTable::PileKind;
 
