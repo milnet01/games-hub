@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=416 -->
+<!-- ants-roadmap-id-high-water: GHUB=417 -->
 
 # Games Hub — Roadmap
 
@@ -11951,6 +11951,8 @@ type. The review reports stay on the reviewing machine.
   offsets), panel (glow look), burst and unit() (full circle, closed
   0..1 range). Each needs a choice of which look wins, or a parameter.
   Check with seeded --shot before and after, as GHUB-0254 did.
+  Owner, 2026-12-10: defer until after the push. Then show seeded
+  before-and-after shots so the owner picks which look wins.
   **Layman:** The three arcade games still draw some on-screen parts with their own slightly different copies.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -12103,6 +12105,16 @@ type. The review reports stay on the reviewing machine.
   **Layman:** 1 possible document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0417] **Run check-doc-facts before each release.**
+  A code change can make CLAUDE.md, docs/design.md or a spec false
+  without editing it, so no review gate fires (e.g. 2cc3d83 repaired a
+  stale file name in CLAUDE.md). Add a check-doc-facts step to
+  .claude/rules/release.md beside the Qt vulnerability check, and fix
+  what the first run finds.
+  **Layman:** Before each release, an automatic check finds documents that went out of date because the code they describe moved.
+  Kind: chore.
+  Source: owner-decision-2026-12-10.
 
 ## 1.4.0 — Getting it to other people
 
