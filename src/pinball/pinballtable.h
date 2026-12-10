@@ -25,9 +25,9 @@ public:
     static constexpr double kGravity = 900.0;
 
     // A wall is a fat line segment: the ball meets a wall as a circle against
-    // it. A bumper is a circle and a flipper a moving segment; each has its own
-    // routine (collideWall, collideBumper, collideFlipper) with the same
-    // push-out-then-reflect steps.
+    // it. A bumper is a circle and a flipper a moving segment; each finds its
+    // contact point and restitution itself (collideWall, collideBumper,
+    // collideFlipper) and shares the push-out and reflect steps (touch, bounce).
     struct Wall {
         QPointF a;
         QPointF b;
@@ -109,6 +109,8 @@ private:
     void buildTable();
     void resetBall();
     void stepPhysics(double dt);
+    bool touch(QPointF closest, double reach, QPointF& normal);
+    void bounce(QPointF normal, double removed, QPointF surface = QPointF());
     void collideWall(Wall& w);
     void collideBumper(Bumper& b);
     void collideFlipper(Flipper& f, double dt);

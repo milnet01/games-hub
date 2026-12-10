@@ -263,31 +263,48 @@ void PinballTable::loseBall()
     }
 }
 
+// The step the three routines share. touch: is the ball within `reach` of the
+// closest point on the obstacle? If so, push it out to exactly `reach` and
+// hand back the contact normal. A ball dead on the point has no direction, so
+// it is sent straight up.
+bool PinballTable::touch(QPointF closest, double reach, QPointF& normal)
+{
+    QPointF delta = m_ball - closest;
+    double distance = lengthOf(delta);
+    if (distance >= reach)
+        return false;
+    if (distance < 1e-6) {
+        delta = QPointF(0, -1);
+        distance = 1.0;
+    }
+    normal = delta / distance;
+    m_ball = closest + normal * reach;
+    return true;
+}
+
+// Removes the ball's approach speed along `normal` times `removed`: 1 + the
+// restitution, so a wall's 0.62 is 1.62 here, a bumper's 1.5 is the whole
+// figure, a flipper's 1.55 likewise. `surface` is the obstacle's own velocity
+// at the contact (a swinging flipper), so the bounce is relative to it.
+void PinballTable::bounce(QPointF normal, double removed, QPointF surface)
+{
+    const double along = dot(m_velocity - surface, normal);
+    if (along < 0)
+        m_velocity -= normal * removed * along;
+}
+
 void PinballTable::collideWall(Wall& w)
 {
     const QPointF closest = closestOnSegment(w.a, w.b, m_ball);
-    QPointF delta = m_ball - closest;
-    double distance = lengthOf(delta);
-    const double minimum = m_ballRadius + w.radius;
-
-    if (distance >= minimum)
-        return;
 
     // A one-way gate ignores a ball travelling upward through it.
     if (w.oneWayUp && m_velocity.y() < 0)
         return;
 
-    if (distance < 1e-6) {
-        delta = QPointF(0, -1);
-        distance = 1.0;
-    }
-
-    const QPointF normal = delta / distance;
-    m_ball = closest + normal * minimum;
-
-    const double along = dot(m_velocity, normal);
-    if (along < 0)
-        m_velocity -= normal * (1.0 + w.bounce) * along;
+    QPointF normal;
+    if (!touch(closest, m_ballRadius + w.radius, normal))
+        return;
+    bounce(normal, 1.0 + w.bounce);
 
     // The kick fires on the wall's own face only. Firing from the back too
     // traps a ball behind a slingshot: there the sling's outward normal and
@@ -304,24 +321,10 @@ void PinballTable::collideWall(Wall& w)
 
 void PinballTable::collideBumper(Bumper& b)
 {
-    QPointF delta = m_ball - b.centre;
-    double distance = lengthOf(delta);
-    const double minimum = m_ballRadius + b.radius;
-
-    if (distance >= minimum)
+    QPointF normal;
+    if (!touch(b.centre, m_ballRadius + b.radius, normal))
         return;
-
-    if (distance < 1e-6) {
-        delta = QPointF(0, -1);
-        distance = 1.0;
-    }
-
-    const QPointF normal = delta / distance;
-    m_ball = b.centre + normal * minimum;
-
-    const double along = dot(m_velocity, normal);
-    if (along < 0)
-        m_velocity -= normal * 1.5 * along;
+    bounce(normal, 1.5);
     m_velocity += normal * b.kick;
 
     b.flash = 1.0;
@@ -333,20 +336,9 @@ void PinballTable::collideFlipper(Flipper& f, double dt)
 {
     const QPointF tip = flipperTip(f);
     const QPointF closest = closestOnSegment(f.pivot, tip, m_ball);
-    QPointF delta = m_ball - closest;
-    double distance = lengthOf(delta);
-    const double minimum = m_ballRadius + 7.0;
-
-    if (distance >= minimum)
+    QPointF normal;
+    if (!touch(closest, m_ballRadius + 7.0, normal))
         return;
-
-    if (distance < 1e-6) {
-        delta = QPointF(0, -1);
-        distance = 1.0;
-    }
-
-    const QPointF normal = delta / distance;
-    m_ball = closest + normal * minimum;
 
     // Surface velocity at the contact point: this is what actually launches the
     // ball when the flipper is mid-swing.
@@ -354,11 +346,7 @@ void PinballTable::collideFlipper(Flipper& f, double dt)
     const QPointF arm = closest - f.pivot;
     const double sign = f.facingRight ? 1.0 : -1.0;
     const QPointF surface(-arm.y() * angularSpeed * sign, arm.x() * angularSpeed * sign);
-
-    const QPointF relative = m_velocity - surface;
-    const double along = dot(relative, normal);
-    if (along < 0)
-        m_velocity -= normal * 1.55 * along;
+    bounce(normal, 1.55, surface);
 
     // The assist on top of the bounce. The blade's rate is fixed, so this is
     // the same 468 on every mid-swing contact, and the cap cannot bind at that
