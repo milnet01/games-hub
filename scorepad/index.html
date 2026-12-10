@@ -501,7 +501,8 @@ function restoreAside(dropCurrent) {
 const teamOfSeat = (i) => i % 2;
 const seatsOf = (t) => [t, t + 2];
 // One initial, however it was typed: 'a ', 'A' and ' A' are one person, in
-// the record and in games filed before readNames trimmed (GHUB-0328).
+// the record too, so a filed game holding untrimmed names still reads right
+// (GHUB-0328).
 const cleanName = (s) => String(s || "").trim().toUpperCase() || "?";
 const nameOf = (i) => cleanName(S.players[i]);
 const teamName = (t) => seatsOf(t).map(nameOf).join(" + ");

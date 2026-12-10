@@ -7,7 +7,7 @@
  *
  * Bump CACHE when any file below changes, or the old copy is served forever.
  */
-const CACHE = "canasta-scorebook-v8";
+const CACHE = "canasta-scorebook-v9";
 const OURS = "canasta-scorebook-";   // every CACHE this file has ever named starts so
 const SHELL = [
   "./",
