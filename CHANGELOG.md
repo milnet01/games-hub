@@ -144,6 +144,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Pyramid: cards grow about 8% in a narrow window** (GHUB-0411)
+  When the window's width, not its height, limits the cards, they now
+  use the room the widest row needs instead of leaving a spare band.
+  At 3840x2160 and at the smallest window nothing changes.
 - **Mahjong: the help names Enter and Space between hands** (GHUB-0378)
   The Controls section now says Enter or Space also goes on to the next
   hand once a hand is over, as the keys already did.

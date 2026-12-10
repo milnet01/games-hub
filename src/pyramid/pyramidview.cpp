@@ -285,10 +285,9 @@ bool PyramidView::restoreState(const QByteArray& blob)
 
 double PyramidView::cardWidth() const
 {
-    // The widest row is seven cards, overlapping by half a card each side.
-    // The budget reserves 0.62 of a card per step where the painter uses
-    // kAcrossStep (0.56): about 8% of slack, kept so the layout is unchanged.
-    const double byWidth = (width() - 40.0) / (kRows * 0.62 + 0.4);
+    // The widest row is seven cards: six steps of kAcrossStep, then one whole
+    // card, inside a margin each side.
+    const double byWidth = (width() - 2 * kMargin) / ((kRows - 1) * kAcrossStep + 1.0);
     // What the height must hold, in card heights: six fan steps down the
     // pyramid, the bottom row's whole card, and the stock/waste row that
     // pileTop() anchors to the bottom. kFanStep is pyramidRect()'s own step, so

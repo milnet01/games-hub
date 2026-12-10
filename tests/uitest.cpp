@@ -1669,6 +1669,23 @@ void aCardHeldUpIsNotAMove(const QString& game, bool downFirst)
 // simply empty (GHUB-0160). A word cannot vanish that way -- but drawText
 // clips to the slot, so it has to be shown to fit at the narrowest slot the
 // game ever draws.
+// GHUB-0411: when the width is what limits the cards, the widest row (seven
+// cards, six steps of 0.56 of a card, then one whole card) must use the
+// window's width inside its margins rather than leave a slack band.
+void aWidthLimitedPyramidUsesItsWidth()
+{
+    PyramidView pyramid;
+    pyramid.resize(700, 1400); // tall and narrow: width is the limit
+    pyramid.show();
+    pump(20);
+    const double w = pyramid.smallestCardWidth();
+    const double widest = (6 * 0.56 + 1.0) * w;
+    const double room = pyramid.width() - 32.0;
+    std::printf("      pyramid width-limited: card %.1f px, widest row %.1f of %.1f px\n", w, widest, room);
+    check(widest <= room + 0.5, "pyramid: the widest row fits inside the margins");
+    check(widest >= room * 0.97, "pyramid: and a width-limited row uses nearly all the room");
+}
+
 void theRedealCueFitsItsSlot()
 {
     HubWindow hub;
@@ -12746,6 +12763,7 @@ int main(int argc, char* argv[])
 
     sudokuRemembersItsDifficulty();
 
+    aWidthLimitedPyramidUsesItsWidth();
     theRedealCueFitsItsSlot();
 
     aFullSpiderTableStaysOnTheSurface();
