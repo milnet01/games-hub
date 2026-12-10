@@ -142,13 +142,9 @@ void SudokuView::buildActions()
     // P pauses in every game that pauses (GHUB-0226), so Pencil is N, for Notes.
     m_pauseAction->setShortcut(QKeySequence(Qt::Key_P));
     connect(m_pauseAction, &QAction::toggled, this, [this](bool on) {
-        if (on == m_paused)
+        if (on == m_clock.paused())
             return;
-        if (on)
-            m_elapsedMs = elapsedMs(); // bank it, then stop reading the clock
-        else
-            m_clock.restart();
-        m_paused = on;
+        m_clock.setPaused(on);
         update();
         refresh();
     });
@@ -262,14 +258,6 @@ QString SudokuView::rulesText() const
         "</ul>");
 }
 
-qint64 SudokuView::elapsedMs() const
-{
-    // Solved: the time was banked on the solving move and stays put.
-    if (m_solved || m_paused || m_suspended)
-        return m_elapsedMs;
-    return m_elapsedMs + m_clock.elapsed();
-}
-
 // What a new or restarted puzzle starts from: unsolved, unpaused, the clock at
 // zero and ticking. Restarting a SOLVED puzzle needs the tick started again,
 // as it had been stopped (GHUB-0160).
@@ -277,12 +265,10 @@ void SudokuView::resetSession()
 {
     m_solved = false;
     m_announced = false;
-    m_paused = false;
-    m_suspended = false;
-    m_elapsedMs = 0;
     if (m_pauseAction != nullptr)
         m_pauseAction->setChecked(false);
-    m_clock.restart();
+    m_clock.reset();
+    m_clock.start();
     m_tick->start();
 }
 
@@ -306,9 +292,8 @@ void SudokuView::activate()
 {
     // Pick the clock up where it was left, not where it would have got to on
     // its own while another game was on screen.
-    if (m_suspended) {
-        m_suspended = false;
-        m_clock.restart();
+    if (m_clock.suspended()) {
+        m_clock.resume();
         if (!m_solved)
             m_tick->start();
     }
@@ -318,10 +303,7 @@ void SudokuView::activate()
 
 void SudokuView::deactivate()
 {
-    if (m_suspended)
-        return;
-    m_elapsedMs = elapsedMs();
-    m_suspended = true;
+    m_clock.suspend();
     m_tick->stop();
 }
 
@@ -495,10 +477,10 @@ void SudokuView::checkSolved()
     if (!m_grid.solved() || m_solved)
         return;
 
-    m_elapsedMs = elapsedMs(); // bank it before the clock stops being read
+    m_clock.stop(); // the time on the solving move stays put
     m_solved = true;
     m_tick->stop();
-    const int seconds = int(m_elapsedMs / 1000);
+    const int seconds = int(elapsedMs() / 1000);
     Sound::instance().play(Sound::kWin);
     const bool newBest = Scores::instance().recordLow(levelKey(m_level), seconds);
     refresh();
@@ -548,7 +530,7 @@ void SudokuView::paintEvent(QPaintEvent*)
 
     // Paused covers the grid: a stopped clock over a puzzle you can still read
     // is not a pause, it is free thinking time.
-    if (m_paused) {
+    if (m_clock.paused()) {
         p.fillRect(r, kPaperAlt.darker(112));
         QFont f = font();
         f.setBold(true);
@@ -647,7 +629,7 @@ void SudokuView::paintEvent(QPaintEvent*)
 
 void SudokuView::mousePressEvent(QMouseEvent* event)
 {
-    if (m_paused)
+    if (m_clock.paused())
         return;
     for (int d = 0; d <= 9; ++d) {
         if (padKeyRect(d).contains(event->position())) {
@@ -669,7 +651,7 @@ void SudokuView::mousePressEvent(QMouseEvent* event)
 
 void SudokuView::keyPressEvent(QKeyEvent* event)
 {
-    if (m_paused) {
+    if (m_clock.paused()) {
         QWidget::keyPressEvent(event);
         return;
     }
@@ -713,10 +695,10 @@ QByteArray SudokuView::saveState() const
     m_grid.save(out);
     out << qint8(m_level) << qint8(m_row) << qint8(m_col) << qint8(m_pencil ? 1 : 0)
         << qint8(m_highlightErrors ? 1 : 0) << qint8(m_announced ? 1 : 0)
-        << qint8(m_paused ? 1 : 0);
-    // elapsedMs() rather than m_elapsedMs: the banked figure is missing
-    // whatever the clock has run since it was banked, so saving it would give
-    // the player back time they had already spent.
+        << qint8(m_clock.paused() ? 1 : 0);
+    // elapsedMs(), the whole time: the banked part alone is missing whatever
+    // the clock has run since it was banked, so saving it would give the
+    // player back time they had already spent.
     out << qint64(elapsedMs());
     return blob;
 }
@@ -773,19 +755,18 @@ bool SudokuView::restoreState(const QByteArray& blob)
     m_pencil = pencil == 1;
     m_highlightErrors = highlight == 1;
     m_announced = announced == 1;
-    m_paused = paused == 1;
     m_solved = false;
-    m_elapsedMs = elapsed;
 
     // Suspended, with the clock banked: the hub calls activate() straight
     // after this and that is what picks it up. Starting it here as well would
     // charge the player for the moment in between.
-    m_suspended = true;
+    m_clock.restore(elapsed);
+    m_clock.setPaused(paused == 1);
     m_tick->stop();
     // The toolbar has to agree with the board it is now sitting above -- all
     // four pieces of state restoreState() sets, not just the clock.
     if (m_pauseAction != nullptr)
-        m_pauseAction->setChecked(m_paused);
+        m_pauseAction->setChecked(m_clock.paused());
     if (m_pencilAction != nullptr)
         m_pencilAction->setChecked(m_pencil);
     if (m_errorsAction != nullptr)

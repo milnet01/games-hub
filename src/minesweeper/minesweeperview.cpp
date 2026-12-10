@@ -88,17 +88,13 @@ void MinesweeperView::buildActions()
     m_pauseAction->setCheckable(true);
     m_pauseAction->setShortcut(Qt::Key_P);
     connect(m_pauseAction, &QAction::toggled, this, [this](bool on) {
-        if (on == m_paused)
+        if (on == m_clock.paused())
             return;
-        // Bank what the clock has run so far, then stop reading it.
-        if (on) {
-            m_elapsedMs = elapsedMs();
+        m_clock.setPaused(on);
+        if (on)
             m_tick->stop();
-        } else if (m_started) {
-            m_clock.restart();
+        else if (m_clock.started())
             m_tick->start();
-        }
-        m_paused = on;
         update();
         refresh();
     });
@@ -182,13 +178,6 @@ QString MinesweeperView::rulesText() const
         "</ul>");
 }
 
-qint64 MinesweeperView::elapsedMs() const
-{
-    if (!m_started)
-        return 0;
-    return m_elapsedMs + ((m_paused || m_suspended || m_clockStopped) ? 0 : m_clock.elapsed());
-}
-
 void MinesweeperView::newGame(int levelIndex)
 {
     m_level = std::clamp(levelIndex, 0, int(std::size(kLevels)) - 1);
@@ -202,12 +191,8 @@ void MinesweeperView::newGame(int levelIndex)
     // would sit off the edge of Beginner's board.
     m_cursorRow = std::clamp(m_cursorRow, 0, l.height - 1);
     m_cursorCol = std::clamp(m_cursorCol, 0, l.width - 1);
-    m_started = false;
+    m_clock.reset();
     m_announced = false;
-    m_paused = false;
-    m_suspended = false;
-    m_elapsedMs = 0;
-    m_clockStopped = false;
     if (m_pauseAction != nullptr)
         m_pauseAction->setChecked(false);
     m_tick->stop();
@@ -219,10 +204,9 @@ void MinesweeperView::activate()
 {
     // Pick the clock up where it was left rather than where it would have got
     // to on its own while another game was on screen.
-    if (m_suspended) {
-        m_suspended = false;
-        m_clock.restart();
-        if (m_started && !m_paused)
+    if (m_clock.suspended()) {
+        m_clock.resume();
+        if (m_clock.started() && !m_clock.paused())
             m_tick->start();
     }
     refresh();
@@ -230,10 +214,7 @@ void MinesweeperView::activate()
 
 void MinesweeperView::deactivate()
 {
-    if (m_suspended)
-        return;
-    m_elapsedMs = elapsedMs();
-    m_suspended = true;
+    m_clock.suspend();
     m_tick->stop();
 }
 
@@ -281,17 +262,15 @@ void MinesweeperView::refresh()
 
     // Every move that can end the field refreshes straight after it, so this
     // banks the time the game ended on, whichever input ended it.
-    if (!m_clockStopped && m_field->state() != Minefield::State::Playing) {
-        m_elapsedMs = elapsedMs();
-        m_clockStopped = true;
-    }
+    if (!m_clock.stopped() && m_field->state() != Minefield::State::Playing)
+        m_clock.stop();
 
     const int seconds = int(elapsedMs() / 1000);
     QString state;
     switch (m_field->state()) {
     case Minefield::State::Playing:
-        state = m_paused ? tr("Paused — the clock is stopped.")
-            : m_started  ? tr("Digging…")
+        state = m_clock.paused() ? tr("Paused — the clock is stopped.")
+            : m_clock.started() ? tr("Digging…")
                          : tr("Click anywhere to start.");
         break;
     case Minefield::State::Won:
@@ -359,7 +338,7 @@ void MinesweeperView::paintEvent(QPaintEvent*)
 
     // Paused covers the field. A stopped clock over a board you can still study
     // is not a pause, it is free thinking time.
-    if (m_paused) {
+    if (m_clock.paused()) {
         p.fillRect(r, kCovered.darker(150));
         QFont f = font();
         f.setBold(true);
@@ -475,7 +454,7 @@ void MinesweeperView::paintEvent(QPaintEvent*)
 
 void MinesweeperView::mousePressEvent(QMouseEvent* event)
 {
-    if (!m_field || m_paused || m_field->state() != Minefield::State::Playing)
+    if (!m_field || m_clock.paused() || m_field->state() != Minefield::State::Playing)
         return;
 
     int row = 0;
@@ -515,9 +494,7 @@ void MinesweeperView::digAt(int row, int col)
     // The clock starts with the first dig that opens something. A dig on a
     // flag does nothing, and used to start timing a field whose mines were
     // not yet laid (GHUB-0225).
-    if (changed && !m_started) {
-        m_started = true;
-        m_elapsedMs = 0;
+    if (changed && !m_clock.started()) {
         m_clock.start();
         m_tick->start();
     }
@@ -527,7 +504,7 @@ void MinesweeperView::digAt(int row, int col)
 
 void MinesweeperView::keyPressEvent(QKeyEvent* event)
 {
-    if (!m_field || m_paused || m_field->state() != Minefield::State::Playing) {
+    if (!m_field || m_clock.paused() || m_field->state() != Minefield::State::Playing) {
         GameView::keyPressEvent(event);
         return;
     }
@@ -574,7 +551,7 @@ QByteArray MinesweeperView::saveState() const
 {
     // Nothing worth coming back to: a field already won or lost, or one nobody
     // has dug into. An empty state also clears whatever was stored before.
-    if (!m_field || !m_started || m_field->state() != Minefield::State::Playing)
+    if (!m_clock.started() || !m_field || m_field->state() != Minefield::State::Playing)
         return {};
 
     QByteArray blob;
@@ -582,7 +559,7 @@ QByteArray MinesweeperView::saveState() const
     out.setVersion(QDataStream::Qt_6_0);
     // The banked time, not the running clock: elapsedMs() is what the player has
     // actually spent, and it is what the best-time table will be judged against.
-    out << kBlobVersion << qint32(m_level) << qint64(elapsedMs()) << m_paused;
+    out << kBlobVersion << qint32(m_level) << qint64(elapsedMs()) << m_clock.paused();
 
     const std::vector<Minefield::Square>& squares = m_field->squares();
     out << quint32(squares.size());
@@ -656,19 +633,16 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
 
     m_field = std::move(field);
     m_level = level;
-    m_elapsedMs = elapsed;
-    m_clockStopped = false;
-    m_paused = paused;
-    m_started = true;
-    m_announced = false;
     // The clock picks up in activate(), exactly the way it does when the player
     // comes back from another game.
-    m_suspended = true;
+    m_clock.restore(elapsed);
+    m_clock.setPaused(paused);
+    m_announced = false;
     m_tick->stop();
 
     // The toolbar has to agree with the board it is now sitting above.
     if (m_pauseAction != nullptr)
-        m_pauseAction->setChecked(m_paused);
+        m_pauseAction->setChecked(m_clock.paused());
     if (m_levelGroup != nullptr)
         m_levelGroup->actions().at(m_level)->setChecked(true);
 

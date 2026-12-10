@@ -8,6 +8,7 @@
 #include "legiblefont.h"
 #include "preferencesdialog.h"
 #include "funding.h"
+#include "gameclock.h"
 #include "gameview.h"
 #include "legibility.h"
 #include "scores.h"
@@ -5422,6 +5423,80 @@ void pinballLeavingDropsThePlunger()
     std::printf("      pinball: plunger charge %.3f after coming back\n", view.table().plunger());
     check(view.table().ballInLane() && view.table().plunger() == 0.0,
           "pinball: coming back to the table leaves the plunger uncharged");
+}
+
+// GHUB-0409 (puzzles-arcade-41): the one clock the timed puzzles share, on a
+// time source the test moves itself, so nothing here waits on a real second.
+void gameClockCounts()
+{
+    qint64 now = 1000;
+    GameClock c([&now] { return now; });
+    check(c.elapsedMs() == 0 && !c.started(), "gameclock: a fresh clock reads zero and is not started");
+    now += 500;
+    check(c.elapsedMs() == 0, "gameclock: an unstarted clock does not count");
+
+    c.start();
+    now += 300;
+    check(c.elapsedMs() == 300, "gameclock: a started clock counts");
+
+    c.setPaused(true);
+    now += 5000;
+    check(c.elapsedMs() == 300, "gameclock: pausing banks the time and stops counting");
+    c.setPaused(false);
+    now += 200;
+    check(c.elapsedMs() == 500, "gameclock: resuming from a pause continues from the bank");
+
+    c.suspend();
+    now += 5000;
+    check(c.elapsedMs() == 500, "gameclock: a suspended clock does not count");
+    c.suspend();
+    check(c.elapsedMs() == 500, "gameclock: suspending twice banks nothing twice");
+    c.resume();
+    now += 100;
+    check(c.elapsedMs() == 600, "gameclock: resume continues from the bank");
+
+    c.setPaused(true);
+    c.resume();
+    now += 100;
+    check(c.elapsedMs() == 600, "gameclock: resume does not unpause");
+    c.setPaused(false);
+
+    c.stop();
+    now += 9000;
+    check(c.elapsedMs() == 600 && c.stopped(), "gameclock: stop freezes the time");
+    c.setPaused(true);
+    c.setPaused(false);
+    c.suspend();
+    c.resume();
+    now += 9000;
+    check(c.elapsedMs() == 600, "gameclock: pause and resume cannot restart a stopped clock");
+
+    c.reset();
+    now += 100;
+    check(c.elapsedMs() == 0 && !c.started() && !c.stopped(), "gameclock: reset puts it back to the start");
+}
+
+void gameClockRestoreAndCap()
+{
+    qint64 now = 0;
+    GameClock c([&now] { return now; });
+    c.restore(4000);
+    now += 7000;
+    check(c.elapsedMs() == 4000 && c.suspended() && c.started(),
+          "gameclock: a restored clock holds its time until resumed");
+    c.resume();
+    now += 250;
+    check(c.elapsedMs() == 4250, "gameclock: a restored clock counts on from the saved time");
+
+    GameClock capped([&now] { return now; });
+    capped.setCap(1000);
+    capped.start();
+    now += 5000;
+    check(capped.elapsedMs() == 1000, "gameclock: the cap bounds what it reports");
+
+    GameClock real;
+    real.start();
+    check(real.elapsedMs() >= 0 && real.elapsedMs() < 5000, "gameclock: the default time source reads a small time");
 }
 
 // GHUB-0309 (puzzles-arcade-07): the clock stops when the field is won or
@@ -12849,6 +12924,8 @@ int main(int argc, char* argv[])
     solitaireSmallFixes();
     sudokuClockStopsWhenSolved();
     minesweeperClockStopsAtTheEnd();
+    gameClockCounts();
+    gameClockRestoreAndCap();
     minesweeperV1RestoreKeepsTheCursorOnTheField();
     pinballLeavingDropsThePlunger();
     staleThinkTimersStartNothing();

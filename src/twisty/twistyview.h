@@ -5,6 +5,7 @@
 #include "twistyart.h"
 #include "twistypuzzle.h"
 
+#include "gameclock.h"
 #include <QElapsedTimer>
 #include <QRegion>
 
@@ -92,7 +93,7 @@ private:
     void moveCursor(const QPointF& direction);
     void keepCursorInSight();
     int centreSticker() const;
-    qint64 elapsedMs() const;
+    qint64 elapsedMs() const { return m_clock.elapsedMs(); }
     QString timeText(qint64 ms) const;
     QString shapeName(twisty::Shape shape) const;
     QString bestKey() const;
@@ -139,10 +140,6 @@ private:
     QPointF m_lastPos;
 
     QTimer* m_tick = nullptr;
-    QElapsedTimer m_clock;
-    qint64 m_elapsedMs = 0; // banked before the current run of the clock
-    bool m_running = false; // the clock starts on the first turn
-    bool m_paused = false;
-    bool m_suspended = false;
+    GameClock m_clock; // starts on the first turn; stopped when solved
     bool m_solved = false;
 };

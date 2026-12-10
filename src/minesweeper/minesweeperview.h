@@ -3,7 +3,7 @@
 #include "gameview.h"
 #include "minefield.h"
 
-#include <QElapsedTimer>
+#include "gameclock.h"
 
 #include <memory>
 
@@ -77,18 +77,11 @@ private:
     // version 2 (GHUB-0168); an older save keeps the cursor on screen.
     int m_cursorRow = 0;
     int m_cursorCol = 0;
-    QElapsedTimer m_clock;
     QTimer* m_tick = nullptr;
-    bool m_started = false;
-    // Paused: the clock stops and the field is covered, so walking away does
-    // not cost you a time and does not hand you a free look at the board.
-    bool m_paused = false;
-    // Set while another game is on screen: the clock must not run on a board
-    // nobody is looking at.
-    bool m_suspended = false;
-    qint64 m_elapsedMs = 0; // time banked before the current run of the clock
-    // Set when the field is won or lost: the time is banked then and stays.
-    bool m_clockStopped = false;
-    qint64 elapsedMs() const;
+    // Starts on the first dig. Paused covers the field, so walking away does
+    // not cost a time and does not hand out a free look at the board. Stopped
+    // when the field is won or lost: the time is banked then and stays.
+    GameClock m_clock;
+    qint64 elapsedMs() const { return m_clock.elapsedMs(); }
     bool m_announced = false;
 };

@@ -85,6 +85,7 @@ TwistyView::TwistyView(QWidget* parent)
 {
     setMinimumSize(TwistyView::minimumSizeHint());
     setFocusPolicy(Qt::StrongFocus);
+    m_clock.setCap(kMaxPlayedMs);
 
     m_frame = new QTimer(this);
     m_frame->setInterval(16);
@@ -127,13 +128,9 @@ void TwistyView::buildActions()
     // (GHUB-0226).
     m_pauseAction->setShortcut(QKeySequence(Qt::Key_P));
     connect(m_pauseAction, &QAction::toggled, this, [this](bool on) {
-        if (on == m_paused)
+        if (on == m_clock.paused())
             return;
-        if (on)
-            m_elapsedMs = elapsedMs();
-        else
-            m_clock.restart();
-        m_paused = on;
+        m_clock.setPaused(on);
         update();
         refresh();
     });
@@ -266,10 +263,8 @@ void TwistyView::newScramble(bool animate)
         m_frameClock.start();
         m_frame->start();
     }
-    m_running = false;
+    m_clock.reset();
     m_solved = false;
-    m_paused = false;
-    m_elapsedMs = 0;
     if (m_pauseAction != nullptr)
         m_pauseAction->setChecked(false);
     m_tick->stop();
@@ -281,7 +276,7 @@ void TwistyView::newScramble(bool animate)
 
 void TwistyView::queueTurn(twisty::Move move)
 {
-    if (m_solved || m_paused || m_reveal)
+    if (m_solved || m_clock.paused() || m_reveal)
         return;
     m_queue.push_back(move);
     if (!m_anim)
@@ -295,8 +290,7 @@ void TwistyView::startNext()
     const twisty::Move move = m_queue.front();
     m_queue.pop_front();
     m_puzzle.turn(move);
-    if (!m_running) {
-        m_running = true;
+    if (!m_clock.started()) {
         m_clock.start();
         m_tick->start();
     }
@@ -385,10 +379,9 @@ void TwistyView::settle()
 void TwistyView::onSolved()
 {
     m_solved = true;
-    m_elapsedMs = elapsedMs();
-    m_running = false;
+    m_clock.stop();
     m_tick->stop();
-    const int seconds = int(m_elapsedMs / 1000);
+    const int seconds = int(elapsedMs() / 1000);
     const int moves = m_puzzle.moveCount();
     const bool newBest = Scores::instance().recordLow(bestKey(), seconds);
     Sound::instance().play(Sound::kWin);
@@ -432,7 +425,7 @@ void TwistyView::throwConfetti()
 
 void TwistyView::undo()
 {
-    if (m_solved || m_paused || m_reveal)
+    if (m_solved || m_clock.paused() || m_reveal)
         return;
     settle();
     // Settling can land the solving turn, and a solved puzzle stays solved:
@@ -452,10 +445,9 @@ void TwistyView::undo()
 
 void TwistyView::activate()
 {
-    if (m_suspended) {
-        m_suspended = false;
-        m_clock.restart();
-        if (m_running && !m_solved)
+    if (m_clock.suspended()) {
+        m_clock.resume();
+        if (m_clock.started() && !m_solved)
             m_tick->start();
     }
     setFocus();
@@ -465,10 +457,7 @@ void TwistyView::activate()
 void TwistyView::deactivate()
 {
     settle();
-    if (m_suspended)
-        return;
-    m_elapsedMs = elapsedMs();
-    m_suspended = true;
+    m_clock.suspend();
     m_tick->stop();
 }
 
@@ -482,12 +471,6 @@ bool TwistyView::advanceForShot(int turns)
     return true;
 }
 
-qint64 TwistyView::elapsedMs() const
-{
-    const bool ticking = m_running && !m_paused && !m_suspended && !m_solved;
-    return std::min(kMaxPlayedMs, m_elapsedMs + (ticking ? m_clock.elapsed() : 0));
-}
-
 QString TwistyView::timeText(qint64 ms) const
 {
     const qint64 seconds = ms / 1000;
@@ -498,10 +481,10 @@ void TwistyView::refresh()
 {
     QString line;
     if (m_solved)
-        line = tr("Solved in %1 and %n turns.", nullptr, m_puzzle.moveCount()).arg(timeText(m_elapsedMs));
-    else if (m_paused)
+        line = tr("Solved in %1 and %n turns.", nullptr, m_puzzle.moveCount()).arg(timeText(elapsedMs()));
+    else if (m_clock.paused())
         line = tr("Paused. Press P to carry on.");
-    else if (!m_running)
+    else if (!m_clock.started())
         line = tr("Drag a sticker to turn its layer. The clock starts on your first turn.");
     else
         line = tr("%1   Turns %2   Time %3")
@@ -643,7 +626,7 @@ void TwistyView::moveCursor(const QPointF& direction)
 bool TwistyView::turnFrom(int sticker, const QPointF& direction)
 {
     const twisty::Puzzle& puzzle = shown();
-    if (sticker < 0 || sticker >= int(puzzle.stickers().size()) || m_solved || m_paused || m_reveal)
+    if (sticker < 0 || sticker >= int(puzzle.stickers().size()) || m_solved || m_clock.paused() || m_reveal)
         return false;
     const double length = std::hypot(direction.x(), direction.y());
     if (length < 1e-6)
@@ -814,7 +797,7 @@ void TwistyView::paintHud(QPainter& p) const
     p.setPen(QColor(0xf2, 0xee, 0xe4));
     p.drawText(plate.adjusted(14, 0, -14, 0), Qt::AlignLeft | Qt::AlignVCenter,
                shapeName(m_puzzle.shape()));
-    QString right = tr("Turns %1   Time %2").arg(m_puzzle.moveCount()).arg(timeText(m_solved ? m_elapsedMs : elapsedMs()));
+    QString right = tr("Turns %1   Time %2").arg(m_puzzle.moveCount()).arg(timeText(elapsedMs()));
     if (Scores::instance().has(bestKey()))
         right = tr("%1   Best %2").arg(right, timeText(qint64(Scores::instance().best(bestKey())) * 1000));
     p.drawText(plate.adjusted(14, 0, -14, 0), Qt::AlignRight | Qt::AlignVCenter, right);
@@ -834,7 +817,7 @@ void TwistyView::paintEvent(QPaintEvent*)
     p.fillRect(r, back);
 
     const bool legible = Legibility::instance().enabled();
-    if (m_paused) {
+    if (m_clock.paused()) {
         QFont font = this->font();
         font.setPointSizeF(legible ? 22.0 : 16.0);
         font.setBold(true);
@@ -891,7 +874,7 @@ QByteArray TwistyView::saveState() const
     QByteArray blob;
     QDataStream out(&blob, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
-    out << quint32(1) << m_puzzle.encode() << qint64(elapsedMs()) << qint8(m_paused ? 1 : 0)
+    out << quint32(1) << m_puzzle.encode() << qint64(elapsedMs()) << qint8(m_clock.paused() ? 1 : 0)
         << m_yaw << m_pitch << qint32(m_cursor);
     return blob;
 }
@@ -930,21 +913,18 @@ bool TwistyView::restoreState(const QByteArray& blob)
     settle();
     m_puzzle = std::move(puzzle);
     m_reveal.reset();
-    m_elapsedMs = elapsed;
-    m_running = true;
     m_solved = false;
-    m_paused = paused == 1;
     m_yaw = std::fmod(yaw, 360.0);
     m_pitch = pitch;
     m_cursor = cursor;
-    m_pauseAction->setChecked(m_paused);
+    m_pauseAction->setChecked(m_clock.paused());
     for (QAction* a : m_shapeGroup->actions())
         a->setChecked(a->data().toInt() == int(m_puzzle.shape()));
     QSettings().setValue(QStringLiteral("twisty/shape"), int(m_puzzle.shape()));
     // The hub restores while this page is still hidden, so the clock waits
     // for activate() like any other return to the game.
-    m_suspended = true;
-    m_clock.restart();
+    m_clock.restore(elapsed);
+    m_clock.setPaused(paused == 1);
     update();
     refresh();
     return true;

@@ -3,7 +3,7 @@
 #include "gameview.h"
 #include "sudokugrid.h"
 
-#include <QElapsedTimer>
+#include "gameclock.h"
 #include <QFont>
 
 class QPainter;
@@ -86,14 +86,10 @@ private:
     bool m_solved = false;
     bool m_announced = false;
 
-    QElapsedTimer m_clock;
-    // Paused: the clock stops and the grid is covered, so a puzzle left on
-    // screen does not quietly cost you your time.
-    bool m_paused = false;
-    // Set while another game is on screen; the clock stops there too.
-    bool m_suspended = false;
-    qint64 m_elapsedMs = 0; // banked before the current run of the clock
-    qint64 elapsedMs() const;
+    // Paused covers the grid, so a puzzle left on screen does not quietly cost
+    // you your time. Stopped on the solving move.
+    GameClock m_clock;
+    qint64 elapsedMs() const { return m_clock.elapsedMs(); }
     QAction* m_pauseAction = nullptr;
     // Held so restoreState() can put them back in step with the board it just
     // loaded. Without a handle, Pencil and Show Errors came back showing the

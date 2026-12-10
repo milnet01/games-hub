@@ -76,6 +76,11 @@ derived from the switch must read it in its own constructor as well, and no
 test catches the omission — `everyGameAnswersTheSwitch` builds every game
 with the switch off, so a game that ignores its initial state looks perfect.
 
+**One class keeps the time for the three timed puzzles** — Minesweeper,
+Sudoku and Twisty Cube use `GameClock` (`src/gameclock.h`): bank, pause,
+suspend, stop. `restore()` leaves it suspended, so `activate()` is what
+starts a restored game. Its tests move a fake time source, not the wall clock.
+
 `deactivate()` is not optional for a game with a clock or an animation, and
 `tests/uitest.cpp` asserts it over every game: no game may still be moving
 once the hub has left it. Pinball had no override at all and its ball kept

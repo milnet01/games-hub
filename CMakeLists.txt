@@ -209,6 +209,7 @@ set(GAME_CORE_SOURCES
 )
 
 set(GAME_VIEW_SOURCES
+    src/gameclock.cpp
     src/gameview.cpp
     src/hubwindow.cpp
     src/hubtiles.cpp
