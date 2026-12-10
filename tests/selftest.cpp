@@ -1645,6 +1645,43 @@ void pinballNoPumpBehindSling()
     check(face({ 286, 517 }, { 180, 86 }), "pinball: the right slingshot still kicks off its face");
 }
 
+// Pins what one contact does to the ball, kind by kind, so the three
+// collision routines can be merged without moving the feel (GHUB-0412).
+// Each case places the ball just inside an obstacle and advances one physics
+// slice (1/480 s); the outgoing velocity and score gained are the pins.
+void pinballBounceRestitution()
+{
+    struct Case {
+        const char* name;
+        QPointF at, in;
+        int flipper; // 0 none, 1 left flipper at rest, 2 left flipper swinging, 3 right at rest
+        QPointF expect;
+        int expectScore;
+    };
+    const Case cases[] = {
+        { "wall 0.62", { 28, 400 }, { -300, 0 }, 0, { 186.0, 1.875 }, 0 },
+        { "dome 0.66", { 200, 28 }, { 0, -300 }, 0, { 38.708730659, 193.716056828 }, 0 },
+        { "bumper 1.5 + kick", { 105, 292 }, { 300, 0 }, 0, { -349.999691628, 1.944802372 }, 100 },
+        { "sling 0.7 + kick", { 96.5, 524 }, { -100, 0 }, 0, { 247.519968620, -179.783165415 }, 50 },
+        { "flipper rest 1.55", { 150, 652 }, { 0, 200 }, 1, { 134.925836365, -33.777866182 }, 0 },
+        { "flipper swing 1.55 + assist", { 150, 652 }, { 0, 200 }, 2, { 902.006186508, -1520.192511294 }, 0 },
+        { "right flipper rest 1.55", { 250, 652 }, { 0, 200 }, 3, { -134.925836365, -33.777866182 }, 0 },
+        { "gate 0.3 from above", { 369, 183 }, { 0, 100 }, 0, { 0.0, -30.5625 }, 0 },
+    };
+    for (const Case& c : cases) {
+        PinballTable t;
+        t.placeBall(c.at, c.in);
+        if (c.flipper == 2)
+            t.setFlipper(true, true);
+        t.advance(1.0 / 480.0);
+        const QPointF v = t.velocity();
+        std::printf("      PIN %s: %.9f %.9f score %d\n", c.name, v.x(), v.y(), t.score());
+        check(std::abs(v.x() - c.expect.x()) < 1e-6 && std::abs(v.y() - c.expect.y()) < 1e-6
+                  && t.score() == c.expectScore,
+              (std::string("pinball: bounce pinned: ") + c.name).c_str());
+    }
+}
+
 // Bumpers must score, or the table is scenery.
 void pinballScoring()
 {
@@ -12078,6 +12115,7 @@ int main()
     pinballContainment();
     pinballScoring();
     pinballNoPumpBehindSling();
+    pinballBounceRestitution();
 
     section("Cards");
     deckRules();
