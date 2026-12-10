@@ -440,35 +440,34 @@ QString MahjongTableView::rulesText() const
              "tile from winning, are paid by those who are not: see <b>A drawn hand</b> below.</p>")
         : tr("<p>If the wall runs out with nobody out, the hand is drawn and no points move.</p>");
 
-    const QString play =
-        tr("<h3>The aim</h3>"
-           "<p>%1</p>"
-
-           "<h3>The tiles</h3>"
-           "%2"
-
-           "<h3>How it plays</h3>"
+    // The page in pieces so each tr() string has the one or two placeholders
+    // its sentence needs, and the pieces that differ by rule set sit between.
+    const QString intro = tr("<h3>The aim</h3>"
+                             "<p>%1</p>"
+                             "<h3>The tiles</h3>"
+                             "%2")
+                              .arg(aim.toHtmlEscaped(), tiles);
+    const QString seating =
+        tr("<h3>How it plays</h3>"
            "<p>You sit at the bottom of the table. The player on your right plays after you, "
            "then the one across, then the one on your left.</p>"
            "<p>Each player starts with thirteen tiles. On your turn you draw a tile from the "
            "wall, then throw one away. The tile you drew stands a little apart at the right "
-           "of your hand.</p>"
-           "%3"
-           "<p>A set is three of one tile (a <b>pung</b>), four of one tile (a <b>kong</b>), "
+           "of your hand.</p>");
+    const QString claiming =
+        tr("<p>A set is three of one tile (a <b>pung</b>), four of one tile (a <b>kong</b>), "
            "or three in a row in one suit (a <b>chow</b>).</p>"
            "<p>When someone throws a tile, any other player may <b>claim</b> it: to win, to "
            "make a pung or kong with two or three they hold, or, for the next player only, to "
            "make a chow. A claimed set is laid face up. A win beats a pung or kong, which "
-           "beats a chow. %4</p>"
-           "%5"
-           "<p>Holding four of a tile, you may lay it down as a kong on your turn and draw "
-           "another tile. %6 Another "
-           "player waiting on that tile may then win on it: that is <b>robbing a kong</b>.</p>"
-           "%7"
-           "%8"
-           "<h3>The scoring patterns</h3>"
-           "%9")
-            .arg(aim.toHtmlEscaped(), tiles, flowers, twoWins, swaps, addKong, drawn, scoring, fans);
+           "beats a chow. %1</p>")
+            .arg(twoWins);
+    const QString kongs = tr("<p>Holding four of a tile, you may lay it down as a kong on your turn and draw "
+                             "another tile. %1 Another "
+                             "player waiting on that tile may then win on it: that is <b>robbing a kong</b>.</p>")
+                              .arg(addKong);
+    const QString patterns = tr("<h3>The scoring patterns</h3>");
+    const QString play = intro + seating + flowers + claiming + swaps + kongs + drawn + scoring + patterns + fans;
 
     const QString controls =
         tr("<h3>Controls</h3>"
@@ -1486,12 +1485,15 @@ double MahjongTableView::baseRowTop() const
 {
     const QRectF room = roomRect();
     const double handTop = room.bottom() - kMargin - handTileWidth() * kTileAspect;
+    // One row of small tiles plus 8 pixels of margin sits above the hand, and 6
+    // pixels of air above that.
     return handTop - (smallTileWidth() * kTileAspect + 8.0) - 6.0;
 }
 
 QRectF MahjongTableView::plateRect() const
 {
     const QRectF room = roomRect();
+    // At most 230 pixels, or 0.22 of the row's width on a narrow window.
     return { kMargin, baseRowTop(), std::min(230.0, (room.width() - 2 * kMargin) * 0.22),
              plateHeight() };
 }
@@ -1516,6 +1518,7 @@ QString MahjongTableView::buttonText(int index, const QString& label)
 
 double MahjongTableView::plateHeight() const
 {
+    // About an eighteenth of the room's height (0.055), never under 34 pixels.
     return std::max(34.0, roomRect().height() * 0.055);
 }
 
@@ -1523,6 +1526,8 @@ double MahjongTableView::setsSpan(const mahjong::SeatTiles& s) const
 {
     double span = 0.0;
     for (const mahjong::Meld& m : s.melds)
+        // A set is its tiles wide (a kong four, a pung or chow three) plus 0.3
+        // of a tile of air before the next set.
         span += (m.kind == mahjong::SetKind::Kong ? 4 : 3) + 0.3;
     return span + double(s.bonus.size());
 }
@@ -1559,14 +1564,16 @@ std::vector<QRectF> MahjongTableView::layOutButtons(int* rows) const
     int count = all.empty() ? 0 : 1;
     for (int i = int(all.size()) - 1; i >= 0; --i) {
         const QString text = buttonText(i, all[std::size_t(i)].label);
+        // The text plus padding of 0.8 of the button's height and 6 pixels; the
+        // row never lets one button be wider than the room it has.
         const double w = std::min(fm.horizontalAdvance(text) + (height + 6.0) * 0.8, right - left);
         if (x - w < left - 0.5 && x < right) {
             x = right;
-            top -= height + 6.0;
+            top -= height + 6.0; // the next row up, 6 pixels apart
             ++count;
         }
         out[std::size_t(i)] = QRectF(x - w, top, w, height);
-        x -= w + 8.0;
+        x -= w + 8.0; // 8 pixels between buttons
     }
     if (rows != nullptr)
         *rows = count;
@@ -1582,8 +1589,8 @@ QRectF MahjongTableView::buttonRect(int index) const
 double MahjongTableView::yourSetWidth() const
 {
     const double sw = smallTileWidth();
-    const mahjong::Hand* h = m_game.hand();
-    const double span = h != nullptr ? setsSpan(h->seat(0)) : 0.0;
+    const mahjong::Hand* hand = m_game.hand();
+    const double span = hand != nullptr ? setsSpan(hand->seat(0)) : 0.0;
     if (span <= 0.0)
         return sw;
     // From your plate to the first button on your row, on one line.
@@ -1591,8 +1598,8 @@ double MahjongTableView::yourSetWidth() const
     for (const QRectF& r : layOutButtons(nullptr))
         if (r.top() > baseRowTop() - 1.0)
             right = std::min(right, r.left());
-    const double room = right - 10.0 - (plateRect().right() + 10.0);
-    return std::clamp(room / span, std::min(minimumFaceWidth(), sw), sw);
+    const double available = right - 10.0 - (plateRect().right() + 10.0);
+    return std::clamp(available / span, std::min(minimumFaceWidth(), sw), sw);
 }
 
 bool MahjongTableView::showsDora() const
@@ -1602,6 +1609,7 @@ bool MahjongTableView::showsDora() const
 
 double MahjongTableView::infoHeight() const
 {
+    // About a twelfth (0.08) of the centre's height, between 20 and 34 pixels.
     return std::clamp(centreRect().height() * 0.08, 20.0, 34.0);
 }
 
@@ -1629,10 +1637,12 @@ double MahjongTableView::doraWordsHeight() const
 {
     // Measured beside the indicators at their largest, so the room it asks
     // for holds the words at the floor whatever size the tiles come out.
-    const mahjong::Hand* h = m_game.hand();
-    if (h == nullptr)
+    const mahjong::Hand* hand = m_game.hand();
+    if (hand == nullptr)
         return 0.0;
-    const double width = centreRect().width() - double(h->doraIndicators().size()) * handTileWidth() * 0.7 - 10.0;
+    // The row less its indicators, each 0.7 of a hand tile wide, and 10 pixels
+    // of air before the words.
+    const double width = centreRect().width() - double(hand->doraIndicators().size()) * handTileWidth() * 0.7 - 10.0;
     const QFontMetricsF fm(doraFont(doraFloorPixels()));
     return fm.boundingRect(QRectF(0.0, 0.0, std::max(40.0, width), 1.0e4), kDoraFlags, doraSentence()).height() + 6.0;
 }
@@ -1653,6 +1663,8 @@ QFont MahjongTableView::poolLabelFont() const
     // width do not depend on each other.
     QFont f = font();
     f.setBold(true);
+    // 0.45 of the height of a tile 0.7 of a hand tile wide, between 11 and 20
+    // pixels.
     f.setPixelSize(std::max(11, int(std::min(handTileWidth() * 0.7 * kTileAspect * 0.45, 20.0))));
     return f;
 }
