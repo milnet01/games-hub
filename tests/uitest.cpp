@@ -10065,6 +10065,14 @@ int main(int argc, char* argv[])
                 return s.startsWith(QStringLiteral("Play to"));
             });
             check(hasTarget, "canasta: the toolbar offers other target scores");
+            // The Help page names the same targets as the toolbar, built from one list (GHUB-0413).
+            {
+                const QString help = canasta.rulesText();
+                check(help.contains(QStringLiteral("Play to 1000, 2000, 3000 or 5000:"))
+                          && help.contains(QStringLiteral("played to 5000 unless"))
+                          && !help.contains(QStringLiteral("%1")) && !help.contains(QStringLiteral("%2")),
+                      "canasta: the Help text names the target scores, with no placeholder left");
+            }
 
             // Clicking a card in your hand picks it up, which must change the
             // picture; clicking it again puts it back.

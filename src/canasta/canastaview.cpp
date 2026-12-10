@@ -3518,6 +3518,13 @@ void CanastaView::paintSummary(QPainter& p)
 // table rather than promising that this list is it.
 QString CanastaView::rulesText() const
 {
+    // The target scores come from kTargets, so a new one reaches this page
+    // with the toolbar (GHUB-0413): "1000, 2000, 3000 or 5000".
+    QStringList targets;
+    for (std::size_t i = 0; i + 1 < kTargets.size(); ++i)
+        targets << QString::number(kTargets[i]);
+    const QString targetList = tr("%1 or %2").arg(targets.join(tr(", ")),
+                                                  QString::number(kTargets.back()));
     return tr(
         "<h3>The aim</h3>"
         "<p>Canasta is played by two teams of two. You and your computer partner, "
@@ -3640,7 +3647,7 @@ QString CanastaView::rulesText() const
         "its canasta bonuses, its red threes, and any bonus for going out. "
         "Then it takes away the value of every card left in both partners' hands.</p>"
 
-        "<p><b>Winning.</b> The game is played to 5000 unless you choose another target. "
+        "<p><b>Winning.</b> The game is played to %2 unless you choose another target. "
         "When a hand ends with either team at the target or above, "
         "the team with the higher score wins. "
         "If the two scores are exactly equal, another hand is played.</p>"
@@ -3711,10 +3718,10 @@ QString CanastaView::rulesText() const
         "A change takes effect in the hand you are playing.</li>"
         "<li>House rules: change the House set.</li>"
         "<li>Rules in force: see how the rules on the table differ from Classic.</li>"
-        "<li>Play to 1000, 2000, 3000 or 5000: choose the target score.</li>"
+        "<li>Play to %1: choose the target score.</li>"
         "<li>Expert partner: your partner plays at Expert, "
         "whatever level the opponents are set to.</li>"
         "<li>Hints: a gold ring round the pile when you can take it, "
         "and a mark on the cards you could lay down.</li>"
-        "</ul>");
+        "</ul>").arg(targetList, QString::number(kDefaultTarget));
 }
