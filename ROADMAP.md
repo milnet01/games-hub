@@ -11881,23 +11881,28 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0371 and GHUB-0379, 2026-12-08).
 
-- 📋 [GHUB-0410] **Solitaires: finish the held-run drop helper, the Undo refresh and the stock fall-through (solitaire-22, -29).**
+- ✅ [GHUB-0410] **Solitaires: finish the held-run drop helper, the Undo refresh and the stock fall-through (solitaire-22, -29).**
   Left over from 29720a6. solitaire-22: Klondike's held-run drop
   helper, and undo and put-back agreeing on refreshing the Undo
   action. solitaire-29: replace the documented fall-through into the
   stock test with a direct dealRow() call. Detail: those rows in the
   2026-12-04 review's verify ledger.
+  9bd8307: Klondike's held-run drops share dropKeyHold(), which
+  refreshes Undo; Spider's stock calls dealRow() directly.
   **Layman:** Three code tidy-ups left over in Klondike, Spider and FreeCell.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
 
-- 📋 [GHUB-0411] **Pyramid: let width-limited cards grow by about 8% (solitaire-17).**
+- ✅ [GHUB-0411] **Pyramid: let width-limited cards grow by about 8% (solitaire-17).**
   Owner's call. 29720a6 named the 0.56 step and removed the
   cancelling /1.6, but kept the 0.62 width budget. Dropping that
   slack makes cards about 8% larger when width limits them. Check
   with a shot at 3840x2160 and at the smallest window before deciding.
   Owner decided 2026-12-08: yes, bigger cards. Shots at 3840x2160 and
   the smallest window before and after; back it out if anything crowds.
+  a51934a: width budget drops the 0.62 slack; uitest pins a
+  width-limited row at 700x1400 (607 -> 668 px). Shots at 3840x2160 and
+  the smallest window unchanged (both height-limited).
   **Layman:** Pyramid could draw its cards a little bigger on a narrow window.
   Kind: accessibility.
   Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
@@ -11914,10 +11919,12 @@ type. The review reports stay on the reviewing machine.
   Kind: refactor.
   Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
 
-- 📋 [GHUB-0413] **Canasta: the Help text names the game targets by hand (canasta-view-14).**
+- ✅ [GHUB-0413] **Canasta: the Help text names the game targets by hand (canasta-view-14).**
   Left over from 70af98a, which named kDefaultTarget. The Help prose
   still spells out 1000, 2000, 3000 or 5000; build that sentence from
   kTargets instead, keeping it tr()'d. Note sits at kTargets.
+  f861c16: Help builds the target list from kTargets and kDefaultTarget,
+  tr()'d; uitest guards it.
   **Layman:** If the list of Canasta target scores changes, the Help page would still show the old ones.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0369, 2026-12-08).
