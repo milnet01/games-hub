@@ -11877,6 +11877,8 @@ type. The review reports stay on the reviewing machine.
   remedy says to do it together with two clock bug fixes. Check
   whether those bugs are still open before starting. Detail: the
   puzzles-arcade-41 row in the 2026-12-04 review's verify ledger.
+  Checked 2026-12-10: both clock bugs the row names are fixed (Sudoku
+  223fc3e GHUB-0307, Minesweeper 7964528 GHUB-0309). Pure refactor now.
   **Layman:** Several games time a game their own way; one shared timer would be simpler to keep right.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0371 and GHUB-0379, 2026-12-08).
@@ -11907,7 +11909,7 @@ type. The review reports stay on the reviewing machine.
   Kind: accessibility.
   Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
 
-- 📋 [GHUB-0412] **Pinball: merge the three collision routines into one (puzzles-arcade-38).**
+- ✅ [GHUB-0412] **Pinball: merge the three collision routines into one (puzzles-arcade-38).**
   Owner's call. The routines differ in restitution (bumpers bounce
   at 1.5), so one helper risks changing the feel. The review itself
   says do it only after a play-test. f407843 fixed the misleading
@@ -11915,6 +11917,10 @@ type. The review reports stay on the reviewing machine.
   Owner decided 2026-12-08: yes, merge; the owner play-tests afterwards.
   Keep each routine's restitution (bumpers 1.5) exactly, and pin it with
   a selftest before the merge.
+  e1fea54 pins every routine's bounce in selftest
+  pinballBounceRestitution (wall 0.62, dome 0.66, bumper 1.5, sling 0.7,
+  flippers, gate 0.3); e5ccdca merges them into touch() and bounce(),
+  all pins identical to 9 decimals. Owner play-test still due.
   **Layman:** A code tidy-up in Pinball that could change how the ball bounces.
   Kind: refactor.
   Source: review-full-2026-12-04 (split from GHUB-0374, 0380, 0386, 2026-12-08).
@@ -11929,22 +11935,26 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0369, 2026-12-08).
 
-- 📋 [GHUB-0414] **Mahjong: finish mahjong-35 (the nine-placeholder rules text, unexplained numbers, confusing names).**
+- ✅ [GHUB-0414] **Mahjong: finish mahjong-35 (the nine-placeholder rules text, unexplained numbers, confusing names).**
   Left over from 4d885fa. rulesText is one string with nine
   placeholders; split it. The helper held back because it changes
   translation keys, but the app ships no translations, so that is
   no obstacle. Also the unexplained numbers and confusing names the
   mahjong-35 ledger row cites in the Mahjong table view and header;
   open that row for the exact spots.
+  97b75d2: rulesText in five tr() pieces, geometry numbers explained, h
+  and room renamed. The rest of mahjong-35 shipped in 4d885fa.
   **Layman:** A few hard-to-read spots left in the Mahjong table code.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0378, 0373, 2026-12-08).
 
-- 📋 [GHUB-0415] **Score book: sweep the remaining history-style comments (scorepad-25).**
+- ✅ [GHUB-0415] **Score book: sweep the remaining history-style comments (scorepad-25).**
   7062e2b rewrote the ones it found; the scorepad-25 ledger row's
   list may name more. Check each against scorepad/ and rewrite it
   as the rule now in force. Comment-only: no CACHE bump needed
   unless a served file changes.
+  739b5c6: the last history comment (cleanName, index.html) states the
+  rule; CACHE v9 per scorepad/README.md.
   **Layman:** Some comments in the score book still tell old history instead of the current rule.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0378, 0373, 2026-12-08).
