@@ -11872,13 +11872,17 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0371 and GHUB-0379, 2026-12-08).
 
-- 📋 [GHUB-0409] **The game views each keep their own clock; share one (puzzles-arcade-41).**
+- ✅ [GHUB-0409] **The game views each keep their own clock; share one (puzzles-arcade-41).**
   Left over from GHUB-0371. A cross-view refactor; the finding's
   remedy says to do it together with two clock bug fixes. Check
   whether those bugs are still open before starting. Detail: the
   puzzles-arcade-41 row in the 2026-12-04 review's verify ledger.
   Checked 2026-12-10: both clock bugs the row names are fixed (Sudoku
   223fc3e GHUB-0307, Minesweeper 7964528 GHUB-0309). Pure refactor now.
+  5748ac5: one view-side GameClock (src/gameclock.*) for Minesweeper,
+  Sudoku and Twisty Cube; Twisty's 100-hour cap kept via setCap; saves
+  unchanged. uitest gameClockCounts and gameClockRestoreAndCap. Main
+  session reran: selftest 1553/0, uitest 1644/0.
   **Layman:** Several games time a game their own way; one shared timer would be simpler to keep right.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0371 and GHUB-0379, 2026-12-08).
