@@ -454,7 +454,7 @@ jobs:
           UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
         run: |
           if [ -z "$UPDATE_SIGNING_KEY" ]; then
-            if grep 'kUpdatePublicKey' src/update/updatekey.h | grep -q '0x'; then
+            if grep -Eq 'kUpdatePublicKey.*0x|0x.*kUpdatePublicKey' src/update/updatekey.h; then
               echo "src/update/updatekey.h carries a key, but UPDATE_SIGNING_KEY is not set:" >&2
               echo "refusing to publish a release no installed copy would accept." >&2
               exit 1
