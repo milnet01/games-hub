@@ -9074,13 +9074,15 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: release-check-2026-10-20.
 
-- 🚧 [GHUB-0399] **CI: red on the first Qt 6.12.1 run (libva link, CR LF in the score book test).**
+- ✅ [GHUB-0399] **CI: red on the first Qt 6.12.1 run (libva link, CR LF in the score book test).**
   CI run 47324892637 on 82114ae. Linux build and sanitizer legs:
   Qt 6.12.1 Multimedia links VA-API, so the link stopped at vaErrorStr;
   ci.yml (three steps) and release.yml now install libva2 libva-drm2.
   Windows leg: scorepad_rules found no json block in a CR LF checkout of
   scorepad/README.md; the test now normalises line ends. Red seen with a
   CR LF copy in scratch, then green. Flip to shipped once CI passes.
+  2026-12-16: CI run 49845898638 on 0b3b70d green on all six checks,
+  Linux and Windows included.
   **Layman:** The first automatic build on the newer Qt failed on Linux and Windows; this mends both.
   Kind: fix.
   Source: ci-run-47324892637.
@@ -11980,7 +11982,7 @@ type. The review reports stay on the reviewing machine.
 
 ### Fixes 12 — documents
 
-- 📋 [GHUB-0390] **Docs: 12 document fixes from the December review (part 1 of 2).**
+- ✅ [GHUB-0390] **Docs: 12 document fixes from the December review (part 1 of 2).**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - docs-01 (MEDIUM) README never mentions Japanese Riichi; Mahjong row
@@ -12014,11 +12016,12 @@ type. The review reports stay on the reviewing machine.
   are not listed and Klondike is "Solitaire" — README.md:351-355
   2026-12-04: docs-03 is done by GHUB-0213 (b251611). SECURITY.md §
   Bundled Qt now records the 6.12.1 move and that day's check.
+  2026-12-16: fixed in a62fb77 (doc-only).
   **Layman:** 12 document fixes from the December review (part 1 of 2).
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0391] **Mahjong: 2 document fixes from the December review.**
+- ✅ [GHUB-0391] **Mahjong: 2 document fixes from the December review.**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - mahjong-46 (MEDIUM) README Mahjong row omits Japanese Riichi;
@@ -12027,25 +12030,28 @@ type. The review reports stay on the reviewing machine.
   - mahjong-47 (LOW) Spec GHUB-0243 still cites dealerRepeats() and
   WinContext::thirteenOrphans, which do not exist —
   docs/specs/GHUB-0243-chinese-official-mahjong.md:33
+  2026-12-16: fixed in a62fb77 (doc-only).
   **Layman:** 2 document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0392] **Canasta and Hearts: 1 document fixes from the December review.**
+- ✅ [GHUB-0392] **Canasta and Hearts: 1 document fixes from the December review.**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - canasta-core-hearts-23 (LOW) Canasta design doc says the safety term
   is `+50 x countRank(pile, rank)`; the code is `50.0 *
   pileRankSources(c.rank, seat)` — docs/design.md:1053
+  2026-12-16: fixed in a62fb77 (doc-only).
   **Layman:** 1 document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0393] **Docs: 1 document fixes from the December review (part 2 of 2).**
+- ✅ [GHUB-0393] **Docs: 1 document fixes from the December review (part 2 of 2).**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - docs-15 (LOW) README never says where "Expert partner" is set —
   README.md:241
+  2026-12-16: fixed in a62fb77 (doc-only).
   **Layman:** 1 document fixes from the December review (part 2 of 2).
   Kind: doc-fix.
   Source: full-review-2026-12-04.
@@ -14154,7 +14160,7 @@ the opening minimums, guarded by scripts/scorepad-check.py.
   Kind: ux.
   Source: user-request-2026-08-24.
 
-- 📋 [GHUB-0119] **A short address for the score book, blocked at the registrar.**
+- ✅ [GHUB-0119] **A short address for the score book, blocked at the registrar.**
   The owner asked for csc.antsprojectshub.co.za instead of
   milnet01.github.io/games-hub/scorepad/. Everything on our side is
   ready: the subdomain is unused, the domain already resolves to GitHub
@@ -14209,6 +14215,8 @@ the opening minimums, guarded by scripts/scorepad-check.py.
   2026-12-08: unblocked. DNS, custom domain and enforced https are done
   (owner OK 2026-12-07). Left: push 9a208d8, then check the bare address
   opens the score book.
+  2026-12-16: shipped. https://canasta.antsprojectshub.co.za/ answers
+  200 and forwards to scorepad/, which serves "Canasta Score Book".
   **Layman:** The score book works, but its web address is long; a shorter one needs a change the domain provider will not let us make ourselves.
   Kind: chore.
   Source: user-request-2026-08-24.
