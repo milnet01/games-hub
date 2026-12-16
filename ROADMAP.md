@@ -12129,7 +12129,7 @@ type. The review reports stay on the reviewing machine.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0398] **Canasta and Hearts: 1 possible document fixes from the December review.**
+- ✅ [GHUB-0398] **Canasta and Hearts: 1 possible document fixes from the December review.**
   Review: Debt. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -12139,16 +12139,20 @@ type. The review reports stay on the reviewing machine.
   src/canasta/canastaengine.cpp:153
   2026-12-05 triage, moved to planned: settled by a Canasta --shot of a
   frozen pile with the option off, then match the wording.
+  2026-12-16: shots (seed 1 turns 70, seed 2 turns 50, tee off) show a
+  cross; Classic wording fixed in b9608bf.
   **Layman:** 1 possible document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0417] **Run check-doc-facts before each release.**
+- ✅ [GHUB-0417] **Run check-doc-facts before each release.**
   A code change can make CLAUDE.md, docs/design.md or a spec false
   without editing it, so no review gate fires (e.g. 2cc3d83 repaired a
   stale file name in CLAUDE.md). Add a check-doc-facts step to
   .claude/rules/release.md beside the Qt vulnerability check, and fix
   what the first run finds.
+  2026-12-16: release.md step added in b9608bf; first run found only
+  three false positives (Qt method names, a quoted log line).
   **Layman:** Before each release, an automatic check finds documents that went out of date because the code they describe moved.
   Kind: chore.
   Source: owner-decision-2026-12-10.
