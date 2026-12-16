@@ -126,7 +126,7 @@ the rest — as the game's id, and gains a translated `label` beside it.
 
 ```cpp
 struct Entry {
-    QString name;    // the id: saved/<name>, window/geometry/<name>, --game <name>
+    QString name;    // the id: saved/<name>, --game <name>
     QString label;   // what the tile and the window title show: tr(...)
     QString blurb;   // tr(...)
     ...
@@ -212,13 +212,13 @@ extend them.
   QStringLiteral("New Game")`.
 
 - **INV-3** — Nothing a player's data or a script depends on changes: the
-  `saved/<name>` and `window/geometry/<name>` keys, `--game`'s names,
+  `saved/<name>` and `window/geometry` keys, `--game`'s names,
   `--version`'s output, and the `QSettings` file location.
   *Test:* a new `uitest` case installs a `QTranslator` subclass whose
   `translate()` marks every string it is asked for and whose `isEmpty()`
   returns false. With it installed, `HubWindow::gameNames()` still equals the
   fixed list of ids and every tile's label carries the mark. Opening a game by
-  its id and returning to the menu writes `window/geometry/<id>`, unmarked, and
+  its id and returning to the menu writes `window/geometry`, unmarked, and
   a game with something worth saving writes `saved/<id>`, unmarked.
   `savesFromOlderBuildsStillLoad` and the `shot` and `shot_plays_forward` cases
   hold the English names, and `release.yml`'s `^Games ` assertion holds

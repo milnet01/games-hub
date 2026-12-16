@@ -304,9 +304,10 @@ m_legibilityAction->setChecked(Legibility::instance().enabled());  // AFTER
 m_toolBar->addAction(m_legibilityAction);
 ```
 
-`m_soundAction` does `setChecked(true)` **before** `connect`, which is
-harmless there because its state is hardcoded on and its construction text is
-already the on-label. Copy that order here and a player who had turned the
+`m_soundAction` starts with `setChecked(true)` **before** `connect`, which is
+harmless there because its construction text is already the on-label, and
+then restores the stored state with `setChecked(!muted())` **after**
+`connect`. Copy only the first step here and a player who had turned the
 switch on launches with a checked button reading "🔍 Normal" — the inverted
 control this section exists to prevent. Connecting first makes `setChecked()`
 emit `toggled` and sync the label; the construction text is the off-label so
