@@ -28,7 +28,7 @@ function declaration(name) {
   return lines.slice(start, end + 1).join("\n");
 }
 
-const BASE = ["KEY", "DEFAULT_TARGET", "blank", "asList", "sanitise", "canEdit"];
+const BASE = ["KEY", "DEFAULT_TARGET", "blank", "asList", "cleanHand", "cleanHands", "sanitise", "canEdit"];
 
 // Storage as a phone keeps it; broken = true makes every write throw, as
 // private mode or a full phone does.
