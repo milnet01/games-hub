@@ -30,7 +30,7 @@ plain sentence saying what it is, under Hong Kong as well.
 1. **`RuleSetId` has one value.** `mahjong::ruleSets()` lists Hong Kong
    alone, and the comment on `RuleSetId` keeps 2 for this item.
 2. **`bestWin` reads two shapes only.** It splits a hand into four sets and a
-   pair, and tries Thirteen orphans, flagged by `WinContext::thirteenOrphans`.
+   pair, and tries Thirteen orphans, flagged by a `thirteenOrphans` field that `Shape` has since replaced (§ 4.2).
    Chinese Official also wins with Seven pairs and the knitted hands (§ 4.3).
 3. **`WinContext` cannot say how the hand waited.** Five patterns need it:
    Edge, Closed and Single wait score only when one tile alone would have
@@ -133,22 +133,19 @@ public:
     // ... every member it has today, and:
     virtual bool shapeAllowed(Shape shape) const = 0;
     // Whether the dealer keeps the deal after winning or after a drawn hand.
-    virtual bool dealerRepeats() const = 0;
+    virtual bool dealerKeepsDeal(const HandEnd& end) const = 0;
 };
 }
 ```
 
-GHUB-0244 § 4.2 replaced `dealerRepeats()` with `dealerKeepsDeal(const
-HandEnd&)`; where this spec names the first, the code reads the second.
-
-Hong Kong allows `Sets` and `ThirteenOrphans`, repeats the dealer, and sets
+Hong Kong allows `Sets` and `ThirteenOrphans`, keeps the deal after a win or a draw, and sets
 `qualifying` to `total`. Its scoring reads `shape` where it read
 `thirteenOrphans`, and ignores the new flags. **`HongKongRules::fanList`
 lists § 4.4 of GHUB-0239 only**, not every `Fan`.
 
 **The table reads only the interface.** `Hand` asks `shapeAllowed` through
 `bestWin`, compares `qualifying` with `minimumToWin()`, and `Game::settle`
-asks `dealerRepeats()`. Nothing in `Hand` or `Game` names a rule set.
+asks `dealerKeepsDeal`. Nothing in `Hand` or `Game` names a rule set.
 
 ### 4.3 Reading a hand
 
@@ -355,7 +352,7 @@ two pay 8 each. Self-drawn, each of the three pays 8 plus the points.**
 `HandScore::points` is the hand's points, flowers included. Payments sum to
 zero.
 
-`dealerRepeats()` is false: the deal passes after every hand, won or drawn,
+`dealerKeepsDeal` is false: the deal passes after every hand, won or drawn,
 so an East round is four hands and a full game sixteen. `Game::over` already
 counts deals passed.
 
@@ -463,7 +460,7 @@ creates. Each names the rule its fixture isolates.
   *Test:* `tests/selftest.cpp`, seeded four-computer East rounds under both
   rule sets: Chinese Official ends after exactly four hands, each with a new
   dealer; GHUB-0239 INV-8 and INV-9 still hold for Hong Kong.
-  *Breaks when:* `Game::settle` ignores `dealerRepeats()`.
+  *Breaks when:* `Game::settle` ignores `dealerKeepsDeal`.
 
 - **INV-10** — Last tile claim, Last of its kind and Out with replacement
   tile follow § 4.3.

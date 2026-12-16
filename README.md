@@ -9,6 +9,10 @@ sized to sit beside whatever you are actually working on — every game can be
 made as small as half a 1920x1080 screen, so it fits next to a browser or an
 editor without covering them.
 
+The program is called **Games** on screen and in your application menu. Its
+file is `gameshub`, and the downloads are named `GamesHub-…`. All three are this
+one program.
+
 ![the games hub](docs/hub.png)
 
 Current version 1.3.0 — see the [changelog](CHANGELOG.md) for what changed
@@ -30,7 +34,7 @@ Both are on the [releases page](https://github.com/milnet01/games-hub/releases).
 A few things worth knowing before you download:
 
 - **The Linux file needs a reasonably recent Linux.** Ubuntu 24.04, Fedora 40,
-  Debian 13, Tumbleweed and anything newer are all fine; older versions will
+  Debian 13, openSUSE Tumbleweed and anything newer are all fine; older versions will
   refuse to start it. (The technical reason is a system library called glibc,
   which has to be 2.39 or newer.) If yours is older, you can build it
   yourself — see the end of this file.
@@ -76,7 +80,7 @@ A few things worth knowing before you download:
 | **Mahjong Solitaire** | Clear a heap of 144 tiles by taking free pairs that match. Every heap can be cleared. |
 | **Hearts** | Four-handed Hearts against three computer players, to 100. |
 | **Canasta** | Partnership Canasta, two against two, with melds, wild cards, red threes and a freezing discard pile. Classic rules, plus a house set you can edit. |
-| **Mahjong** | The four-player table game against three computer players, by Hong Kong or Chinese Official rules. Every scoring feature of a win is written out in words, and the rules screen says what each one is. |
+| **Mahjong** | The four-player table game against three computer players, by Hong Kong, Chinese Official or Japanese Riichi rules. Every scoring feature of a win is written out in words, and the rules screen says what each one is. |
 | **Snake** | Eat, grow, and don't run into anything. |
 | **2048** | Slide the tiles, merge the numbers. |
 | **Pinball** | One table, three balls, two flippers. |
@@ -86,7 +90,7 @@ A few things worth knowing before you download:
 
 Pick a game from the grid; **← All Games** (or `Esc`) goes back. Each game puts
 its own buttons — New Game, Undo, difficulty — on the toolbar beside it, and
-the **Sound** switch at the right mutes the lot.
+the **Sound** switch, at the left of the toolbar, mutes the lot.
 
 Best scores are kept between sessions: games won at Chess and Draughts, discs
 won at each Reversi level, fastest Minesweeper and Sudoku clears, the fastest
@@ -103,14 +107,15 @@ such as Canasta, widens it while it is open and gives your size back after.
 last played, Canasta on the rule set you last used — Classic or House — and
 Noughts and Crosses on the opponent you last chose, Mahjong Solitaire
 remembers whether you shade the tiles you cannot take yet, and Mahjong
-remembers its rule set and whether you play a full game or an East round, and
+remembers its rule set and whether you play a full game or an East round (the
+shorter game: one wind of the four, not all four), and
 Twisty Cube reopens on the shape you last chose. You
 pick them once rather than every time, and finishing a game no longer forgets
 them.
 
 **Almost every game picks up where you left off.** Close the window in the
 middle of one and it comes back exactly as you left it — Chess, Canasta,
-Draughts, Reversi, Noughts and Crosses, Minesweeper, Sudoku, Twisty Cube, Mahjong Solitaire, Mahjong, Hearts, 2048, and all four card games
+Draughts, Reversi, Noughts and Crosses, Minesweeper, Sudoku, Twisty Cube, Mahjong Solitaire, Mahjong, Hearts, 2048, and all four solitaire games
 (Klondike, Spider, FreeCell and Pyramid). Canasta brings back the whole table:
 every hand, the melds, the pile, the stock, the scores and the rules in force.
 Chess brings back the board *and* the moves that led to it, so Undo still
@@ -139,7 +144,7 @@ aiming for, the rules as this collection plays them, and which keys and clicks
 do what.
 
 **Settings → Preferences shows every app-wide setting in one window**: sound,
-its volume, large play, and whether the app asks now and then for support.
+its volume, large play, and whether the app asks, now and then, if you would like to support the project.
 Changes apply at once and are remembered. Each game's own rules stay in that
 game.
 
@@ -147,7 +152,8 @@ game.
 Arcade — or your Favourites. Click the star on a tile, or press F on it, to make
 it a favourite.
 
-> Every game answers that switch, and not all of them in the same way. Most
+> Every game answers the 🔍 Large switch (described under Playing, below),
+> and not all of them in the same way. Most
 > put what they are saying onto the board itself, in large type, because the
 > status bar is easy to miss while you are playing. **Canasta** keeps the
 > window large enough that a melded card still shows its pips instead of
@@ -230,7 +236,8 @@ first round clear, the strip also says whether your throw can be taken — and
 warns you on the one turn where it can.
 
 **Each side's score plate says what that side still needs to open** — "needs
-90" until it does, then "opened". The two sides are often on different numbers,
+90" until it does, then "opened". To open is to lay down your side's first
+melds, which must add up to that number. The two sides are often on different numbers,
 because the target rises with a side's score, so your own figure only ever told
 half the story.
 
@@ -238,7 +245,8 @@ Every meld carries a badge naming what it holds — `10 ×4 ★1` is four tens w
 one wild card among them. A melded card is mostly hidden by the one on top of
 it, so the badge is what actually says whether there is a joker in there.
 
-**Expert partner** raises North — your partner — to the top level while leaving
+**Expert partner** is a switch on the Canasta toolbar, after the *Play to*
+buttons. It raises North — your partner — to the top level while leaving
 the two you are playing against wherever you set them. A partner who throws the
 hand away is a worse evening than a strong opponent.
 
@@ -248,7 +256,7 @@ rather than built past. Opening while it is frozen lays only what the minimum
 asks for, and a side with a canasta closes the hand out fast against a side
 without one.
 
-There are four opponent strengths. **Expert** counts the pack — it knows which
+There are four opponent strengths: Easy, Medium, Hard and Expert. **Expert** counts the pack — it knows which
 ranks are wholly accounted for and throws those, keeps ranks back in hand as
 bait for the pile, takes every pile it legally can, freezes the pile when it
 holds the pair to reclaim it, and spends wild cards to close the hand out once
@@ -259,11 +267,13 @@ To add a wild card to a meld already on the table, pick the wild card and then
 click that meld — a joker has no rank of its own, so it has to be told where it
 is going.
 
-**Rules → House rules…** opens every number the game plays by: the opening
-minimums, the canasta bonuses, what a red three is worth, and whether a canasta
-is really needed to go out. Six of them are the owner's family's. Classic never
-uses any of them except the last, which is Classic's own rule; the House set
-starts with the first one on and the rest off, and you can change any of it:
+**The *House rules…* button on the Canasta toolbar** opens every number the game
+plays by: the opening minimums, the canasta bonuses, what a red three is worth,
+and whether a canasta is really needed to go out. Six of the rules in it are
+listed below. The second and the fifth are Classic's own, so they are on in
+both sets. Of the other four, Classic has all off, and the House set starts
+with the first and the last on and the third and fourth off. You can change
+any of it:
 
 - *Nobody lays down in the first round* keeps the table clear until every seat
   has played once, so the pile has something in it before anyone can open.
@@ -338,8 +348,16 @@ are changing them, or if your Linux is too old for the download above.
 
 ### Building
 
-Needs Qt 6 (the toolkit the windows and cards are drawn with), CMake and a
-C++20 compiler.
+Needs Qt 6.5 or newer (the toolkit the windows and cards are drawn with) with
+its Widgets, Multimedia and Concurrent modules, CMake 3.20 or newer, Ninja (the
+program that runs the build) and a C++20 compiler. Get the source first:
+
+```bash
+git clone https://github.com/milnet01/games-hub.git
+cd games-hub
+```
+
+Then:
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -348,15 +366,18 @@ cmake --build build
 ./build/gameshub
 ```
 
-`--game <name>` opens one game directly, skipping the menu:
+`--game <name>` opens one game directly, skipping the menu. The name is the
+one in the games table above, in any capitalisation, and `--help` prints them
+all. Klondike's name is **Solitaire**. A name of several words needs quotes:
 
 ```bash
 ./build/gameshub --game pinball
+./build/gameshub --game "Hold the Line"
 ```
 
 ### Installing
 
-Adds Games to the application menu with its own icon:
+Adds **Games** to the application menu with its own icon:
 
 ```bash
 cmake --install build
@@ -372,21 +393,13 @@ time writes a launcher pointing at the wrong place.
 cd build && ctest --output-on-failure
 ```
 
-The same pipeline CI runs can be run locally before pushing, which is worth
-doing because half of it is checked on a machine you do not have:
+`ctest` only says pass or fail. To see each check, run the two test programs
+from the `build/` folder yourself:
 
 ```bash
-scripts/setup-hooks.sh   # once per clone, then it runs on every push
-scripts/local-ci.sh
+./build/gameshub_selftest
+QT_QPA_PLATFORM=offscreen ./build/gameshub_uitest
 ```
-
-The push hook hands each push to a gate kept outside this repository, on the
-maintainer's machine. Without it the push goes ahead and says nothing was
-checked, so run `scripts/local-ci.sh` yourself.
-
-It takes its steps from `.github/workflows/ci.yml` instead of repeating
-them, so it cannot quietly fall out of step with what GitHub actually runs.
-The Windows half still only runs there.
 
 `gameshub_selftest` checks every game's rules with no UI: Chess's move
 generator counted against the published totals for four reference positions,
@@ -394,10 +407,29 @@ Reversi's engine against random play, every line of Noughts and Crosses
 against the hard level (which must never lose), hundreds of Mahjong heaps
 cleared by the rules to prove every deal can be, Minesweeper's first-click safety, deck
 integrity, twenty complete AI-versus-AI games of Hearts, eighteen of Canasta
-across all three strengths (with all 108 cards accounted for at every step),
+across Easy, Medium and Hard (with all 108 cards accounted for at every step),
 and a pinball ball flown round the table at every plunger strength. `gameshub_uitest` builds each
 game widget offscreen, paints it, and opens every one through the hub. Neither
-needs a display.
+needs a display; `QT_QPA_PLATFORM=offscreen` is what lets the second run
+without one.
+
+The same pipeline CI runs can be run locally before pushing, which is worth
+doing because half of it is checked on a machine you do not have:
+
+```bash
+scripts/local-ci.sh
+```
+
+It takes its steps from `.github/workflows/ci.yml` instead of repeating
+them, so it cannot quietly fall out of step with what GitHub actually runs.
+It expects these already installed: Qt 6 (`qmake6` on your path), Ninja,
+ccache, Python 3 with PyYAML, and the three workflow checkers `actionlint`,
+`yamllint` and `zizmor`. The Windows half still only runs on GitHub.
+
+To have git run it for you on every push, run `scripts/setup-hooks.sh` once
+per clone. The hook hands each push to a gate kept outside this repository, on
+the maintainer's machine. Without that gate the push goes ahead and says
+nothing was checked, so run `scripts/local-ci.sh` yourself.
 
 ## Licence
 

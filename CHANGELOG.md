@@ -88,9 +88,9 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   large and said in words, with who took it. When you can claim a tile
   the game waits for you, however long you take. Every button shows its
   number key. A full game goes round four winds; an East round is the
-  shorter choice. The rule set and the length are remembered. Rule sets
-  for Chinese Official and Japanese Riichi are planned to join the same
-  menu. The tiles are Mahjong Solitaire's.
+  shorter choice. The rule set and the length are remembered. Chinese
+  Official and Japanese Riichi rule sets are in the same menu (entries
+  below). The tiles are Mahjong Solitaire's.
 
 - **Mahjong Solitaire** (GHUB-0238)
   Clear a heap of 144 tiles in four layers by taking matching pairs. A
