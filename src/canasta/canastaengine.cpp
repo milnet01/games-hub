@@ -151,7 +151,7 @@ QStringList rulesInForce(const Rules& rules)
          QT_TRANSLATE_NOOP("canasta::rulesInForce",
                            "A card that freezes the pile is laid crosswise, as a tee."),
          QT_TRANSLATE_NOOP("canasta::rulesInForce",
-                           "A card that freezes the pile is laid square with the rest."));
+                           "A card that freezes the pile is laid crosswise over its middle, as a cross."));
 
     flag(rules.requireCanastaToGoOut, classic.requireCanastaToGoOut,
          QT_TRANSLATE_NOOP("canasta::rulesInForce", "You need a canasta before you can go out."),

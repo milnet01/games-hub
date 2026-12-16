@@ -204,6 +204,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Canasta: Rules in force describes the Classic freezing card correctly** (GHUB-0398)
+  With the House option off, the card that freezes the pile lies across
+  the middle of it, as a cross. The list said it lay square with the
+  rest. It now says what is drawn.
+
 - **Hub: headings stay larger than the text under a pixel-sized system font** (GHUB-0377)
   The tile names, the "Pick a game" heading, the filter buttons and the
   notices grew by points, which a pixel-sized font does not have, so they

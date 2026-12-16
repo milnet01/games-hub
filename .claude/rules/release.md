@@ -78,6 +78,12 @@ the previous check. A pinned Qt named in an advisory gets a roadmap item for
 the bump. The CI actions need no step here: `.github/dependabot.yml` has
 Dependabot propose their updates monthly.
 
+**Before step 1, run `check-doc-facts` over the project's documents**
+(GHUB-0417). A code change can make `CLAUDE.md`, `docs/design.md` or a spec
+false without editing it, and no review fires on that. Fix a finding that is
+plainly true and small, such as a stale path, symbol or count. Give any other
+finding a roadmap item.
+
 **Dependabot cannot see the Qt installer's pins** (GHUB-0196): `AQT_SRC` in
 both workflows, and `scripts/install-qt-requirements.txt`, whose header says
 how to regenerate it. Check
