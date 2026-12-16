@@ -60,9 +60,10 @@ claims above. It loads the Firebase SDK from `gstatic.com`, and sharing a game
 opens a subscription to a hosted Realtime Database and writes the players'
 initials, every hand's scores and a per-device id to it. A room is named by a
 four-letter code with no password, so anyone who guesses one can read that
-room, and — depending on the deployed database rules, which are not in this
-repository — write to it. `scorepad/README.md` sets out the trade and how to
-lock the rules down.
+room, and — depending on the deployed database rules — write to it. The rules the app
+expects are in `scorepad/README.md`, which also sets out the trade and how to
+lock the rules down. The live rules are set in the Firebase console and nothing
+checks them against those.
 
 Nothing here reaches the desktop app: the two share numbers, not a process.
 

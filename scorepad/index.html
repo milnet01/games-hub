@@ -616,7 +616,8 @@ function render() {
   document.documentElement.style.setProperty("--scale", String(scale));
   // A watcher with no book yet waits on the spinner. Gate on having nothing to
   // show, not on setup state, since joinRoom sets S.started before it renders.
-  // A watcher still holding an older book sees that instead.
+  // A phone reopened while still following the table holds its book and shows
+  // that; a fresh join has emptied S.hands first, so it waits here.
   if (room && !room.scorer && !gotBook && !S.hands.length) {
     app.innerHTML = waitingView();
     const u = document.getElementById("unshare");

@@ -60,9 +60,9 @@ players or settings; the book arrives whole.
 
 Joining shows a loading screen until the book lands. That wait is real: the
 connection takes a few seconds to come up, and a phone shown an empty board
-reading 0/0 in the meantime would look broken. A watcher that already holds
-last week's book is shown that instead and it refreshes in place, because a
-stale board beats a spinner.
+reading 0/0 in the meantime would look broken. A phone that is reopened while
+it is still following the table shows the book it holds and refreshes it in
+place, because a stale board beats a spinner. A fresh join waits for the book.
 
 Joining puts this phone's own book aside first, past games and all, while
 the board shows the table's. **Stop sharing** offers it back. Cancel keeps a
