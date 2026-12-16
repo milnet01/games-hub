@@ -471,6 +471,8 @@ Four new `QTimer`s, one per view outside Canasta, each stopped once nothing
 is still moving. One `QRadialGradient` per lit seat per paint, so two while a
 cross-fade is running and one the rest of the time. No new dependency.
 
+## 14. (unused: kept so section 15 stays citable)
+
 ## 15. Owner's answers
 
 Asked and answered 2026-09-21. Nothing here is open.

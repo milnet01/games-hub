@@ -50,6 +50,10 @@ A few things worth knowing before you download:
   gh attestation verify GamesHub-<version>-x86_64.AppImage --repo milnet01/games-hub
   ```
 
+  `gh` asks you to sign in to a free GitHub account first, even though this
+  repository is public. Run `gh auth login` once. Without that, the command
+  stops and tells you to log in.
+
   It prints where the file came from, and fails if the file is not one this
   repository published. The same command works on the Windows zip. Version
   0.6.0 and earlier were published before this record existed, so the check
