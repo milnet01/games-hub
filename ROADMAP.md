@@ -8783,7 +8783,7 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 🚧 [GHUB-0270] **Release: pin the AppImage packaging inputs (supply chain).**
+- ✅ [GHUB-0270] **Release: pin the AppImage packaging inputs (supply chain).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: .github/workflows/release.yml.
   Details, remedy and test: the local review ledger, row
@@ -8794,6 +8794,9 @@ type. The review reports stay on the reviewing machine.
   download. Running linuxdeploy locally was not permitted this session, so
   the first proof is the hand-run release workflow. Flip to shipped once its
   Package step passes.
+  2026-12-16: hand-run release workflow 49860906078 on 0b3b70d: Verify,
+  Portable zip and AppImage (Package step included) passed; Publish
+  skipped.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
@@ -12056,17 +12059,18 @@ type. The review reports stay on the reviewing machine.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0394] **Hub: 1 document fixes from the December review.**
+- ✅ [GHUB-0394] **Hub: 1 document fixes from the December review.**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - hub-09 (LOW) Two specs still describe behaviour the code no longer
   has (per-game window/geometry/<name> keys; sound switch hardcoded on)
   — docs/specs/GHUB-0161-*.md:129
+  2026-12-16: fixed in 85331b1.
   **Layman:** 1 document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0395] **Score book: 2 document fixes from the December review.**
+- ✅ [GHUB-0395] **Score book: 2 document fixes from the December review.**
   Review: Codebase / Document. Full review 2026-12-04 (tag
   review-full-2026-12-04). One line per finding: ledger row, severity,
   problem, where.
@@ -12075,11 +12079,12 @@ type. The review reports stay on the reviewing machine.
   instead — scorepad/README.md:63
   - scorepad-31 (LOW) SECURITY.md and the score book README disagree on
   whether the database rules are in the repository — SECURITY.md:61
+  2026-12-16: fixed in 80d80cd.
   **Layman:** 2 document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0396] **Updater and build: 5 document fixes from the December review.**
+- ✅ [GHUB-0396] **Updater and build: 5 document fixes from the December review.**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04).
   One line per finding: ledger row, severity, problem, where.
   - update-build-53 (LOW) Two false-positive ledger rows for scripts
@@ -12096,6 +12101,8 @@ type. The review reports stay on the reviewing machine.
   - update-build-60 (LOW) CLAUDE.md's command list installs from build/,
   which local-ci.sh turns into an updater build, against its own rule to
   install from a tree without the updater — CLAUDE.md:24
+  2026-12-16: fixed in a325444 (update-build-57 dismissed: SECURITY.md
+  already names Qt Network for the updater).
   **Layman:** 5 document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
@@ -12115,6 +12122,9 @@ type. The review reports stay on the reviewing machine.
   2026-12-05 triage, moved to planned: docs-17 and -19 (gh attestation
   verify with an empty GH_CONFIG_DIR; check-doc-facts after marking
   section 14 unused). -02 and -16 stay the owner's.
+  2026-12-16: docs-17 (README says sign in before gh attestation verify,
+  measured with an empty GH_CONFIG_DIR) and docs-19 fixed in b7b04d9.
+  docs-02 and docs-16 remain the owner's; item stays open for them.
   **Layman:** 4 possible document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
