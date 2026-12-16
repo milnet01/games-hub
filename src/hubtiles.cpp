@@ -53,6 +53,8 @@
 #include <QToolBar>
 #include <QVBoxLayout>
 
+#include <numbers>
+
 namespace hubtiles {
 
 // ---------------------------------------------------------------------------
