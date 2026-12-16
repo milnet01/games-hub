@@ -11,9 +11,8 @@ Moved from `CLAUDE.md` § Commands.
 
 ```bash
 # Warnings are on for every build (-Wall -Wextra, /W4 on MSVC) and are fatal
-# only under -DGAMESHUB_WERROR=ON, which CI sets on the LINUX leg alone --
-# MSVC's /W4 is a different set and GHUB-0185 owns measuring it. Turn it on
-# locally before pushing code, or the Linux leg is where you find out.
+# only under -DGAMESHUB_WERROR=ON, which CI sets on both legs. Turn it on
+# locally before pushing code, or CI is where you find out.
 # Release builds also harden: stack protector, FORTIFY_SOURCE, full RELRO,
 # non-executable stack and PIE. Neither switch changes what the code does.
 # `readelf -h build/gameshub` saying DYN is the only thing that proves PIE

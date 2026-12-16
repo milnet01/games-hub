@@ -21,7 +21,7 @@ cmake --build build                     # build everything
 ./build/gameshub --game spider          # straight into one game, by its id
                                         # (Klondike's id is "Solitaire")
 cd build && ctest --output-on-failure   # every test, including the Python checks
-cmake --install build                   # refresh the installed copy
+cmake --install build-default           # refresh the installed copy
 ```
 
 Run a test binary directly for its per-check output — `ctest` only reports

@@ -101,12 +101,12 @@ Triggers on push to `master` and on pull requests, with
 second push to the same ref cancels the first run rather than paying for
 both.
 
-Two job definitions. `build`, the matrix one this section describes, and
-`sanitizers` — a Linux-only job running the saved-game fuzz under ASan and
-UBSan, kept separate because MSVC ships no UBSan. `build` being a matrix,
-GitHub reports three checks rather than two, and a local run of
-`scripts/local-ci.sh` is green against the first of them alone unless it is
-given `--with-sanitizers`.
+Four job definitions: `lint`, `build` (the matrix one this section
+describes), `sanitizers` and `tidy`. `sanitizers` is a Linux-only job running
+the saved-game fuzz under ASan and UBSan, kept separate because MSVC ships no
+UBSan. `build` and `tidy` are matrices, so GitHub reports more checks than
+jobs, and a local run of `scripts/local-ci.sh` is green against the Linux
+build alone unless it is given `--with-sanitizers` and `--with-tidy`.
 
 The matrix:
 
@@ -358,8 +358,8 @@ which only one is new:
   unmodified, that the linking is dynamic, and links to the source archive
   on `download.qt.io`. **It does not name the Qt version**, pointing at the
   download's release notes for it instead, so a Qt bump does not add a
-  fourth place to edit: `6.8.3` is already pinned three times, once in
-  `ci.yml` and once in each of `release.yml`'s two build jobs. Nothing
+  fourth place to edit: each workflow already names the version once, in its
+  top-level `QT_VERSION`. Nothing
   currently requires those notes to mention Qt — see §6.
 
 `CMakeLists.txt` installs the two licence texts into
@@ -403,7 +403,7 @@ far shorter than a CI job cares about.
 
   ```bash
   set -o pipefail
-  docker run --rm -v "$PWD:/w" ubuntu:24.04 sh -c '
+  docker run --rm -v "$PWD:/w:ro" ubuntu:24.04 sh -c '
     set -e
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends \
