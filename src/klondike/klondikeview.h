@@ -23,6 +23,7 @@ public:
     // GHUB-0438: the hint on show, and how many this deal has asked for.
     HintGlow& hintForTest() { return m_hint; }
     int hintsUsed() const { return m_hintsUsed; }
+    bool dealProven() const { return m_dealProven; }
     explicit KlondikeView(QWidget* parent = nullptr);
 
     QList<QAction*> gameActions() override { return m_actions; }
@@ -235,6 +236,10 @@ private:
     // GHUB-0438: rings the card to move, then where it goes, and says why.
     void showHint();
     HintGlow m_hint { this };
+    // GHUB-0439: deal only what the solver proves winnable, and whether the
+    // deal on the table was proved.
+    bool m_winnableOnly = false;
+    bool m_dealProven = false;
     int m_hintsUsed = 0;
     bool m_won = false;
 };

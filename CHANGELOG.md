@@ -12,6 +12,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Solitaire and FreeCell: Winnable Deals Only** (GHUB-0439)
+  Turn it on and every new deal is one the computer has already found a
+  way to win, so no game is lost before the first card moves. The status
+  line says "Winnable deal" while it holds. The choice is kept.
 - **Solitaire, Spider, FreeCell and Pyramid: a Hint that says why** (GHUB-0438)
   The new Hint button, or the H key, puts a ring round a card, then round
   where it can go, and says in words on the table why that move helps:

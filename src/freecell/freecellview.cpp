@@ -1,4 +1,5 @@
 #include "freecellview.h"
+#include "freecell/freecellsolver.h"
 #include "freecell/freecelltable.h"
 
 #include "legibility.h"
@@ -13,6 +14,7 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QSettings>
 #include <QPushButton>
 #include <QTimer>
 
@@ -20,6 +22,9 @@
 #include <cmath>
 
 namespace {
+// A function for the reason scores.h's own key helpers are: nothing is built
+// at static-initialisation time.
+QString winnableKey() { return QStringLiteral("freecell/winnable_only"); } // untranslated: settings key
 constexpr double kMargin = 12.0;
 constexpr double kDragThreshold = 4.0;
 }
@@ -52,6 +57,21 @@ void FreeCellView::buildActions()
     hint->setToolTip(tr("Show a good move and why (H)"));
     connect(hint, &QAction::triggered, this, &FreeCellView::showHint);
     m_actions.append(hint);
+
+    // GHUB-0439: kept between sessions, and like the other deal choices it
+    // starts a new deal, so the table on show is always the kind chosen.
+    m_winnableOnly = QSettings().value(winnableKey(), false).toBool();
+    auto* winnable = new QAction(tr("Winnable Deals Only"), this);
+    winnable->setObjectName(QStringLiteral("freecell-winnable-only"));
+    winnable->setToolTip(tr("Deal only games the computer has found a way to win"));
+    winnable->setCheckable(true);
+    winnable->setChecked(m_winnableOnly);
+    connect(winnable, &QAction::toggled, this, [this](bool on) {
+        m_winnableOnly = on;
+        QSettings().setValue(winnableKey(), on);
+        newGame();
+    });
+    m_actions.append(winnable);
 }
 
 // GHUB-0016. The rules as FreeCellTable enforces them and the controls as the
@@ -120,6 +140,8 @@ QString FreeCellView::rulesText() const
         "<p><b>On the toolbar:</b></p>"
         "<ul>"
         "<li>New Deal starts a fresh game. Ctrl+N does the same.</li>"
+        "<li>Winnable Deals Only deals only games the computer has found a way to win. "
+        "The choice is kept, and the status line says Winnable deal when it holds.</li>"
         "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
         "table. Hints are counted beside the score and cost nothing.</li>"
         "<li>Undo takes back your last move. Ctrl+Z does the same. You can undo many "
@@ -140,7 +162,13 @@ void FreeCellView::dealTable()
     settleForChange();
     m_resumed = false;
     m_hintsUsed = 0;
-    m_table.deal();
+    // Proved winnable, or an ordinary deal when that is not asked for or no
+    // proof came within the search's bound.
+    m_dealProven = false;
+    if (m_winnableOnly)
+        m_dealProven = freecellsolver::dealWinnable(m_table);
+    else
+        m_table.deal();
     Sound::instance().play(Sound::kShuffle);
     m_cursorCol = 0;
     m_cursorDepth = 99;
@@ -263,6 +291,7 @@ bool FreeCellView::restoreState(const QByteArray& blob)
     m_won = false;
     m_resumed = true;
     m_hintsUsed = 0;
+    m_dealProven = false; // a saved deal carries no proof
     m_undoAction->setEnabled(false);
     update();
     refresh();
@@ -410,6 +439,8 @@ void FreeCellView::refresh(const QString& message)
         : message;
     if (m_hintsUsed > 0)
         line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
+    if (m_dealProven && message.isEmpty())
+        line = tr("%1   Winnable deal").arg(line);
     if (Scores::instance().has(QStringLiteral("freecell/best_moves"))) // untranslated: settings key
         line = tr("%1   Best %2")
                    .arg(line)

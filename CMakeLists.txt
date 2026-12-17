@@ -207,7 +207,9 @@ set(GAME_CORE_SOURCES
     src/twisty/twistypuzzle.cpp
     src/pyramid/pyramidtable.cpp
     src/freecell/freecelltable.cpp
+    src/freecell/freecellsolver.cpp
     src/klondike/klondiketable.cpp
+    src/klondike/klondikesolver.cpp
     src/spider/spidertable.cpp
 )
 

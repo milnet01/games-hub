@@ -740,6 +740,16 @@ column while the stock still has rows, and FreeCell's parks only a lone card,
 because the next hint undid either one. `solitaireHintsAreLegalMoves` follows
 hints to the end of many deals of each game and fails on a loop.
 
+**Winnable Deals Only deals, searches and keeps or deals again**
+(GHUB-0439). `klondikesolver.*` and `freecellsolver.*` are depth-first
+searches with a node budget that leave out rarely needed moves, so only
+"winnable" is a proof. `dealWinnable()` runs many small searches, one per
+deal, rather than one large one: most winnable deals are proved in a few
+hundred positions and a few need a million, so a small budget finds a proof
+within a couple of deals and bounds the wait on the UI thread. The cost is a
+lean towards deals the search finds quickly. `solversFindRealWins` plays
+every proof out on the real table.
+
 ### Chess
 
 Core: `chessboard.*`, `chessai.*`. View: `chessview.*`, `chessart.*`. All in

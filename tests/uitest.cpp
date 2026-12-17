@@ -1439,6 +1439,42 @@ void settingsWarningStaysOnThePlaySurface()
     QSettings().remove(QStringLiteral("probe"));
 }
 
+// GHUB-0439: Winnable Deals Only is kept between sessions, and while it is
+// on the deal on the table is one the solver proved.
+template <typename View>
+void winnableDealsOnlyIsKept(const QString& name)
+{
+    const QString key = name + QStringLiteral("/winnable_only");
+    QSettings().remove(key);
+    const auto option = [&name](View& view) -> QAction* {
+        for (QAction* a : view.gameActions())
+            if (a->objectName() == name + QStringLiteral("-winnable-only"))
+                return a;
+        return nullptr;
+    };
+    {
+        View view;
+        QAction* a = option(view);
+        check(a != nullptr && a->isCheckable() && !a->isChecked() && !view.dealProven(),
+              qPrintable(name + QStringLiteral(" winnable: off to begin with, and the deal is an ordinary one")));
+        if (a != nullptr)
+            a->setChecked(true);
+        check(view.dealProven() && view.lastStatus().contains(QLatin1String("Winnable deal")),
+              qPrintable(name + QStringLiteral(" winnable: turned on, it deals one the solver proved, and says so")));
+    }
+    {
+        View again; // as after a restart
+        QAction* a = option(again);
+        check(a != nullptr && a->isChecked() && again.dealProven(),
+              qPrintable(name + QStringLiteral(" winnable: the choice is kept for the next time the game opens")));
+        if (a != nullptr)
+            a->setChecked(false);
+        check(!again.dealProven() && !QSettings().value(key).toBool(),
+              qPrintable(name + QStringLiteral(" winnable: and turned off, that is kept too")));
+    }
+    QSettings().remove(key);
+}
+
 // GHUB-0438: each solitaire's Hint rings the card, then where it goes, says
 // why on the table, counts itself beside the score, and leaves every card its
 // size: the owner reads a card by its pips, which go below kFaceMinWidth.
@@ -13867,6 +13903,8 @@ int main(int argc, char* argv[])
     aHintRingsTheCardThenTheTarget<SpiderView>(QStringLiteral("spider"));
     aHintRingsTheCardThenTheTarget<FreeCellView>(QStringLiteral("freecell"));
     aHintRingsTheCardThenTheTarget<PyramidView>(QStringLiteral("pyramid"));
+    winnableDealsOnlyIsKept<KlondikeView>(QStringLiteral("klondike"));
+    winnableDealsOnlyIsKept<FreeCellView>(QStringLiteral("freecell"));
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));
     anInterruptedDragPutsTheRunBack<SpiderView>(QStringLiteral("Spider"));
 

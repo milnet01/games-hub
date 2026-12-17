@@ -1,4 +1,5 @@
 #include "klondikeview.h"
+#include "klondike/klondikesolver.h"
 #include "klondike/klondiketable.h"
 
 #include "legibility.h"
@@ -15,12 +16,16 @@
 #include <QPushButton>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QSettings>
 #include <QTimer>
 
 #include <algorithm>
 #include <cmath>
 
 namespace {
+// A function for the reason scores.h's own key helpers are: nothing is built
+// at static-initialisation time.
+QString winnableKey() { return QStringLiteral("klondike/winnable_only"); } // untranslated: settings key
 constexpr double kMargin = 14.0;
 
 // The table's own counts, so a loop here and the pile it walks cannot disagree.
@@ -89,6 +94,21 @@ void KlondikeView::buildActions()
         });
         m_actions.append(a);
     }
+
+    // GHUB-0439: kept between sessions, and like the other deal choices it
+    // starts a new deal, so the table on show is always the kind chosen.
+    m_winnableOnly = QSettings().value(winnableKey(), false).toBool();
+    auto* winnable = new QAction(tr("Winnable Deals Only"), this);
+    winnable->setObjectName(QStringLiteral("klondike-winnable-only"));
+    winnable->setToolTip(tr("Deal only games the computer has found a way to win"));
+    winnable->setCheckable(true);
+    winnable->setChecked(m_winnableOnly);
+    connect(winnable, &QAction::toggled, this, [this](bool on) {
+        m_winnableOnly = on;
+        QSettings().setValue(winnableKey(), on);
+        newGame();
+    });
+    m_actions.append(winnable);
 }
 
 // GHUB-0016. The rules as KlondikeTable enforces them and the controls as the
@@ -163,6 +183,8 @@ QString KlondikeView::rulesText() const
         "<p><b>On the toolbar:</b></p>"
         "<ul>"
         "<li>New Deal starts a fresh game. Ctrl+N does the same.</li>"
+        "<li>Winnable Deals Only deals only games the computer has found a way to win. "
+        "The choice is kept, and the status line says Winnable deal when it holds.</li>"
         "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
         "table. Hints are counted beside the score and cost nothing.</li>"
         "<li>Undo takes back your last move. Ctrl+Z does the same. You can undo many "
@@ -184,7 +206,13 @@ void KlondikeView::dealTable()
     // it came from, and after a deal that is a fresh table it never left.
     settleForChange();
     m_resumed = false;
-    m_table.deal();
+    // Proved winnable, or an ordinary deal when that is not asked for or no
+    // proof came within the search's bound.
+    m_dealProven = false;
+    if (m_winnableOnly)
+        m_dealProven = klondikesolver::dealWinnable(m_table);
+    else
+        m_table.deal();
     Sound::instance().play(Sound::kShuffle);
     m_cursorCol = 0;
     m_cursorDepth = -1;
@@ -309,6 +337,7 @@ bool KlondikeView::restoreState(const QByteArray& blob)
     m_won = false;
     m_resumed = true;
     m_hintsUsed = 0;
+    m_dealProven = false; // a saved deal carries no proof
     m_cursorCol = cursorCol;
     m_cursorDepth = cursorDepth;
     clampCursor();
@@ -528,6 +557,8 @@ void KlondikeView::refresh()
                        .arg(m_table.score());
     if (m_hintsUsed > 0)
         line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
+    if (m_dealProven)
+        line = tr("%1   Winnable deal").arg(line);
     if (Scores::instance().has(Scores::klondikeBestScore()))
         line = tr("%1   Best %2").arg(line).arg(Scores::instance().best(Scores::klondikeBestScore()));
     Q_EMIT statusChanged(line);

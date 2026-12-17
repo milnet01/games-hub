@@ -28,7 +28,9 @@
 #include "runner/rhythm.h"
 #include "runner/rungoals.h"
 #include "snake/snakeboard.h"
+#include "freecell/freecellsolver.h"
 #include "freecell/freecelltable.h"
+#include "klondike/klondikesolver.h"
 #include "klondike/klondiketable.h"
 #include "pyramid/pyramidtable.h"
 #include "twenty48/twenty48board.h"
@@ -8000,6 +8002,195 @@ Card takeCard(std::vector<Card>& deck, Suit suit, int rank, bool faceUp = true)
     return c;
 }
 
+
+// GHUB-0439: a solver's win is played out on the real table, move by move,
+// so a wrong "winnable" fails here rather than in front of the player.
+bool klondikeReplayWins(KT table, const std::vector<klondikesolver::Move>& path)
+{
+    using Kind = klondikesolver::Move::Kind;
+    for (const klondikesolver::Move& m : path) {
+        if (m.kind == Kind::StockToFoundation || m.kind == Kind::StockToTableau) {
+            for (int turns = 0; table.waste().empty() || !(table.waste().back() == m.card); ++turns) {
+                if (turns > 3 * KT::kPackSize)
+                    return false;
+                table.dealFromStock();
+            }
+            const bool ok = m.kind == Kind::StockToFoundation
+                ? table.sendToFoundation(KT::PileKind::Waste, 0)
+                : !table.lift(KT::PileKind::Waste, 0, int(table.waste().size()) - 1).empty()
+                    && table.dropOnTableau(m.to);
+            if (!ok)
+                return false;
+        } else if (m.kind == Kind::TableauToFoundation) {
+            const std::vector<Card>& col = table.tableau()[std::size_t(m.from)];
+            if (col.empty() || !(col.back() == m.card) || !table.sendToFoundation(KT::PileKind::Tableau, m.from))
+                return false;
+        } else if (table.lift(KT::PileKind::Tableau, m.from, m.index).empty() || !table.dropOnTableau(m.to)) {
+            return false;
+        }
+    }
+    return table.won();
+}
+
+bool freecellReplayWins(FC table, const std::vector<freecellsolver::Move>& path)
+{
+    using Kind = freecellsolver::Move::Kind;
+    const auto cellOf = [&table](const Card& card) {
+        for (int k = 0; k < FC::kCells; ++k)
+            if (!table.cells()[std::size_t(k)].empty() && table.cells()[std::size_t(k)].back() == card)
+                return k;
+        return -1;
+    };
+    for (const freecellsolver::Move& m : path) {
+        bool ok = false;
+        switch (m.kind) {
+        case Kind::ColumnToHome: ok = table.sendToFoundation(FC::PileKind::Column, m.from); break;
+        case Kind::CellToHome: ok = cellOf(m.card) >= 0 && table.sendToFoundation(FC::PileKind::Cell, cellOf(m.card)); break;
+        case Kind::ColumnToColumn: {
+            const std::vector<Card> run = table.lift(FC::PileKind::Column, m.from, m.index);
+            ok = !run.empty() && run.front() == m.card && table.dropOnColumn(run, m.to);
+            break;
+        }
+        case Kind::CellToColumn: {
+            const int k = cellOf(m.card);
+            const std::vector<Card> run = k < 0 ? std::vector<Card> {} : table.lift(FC::PileKind::Cell, k, 0);
+            ok = !run.empty() && table.dropOnColumn(run, m.to);
+            break;
+        }
+        case Kind::ColumnToCell: {
+            int k = 0;
+            while (k < FC::kCells && !table.cells()[std::size_t(k)].empty())
+                ++k;
+            const std::vector<Card> run =
+                table.lift(FC::PileKind::Column, m.from, int(table.columns()[std::size_t(m.from)].size()) - 1);
+            ok = k < FC::kCells && !run.empty() && table.dropOnCell(run, k);
+            break;
+        }
+        }
+        if (!ok)
+            return false;
+    }
+    return table.won();
+}
+
+// GHUB-0439: the solvers find wins on real deals that replay to a win, and
+// find none where no move is left.
+void solversFindRealWins()
+{
+    section("Winnable deals");
+    for (int draw : { 1, 3 }) {
+        int winnable = 0;
+        int replayed = 0;
+        long most = 0;
+        long slowestUs = 0;
+        for (unsigned seed = 1; seed <= 40; ++seed) {
+            const SeedPin pin(seed);
+            KT table;
+            table.setDrawCount(draw);
+            table.deal();
+            const auto t0 = std::chrono::steady_clock::now();
+            const klondikesolver::Result r = klondikesolver::solve(table, klondikesolver::kDealBudget);
+            slowestUs = std::max<long>(slowestUs, long(std::chrono::duration_cast<std::chrono::microseconds>(
+                                                       std::chrono::steady_clock::now() - t0).count()));
+            if (r.verdict != klondikesolver::Verdict::Winnable)
+                continue;
+            ++winnable;
+            most = std::max(most, r.nodes);
+            replayed += klondikeReplayWins(table, r.path) ? 1 : 0;
+        }
+        std::printf("      klondike draw %d: %d of 40 deals proved winnable, most nodes %ld, slowest %ld us\n", draw,
+                    winnable, most, slowestUs);
+        check(winnable > 0 && replayed == winnable,
+              draw == 1 ? "klondike solver: every draw-1 win it finds plays out to a win on the table"
+                        : "klondike solver: every draw-3 win it finds plays out to a win on the table");
+    }
+    {
+        int winnable = 0;
+        int replayed = 0;
+        long most = 0;
+        long slowestUs = 0;
+        for (unsigned seed = 1; seed <= 40; ++seed) {
+            const SeedPin pin(seed);
+            FC table;
+            const auto t0 = std::chrono::steady_clock::now();
+            const freecellsolver::Result r = freecellsolver::solve(table, freecellsolver::kDealBudget);
+            slowestUs = std::max<long>(slowestUs, long(std::chrono::duration_cast<std::chrono::microseconds>(
+                                                       std::chrono::steady_clock::now() - t0).count()));
+            if (r.verdict != freecellsolver::Verdict::Winnable)
+                continue;
+            ++winnable;
+            most = std::max(most, r.nodes);
+            replayed += freecellReplayWins(table, r.path) ? 1 : 0;
+        }
+        std::printf("      freecell: %d of 40 deals proved winnable, most nodes %ld, slowest %ld us\n", winnable,
+                    most, slowestUs);
+        check(winnable > 0 && replayed == winnable, "freecell solver: every win it finds plays out to a win on the table");
+    }
+
+    // What the option deals is a deal the search proved, and the proof plays.
+    int proved = 0;
+    for (unsigned seed = 1; seed <= 10; ++seed) {
+        const SeedPin pin(seed);
+        KT k;
+        FC f;
+        if (klondikesolver::dealWinnable(k)
+            && klondikeReplayWins(k, klondikesolver::solve(k, klondikesolver::kDealBudget).path))
+            ++proved;
+        if (freecellsolver::dealWinnable(f)
+            && freecellReplayWins(f, freecellsolver::solve(f, freecellsolver::kDealBudget).path))
+            ++proved;
+    }
+    std::printf("      winnable deals only: %d of 20 deals dealt proved and played out\n", proved);
+    check(proved == 20, "winnable deals only: every deal it gives is one the search wins on the table");
+
+    // No move at all: the aces lie under kings and twos nothing takes.
+    {
+        std::vector<Card> deck = makeDeck(1, 4);
+        std::array<std::vector<Card>, KT::kColumns> tableau;
+        const std::array<Suit, 4> aceSuits { Suit::Spades, Suit::Hearts, Suit::Diamonds, Suit::Clubs };
+        const std::array<Suit, 4> kingSuits { Suit::Diamonds, Suit::Clubs, Suit::Spades, Suit::Hearts };
+        for (int i = 0; i < 4; ++i)
+            tableau[std::size_t(i)] = { takeCard(deck, aceSuits[std::size_t(i)], kAce, false),
+                                        takeCard(deck, kingSuits[std::size_t(i)], kKing) };
+        const std::array<Suit, 3> twoSuits { Suit::Clubs, Suit::Diamonds, Suit::Hearts };
+        std::array<Card, 3> twos {};
+        for (int i = 0; i < 3; ++i)
+            twos[std::size_t(i)] = takeCard(deck, twoSuits[std::size_t(i)], 2);
+        for (std::size_t i = 0; i < deck.size(); ++i) {
+            Card c = deck[i];
+            c.faceUp = false;
+            tableau[4 + i % 3].push_back(c);
+        }
+        for (int i = 0; i < 3; ++i)
+            tableau[std::size_t(4 + i)].push_back(twos[std::size_t(i)]);
+        KT stuck;
+        check(stuck.restore({}, {}, {}, tableau, 1, 0), "klondike solver: the stuck position restores");
+        check(klondikesolver::solve(stuck, 1000).verdict == klondikesolver::Verdict::NoneFound,
+              "klondike solver: a deal with no move at all is not called winnable");
+    }
+    {
+        std::vector<Card> deck = makeDeck(1, 4);
+        std::array<std::vector<Card>, FC::kCells> cells;
+        const std::array<Suit, 4> suits { Suit::Spades, Suit::Hearts, Suit::Diamonds, Suit::Clubs };
+        for (int k = 0; k < FC::kCells; ++k)
+            cells[std::size_t(k)] = { takeCard(deck, suits[std::size_t(k)], kKing) };
+        // Every column topped by a black card, so none takes another's top.
+        std::array<Card, FC::kColumns> tops {};
+        const std::array<int, 4> ranks { kQueen, kJack, 10, 9 };
+        for (int i = 0; i < FC::kColumns; ++i)
+            tops[std::size_t(i)] = takeCard(deck, i % 2 == 0 ? Suit::Spades : Suit::Clubs, ranks[std::size_t(i / 2)]);
+        std::array<std::vector<Card>, FC::kColumns> columns;
+        for (std::size_t i = 0; i < deck.size(); ++i)
+            columns[i % FC::kColumns].push_back(deck[i]);
+        for (int i = 0; i < FC::kColumns; ++i)
+            columns[std::size_t(i)].push_back(tops[std::size_t(i)]);
+        FC stuck;
+        check(stuck.restore(columns, cells, {}, 0), "freecell solver: the stuck position restores");
+        check(freecellsolver::solve(stuck, 1000).verdict == freecellsolver::Verdict::NoneFound,
+              "freecell solver: a deal with no move at all is not called winnable");
+    }
+}
+
 // GHUB-0438: every hint, on many deals, names a move the table then takes.
 // Followed hint after hint until none is left, so the later, rarer rules
 // (the stock, an emptied column, a free cell) are reached too.
@@ -14815,6 +15006,7 @@ int main()
     spiderHintSaysWhy();
     pyramidHintSaysWhy();
     solitaireHintsAreLegalMoves();
+    solversFindRealWins();
     sudokuLoadRefusesWhatTheGameCannotMake();
     boardsRefuseWhatTheGameCannotReach();
     heartsLoadChecksWhoseTurnItIs();
