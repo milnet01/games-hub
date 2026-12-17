@@ -47,7 +47,7 @@ void SnakeView::buildActions()
     pause->setCheckable(true);
     pause->setShortcut(QKeySequence(Qt::Key_Space));
     connect(pause, &QAction::toggled, this, [this](bool on) {
-        m_running = !on && m_started && !m_board.dead();
+        m_running = !on && m_started && !m_board.over();
         if (m_running)
             m_timer->start(m_speedMs);
         else
@@ -79,7 +79,7 @@ void SnakeView::activate()
 {
     setFocus();
     // A game you paused stays paused when you come back to it (GHUB-0230).
-    if (m_started && !m_board.dead() && !m_pause->isChecked()) {
+    if (m_started && !m_board.over() && !m_pause->isChecked()) {
         m_running = true;
         m_timer->start(m_speedMs);
     }
@@ -96,6 +96,7 @@ void SnakeView::step()
 {
     switch (m_board.step()) {
     case SnakeBoard::Step::Died:
+    case SnakeBoard::Step::Won:
         gameOver();
         return;
     case SnakeBoard::Step::Ate:
@@ -117,13 +118,15 @@ void SnakeView::gameOver()
 {
     m_running = false;
     m_timer->stop();
-    Sound::instance().play(Sound::kLose);
+    const bool won = m_board.won();
+    Sound::instance().play(won ? Sound::kWin : Sound::kLose);
     const bool newBest = Scores::instance().recordHigh(bestKey(), m_board.score());
     update();
     refresh();
 
     announceEndLater(
-        200, tr("Game over"), tr("The snake stopped."),
+        200, won ? tr("You win") : tr("Game over"),
+        won ? tr("The snake fills the whole board.") : tr("The snake stopped."),
         [this, newBest] {
             return newBest ? tr("Score: %1 — a new best!").arg(m_board.score())
                            : tr("Score: %1.   Best: %2.")
@@ -136,7 +139,9 @@ void SnakeView::gameOver()
 void SnakeView::refresh()
 {
     QString state;
-    if (m_board.dead())
+    if (m_board.won())
+        state = tr("You win");
+    else if (m_board.dead())
         state = tr("Game over");
     else if (!m_started)
         state = tr("Press an arrow key to start");
@@ -256,7 +261,7 @@ void SnakeView::keyPressEvent(QKeyEvent* event)
     if (!m_board.turn(wanted))
         return;
 
-    if (!m_started && !m_board.dead()) {
+    if (!m_started && !m_board.over()) {
         m_started = true;
         m_running = true;
         m_timer->start(m_speedMs);
@@ -286,6 +291,7 @@ QString SnakeView::rulesText() const
         "up to a top speed.</li>"
         "<li>The game ends when the head hits the wall or the snake's own body. "
         "The square the tail is just leaving is safe to move into.</li>"
+        "<li>A snake that fills the whole board wins the game.</li>"
         "<li>Your best score is kept. The end of each game shows your score "
         "and your best.</li>"
         "<li>If you leave Snake for another game, it pauses. "

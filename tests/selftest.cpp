@@ -1772,6 +1772,40 @@ void snakeDiesAtTheWall()
           "snake: on the step that leaves the grid, and not before");
 }
 
+void snakeFillingTheBoardWins()
+{
+    // GHUB-0402. Follow one fixed tour of every square, so the snake eats each
+    // apple without ever crashing and fills the grid. Rows 0 to 17 snake back
+    // and forth over columns 0 to 22, and column 23 is the way back up. The
+    // start (head at column 12 on row 9, heading right) already lies on it.
+    const auto tour = [](QPoint h) -> QPoint {
+        if (h.x() == SnakeBoard::kWidth - 1)
+            return h.y() == 0 ? QPoint(-1, 0) : QPoint(0, -1);
+        if (h.y() % 2 == 0)
+            return h.x() > 0 ? QPoint(-1, 0) : QPoint(0, 1);
+        if (h.x() < SnakeBoard::kWidth - 2 || h.y() == SnakeBoard::kHeight - 1)
+            return QPoint(1, 0);
+        return QPoint(0, 1);
+    };
+    const int cells = SnakeBoard::kWidth * SnakeBoard::kHeight;
+    SnakeBoard board;
+    int steps = 0;
+    while (!board.dead() && !board.boardFull() && steps < cells * cells) {
+        board.turn(tour(board.head()));
+        board.step();
+        ++steps;
+    }
+    check(board.boardFull() && !board.dead(), "snake: the tour fills the board without a crash");
+    // A full board is the end of the game: stepping on must never kill it.
+    for (int i = 0; i < cells * 2 && !board.dead(); ++i) {
+        board.turn(tour(board.head()));
+        board.step();
+    }
+    check(!board.dead(), "snake: a snake that fills the board does not die afterwards");
+    check(board.won() && board.over(), "snake: filling the board wins the game");
+    check(board.step() == SnakeBoard::Step::Won, "snake: and a won game stays won");
+}
+
 void snakePlaysByItsOwnRules()
 {
     const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
@@ -12188,6 +12222,7 @@ int main()
     snakeRefusesAReversal();
     snakeDiesAtTheWall();
     snakePlaysByItsOwnRules();
+    snakeFillingTheBoardWins();
 
     twenty48MergesOnce();
     twenty48ReachesItsTarget();

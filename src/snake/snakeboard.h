@@ -23,8 +23,9 @@ public:
     static constexpr int kStartLength = 3;
     static constexpr int kFoodScore = 10;
 
-    // What one step did. Died is terminal: stepping again does nothing.
-    enum class Step { Moved, Ate, Died };
+    // What one step did. Died and Won are terminal: stepping again does
+    // nothing. Won is the apple that fills the last free square (GHUB-0402).
+    enum class Step { Moved, Ate, Died, Won };
 
     SnakeBoard() { newGame(); }
 
@@ -47,8 +48,11 @@ public:
     QPoint pending() const { return m_turns.empty() ? m_direction : m_turns.front(); }
     int score() const { return m_score; }
     bool dead() const { return m_dead; }
-    // The snake fills the grid and there is nowhere left to put food. Reachable
-    // in principle and the reason placeFood() may leave the food where it was.
+    bool won() const { return m_won; }
+    // The game has ended, either way.
+    bool over() const { return m_dead || m_won; }
+    // The snake fills the grid and there is nowhere left to put food: the game
+    // is won, and the food is left where it was.
     bool boardFull() const { return int(m_snake.size()) >= kWidth * kHeight; }
 
     static bool inBounds(QPoint p)
@@ -76,4 +80,5 @@ private:
     std::mt19937 m_rng { dealSeed() };
     int m_score = 0;
     bool m_dead = false;
+    bool m_won = false;
 };

@@ -230,6 +230,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   the middle of it, as a cross. The list said it lay square with the
   rest. It now says what is drawn.
 
+- **Snake: a snake that fills the whole board wins** (GHUB-0402)
+  Eating the apple on the last free square used to leave the game running
+  until the head ran into the old apple's square and died. It now ends the
+  game there as a win.
+
 - **Hub: headings stay larger than the text under a pixel-sized system font** (GHUB-0377)
   The tile names, the "Pick a game" heading, the filter buttons and the
   notices grew by points, which a pixel-sized font does not have, so they

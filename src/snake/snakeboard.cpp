@@ -18,6 +18,7 @@ void SnakeBoard::newGame()
     m_turns.clear();
     m_score = 0;
     m_dead = false;
+    m_won = false;
     placeFood();
 }
 
@@ -56,6 +57,8 @@ SnakeBoard::Step SnakeBoard::step()
 {
     if (m_dead)
         return Step::Died;
+    if (m_won)
+        return Step::Won;
 
     if (!m_turns.empty()) {
         m_direction = m_turns.front();
@@ -81,6 +84,12 @@ SnakeBoard::Step SnakeBoard::step()
     }
 
     m_score += kFoodScore;
+    // The last free square is eaten: nothing is left to eat, so the game ends
+    // as a win rather than running on until the head meets its own body.
+    if (boardFull()) {
+        m_won = true;
+        return Step::Won;
+    }
     placeFood();
     return Step::Ate;
 }
@@ -96,9 +105,8 @@ void SnakeBoard::placeFood()
         }
     }
 
-    // Board full: there is nowhere to put it. The food stays where it was,
-    // which is under the snake — harmless, because the next step can only end
-    // the game.
+    // Board full: there is nowhere to put it. step() ends the game as a win
+    // before calling this, so this guard only keeps pick() off an empty range.
     if (free.empty())
         return;
     std::uniform_int_distribution<std::size_t> pick(0, free.size() - 1);
