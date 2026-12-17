@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=452 -->
+<!-- ants-roadmap-id-high-water: GHUB=454 -->
 
 # Games Hub — Roadmap
 
@@ -12471,18 +12471,25 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: enhancement.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0438] **Solitaires: a hint that says why.**
+- ✅ [GHUB-0438] **Solitaires: a hint that says why.**
   Each step of a hint highlights the card, then the target. Hints are
   counted, not penalised.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in a2349cc. Hint button and H in Klondike, Spider,
+  FreeCell and Pyramid: rings the card, then its target, with a reason
+  on the table; counted beside the score. Hint-following over 60 deals
+  per game found and fixed loops in Spider and FreeCell.
   **Layman:** Klondike, Spider, FreeCell and Pyramid get a Hint button that shows a good move and says in plain words why, like frees the buried 7.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0439] **Klondike and FreeCell: a winnable-deals-only option.**
+- ✅ [GHUB-0439] **Klondike and FreeCell: a winnable-deals-only option.**
   About 18% of Klondike deals cannot be won (Blake and Gent). A solver
   checks the deal before it is shown; FreeCell almost always can be.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 269ce63. Persisted toggle; a core solver proves
+  each deal (a few ms, up to 12 tries, main thread). Tends to give
+  easier deals, since easier proofs are found first.
   **Layman:** Choose to be dealt only games that can be won.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12562,11 +12569,15 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: enhancement.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0450] **uitest "refused best: the hub shows its settings banner" fails intermittently.**
+- ✅ [GHUB-0450] **uitest "refused best: the hub shows its settings banner" fails intermittently.**
   Seen failing three runs in a row, then passing with no change
   (2026-12-17). Likely a race: another game window catches the
   "save refused" signal first. Find the race; make the check
   deterministic.
+  Shipped 2026-12-17 in aadfd8f. Cause: a second hub window left open by
+  the uitest took the refused-best flag first. The check now runs before
+  that window exists and asserts no other hub is open. 2/8 failing
+  before, 10/10 passing after.
   **Layman:** One automatic check sometimes fails for no real reason, which hides real failures.
   Kind: fix.
   Source: GHUB-0418 build run 2026-12-17.
@@ -12583,14 +12594,32 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: fix.
   Source: main-session shot review 2026-12-17.
 
-- 📋 [GHUB-0452] **Hold the Line checks added by GHUB-0433 and 0434 fail intermittently.**
+- ✅ [GHUB-0452] **Hold the Line checks added by GHUB-0433 and 0434 fail intermittently.**
   Seen 2026-12-17: "hold the line: after its hits the weak side swaps"
   and two hit checks failed in some runs and passed in others with no
   code change. Likely tied to wall-clock time or frame timing; make
   them step the field deterministically.
+  Shipped 2026-12-17 in d61560c, c9a8750. Cause: the Brood Mother's
+  bombs lined up with test shots by seed. holdBombsForTest() stops bombs
+  while a test shot flies. 5/10 failing runs before, 0/10 after.
   **Layman:** Some new automatic checks for Hold the Line sometimes fail for no real reason.
   Kind: fix.
   Source: GHUB-0435..0437 build run 2026-12-17.
+
+- 📋 [GHUB-0453] **Solitaire hints: the reason is too small to read, and H shows a second ring.**
+  Seen in shots/GHUB-0438/grid.png at 1390x1130: the reason line is
+  about the size of a corner index. Size it with the legibility scale
+  like the runners' words, and hide the keyboard cursor while a hint
+  shows.
+  **Layman:** The words explaining a hint are small, and pressing H also shows the keyboard cursor, so two rings appear.
+  Kind: fix.
+  Source: main-session shot review 2026-12-17.
+
+- 📋 [GHUB-0454] **Snake check "eating the star scores its points" fails intermittently.**
+  Failed once in ten selftest runs on 2026-12-17 with no code change.
+  **Layman:** One automatic check for Snake sometimes fails for no real reason.
+  Kind: fix.
+  Source: GHUB-0438 build run 2026-12-17.
 
 ## 1.4.0 — Getting it to other people
 
