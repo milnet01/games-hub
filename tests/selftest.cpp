@@ -2903,10 +2903,71 @@ Twenty48Board boardFrom(const std::array<int, Twenty48Board::kCells>& cells, int
 
 std::array<int, Twenty48Board::kCells> cellsOf(const Twenty48Board& board)
 {
-    return board.cells();
+    std::array<int, Twenty48Board::kCells> cells {};
+    std::copy_n(board.cells().begin(), cells.size(), cells.begin());
+    return cells;
 }
 
 } // namespace
+
+// GHUB-0437: a slide says where each tile went, so the view can slide it
+// there, and which pairs joined, so it can pop them.
+void twenty48SlideReportsItsMoves()
+{
+    Twenty48Board board = boardFrom({ 2, 2, 0, 4,
+                                      0, 0, 0, 0,
+                                      0, 0, 0, 0,
+                                      0, 0, 0, 0 });
+    board.slide(Twenty48Board::Direction::Left);
+    const std::vector<Twenty48Board::TileMove>& moves = board.lastMoves();
+    const auto has = [&](int from, int to, int value, bool merged) {
+        return std::any_of(moves.begin(), moves.end(), [&](const Twenty48Board::TileMove& m) {
+            return m.from == from && m.to == to && m.value == value && m.merged == merged;
+        });
+    };
+    std::printf("      2048: %d moves recorded\n", int(moves.size()));
+    check(moves.size() == 3 && has(0, 0, 2, true) && has(1, 0, 2, true) && has(3, 1, 4, false),
+          "2048: a slide records each tile's square before and after, and the pair that joined");
+    board.spawn();
+    const int spawned = board.lastSpawn();
+    check(spawned >= 2 && spawned < Twenty48Board::kCells && board.cells()[std::size_t(spawned)] != 0,
+          "2048: and the square the new tile landed on");
+    board.undo();
+    check(board.lastMoves().empty() && board.lastSpawn() == -1, "2048: undo leaves nothing to animate");
+}
+
+// GHUB-0437: three to six squares a side, each a whole game by the same rules.
+void twenty48OtherSizes()
+{
+    for (const int size : { 3, 5, 6 }) {
+        Twenty48Board board;
+        board.newGame(size);
+        int tiles = 0;
+        for (int v : board.cells())
+            tiles += v != 0 ? 1 : 0;
+        std::mt19937 rng(17u);
+        bool legal = true;
+        for (int move = 0; move < 400 && board.canMove(); ++move) {
+            if (board.slide(Twenty48Board::Direction(rng() % 4)))
+                board.spawn();
+            for (int v : board.cells())
+                legal = legal && Twenty48Board::isTile(v, size);
+        }
+        std::printf("      2048 %dx%d: score %d after random play\n", size, size, board.score());
+        check(board.size() == size && int(board.cells().size()) == size * size && tiles == 2 && legal,
+              "2048: a board of another size starts with two tiles and plays by the same rules");
+    }
+    Twenty48Board board;
+    board.newGame(9);
+    check(board.size() == Twenty48Board::kMaxSize, "2048: a size past the largest offered is held to it");
+    std::vector<int> five(25, 0);
+    five[0] = 2;
+    check(board.restore(5, five, 0, false) && board.size() == 5, "2048: a five-by-five position restores");
+    check(!board.restore(5, std::vector<int>(16, 0), 0, false), "2048: but not with a four-by-four's squares");
+    std::vector<int> three(9, 0);
+    three[0] = 2048;
+    check(!board.restore(3, three, 0, false), "2048: nor a tile a three-by-three could never hold");
+}
 
 void twenty48MergesOnce()
 {
@@ -14599,6 +14660,8 @@ int main()
     twenty48UndoStepsBack();
     twenty48RefusesABoardItCouldNotReach();
     twenty48PlaysByItsOwnRules();
+    twenty48SlideReportsItsMoves();
+    twenty48OtherSizes();
 
     noughtsSeesEveryLine();
     noughtsRefusesABoardNoGameReaches();

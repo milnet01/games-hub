@@ -1,11 +1,26 @@
 #include "twenty48board.h"
 
+#include <algorithm>
 #include <vector>
+
+int Twenty48Board::maxTile(int size)
+{
+    const int doublings = std::min(size * size + 1, 30);
+    return int(1u << unsigned(doublings));
+}
+
+void Twenty48Board::newGame(int size)
+{
+    m_size = std::clamp(size, kMinSize, kMaxSize);
+    newGame();
+}
 
 void Twenty48Board::newGame()
 {
-    m_cells.fill(0);
-    m_previous.fill(0);
+    m_cells.assign(std::size_t(cellCount()), 0);
+    m_previous.assign(std::size_t(cellCount()), 0);
+    m_moves.clear();
+    m_lastSpawn = -1;
     m_score = 0;
     m_previousScore = 0;
     m_canUndo = false;
@@ -16,62 +31,62 @@ void Twenty48Board::newGame()
 
 bool Twenty48Board::slide(Direction direction)
 {
-    const std::array<int, kCells> before = m_cells;
+    const std::vector<int> before = m_cells;
     const int beforeScore = m_score;
     const bool beforeReachedTarget = m_reachedTarget;
+    m_moves.clear();
+    m_lastSpawn = -1;
 
     // Every direction is the same operation over a line; only the traversal
     // order changes, so the merge logic is written once.
     const bool horizontal = direction == Direction::Left || direction == Direction::Right;
-    const int step = (direction == Direction::Left || direction == Direction::Up) ? 1 : -1;
+    const bool forward = direction == Direction::Left || direction == Direction::Up;
+    // Equal tiles at the largest value any board allows stay apart: joined,
+    // they would overflow.
+    const int largest = maxTile(kMaxSize);
 
-    auto lineOf = [&](int index) {
-        std::vector<int*> line;
-        line.reserve(kSize);
-        for (int i = 0; i < kSize; ++i) {
-            const int along = step > 0 ? i : kSize - 1 - i;
-            const int row = horizontal ? index : along;
-            const int col = horizontal ? along : index;
-            line.push_back(&cellAt(row, col));
+    std::vector<int> line(static_cast<std::size_t>(m_size));
+    std::vector<int> tiles;
+    tiles.reserve(std::size_t(m_size));
+    for (int index = 0; index < m_size; ++index) {
+        // The line's squares, front first: the front is where tiles go.
+        for (int i = 0; i < m_size; ++i) {
+            const int along = forward ? i : m_size - 1 - i;
+            line[std::size_t(i)] = horizontal ? index * m_size + along : along * m_size + index;
         }
-        return line;
-    };
+        tiles.clear();
+        for (int square : line)
+            if (before[std::size_t(square)] != 0)
+                tiles.push_back(square);
 
-    for (int index = 0; index < kSize; ++index) {
-        std::vector<int*> line = lineOf(index);
-
-        // Compact towards the front.
-        std::vector<int> values;
-        values.reserve(kSize);
-        for (int* cell : line) {
-            if (*cell != 0)
-                values.push_back(*cell);
-        }
-
-        // Merge equal neighbours ONCE each, front to back: 2 2 2 2 becomes
-        // 4 4, never 8.
-        std::vector<int> merged;
-        merged.reserve(kSize);
-        for (std::size_t i = 0; i < values.size(); ++i) {
-            if (i + 1 < values.size() && values[i] == values[i + 1]) {
-                const int value = values[i] * 2;
-                merged.push_back(value);
-                m_score += value;
-                if (value >= kTarget)
+        // Compact towards the front, merging equal neighbours ONCE each,
+        // front to back: 2 2 2 2 becomes 4 4, never 8.
+        for (int square : line)
+            m_cells[std::size_t(square)] = 0;
+        int slot = 0;
+        for (std::size_t i = 0; i < tiles.size(); ++i) {
+            const int value = before[std::size_t(tiles[i])];
+            const int to = line[std::size_t(slot++)];
+            if (i + 1 < tiles.size() && before[std::size_t(tiles[i + 1])] == value && value < largest) {
+                const int joined = value * 2;
+                m_cells[std::size_t(to)] = joined;
+                m_score += joined;
+                if (joined >= kTarget)
                     m_reachedTarget = true;
+                m_moves.push_back({ tiles[i], to, value, true });
+                m_moves.push_back({ tiles[i + 1], to, value, true });
                 ++i;
             } else {
-                merged.push_back(values[i]);
+                m_cells[std::size_t(to)] = value;
+                m_moves.push_back({ tiles[i], to, value, false });
             }
         }
-
-        for (std::size_t i = 0; i < line.size(); ++i)
-            *line[i] = (i < merged.size()) ? merged[i] : 0;
     }
 
     if (m_cells == before) {
         m_score = beforeScore;
         m_reachedTarget = beforeReachedTarget;
+        m_moves.clear();
         return false;
     }
 
@@ -85,8 +100,8 @@ bool Twenty48Board::slide(Direction direction)
 void Twenty48Board::spawn()
 {
     std::vector<int> free;
-    free.reserve(kCells);
-    for (int i = 0; i < kCells; ++i) {
+    free.reserve(std::size_t(cellCount()));
+    for (int i = 0; i < cellCount(); ++i) {
         if (m_cells[std::size_t(i)] == 0)
             free.push_back(i);
     }
@@ -96,7 +111,8 @@ void Twenty48Board::spawn()
     std::uniform_int_distribution<std::size_t> pick(0, free.size() - 1);
     // One in ten new tiles is a 4, as in the original.
     std::uniform_int_distribution<int> four(0, 9);
-    m_cells[std::size_t(free[pick(m_rng)])] = (four(m_rng) == 0) ? 4 : 2;
+    m_lastSpawn = free[pick(m_rng)];
+    m_cells[std::size_t(m_lastSpawn)] = (four(m_rng) == 0) ? 4 : 2;
 }
 
 bool Twenty48Board::canMove() const
@@ -105,12 +121,12 @@ bool Twenty48Board::canMove() const
         if (value == 0)
             return true;
     }
-    for (int row = 0; row < kSize; ++row) {
-        for (int col = 0; col < kSize; ++col) {
+    for (int row = 0; row < m_size; ++row) {
+        for (int col = 0; col < m_size; ++col) {
             const int v = at(row, col);
-            if (col + 1 < kSize && at(row, col + 1) == v)
+            if (col + 1 < m_size && at(row, col + 1) == v)
                 return true;
-            if (row + 1 < kSize && at(row + 1, col) == v)
+            if (row + 1 < m_size && at(row + 1, col) == v)
                 return true;
         }
     }
@@ -125,11 +141,18 @@ void Twenty48Board::undo()
     m_score = m_previousScore;
     m_reachedTarget = m_previousReachedTarget;
     m_canUndo = false;
+    m_moves.clear();
+    m_lastSpawn = -1;
 }
 
 bool Twenty48Board::restore(const std::array<int, kCells>& cells, int score, bool reachedTarget)
 {
-    if (score < 0)
+    return restore(kSize, std::vector<int>(cells.begin(), cells.end()), score, reachedTarget);
+}
+
+bool Twenty48Board::restore(int size, const std::vector<int>& cells, int score, bool reachedTarget)
+{
+    if (score < 0 || size < kMinSize || size > kMaxSize || int(cells.size()) != size * size)
         return false;
 
     int tiles = 0;
@@ -142,7 +165,7 @@ bool Twenty48Board::restore(const std::array<int, kCells>& cells, int score, boo
     // that the very next merge would overflow.
     long long earned = 0;
     for (int value : cells) {
-        if (!isTile(value))
+        if (!isTile(value, size))
             return false;
         if (value == 0)
             continue;
@@ -160,8 +183,11 @@ bool Twenty48Board::restore(const std::array<int, kCells>& cells, int score, boo
     if (tiles == 0)
         return false;
 
+    m_size = size;
     m_cells = cells;
     m_previous = cells;
+    m_moves.clear();
+    m_lastSpawn = -1;
     m_score = score;
     m_previousScore = score;
     m_reachedTarget = reachedTarget;

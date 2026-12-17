@@ -17,6 +17,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   with a rounded body that narrows to its tail. Each apple bursts into
   sparks with a ring and its points rising from it. Slow, Medium and Fast
   choose how fast a new game sets off, and the choice is kept.
+- **2048: sliding tiles, bursts, more board sizes and a mark on every tile** (GHUB-0437)
+  Tiles now slide to where they go, joined tiles swell as they meet, and
+  the new tile grows in. A new biggest tile from 128 up bursts with sparks,
+  bigger for bigger tiles, and from 2048 its number is shown across the
+  board as the game carries on. Boards of 3 × 3, 5 × 5 and 6 × 6 join the
+  4 × 4, each with its own best score, and the choice is kept. Every tile
+  has a small die in its corner counting its doublings, so no tile is told
+  by colour alone, and tiles past 2048 have colours of their own.
 - **Snake: Wrap, Blocks and Bonus** (GHUB-0436)
   Three new ways to play beside the classic Walls. In Wrap the snake leaves
   one edge and comes back in at the other, shown by a dashed bright edge. In

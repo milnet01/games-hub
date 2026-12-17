@@ -5,9 +5,13 @@
 #include "sound.h"
 #include "theme.h"
 
-#include <QDataStream>
+#include "effects.h"
 
+#include <QActionGroup>
+#include <QDataStream>
 #include <QKeyEvent>
+#include <QSettings>
+#include <QTimer>
 #include <QFontMetricsF>
 #include <QPainter>
 #include <QPainterPath>
@@ -15,12 +19,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace {
 // A function for the reason scores.h's own key helpers are: nothing is built
 // at static-initialisation time, and QStringLiteral's data is static, so the
 // copy this returns costs nothing.
-QString bestKey() { return QStringLiteral("twenty48/best_score"); } // untranslated: settings key
+QString sizeKey() { return QStringLiteral("twenty48/size"); } // untranslated: settings key
 
 // Above this relative luminance a tile is "light" and takes the dark ink. It
 // sits well below the darkest light tile (64, at L = 0.279) and well above the
@@ -29,6 +34,40 @@ constexpr double kLightTileLuminance = 0.20;
 
 constexpr QColor kDarkInk { 0x26, 0x23, 0x1d };
 constexpr QColor kLightInk { 0xf9, 0xf6, 0xf2 };
+constexpr QColor kGold { 0xf4, 0xc4, 0x4e };
+
+// A push: the tiles slide, then joined tiles pop and the new one grows in.
+constexpr double kSlideSeconds = 0.11;
+constexpr double kPopSeconds = 0.15;
+// A milestone's ring and the words over the board, in seconds.
+constexpr double kRingSeconds = 0.7;
+constexpr double kBannerSeconds = 2.4;
+// Bursts start at this tile and grow with each doubling past it.
+constexpr int kFirstMilestone = 128;
+constexpr int kFrameMs = 16;
+
+// Fast at first and easing into place, so a slide reads as a push.
+double easeOut(double t)
+{
+    const double u = 1.0 - std::clamp(t, 0.0, 1.0);
+    return 1.0 - u * u * u;
+}
+
+int powerOf(int value)
+{
+    int k = 0;
+    for (unsigned v = unsigned(value); v > 1; v >>= 1)
+        ++k;
+    return k;
+}
+}
+
+TileMark tileMark(int value)
+{
+    if (value < 2)
+        return {};
+    const int k = powerOf(value);
+    return { (k - 1) % 6 + 1, (k - 1) / 6 };
 }
 
 // Warm paper tones that climb towards a hot colour as the numbers grow.
@@ -46,6 +85,9 @@ QColor tileColour(int value)
     case 512:  return QColor(0xed, 0xc8, 0x50);
     case 1024: return QColor(0xed, 0xc5, 0x3f);
     case 2048: return QColor(0xed, 0xc2, 0x2e);
+    case 4096: return QColor(0x6c, 0x4f, 0xb0);
+    case 8192: return QColor(0x3f, 0x6f, 0xb5);
+    case 16384: return QColor(0x23, 0x70, 0x5e);
     default:   return QColor(0x3c, 0x3a, 0x32);
     }
 }
@@ -76,11 +118,24 @@ QColor inkFor(int value)
     return relativeLuminance(tileColour(value)) > kLightTileLuminance ? kDarkInk : kLightInk;
 }
 
+
+QString Twenty48View::bestKeyFor(int size)
+{
+    // Four by four is the game 2048 always was, so it keeps its key.
+    if (size == Twenty48Board::kSize)
+        return QStringLiteral("twenty48/best_score"); // untranslated: settings key
+    return QStringLiteral("twenty48/best_score_%1").arg(size); // untranslated: settings key
+}
+
 Twenty48View::Twenty48View(QWidget* parent)
     : GameView(parent)
 {
     setMinimumSize(Twenty48View::minimumSizeHint());
     setFocusPolicy(Qt::StrongFocus);
+    m_frameTimer = new QTimer(this);
+    m_frameTimer->setInterval(kFrameMs);
+    connect(m_frameTimer, &QTimer::timeout, this, &Twenty48View::tickFrame);
+    m_board.newGame(QSettings().value(sizeKey(), Twenty48Board::kSize).toInt());
     buildActions();
     newGame();
 }
@@ -97,11 +152,38 @@ void Twenty48View::buildActions()
     m_undoAction->setEnabled(false);
     connect(m_undoAction, &QAction::triggered, this, &Twenty48View::undo);
     m_actions.append(m_undoAction);
+
+    auto* separator = new QAction(this);
+    separator->setSeparator(true);
+    m_actions.append(separator);
+
+    // How many squares a side. Picking one starts a new game at that size,
+    // as Minesweeper's sizes do.
+    m_sizeGroup = new QActionGroup(this);
+    m_sizeGroup->setExclusive(true);
+    for (int size = Twenty48Board::kMinSize; size <= Twenty48Board::kMaxSize; ++size) {
+        auto* a = new QAction(tr("%1 × %1").arg(size), this);
+        a->setObjectName(QStringLiteral("twenty48/size/%1").arg(size)); // untranslated: object name
+        a->setToolTip(tr("Play on a board %1 squares a side").arg(size));
+        a->setCheckable(true);
+        a->setChecked(size == m_board.size());
+        m_sizeGroup->addAction(a);
+        connect(a, &QAction::triggered, this, [this, size] { setGridSize(size); });
+        m_actions.append(a);
+    }
+}
+
+void Twenty48View::setGridSize(int size)
+{
+    QSettings().setValue(sizeKey(), size);
+    m_board.newGame(size);
+    newGame();
 }
 
 void Twenty48View::newGame()
 {
     m_board.newGame();
+    stopAnimation();
     m_finished = false;
     m_resumed = false;
     m_setBest = false;
@@ -117,10 +199,18 @@ void Twenty48View::activate()
     refresh();
 }
 
+void Twenty48View::deactivate()
+{
+    stopAnimation();
+}
+
 void Twenty48View::undo()
 {
     if (!m_board.canUndo())
         return;
+    // A push still sliding is settled first: what undo restores is the
+    // board before it, and nothing of the push may go on moving.
+    stopAnimation();
     m_board.undo();
     m_finished = false;
     m_undoAction->setEnabled(false);
@@ -133,6 +223,7 @@ void Twenty48View::undo()
 // which is why slide() reports whether it moved anything.
 void Twenty48View::push(Direction direction)
 {
+    const int highestBefore = *std::max_element(m_board.cells().begin(), m_board.cells().end());
     if (!m_board.slide(direction)) {
         // refresh() emits the sentence; the on-board caption is only redrawn by
         // a repaint, and nothing else schedules one on this path. Without the
@@ -150,9 +241,115 @@ void Twenty48View::push(Direction direction)
         m_setBest = true;
     m_undoAction->setEnabled(m_board.canUndo());
     Sound::instance().play(Sound::kCardPlace);
+    startAnimation(highestBefore);
     update();
     refresh();
     checkEnd();
+}
+
+void Twenty48View::startAnimation(int highestBefore)
+{
+    stopAnimation();
+    m_moves = m_board.lastMoves();
+    m_spawned = m_board.lastSpawn();
+    m_animating = true;
+    m_since.start();
+
+    // A milestone is a tile from 128 up that is bigger than any on the board
+    // before this push. It bursts from its square, more for each doubling,
+    // and from 2048 on it is named over the board as well.
+    const int n = m_board.size();
+    std::vector<bool> burst(std::size_t(n * n), false);
+    std::uniform_real_distribution<double> angle(0.0, 2.0 * std::numbers::pi);
+    std::uniform_real_distribution<double> speed(1.5, 4.5);
+    std::uniform_real_distribution<double> life(0.5, 0.9);
+    for (const Twenty48Board::TileMove& m : m_moves) {
+        const int made = m.value * 2;
+        if (!m.merged || made < kFirstMilestone || made <= highestBefore || burst[std::size_t(m.to)])
+            continue;
+        burst[std::size_t(m.to)] = true;
+        const QPointF centre(m.to % n + 0.5, m.to / n + 0.5);
+        const int doublings = powerOf(made) - powerOf(kFirstMilestone);
+        m_rings.push_back({ centre, 1.0 + 0.3 * doublings, 0.0 });
+        const int count = effects::particles(std::min(80, 14 + 6 * doublings));
+        const QColor colours[] = { kGold, tileColour(made).lighter(120), QColor(0xff, 0xf6, 0xe0) };
+        for (int i = 0; i < count; ++i) {
+            const double a = angle(m_sparkRng);
+            const double v = speed(m_sparkRng) * (1.0 + 0.15 * doublings);
+            m_sparks.push_back({ centre, QPointF(std::cos(a) * v, std::sin(a) * v), colours[i % 3], 0.0,
+                                 life(m_sparkRng) });
+        }
+        if (made >= Twenty48Board::kTarget) {
+            m_banner = tr("%1!").arg(made);
+            m_bannerAge = 0.0;
+        }
+    }
+    m_sinceFrame.start();
+    m_frameTimer->start();
+}
+
+void Twenty48View::stopAnimation()
+{
+    m_animating = false;
+    m_moves.clear();
+    m_spawned = -1;
+    m_sparks.clear();
+    m_rings.clear();
+    m_banner.clear();
+    m_frameTimer->stop();
+}
+
+bool Twenty48View::advanceForShot(int turns)
+{
+    // Driven through the rules alone: no sound, no slide, no burst.
+    for (int i = 0; i < turns && m_board.canMove(); ++i) {
+        for (const Direction d : { Direction::Down, Direction::Left, Direction::Right, Direction::Up }) {
+            if (m_board.slide(d)) {
+                m_board.spawn();
+                break;
+            }
+        }
+    }
+    stopAnimation();
+    m_resumed = true;
+    m_undoAction->setEnabled(false);
+    update();
+    refresh();
+    return true;
+}
+
+bool Twenty48View::hasPendingAnimation() const
+{
+    // The words over the board are left out: they are news that stays a
+    // while, not a move still being drawn.
+    return m_animating || !m_sparks.empty() || !m_rings.empty();
+}
+
+void Twenty48View::tickFrame()
+{
+    const double seconds = std::clamp(double(m_sinceFrame.restart()) / 1000.0, 0.0, 0.1);
+    for (Spark& s : m_sparks) {
+        s.age += seconds;
+        s.at += s.velocity * seconds;
+        s.velocity *= std::max(0.0, 1.0 - seconds * 3.0);
+    }
+    std::erase_if(m_sparks, [](const Spark& s) { return s.age >= s.life; });
+    for (Ring& r : m_rings)
+        r.age += seconds;
+    std::erase_if(m_rings, [](const Ring& r) { return r.age >= kRingSeconds; });
+    if (!m_banner.isEmpty()) {
+        m_bannerAge += seconds;
+        if (m_bannerAge >= kBannerSeconds)
+            m_banner.clear();
+    }
+    if (m_animating && double(m_since.elapsed()) / 1000.0 >= kSlideSeconds + kPopSeconds) {
+        m_animating = false;
+        m_moves.clear();
+        m_spawned = -1;
+    }
+    if (!m_animating && m_sparks.empty() && m_rings.empty() && m_banner.isEmpty())
+        m_frameTimer->stop();
+    update();
 }
 
 void Twenty48View::checkEnd()
@@ -206,35 +403,182 @@ void Twenty48View::paintEvent(QPaintEvent*)
     const double band = captionBand(QRectF(rect()));
     const double side = std::min(double(width()), height() - band) - 32.0;
     const QRectF board((width() - side) / 2, (height() - band - side) / 2, side, side);
+    const int n = m_board.size();
 
     QPainterPath boardPath;
     boardPath.addRoundedRect(board, side * 0.02, side * 0.02);
+    p.fillPath(boardPath.translated(0, side * 0.006), QColor(0, 0, 0, 40));
     p.fillPath(boardPath, QColor(0xbb, 0xad, 0xa0));
 
-    const double gap = side * 0.025;
-    const double cell = (side - gap * (kSize + 1)) / kSize;
+    // The gaps narrow a little on the bigger boards, so the tiles keep room.
+    const double gap = side * (n <= 4 ? 0.025 : 0.018);
+    const double cell = (side - gap * (n + 1)) / n;
+    const double pitch = cell + gap;
+    const auto boxAt = [&](int square) {
+        return QRectF(board.left() + gap + (square % n) * pitch, board.top() + gap + (square / n) * pitch, cell,
+                      cell);
+    };
+    // A point in board squares, where (0.5, 0.5) is the first square's centre.
+    const auto toScreen = [&](QPointF squares) {
+        return QPointF(board.left() + gap + cell / 2 + (squares.x() - 0.5) * pitch,
+                       board.top() + gap + cell / 2 + (squares.y() - 0.5) * pitch);
+    };
 
-    for (int row = 0; row < kSize; ++row) {
-        for (int col = 0; col < kSize; ++col) {
-            const QRectF box(board.left() + gap + col * (cell + gap),
-                             board.top() + gap + row * (cell + gap), cell, cell);
-            QPainterPath path;
-            path.addRoundedRect(box, cell * 0.06, cell * 0.06);
+    for (int square = 0; square < n * n; ++square) {
+        QPainterPath path;
+        path.addRoundedRect(boxAt(square), cell * 0.06, cell * 0.06);
+        p.fillPath(path, QColor(0xcd, 0xc1, 0xb4));
+    }
 
-            const int v = at(row, col);
-            if (v == 0) {
-                p.fillPath(path, QColor(0xcd, 0xc1, 0xb4));
+    const double t = m_animating ? double(m_since.elapsed()) / 1000.0 : kSlideSeconds + kPopSeconds;
+    if (m_animating && t < kSlideSeconds) {
+        // Every tile on its way from its old square to its new one, the new
+        // tile not yet in.
+        const double k = easeOut(t / kSlideSeconds);
+        for (const Twenty48Board::TileMove& m : m_moves) {
+            const QRectF from = boxAt(m.from);
+            const QRectF to = boxAt(m.to);
+            paintTile(p, from.translated((to.topLeft() - from.topLeft()) * k), m.value, 1.0);
+        }
+    } else {
+        // Joined tiles swell and settle; the new tile grows in.
+        const double u = m_animating ? std::clamp((t - kSlideSeconds) / kPopSeconds, 0.0, 1.0) : 1.0;
+        std::vector<bool> joined(std::size_t(n * n), false);
+        if (m_animating)
+            for (const Twenty48Board::TileMove& m : m_moves)
+                joined[std::size_t(m.to)] = joined[std::size_t(m.to)] || m.merged;
+        const double swell = effects::motion(0.16) * std::sin(std::numbers::pi * u);
+        for (int square = 0; square < n * n; ++square) {
+            const int v = m_board.cells()[std::size_t(square)];
+            if (v == 0)
                 continue;
-            }
+            double scale = 1.0;
+            if (m_animating && square == m_spawned)
+                scale = 0.3 + 0.7 * easeOut(u);
+            else if (joined[std::size_t(square)])
+                scale = 1.0 + swell;
+            paintTile(p, boxAt(square), v, scale);
+        }
+    }
 
-            p.fillPath(path, tileColour(v));
-            p.setFont(tileFont(v, cell));
-            p.setPen(inkFor(v));
-            p.drawText(box, Qt::AlignCenter, QString::number(v));
+    // A milestone's ring and sparks.
+    p.setBrush(Qt::NoBrush);
+    for (const Ring& r : m_rings) {
+        const double k = r.age / kRingSeconds;
+        QColor c = kGold;
+        c.setAlphaF(float(std::clamp(1.0 - k, 0.0, 1.0)));
+        p.setPen(QPen(c, std::max(2.0, cell * 0.05)));
+        const double radius = cell * (0.45 + 0.6 * r.size * easeOut(k) * effects::motion(1.0));
+        p.drawEllipse(toScreen(r.at), radius, radius);
+    }
+    for (const Spark& s : m_sparks) {
+        QColor c = s.colour;
+        c.setAlphaF(float(std::clamp(1.0 - s.age / s.life, 0.0, 1.0)));
+        p.setPen(QPen(c, std::max(2.0, cell * 0.035), Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(toScreen(s.at - s.velocity * 0.03), toScreen(s.at));
+    }
+
+    // From 2048 on, the tile is named over the board, and the game goes on.
+    if (!m_banner.isEmpty()) {
+        const double fade = std::clamp(std::min(m_bannerAge / 0.2, (kBannerSeconds - m_bannerAge) / 0.6), 0.0, 1.0);
+        const QString lines[] = { m_banner, tr("Keep going") };
+        const double sizes[] = { side * 0.16, side * 0.06 };
+        const double tops[] = { board.top() + side * 0.30, board.top() + side * 0.50 };
+        for (int i = 0; i < 2; ++i) {
+            QFont f = font();
+            f.setBold(true);
+            f.setPixelSize(std::max(12, int(sizes[i])));
+            p.setFont(f);
+            const QRectF box(board.left(), tops[i], side, sizes[i] * 1.4);
+            const double o = std::max(1.5, sizes[i] * 0.06);
+            p.setPen(QColor(0x26, 0x23, 0x1d, int(220 * fade)));
+            for (const QPointF d : { QPointF(-o, 0), QPointF(o, 0), QPointF(0, -o), QPointF(0, o),
+                                     QPointF(-o, -o), QPointF(o, o), QPointF(-o, o), QPointF(o, -o) })
+                p.drawText(box.translated(d), Qt::AlignCenter, lines[i]);
+            QColor ink = i == 0 ? kGold.lighter(110) : kLightInk;
+            ink.setAlphaF(float(fade));
+            p.setPen(ink);
+            p.drawText(box, Qt::AlignCenter, lines[i]);
         }
     }
 
     paintStatusCaption(p, QRectF(rect()));
+}
+
+void Twenty48View::paintTile(QPainter& p, const QRectF& box, int value, double scale) const
+{
+    p.save();
+    p.translate(box.center());
+    p.scale(scale, scale);
+    const QRectF r(-box.width() / 2, -box.height() / 2, box.width(), box.height());
+    QPainterPath path;
+    path.addRoundedRect(r, r.width() * 0.06, r.width() * 0.06);
+    p.fillPath(path.translated(0, r.height() * 0.03), QColor(0, 0, 0, 45));
+    QLinearGradient face(r.topLeft(), r.bottomLeft());
+    face.setColorAt(0.0, tileColour(value).lighter(106));
+    face.setColorAt(1.0, tileColour(value).darker(103));
+    p.fillPath(path, face);
+
+    // The number sits below the die's strip, so the two never touch.
+    p.setFont(cachedTileFont(value, box.width()));
+    p.setPen(inkFor(value));
+    p.drawText(r.adjusted(0, r.height() * 0.12, 0, 0), Qt::AlignCenter, QString::number(value));
+    paintMark(p, r, value);
+    p.restore();
+}
+
+void Twenty48View::paintMark(QPainter& p, const QRectF& tile, int value) const
+{
+    struct Face {
+        QColor face;
+        QColor pip;
+    };
+    static const Face kFaces[] = {
+        { QColor(0xfa, 0xf6, 0xee), QColor(0x2a, 0x26, 0x20) },
+        { QColor(0x2a, 0x26, 0x20), kGold },
+        { kGold, QColor(0x2a, 0x26, 0x20) },
+        { QColor(0xc0, 0x39, 0x2b), QColor(0xff, 0xff, 0xff) },
+        { QColor(0x2f, 0x5d, 0x8a), QColor(0xff, 0xff, 0xff) },
+    };
+    const TileMark mark = tileMark(value);
+    if (mark.pips == 0)
+        return;
+    const Face& f = kFaces[std::clamp(mark.tier, 0, int(std::size(kFaces)) - 1)];
+    const double side = tile.width() * 0.2;
+    const QRectF die(tile.left() + tile.width() * 0.06, tile.top() + tile.width() * 0.06, side, side);
+    p.setPen(QPen(QColor(0, 0, 0, 120), std::max(1.0, side * 0.06)));
+    p.setBrush(f.face);
+    p.drawRoundedRect(die, side * 0.2, side * 0.2);
+
+    // Where the pips go on a die, in quarters of its face.
+    static const std::vector<QPointF> kPips[] = {
+        { { 2, 2 } },
+        { { 1, 1 }, { 3, 3 } },
+        { { 1, 1 }, { 2, 2 }, { 3, 3 } },
+        { { 1, 1 }, { 3, 1 }, { 1, 3 }, { 3, 3 } },
+        { { 1, 1 }, { 3, 1 }, { 2, 2 }, { 1, 3 }, { 3, 3 } },
+        { { 1, 1 }, { 1, 2 }, { 1, 3 }, { 3, 1 }, { 3, 2 }, { 3, 3 } },
+    };
+    p.setPen(Qt::NoPen);
+    p.setBrush(f.pip);
+    for (const QPointF& at : kPips[mark.pips - 1])
+        p.drawEllipse(die.topLeft() + at * side / 4, side * 0.1, side * 0.1);
+}
+
+QFont Twenty48View::cachedTileFont(int value, double cell) const
+{
+    const bool legible = Legibility::instance().enabled();
+    if (cell != m_fontsCell || legible != m_fontsLegible) {
+        m_fonts.clear();
+        m_fontsCell = cell;
+        m_fontsLegible = legible;
+    }
+    const auto found = m_fonts.constFind(value);
+    if (found != m_fonts.constEnd())
+        return *found;
+    const QFont f = tileFont(value, cell);
+    m_fonts.insert(value, f);
+    return f;
 }
 
 QFont Twenty48View::tileFont(int value, double cell) const
@@ -314,7 +658,8 @@ void Twenty48View::keyPressEvent(QKeyEvent* event)
 // What stands in for a rules check on the way back in is that every tile has to
 // be a power of two: nothing else can come out of a merge. The single undo step
 // is not saved, the same way every other game here starts a resumed game with a
-// fresh history.
+// fresh history. Four by four is written as it always was (version 1); another
+// size writes version 2, which carries the size first (GHUB-0437).
 QByteArray Twenty48View::saveState() const
 {
     // Nothing worth coming back to: a board already stuck, or the opening two
@@ -325,7 +670,11 @@ QByteArray Twenty48View::saveState() const
     QByteArray blob;
     QDataStream out(&blob, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
-    out << quint32(1) << qint32(m_board.score()) << m_board.reachedTarget();
+    if (m_board.size() == Twenty48Board::kSize)
+        out << quint32(1);
+    else
+        out << quint32(2) << qint32(m_board.size());
+    out << qint32(m_board.score()) << m_board.reachedTarget();
     for (int value : m_board.cells())
         out << qint32(value);
     return blob;
@@ -336,17 +685,25 @@ bool Twenty48View::restoreState(const QByteArray& blob)
     QDataStream in(blob);
     in.setVersion(QDataStream::Qt_6_0);
     quint32 version = 0;
+    in >> version;
+    qint32 size = Twenty48Board::kSize;
+    if (version == 2)
+        in >> size;
+    else if (version != 1)
+        return false;
+    if (in.status() != QDataStream::Ok || size < Twenty48Board::kMinSize || size > Twenty48Board::kMaxSize)
+        return false;
     qint32 score = 0;
     bool reachedTarget = false;
-    in >> version >> score >> reachedTarget;
-    if (version != 1 || in.status() != QDataStream::Ok || score < 0)
+    in >> score >> reachedTarget;
+    if (in.status() != QDataStream::Ok || score < 0)
         return false;
 
-    // Read into an array of its own and hand it to the core, which is what
+    // Read into a list of its own and hand it to the core, which is what
     // decides whether it is a board this game could have produced -- every tile
     // a power of two, because nothing else comes out of a merge. A blob that
     // turns out to be nonsense leaves the game already on screen alone.
-    std::array<int, kCells> cells {};
+    std::vector<int> cells(std::size_t(size * size), 0);
     for (int& cell : cells) {
         qint32 value = 0;
         in >> value;
@@ -354,7 +711,7 @@ bool Twenty48View::restoreState(const QByteArray& blob)
     }
     if (in.status() != QDataStream::Ok)
         return false;
-    // Anything left after the sixteenth cell is not this format. Accepting it
+    // Anything left after the last cell is not this format. Accepting it
     // means a blob that happens to start correctly is taken as a save, and
     // whatever follows is silently ignored (GHUB-0160).
     if (!in.atEnd())
@@ -363,11 +720,15 @@ bool Twenty48View::restoreState(const QByteArray& blob)
     // and restoring it left a board that never ended, since only a push checks.
     // Tried on a board of its own, so a refusal leaves this game alone.
     Twenty48Board probe;
-    if (!probe.restore(cells, score, reachedTarget) || !probe.canMove())
+    if (!probe.restore(size, cells, score, reachedTarget) || !probe.canMove())
         return false;
-    if (!m_board.restore(cells, score, reachedTarget))
+    if (!m_board.restore(size, cells, score, reachedTarget))
         return false;
 
+    stopAnimation();
+    const QString sizeName = QStringLiteral("twenty48/size/%1").arg(size); // untranslated: object name
+    for (QAction* a : m_sizeGroup->actions())
+        a->setChecked(a->objectName() == sizeName);
     m_finished = false;
     m_resumed = true;
     m_undoAction->setEnabled(false);
@@ -389,8 +750,16 @@ QString Twenty48View::rulesText() const
 
         "<h3>How it plays</h3>"
         "<ul>"
-        "<li>The board is a square of sixteen spaces. It starts with two tiles.</li>"
-        "<li>Each move pushes every tile as far as it will go in one direction.</li>"
+        "<li>The board is a square of four by four spaces. It starts with two tiles.</li>"
+        "<li>The 3 × 3, 4 × 4, 5 × 5 and 6 × 6 buttons choose the size of the board. "
+        "Picking one starts a new game. Each size keeps its own best score, "
+        "and your choice is kept for next time.</li>"
+        "<li>Each move pushes every tile as far as it will go in one direction. "
+        "You see the tiles slide there, and joined tiles swell as they meet.</li>"
+        "<li>Each tile shows its number and its own colour. A small die in its corner "
+        "counts how many times 2 has doubled to make it: one pip for 2, two for 4, "
+        "up to six for 64. From 128 the count starts again on a dark die, "
+        "from 8192 on a gold one.</li>"
         "<li>Two tiles with the same number that meet join into one tile "
         "showing their sum. Two 8s make a 16.</li>"
         "<li>A tile joins only once in a move. Three equal tiles in a row "
@@ -399,7 +768,10 @@ QString Twenty48View::rulesText() const
         "It is usually a 2, and now and then a 4.</li>"
         "<li>If nothing can move that way, nothing happens and no new tile appears.</li>"
         "<li>Every join adds the new tile's number to your score.</li>"
-        "<li>Making 2048 does not end the game. You can carry on playing.</li>"
+        "<li>A new biggest tile from 128 up bursts with sparks, bigger for bigger tiles. "
+        "From 2048 its number is shown across the board.</li>"
+        "<li>Making 2048 does not end the game. You can carry on playing, "
+        "to 4096 and beyond. On the 3 × 3 board the biggest tile there is room for is 1024.</li>"
         "<li>The game ends when every space is full and no two touching tiles match.</li>"
         "<li>Your best score is saved the moment you pass it, so Undo and New Game "
         "never lose it. An unfinished game is kept too, "
@@ -412,6 +784,7 @@ QString Twenty48View::rulesText() const
         "<li>Undo button, or Ctrl+Z: take back your last move. "
         "Only one move can be taken back.</li>"
         "<li>New Game button, or Ctrl+N: start again.</li>"
+        "<li>3 × 3, 4 × 4, 5 × 5 or 6 × 6 button: start a new game on that size of board.</li>"
         "<li>The mouse is not used in this game.</li>"
         "</ul>");
 }

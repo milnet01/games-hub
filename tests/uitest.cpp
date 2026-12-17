@@ -5699,6 +5699,125 @@ void snakeModesAreKeptAndScoredApart()
         QSettings().remove(key);
 }
 
+// A 2048 save, version 1 for the classic board and 2 for any other size.
+QByteArray twenty48Blob(int size, const std::vector<int>& cells, int score)
+{
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    if (size == Twenty48Board::kSize)
+        out << quint32(1);
+    else
+        out << quint32(2) << qint32(size);
+    out << qint32(score) << false;
+    for (int v : cells)
+        out << qint32(v);
+    return blob;
+}
+
+// GHUB-0437: a push slides its tiles and pops what joined, a new biggest
+// tile from 128 up bursts, undo in the middle of a slide puts the board
+// straight back, and every value carries a mark of its own besides its
+// colour.
+void twenty48AnimatesAndMarks()
+{
+    const effects::Level was = effects::level();
+    effects::setLevel(effects::Level::Full);
+    {
+        std::vector<int> cells(16, 0);
+        cells[0] = 64;
+        cells[1] = 64;
+        cells[4] = 2;
+        Twenty48View v;
+        v.resize(520, 560);
+        check(v.restoreState(twenty48Blob(4, cells, 512)), "2048: a board of two 64s loads");
+        pressKey(&v, Qt::Key_Left);
+        const bool moving = v.hasPendingAnimation();
+        const int sparks = v.sparksShown();
+        const QImage during = renderOf(&v);
+        const bool settled = settle(&v, 3000);
+        const QImage after = renderOf(&v);
+        std::printf("      2048: moving %d, %d sparks, settled %d\n", int(moving), sparks, int(settled));
+        check(moving && during != after, "2048: a push slides its tiles rather than jumping");
+        check(sparks > 0, "2048: a new biggest tile of 128 bursts");
+        check(settled, "2048: and the push settles");
+    }
+    {
+        std::vector<int> cells(16, 0);
+        cells[0] = 2;
+        cells[1] = 2;
+        Twenty48View v;
+        v.resize(520, 560);
+        v.restoreState(twenty48Blob(4, cells, 0));
+        const QImage start = renderOf(&v);
+        QAction* undo = nullptr;
+        for (QAction* a : v.gameActions())
+            if (a->shortcut() == QKeySequence(QKeySequence::Undo))
+                undo = a;
+        pressKey(&v, Qt::Key_Left);
+        if (undo)
+            undo->trigger();
+        check(undo != nullptr && !v.hasPendingAnimation() && renderOf(&v) == start,
+              "2048: undo in the middle of a slide puts the board straight back");
+    }
+    effects::setLevel(was);
+
+    std::set<std::pair<int, int>> marks;
+    bool inRange = true;
+    for (int k = 1; (1LL << k) <= Twenty48Board::maxTile(Twenty48Board::kMaxSize); ++k) {
+        const TileMark m = tileMark(1 << k);
+        inRange = inRange && m.pips >= 1 && m.pips <= 6;
+        marks.insert({ m.pips, m.tier });
+    }
+    std::printf("      2048: %d distinct marks\n", int(marks.size()));
+    check(inRange && int(marks.size()) == 30, "2048: every tile value has a mark of its own, one to six pips");
+}
+
+// GHUB-0437: the board's size is kept across a restart, each size keeps its
+// own best, and a game on another size saves and comes back at that size.
+void twenty48SizesAreKeptAndScoredApart()
+{
+    const QString key = QStringLiteral("twenty48/size");
+    const QVariant was = QSettings().value(key);
+    {
+        Twenty48View v;
+        QAction* five = nullptr;
+        for (QAction* a : v.gameActions())
+            if (a->objectName() == QLatin1String("twenty48/size/5"))
+                five = a;
+        check(five != nullptr, "2048: offers a 5 × 5 board");
+        if (five)
+            five->trigger();
+        check(v.gridSize() == 5, "2048: picking it starts a game on it");
+    }
+    Twenty48View again;
+    again.resize(520, 560);
+    check(again.gridSize() == 5, "2048: the size chosen is kept for the next game");
+
+    const QStringList keys { Twenty48View::bestKeyFor(3), Twenty48View::bestKeyFor(4), Twenty48View::bestKeyFor(5),
+                             Twenty48View::bestKeyFor(6) };
+    std::printf("      2048 best keys: %s\n", qPrintable(keys.join(u' ')));
+    check(keys.at(1) == QStringLiteral("twenty48/best_score") && QSet<QString>(keys.begin(), keys.end()).size() == 4,
+          "2048: each size keeps its own best, and 4 × 4 keeps the key it always had");
+
+    for (Qt::Key k : { Qt::Key_Left, Qt::Key_Up, Qt::Key_Right, Qt::Key_Down })
+        pressKey(&again, k);
+    settle(&again, 3000);
+    const QByteArray saved = again.saveState();
+    const QImage played = renderOf(&again);
+    QSettings().setValue(key, 4);
+    Twenty48View back;
+    back.resize(again.size());
+    const bool restored = back.restoreState(saved);
+    check(restored && back.gridSize() == 5 && renderOf(&back) == played,
+          "2048: a 5 × 5 game saves and comes back at its size");
+
+    if (was.isValid())
+        QSettings().setValue(key, was);
+    else
+        QSettings().remove(key);
+}
+
 // GHUB-0451 follow-up: a bumper hit again while its points still rise adds
 // to them. Two words stacked there drew the newer one's dark outline over
 // the older one's letters, leaving a black smudge above the newer points.
@@ -10564,6 +10683,7 @@ int main(int argc, char* argv[])
             // a direction that moves nothing costs nothing.
             for (Qt::Key key : { Qt::Key_Left, Qt::Key_Up, Qt::Key_Right, Qt::Key_Down })
                 pressKey(&slider, key);
+            settle(&slider, 3000); // the tiles slide into place (GHUB-0437)
             const QImage played = renderOf(&slider);
             const QByteArray saved = slider.saveState();
             check(!saved.isEmpty(), "2048: a board in progress is worth saving");
@@ -13785,6 +13905,8 @@ int main(int argc, char* argv[])
     pinballRepeatHitsShareOnePopup();
     snakeGlidesBurstsAndKeepsItsSpeed();
     snakeModesAreKeptAndScoredApart();
+    twenty48AnimatesAndMarks();
+    twenty48SizesAreKeptAndScoredApart();
     pinballCalloutsOnTheTable();
     pinballMultiballOnTheTable();
     pinballNudgeOnTheTable();

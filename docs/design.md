@@ -1222,6 +1222,20 @@ many layouts.
 
 Core: `twenty48board.*`. View: `twenty48view.*`. Both in `src/twenty48/`.
 
+**The rules say where each tile went; the view slides it there** (GHUB-0437).
+`slide()` records every tile's square before and after and which pairs
+joined, and `spawn()` the square it filled. The view draws the slide, then
+the joined tiles' swell and the new tile growing in, from that record. Undo
+and New Game settle a push still moving. Before this, nothing in 2048 moved.
+
+**Three to six squares a side.** Four by four saves as it always did
+(version 1); another size saves version 2, which carries the size. Each size
+has its own best; four by four keeps the old key.
+
+**A die in each tile's corner is the tile's mark besides its colour.** Its
+pips count the doublings one to six, and its face which run of six:
+`tileMark()`. The number sits below the die's strip so the two never meet.
+
 ### Pinball
 
 Core: `pinballtable.*`. View: `pinballview.*`. Both in `src/pinball/`.
