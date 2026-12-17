@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=454 -->
+<!-- ants-roadmap-id-high-water: GHUB=455 -->
 
 # Games Hub — Roadmap
 
@@ -12494,17 +12494,25 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0440] **Solitaires: a win celebration and a statistics panel.**
+- ✅ [GHUB-0440] **Solitaires: a win celebration and a statistics panel.**
   Celebration skippable and scaled by the Effects setting.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-18 in 3fb20bf. Cards fall and bounce from the
+  foundations (any key or click skips); a large statistics panel
+  (played, won, rate, streaks, best time), also on a Statistics button;
+  Clear scores clears them. The win message box is gone.
   **Layman:** Winning sends the cards cascading, and a panel shows games won, your win rate, best streak and best time.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0441] **Hearts: three opponent levels with their own styles, and undo.**
+- ✅ [GHUB-0441] **Hearts: three opponent levels with their own styles, and undo.**
   Opponents weakened and varied on purpose were more fun (Carleton
   "Breaking Hearts"). A short line says why the computer played its card.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-18 in 555f3e5. Easy (hasty beginner), Medium (as
+  before), Hard (counts cards, hunts the queen); undo with Ctrl+Z; Say
+  Why line per computer card, which slows the computers to 2.6 s a card.
+  No shot of the line taken yet.
   **Layman:** Choose how strong the computer players are, each with a style of its own, and take back a card.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12606,20 +12614,35 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: fix.
   Source: GHUB-0435..0437 build run 2026-12-17.
 
-- 📋 [GHUB-0453] **Solitaire hints: the reason is too small to read, and H shows a second ring.**
+- ✅ [GHUB-0453] **Solitaire hints: the reason is too small to read, and H shows a second ring.**
   Seen in shots/GHUB-0438/grid.png at 1390x1130: the reason line is
   about the size of a corner index. Size it with the legibility scale
   like the runners' words, and hide the keyboard cursor while a hint
   shows.
+  Shipped 2026-12-18 in 72a4ee0. Reason ~42 px at 1390x1130 (was 26.7),
+  72 px at 4K, larger under large play, on free felt; keyboard ring
+  hides while a hint shows.
   **Layman:** The words explaining a hint are small, and pressing H also shows the keyboard cursor, so two rings appear.
   Kind: fix.
   Source: main-session shot review 2026-12-17.
 
-- 📋 [GHUB-0454] **Snake check "eating the star scores its points" fails intermittently.**
+- ✅ [GHUB-0454] **Snake check "eating the star scores its points" fails intermittently.**
   Failed once in ten selftest runs on 2026-12-17 with no code change.
+  Shipped 2026-12-18 in eb66f0c. Cause in the test: its chase steered
+  through the apple on some random boards. Now 200 fixed seeds, steering
+  round the apple; 198/200 before, 200/200 after.
   **Layman:** One automatic check for Snake sometimes fails for no real reason.
   Kind: fix.
   Source: GHUB-0438 build run 2026-12-17.
+
+- 📋 [GHUB-0455] **FreeCell at 4K: the hint's words cover the deepest column.**
+  Reported by the GHUB-0453 run: at 3840x2160 cards reach the foot of
+  the window, so the reason shrinks to its minimum and still covers
+  the deepest column. Also take a shot of Hearts' Say Why line
+  (GHUB-0441), which has none yet.
+  **Layman:** In a full-screen FreeCell, the hint text can sit over the bottom cards of the longest column.
+  Kind: fix.
+  Source: GHUB-0453 build run 2026-12-18.
 
 ## 1.4.0 — Getting it to other people
 
