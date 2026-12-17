@@ -1279,6 +1279,18 @@ ducks under a wall. The self-test runs it for minutes on several seeds, past
 the top pace, and fails on a single hit. Change a size, the spacing or the
 jump, and that check is what says whether the game is still fair.
 
+**Obstacles come in rhythms a player can learn** (`rhythm.*`, GHUB-0423),
+in both runners: rhythm first, obstacles second, after Smith et al. (FDG
+2009). A chunk is a few obstacles (in Lanes, rows) and the beats between
+them; some keep to one kind, or in Lanes repeat their first row lane for
+lane. Each beat is a share of the course's own spread on top of its
+shortest fair gap, never less, so `pilot()` stays the proof of fairness.
+Chunks climb a ladder from easy to hard with each course's `hardness()`,
+and a hard chunk is followed by `Rhythm::kRestSeconds` of rest, which the
+course fills with coins. The self-test checks every gap keeps its beat,
+every hard chunk its rest, and the pilot still runs clean for five minutes
+past the top pace.
+
 **Built for slow reading.** Every obstacle carries a dark outline and a
 colour none of the scenery uses, and its hit box is smaller than its drawing.
 A wall's underside has a gold band. Before an obstacle comes into view, a

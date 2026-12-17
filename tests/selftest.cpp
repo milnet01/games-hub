@@ -25,6 +25,7 @@
 #include "reversi/board.h"
 #include "runner/lanecourse.h"
 #include "runner/runnercourse.h"
+#include "runner/rhythm.h"
 #include "runner/rungoals.h"
 #include "snake/snakeboard.h"
 #include "freecell/freecelltable.h"
@@ -12290,6 +12291,210 @@ void laneNearMissesAreHonest()
 }
 
 // ----------------------------------------------------------------------------
+// Ruin Runner: obstacles in learnable rhythms (GHUB-0423)
+// ----------------------------------------------------------------------------
+
+void rhythmLadder()
+{
+    section("Ruin Runner: rhythms");
+    using Rhythm::Tier;
+    bool shaped = true;
+    std::set<int> tiers;
+    for (const Rhythm::Chunk& c : Rhythm::chunks()) {
+        tiers.insert(int(c.tier));
+        shaped = shaped && c.count >= 1 && c.count <= Rhythm::kMostInChunk;
+        for (int i = 0; i + 1 < c.count; ++i)
+            shaped = shaped && c.beats[size_t(i)] >= 0.0 && c.beats[size_t(i)] <= 1.0;
+    }
+    check(shaped, "rhythm: every chunk lays one to four obstacles, each beat within the course's spread");
+    check(tiers.size() == 3, "rhythm: the chunks run from easy through middling to hard");
+
+    // The ladder: only easy chunks at first, hard ones more often the harder.
+    const auto shares = [](double hardness) {
+        std::mt19937 rng(7);
+        std::array<int, 3> n {};
+        for (int i = 0; i < 3000; ++i)
+            ++n[size_t(Rhythm::chunks()[size_t(Rhythm::pick(hardness, rng))].tier)];
+        return n;
+    };
+    const auto start = shares(0.0);
+    const auto middle = shares(0.3);
+    const auto top = shares(1.0);
+    std::printf("      easy/middling/hard of 3000: at 0 %d/%d/%d, at 0.3 %d/%d/%d, at 1 %d/%d/%d\n", start[0], start[1],
+                start[2], middle[0], middle[1], middle[2], top[0], top[1], top[2]);
+    check(start[1] == 0 && start[2] == 0, "rhythm: an easy stretch lays easy chunks only");
+    check(middle[1] > 0 && middle[2] == 0, "rhythm: middling chunks join before hard ones");
+    check(top[2] > 1200 && top[2] > top[0], "rhythm: at the hardest, hard chunks are the likeliest");
+}
+
+void runnerComesInRhythms()
+{
+    struct Seen {
+        RunnerCourse::Kind kind;
+        double left = 0.0;   // on the course, not the screen
+        double right = 0.0;
+        double pace = 0.0;   // the pace it was laid for, as the course works it out
+        int chunk = 0;
+        int pattern = 0;
+    };
+    bool clean = true;
+    bool whole = true;
+    bool same = true;
+    bool onBeat = true;
+    bool rests = true;
+    int earlyHard = 0;
+    int lateHard = 0;
+    int lateChunks = 0;
+    double worstBeat = 0.0;
+    const double fair = RunnerCourse::kAirTime + RunnerCourse::kRecoverSeconds;
+    for (unsigned seed = 1; seed <= 8; ++seed) {
+        const SeedPin pin(seed);
+        RunnerCourse course;
+        course.start();
+        std::map<long long, Seen> seen;
+        for (int f = 0; f < 300 * 60 && !course.over(); ++f) {
+            runnerFrame(course, course.pilot());
+            course.takeEvents();
+            for (const RunnerCourse::Obstacle& o : course.obstacles())
+                seen.try_emplace(std::llround(course.distance() + o.x),
+                                 Seen { o.kind, course.distance() + o.x, course.distance() + o.right(),
+                                        std::min(course.maxSpeed(), course.speed()
+                                                                        + RunnerCourse::kSpeedGain
+                                                                              * (o.x - RunnerCourse::kRunnerX) / course.speed()),
+                                        o.chunk, o.pattern });
+        }
+        clean = clean && course.hits() == 0 && !course.over();
+        std::map<int, std::vector<const Seen*>> chunks;
+        for (const auto& entry : seen)
+            chunks[entry.second.chunk].push_back(&entry.second);
+        const int lastChunk = chunks.rbegin()->first;
+        const Seen* before = nullptr;
+        for (const auto& [id, members] : chunks) {
+            const Rhythm::Chunk& c = Rhythm::chunks()[size_t(members.front()->pattern)];
+            const bool hard = c.tier == Rhythm::Tier::Hard;
+            const double metres = members.front()->left / RunnerCourse::kUnitsPerMetre;
+            if (metres < RunnerCourse::kLadderFromMetres)
+                earlyHard += c.tier != Rhythm::Tier::Easy ? 1 : 0;
+            if (metres > RunnerCourse::kHardestMetres) {
+                ++lateChunks;
+                lateHard += hard ? 1 : 0;
+            }
+            if (id != lastChunk)
+                whole = whole && int(members.size()) == c.count;
+            for (size_t i = 0; i < members.size(); ++i) {
+                const Seen& o = *members[i];
+                if (c.same)
+                    same = same && o.kind == members.front()->kind;
+                if (i + 1 < members.size() && int(i) + 1 < c.count) {
+                    // The gap's share of the spread, as the beat says.
+                    const double extra = (members[i + 1]->left - o.right) / o.pace - fair;
+                    const double want = c.beats[i] * RunnerCourse::kSpreadSeconds;
+                    worstBeat = std::max(worstBeat, std::abs(extra - want));
+                    onBeat = onBeat && std::abs(extra - want) < 0.12;
+                }
+            }
+            // A hard chunk is followed by a rest.
+            if (before != nullptr && Rhythm::chunks()[size_t(before->pattern)].tier == Rhythm::Tier::Hard)
+                rests = rests && members.front()->left - before->right
+                                    >= before->pace * (fair + Rhythm::kRestSeconds) - 0.5;
+            before = members.back();
+        }
+    }
+    std::printf("      beats kept to within %.3f s; %d of %d chunks past %d m hard\n", worstBeat, lateHard, lateChunks,
+                RunnerCourse::kHardestMetres);
+    check(clean, "ruin runner rhythm: a perfect runner is never hit, on any seed, for five minutes past the top pace");
+    check(whole, "ruin runner rhythm: obstacles come in whole chunks");
+    check(same, "ruin runner rhythm: a chunk of one kind keeps to that kind");
+    check(onBeat, "ruin runner rhythm: each gap in a chunk keeps its beat");
+    check(rests, "ruin runner rhythm: a hard chunk is followed by a rest");
+    check(earlyHard == 0, "ruin runner rhythm: the run opens on easy chunks only");
+    check(lateChunks > 20 && lateHard * 3 > lateChunks, "ruin runner rhythm: and far in, hard chunks come often");
+}
+
+void laneComesInRhythms()
+{
+    struct Row {
+        double near = 0.0;   // on the course, not ahead of the runner
+        double far = 0.0;
+        double pace = 0.0;
+        int chunk = 0;
+        int pattern = 0;
+        std::vector<std::pair<int, int>> fills;   // lane, kind
+    };
+    bool clean = true;
+    bool same = true;
+    bool onBeat = true;
+    bool rests = true;
+    int earlyHard = 0;
+    double worstBeat = 0.0;
+    for (unsigned seed = 1; seed <= 8; ++seed) {
+        const SeedPin pin(seed);
+        LaneCourse course;
+        course.start();
+        std::map<int, Row> rows;
+        for (int f = 0; f < 300 * 60 && !course.over(); ++f) {
+            laneFrame(course, course.pilot());
+            course.takeEvents();
+            std::map<int, Row> now;
+            for (const LaneCourse::Obstacle& o : course.obstacles()) {
+                Row& r = now[o.row];
+                r.near = course.distance() + o.z;
+                r.far = std::max(r.far, course.distance() + o.far());
+                // The pace it was laid for, as the course works it out.
+                r.pace = std::min(course.maxSpeed(),
+                                  course.speed() + LaneCourse::kSpeedGain * std::max(0.0, o.z) / course.speed());
+                r.chunk = o.chunk;
+                r.pattern = o.pattern;
+                r.fills.emplace_back(o.lane, int(o.kind));
+            }
+            for (auto& entry : now) {
+                std::sort(entry.second.fills.begin(), entry.second.fills.end());
+                rows.try_emplace(entry.first, entry.second);
+            }
+        }
+        clean = clean && course.hits() == 0 && !course.over();
+        const Row* before = nullptr;
+        const Row* first = nullptr;
+        for (const auto& entry : rows) {
+            const Row& r = entry.second;
+            const bool sameChunk = before != nullptr && before->chunk == r.chunk;
+            if (!sameChunk)
+                first = &r;
+            const Rhythm::Chunk& c = Rhythm::chunks()[size_t(r.pattern)];
+            if (!sameChunk && r.near < LaneCourse::kTwoWideFromMetres)
+                earlyHard += c.tier != Rhythm::Tier::Easy ? 1 : 0;
+            if (c.same)
+                same = same && r.fills == first->fills;
+            if (before != nullptr) {
+                const double hard = LaneCourse::hardness(before->near);
+                const double fair = LaneCourse::kAirTime / 2.0 + LaneCourse::kRecoverSeconds
+                                    + (LaneCourse::kHardRecoverSeconds - LaneCourse::kRecoverSeconds) * hard;
+                const double spread = LaneCourse::kSpreadSeconds
+                                      + (LaneCourse::kHardSpreadSeconds - LaneCourse::kSpreadSeconds) * hard;
+                const double gap = (r.near - before->far) / before->pace;
+                if (sameChunk) {
+                    int at = 0;
+                    for (auto it = rows.begin(); it != rows.end() && &it->second != before; ++it)
+                        at = it->second.chunk == r.chunk ? at + 1 : 0;
+                    const double want = at + 1 < c.count ? c.beats[size_t(at)] * spread : 99.0;
+                    worstBeat = std::max(worstBeat, std::abs(gap - fair - want));
+                    onBeat = onBeat && std::abs(gap - fair - want) < 0.12;
+                } else if (Rhythm::chunks()[size_t(before->pattern)].tier == Rhythm::Tier::Hard) {
+                    rests = rests && gap >= fair + Rhythm::kRestSeconds - 0.02;
+                }
+            }
+            before = &r;
+        }
+    }
+    std::printf("      lane beats kept to within %.3f s\n", worstBeat);
+    check(clean, "lane runner rhythm: a perfect runner is never hit, on any seed, for five minutes past the top pace");
+    check(same, "lane runner rhythm: a chunk of one shape repeats its row, lane for lane");
+    check(onBeat, "lane runner rhythm: each gap in a chunk keeps its beat");
+    check(rests, "lane runner rhythm: a hard chunk is followed by a rest");
+    check(earlyHard == 0, "lane runner rhythm: the run opens on easy chunks only");
+}
+
+// ----------------------------------------------------------------------------
 // Ruin Runner: three goals a run (GHUB-0421)
 // ----------------------------------------------------------------------------
 
@@ -13050,6 +13255,9 @@ int main()
     laneNearMissesAreHonest();
     runnersRelaxedPace();
     runnersKeepGoals();
+    rhythmLadder();
+    runnerComesInRhythms();
+    laneComesInRhythms();
 
     pyramidDealsAWholePack();
     pyramidRefusesACoveredCard();

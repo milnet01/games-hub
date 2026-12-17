@@ -203,6 +203,7 @@ set(GAME_CORE_SOURCES
     src/runner/lanecourse.cpp
     src/runner/runperks.cpp
     src/runner/rungoals.cpp
+    src/runner/rhythm.cpp
     src/twisty/twistypuzzle.cpp
     src/pyramid/pyramidtable.cpp
     src/freecell/freecelltable.cpp

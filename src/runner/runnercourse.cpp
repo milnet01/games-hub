@@ -1,6 +1,7 @@
 #include "runnercourse.h"
 
 #include "fixedstep.h"
+#include "runner/rhythm.h"
 
 #include <algorithm>
 
@@ -53,6 +54,10 @@ void RunnerCourse::newGame()
     m_pickups.clear();
     m_nextPickupAt = kPickupFromMetres * kUnitsPerMetre;
     m_events.clear();
+    m_chunks = 0;
+    // As if a chunk had just ended, so the first obstacle starts one.
+    m_pattern = 0;
+    m_beat = int(Rhythm::chunks()[0].count);
 
     // A row of coins to run through first, and the first obstacle a good
     // few seconds off, so the run opens on something easy.
@@ -143,6 +148,11 @@ QRectF RunnerCourse::hitBox(const Obstacle& o)
         break;
     }
     return {};
+}
+
+double RunnerCourse::hardness(double metres)
+{
+    return std::clamp((metres - kLadderFromMetres) / double(kHardestMetres - kLadderFromMetres), 0.0, 1.0);
 }
 
 double RunnerCourse::gapWidth(double speed)
@@ -409,6 +419,14 @@ RunnerCourse::Kind RunnerCourse::pickKind()
     return open[m_rng() % open.size()];
 }
 
+void RunnerCourse::startChunk(double x)
+{
+    const double metresThere = (m_distance + x - kRunnerX) / kUnitsPerMetre;
+    m_pattern = Rhythm::pick(hardness(metresThere), m_rng);
+    ++m_chunks;
+    m_beat = 0;
+}
+
 void RunnerCourse::spawnAhead()
 {
     while (m_nextX < kWidth + kSpawnMargin) {
@@ -417,8 +435,17 @@ void RunnerCourse::spawnAhead()
         const double ahead = std::max(0.0, m_nextX - kRunnerX);
         const double v = std::min(maxSpeed(), m_speed + kSpeedGain * ahead / m_speed);
 
+        // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
+        // beats, and each beat gets an obstacle.
+        if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count)
+            startChunk(m_nextX);
+        const Rhythm::Chunk& chunk = Rhythm::chunks()[size_t(m_pattern)];
         Obstacle o;
-        o.kind = pickKind();
+        o.kind = chunk.same && m_beat > 0 ? m_chunkKind : pickKind();
+        if (m_beat == 0)
+            m_chunkKind = o.kind;
+        o.pattern = m_pattern;
+        o.chunk = m_chunks;
         o.x = m_nextX;
         switch (o.kind) {
         case Kind::Root: o.width = kRootWidth; break;
@@ -433,8 +460,14 @@ void RunnerCourse::spawnAhead()
         if (o.kind != Kind::Arch && m_rng() % 2 == 0)
             addCoinArc(o, v);
 
-        // Landed, recovered, and then a while longer at random.
-        const double next = o.right() + v * (kAirTime + kRecoverSeconds) + randomFraction() * v * kSpreadSeconds;
+        // Landed, recovered, and then a while longer: by the chunk's beat
+        // within it, at random between chunks, and with a rest after a hard
+        // one.
+        const bool last = ++m_beat >= chunk.count;
+        double extra = last ? randomFraction() * kSpreadSeconds : chunk.beats[size_t(m_beat - 1)] * kSpreadSeconds;
+        if (last && chunk.tier == Rhythm::Tier::Hard)
+            extra += Rhythm::kRestSeconds;
+        const double next = o.right() + v * (kAirTime + kRecoverSeconds + extra);
         // Coins on the ground between the two, clear of both jumps.
         const double rowFrom = (o.kind == Kind::Arch ? o.right() : o.centre() + jumpLead(v)) + 24.0;
         const double rowTo = next - jumpLead(v) - 24.0;

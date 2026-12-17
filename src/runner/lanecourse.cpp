@@ -1,6 +1,7 @@
 #include "lanecourse.h"
 
 #include "fixedstep.h"
+#include "runner/rhythm.h"
 
 #include "runner/runnercourse.h"
 
@@ -49,6 +50,10 @@ void LaneCourse::newGame()
     m_nextPickupAt = kPickupFromMetres;
     m_events.clear();
     m_rows = 0;
+    m_chunks = 0;
+    // As if a chunk had just ended, so the first row starts one.
+    m_pattern = 0;
+    m_beat = Rhythm::chunks()[0].count;
 
     // A line of coins down the middle lane to run through first.
     for (int i = 0; i < 5; ++i)
@@ -465,6 +470,26 @@ LaneCourse::Kind LaneCourse::pickKind(bool allowBlock)
     return open[m_rng() % open.size()];
 }
 
+std::array<int, LaneCourse::kLanes> LaneCourse::layRow(double hard)
+{
+    // How many lanes the row fills, more often two or three the harder the
+    // course (GHUB-0259). A full row is never a block, so every row leaves a
+    // way through.
+    int count = 1;
+    if (metres() >= kTwoWideFromMetres) {
+        const double full = 1.0 / 6.0 + (kHardFull - 1.0 / 6.0) * hard;
+        const double two = 1.0 / 3.0 + (kHardTwoWide - 1.0 / 3.0) * hard;
+        const double roll = randomFraction();
+        count = roll < full ? 3 : roll < full + two ? 2 : 1;
+    }
+    std::array<int, kLanes> fills { -1, -1, -1 };
+    const int first = int(m_rng() % kLanes);
+    const Kind fullKind = count == kLanes ? pickKind(false) : Kind::Root;
+    for (int i = 0; i < count; ++i)
+        fills[size_t((first + i) % kLanes)] = int(count == kLanes ? fullKind : pickKind(true));
+    return fills;
+}
+
 double LaneCourse::hardness(double metres)
 {
     return std::clamp((metres - kTwoWideFromMetres) / double(kHardestMetres - kTwoWideFromMetres), 0.0, 1.0);
@@ -481,27 +506,30 @@ void LaneCourse::spawnAhead()
 
         // How hard the course is where this row lies (GHUB-0259).
         const double hard = hardness(m_distance + z);
-        // How many lanes this row fills. A full row is never a block, so
-        // every row leaves a way through.
-        int count = 1;
-        if (metres() >= kTwoWideFromMetres) {
-            const double full = 1.0 / 6.0 + (kHardFull - 1.0 / 6.0) * hard;
-            const double two = 1.0 / 3.0 + (kHardTwoWide - 1.0 / 3.0) * hard;
-            const double roll = randomFraction();
-            count = roll < full ? 3 : roll < full + two ? 2 : 1;
+        // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
+        // beats, and each beat gets a row. A chunk of one shape repeats its
+        // first row, lane for lane.
+        if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count) {
+            m_pattern = Rhythm::pick(hard, m_rng);
+            ++m_chunks;
+            m_beat = 0;
         }
+        const Rhythm::Chunk& chunk = Rhythm::chunks()[size_t(m_pattern)];
+        if (!chunk.same || m_beat == 0)
+            m_chunkRow = layRow(hard);
         bool taken[kLanes] = {};
-        const int first = int(m_rng() % kLanes);
-        const Kind fullKind = count == kLanes ? pickKind(false) : Kind::Root;
         double rowFar = z;
-        for (int i = 0; i < count; ++i) {
-            const int lane = (first + i) % kLanes;
+        for (int lane = 0; lane < kLanes; ++lane) {
+            if (m_chunkRow[size_t(lane)] < 0)
+                continue;
             taken[lane] = true;
             Obstacle o;
-            o.kind = count == kLanes ? fullKind : pickKind(true);
+            o.kind = Kind(m_chunkRow[size_t(lane)]);
             o.lane = lane;
             o.z = z;
             o.row = row;
+            o.pattern = m_pattern;
+            o.chunk = m_chunks;
             switch (o.kind) {
             case Kind::Root: o.depth = kRootDepth; break;
             case Kind::Lintel: o.depth = kLintelDepth; break;
@@ -526,6 +554,7 @@ void LaneCourse::spawnAhead()
         // A line of coins leading into a lane this row leaves open: a hint
         // at the way through. Laid in the second before the row, which the
         // spacing keeps clear of the row before.
+        const int count = int(std::count(std::begin(taken), std::end(taken), true));
         if (count < kLanes && m_rng() % 2 == 0) {
             int open = int(m_rng() % kLanes);
             while (taken[open])
@@ -542,7 +571,13 @@ void LaneCourse::spawnAhead()
         // both shorter the harder the course is here.
         const double recover = kRecoverSeconds + (kHardRecoverSeconds - kRecoverSeconds) * hard;
         const double spread = kSpreadSeconds + (kHardSpreadSeconds - kSpreadSeconds) * hard;
-        m_nextZ = rowFar + v * (kAirTime / 2.0 + recover) + randomFraction() * v * spread;
+        // Within a chunk the beat sets the share of the spread; between
+        // chunks it is at random, with a rest after a hard one.
+        const bool last = ++m_beat >= chunk.count;
+        double extra = (last ? randomFraction() : chunk.beats[size_t(m_beat - 1)]) * spread;
+        if (last && chunk.tier == Rhythm::Tier::Hard)
+            extra += Rhythm::kRestSeconds;
+        m_nextZ = rowFar + v * (kAirTime / 2.0 + recover + extra);
     }
 }
 

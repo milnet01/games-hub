@@ -102,6 +102,12 @@ public:
     static constexpr int kGapFromMetres = 120;
     static constexpr int kArchFromMetres = 200;
 
+    // Obstacles come in rhythm chunks (GHUB-0423), on a ladder from easy to
+    // hard: only easy ones until kLadderFromMetres, the hardest mix from
+    // kHardestMetres on. See hardness().
+    static constexpr int kLadderFromMetres = 150;
+    static constexpr int kHardestMetres = 1200;
+
     // After landing from one obstacle, at least this long before the next
     // must be acted on.
     static constexpr double kRecoverSeconds = 0.55;
@@ -131,6 +137,10 @@ public:
         double width = 0.0;
         bool spent = false;   // already cost a heart, so it can hurt no more
         int look = 0;         // which of a few drawings; no effect on play
+        // The rhythm chunk that laid it (GHUB-0423): its place in
+        // Rhythm::chunks(), and a number counting the run's chunks from 1.
+        int pattern = 0;
+        int chunk = 0;
         // For the near miss: the runner came close, it touched (in the safe
         // moment after a hit), and the obstacle has been judged.
         bool close = false;
@@ -231,6 +241,9 @@ public:
     static QRectF hitBox(const Obstacle& o);
     // A gap's width at a given pace: always one jump wide or less.
     static double gapWidth(double speed);
+    // How hard the course is laid `metres` into a run: 0 until
+    // kLadderFromMetres, rising evenly to 1 at kHardestMetres.
+    static double hardness(double metres);
     // How far ahead of the runner an obstacle's centre is when a jump
     // should start, so the top of the jump comes over its middle.
     static double jumpLead(double speed) { return speed * kJumpSpeed / kGravity; }
@@ -248,6 +261,9 @@ private:
     void step(double dt);
     void spawnAhead();
     Kind pickKind();
+    // Starts the next rhythm chunk, chosen for how hard the course is at
+    // course x `x`.
+    void startChunk(double x);
     void addCoinRow(double from, double to);
     void addCoinArc(const Obstacle& o, double speed);
     // Whether a pick-up is due at course x `x`; if so, lays it there.
@@ -301,5 +317,12 @@ private:
     double m_nextPickupAt = 0.0;
     // Where the next obstacle's left edge goes; scrolls with the course.
     double m_nextX = 0.0;
+    // The rhythm chunk being laid (GHUB-0423): its place in Rhythm::chunks(),
+    // its number, how many of it are laid, and the kind a chunk of one kind
+    // keeps to.
+    int m_pattern = 0;
+    int m_chunks = 0;
+    int m_beat = 0;
+    Kind m_chunkKind = Kind::Root;
     std::vector<Event> m_events;
 };

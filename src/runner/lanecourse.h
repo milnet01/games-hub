@@ -3,6 +3,7 @@
 #include "dealseed.h"
 #include "runner/runperks.h"
 
+#include <array>
 #include <random>
 #include <utility>
 #include <vector>
@@ -158,6 +159,10 @@ public:
         bool spent = false;   // already cost a heart, so it can hurt no more
         int look = 0;         // which of a few drawings; no effect on play
         int row = 0;          // obstacles laid together share a row
+        // The rhythm chunk that laid its row (GHUB-0423): its place in
+        // Rhythm::chunks(), and a number counting the run's chunks from 1.
+        int pattern = 0;
+        int chunk = 0;
         // For the near miss: the runner came close, it touched (in the safe
         // moment after a hit), and the obstacle has been judged.
         bool close = false;
@@ -281,6 +286,8 @@ private:
     void step(double dt);
     void spawnAhead();
     Kind pickKind(bool allowBlock);
+    // What a new row holds, lane by lane: a Kind, or -1 for an open lane.
+    std::array<int, kLanes> layRow(double hard);
     bool overOpenPit() const;
     bool touches(const Obstacle& o) const;
     // As touches(), with what would hurt grown by `lanes` across, `depth`
@@ -338,5 +345,12 @@ private:
     // Where the next row's near face goes; comes towards the runner.
     double m_nextZ = 0.0;
     int m_rows = 0;
+    // The rhythm chunk being laid (GHUB-0423): its place in Rhythm::chunks(),
+    // its number, how many rows of it are laid, and its first row, which a
+    // chunk of one shape repeats.
+    int m_pattern = 0;
+    int m_chunks = 0;
+    int m_beat = 0;
+    std::array<int, kLanes> m_chunkRow { -1, -1, -1 };
     std::vector<Event> m_events;
 };

@@ -12,6 +12,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Ruin Runner and Ruin Runner Lanes: obstacles in patterns you can learn** (GHUB-0423)
+  Obstacles now come in short patterns with a beat of their own: two of a
+  kind well apart, a steady three, a quick pair, long-short and short-long,
+  and further in three on the beat or two quick pairs. A run opens on the
+  easy ones and climbs to the hard ones, and after each hard pattern comes a
+  breather with coins. Every gap is still at least as long as before, so a
+  careful player can always get through.
+
 - **Ruin Runner and Ruin Runner Lanes: three goals a run, and a summary at the end** (GHUB-0421)
   Each run sets three small goals, listed on the start card, such as
   "Collect 30 coins" or "Make 3 near misses". A banner cheers each one as
