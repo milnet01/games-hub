@@ -293,7 +293,7 @@ void PinballView::handleEvents()
             burst(e.at, hit, sparks);
         if (sparks > 0 && e.points > 0 && e.kind != Kind::SkillShot && e.kind != Kind::LanesComplete
             && e.kind != Kind::Jackpot && e.kind != Kind::Lock)
-            m_hitPoints.push_back({ tr("+%1").arg(e.points), e.at, hit.lighter(115) });
+            showHitPoints(e.points, e.at, hit.lighter(115));
 
         switch (e.kind) {
         case Kind::Rollover:
@@ -1007,6 +1007,34 @@ void PinballView::paintHits(QPainter& p) const
         const double rise = effects::motion(22.0) * h.age / kHitPointsSeconds;
         paintTableText(p, h.text, h.at - QPointF(0, 16 + rise), 18, h.colour, fadeOut);
     }
+}
+
+// A hit beside points still rising adds to them and starts them again, so
+// the same bumper struck twice shows one sum. Two words stacked there drew
+// the newer one's dark outline over the older one's letters.
+void PinballView::showHitPoints(int points, QPointF at, const QColor& colour)
+{
+    constexpr double kOverlapWide = 48.0; // table units: about a word's width
+    constexpr double kOverlapHigh = 26.0; // its height and its rise
+    for (HitPoints& h : m_hitPoints) {
+        if (std::abs(h.at.x() - at.x()) < kOverlapWide && std::abs(h.at.y() - at.y()) < kOverlapHigh) {
+            h.points += points;
+            h.text = tr("+%1").arg(h.points);
+            h.at = at;
+            h.colour = colour;
+            h.age = 0.0;
+            return;
+        }
+    }
+    m_hitPoints.push_back({ tr("+%1").arg(points), points, at, colour });
+}
+
+QStringList PinballView::hitPointsTextShown() const
+{
+    QStringList shown;
+    for (const HitPoints& h : m_hitPoints)
+        shown << h.text;
+    return shown;
 }
 
 void PinballView::paintCallouts(QPainter& p) const

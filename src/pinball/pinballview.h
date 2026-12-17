@@ -41,6 +41,7 @@ public:
     PinballTable& tableForTest() { return m_table; }
     int sparksShown() const { return int(m_sparks.size()); }
     int hitPointsShown() const { return int(m_hitPoints.size()); }
+    QStringList hitPointsTextShown() const;
     // The longest ball trail showing.
     int trailLength() const;
     // The words being called out on the table now, oldest first (GHUB-0428).
@@ -171,11 +172,13 @@ private:
     // The points a hit scored, shown where it happened, large and slow to fade.
     struct HitPoints {
         QString text;
+        int points = 0;
         QPointF at;
         QColor colour;
         double age = 0.0;
     };
     std::vector<HitPoints> m_hitPoints;
+    void showHitPoints(int points, QPointF at, const QColor& colour);
     // Where each ball has been, newest first, for its trail, and how far it
     // has turned as it rolls, in radians; one each per ball in play.
     std::vector<std::deque<QPointF>> m_trails;

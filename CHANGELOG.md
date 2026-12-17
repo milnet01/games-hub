@@ -366,7 +366,9 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   band below the bumpers, and every ball is drawn over them. The lock
   that starts multiball is announced as MULTIBALL! rather than as a
   confusing "BALL 0 LOCKED". A finished mission's points rise from the
-  hit, like any other score.
+  hit, like any other score. A bumper struck again while its points
+  still show adds to them, rather than stacking a second number that
+  left a dark smudge.
 - **A best score that could not be saved is no longer called a new best** (GHUB-0401)
   When the settings folder cannot be written, a game used to celebrate a
   new best that would be forgotten on restart. It now does not, and the

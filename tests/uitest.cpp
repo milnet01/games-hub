@@ -5596,6 +5596,28 @@ void pinballLeavingDropsThePlunger()
 // moving ball leaves a trail, and between games the lamps play a light show.
 // The Effects setting reaches each: Off throws no sparks and draws no trail,
 // but the points -- news rather than decoration -- still show.
+// GHUB-0451 follow-up: a bumper hit again while its points still rise adds
+// to them. Two words stacked there drew the newer one's dark outline over
+// the older one's letters, leaving a black smudge above the newer points.
+void pinballRepeatHitsShareOnePopup()
+{
+    PinballView view;
+    view.resize(640, 900);
+    view.tableForTest().placeBall({ 105, 292 }, { 300, 0 }); // into the left bumper
+    view.tickForTest();
+    const QStringList first = view.hitPointsTextShown();
+    for (int i = 0; i < 8; ++i)
+        view.tickForTest();
+    view.tableForTest().placeBall({ 105, 292 }, { 300, 0 });
+    view.tickForTest();
+    const QStringList both = view.hitPointsTextShown();
+    std::printf("      pinball: after one hit [%s], after two [%s]\n", qPrintable(first.join(u',')),
+                qPrintable(both.join(u',')));
+    const int each = first.isEmpty() ? 0 : first.constFirst().mid(1).toInt();
+    check(first.size() == 1 && both.size() == 1 && both.constFirst() == QStringLiteral("+%1").arg(2 * each),
+          "pinball: a second hit on the same bumper adds to its points rather than stacking another");
+}
+
 void pinballEffectsOnTheTable()
 {
     const effects::Level was = effects::level();
@@ -13657,6 +13679,7 @@ int main(int argc, char* argv[])
     minesweeperV1RestoreKeepsTheCursorOnTheField();
     pinballLeavingDropsThePlunger();
     pinballEffectsOnTheTable();
+    pinballRepeatHitsShareOnePopup();
     pinballCalloutsOnTheTable();
     pinballMultiballOnTheTable();
     pinballNudgeOnTheTable();
