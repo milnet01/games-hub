@@ -9321,7 +9321,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0401] **Best scores: a record the settings store refused is still announced as kept.**
+- ✅ [GHUB-0401] **Best scores: a record the settings store refused is still announced as kept.**
   The Scores half of ledger row hub-05, split from GHUB-0290 on
   2026-12-05. Scores::recordHigh and recordLow never check the store
   accepted the write, and Scores has no way to tell the player. Needs a
@@ -9334,6 +9334,9 @@ type. The review reports stay on the reviewing machine.
   recordHigh/recordLow check the store and return false; the hub shows
   its settings banner.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in e918f2c (uitest red then green; each best
+  written separately so one failed save does not refuse every later
+  best).
   **Layman:** If the settings cannot be saved, a new best score is still celebrated though it will be forgotten.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10049,7 +10052,7 @@ type. The review reports stay on the reviewing machine.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0322] **Ruin Runner and Hold the Line: Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.**
+- ✅ [GHUB-0322] **Ruin Runner and Hold the Line: Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   runners-holdline-21.
   Where: src/runner/biomes.cpp:43, src/runner/biomes.cpp:47,
@@ -10067,6 +10070,10 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. Rule: seasonal grading
   applies only to scenery above path level. Verify first.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in 913af5e (uitest
+  runnerSeasonsLeavePathGrassItsColour, 0.1 deg red, 41.9 deg green).
+  Open question: Lanes plants beside the path still take the season
+  colour.
   **Layman:** Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10102,7 +10109,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0406] **Ruin Runner Lanes: three findings that need the owner's intent.**
+- ✅ [GHUB-0406] **Ruin Runner Lanes: three findings that need the owner's intent.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - runners-holdline-05 (LOW, measure) Lane signs (down arrow, red
   cross) are also painted into the capped scene, so they are soft at 4K
@@ -10118,6 +10125,8 @@ type. The review reports stay on the reviewing machine.
   painted sharp at 4K; the 80 m obstacle finding gets its comment
   corrected only. The double leaf layer is left as is (unproven).
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in 46a987b (signs drawn at screen sharpness; edge
+  measure 0.182 to 0.426 at 4K; 80 m comment corrected).
   **Layman:** Three small Lanes details where the intended look or pacing is yours to say.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -11999,7 +12008,7 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: review-full-2026-12-04 (split from GHUB-0378, 0373, 2026-12-08).
 
-- 📋 [GHUB-0416] **Runner, Lanes and Hold the Line: share the rest of the arcade chrome.**
+- ✅ [GHUB-0416] **Runner, Lanes and Hold the Line: share the rest of the arcade chrome.**
   Remainder of runners-holdline-37 after GHUB-0254 (3020e97), which
   shared only what was already identical (src/runner/runnerchrome.h).
   Still copied, each differing in look or behaviour: the hearts and
@@ -12014,6 +12023,10 @@ type. The review reports stay on the reviewing machine.
   strip and message boxes in Ruin Runner and Lanes; Hold the Line shares
   the code but keeps its neon colours. Before shots: seed 7, 1920x1080,
   turns 0 and 300.
+  2026-12-17: shipped in 5a1a1be. Seeded after-shots (seed 7, 1920x1080,
+  t0/t300): Hold the Line and Lanes 0 pixels changed; Runner gains
+  Lanes' plates. Left per game: Hold the Line's strip, panel sizes,
+  banner, popups, keys, status text, burst/unit().
   **Layman:** The three arcade games still draw some on-screen parts with their own slightly different copies.
   Kind: refactor.
   Source: full-review-2026-12-04.
