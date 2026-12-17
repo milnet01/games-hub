@@ -12328,20 +12328,27 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0426] **Pinball: a ball saver and a skill shot at launch.**
+- ✅ [GHUB-0426] **Pinball: a ball saver and a skill shot at launch.**
   A countdown glow on the drain shows the saver is on. The skill
   lane lights in turn; the calibrated plunger finally has a target.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 05061e7. BALL SAVE glow with countdown bar at
+  the drain; SKILL SHOT lane cycles; the soft half of the plunger aims
+  it.
   **Layman:** A lost ball in the first seconds comes back, and a well-judged launch into the lit lane scores a bonus.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0427] **Pinball: rollover lanes, a drop-target bank, a spinner and a kickback.**
+- ✅ [GHUB-0427] **Pinball: rollover lanes, a drop-target bank, a spinner and a kickback.**
   Lighting all top lanes raises the bonus multiplier; the flippers
   move the lit lane. The drop bank resets with a visible sweep. The
   kickback lights again from the targets. pinballLaunch() and the
   physics checks are rerun on the new layout.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in fc596c0. Three top lanes (flippers move the lit
+  one) raise a 2x-5x multiplier for the rest of the ball; drop bank with
+  reset sweep; spinner; left-outlane kickback lit at game start. The new
+  outlane takes ~28% of untouched drains.
   **Layman:** New things to aim at: lanes to light, targets that drop, a spinner, and a kicker that saves one ball from the left outlane.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12372,19 +12379,26 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0431] **Pinball: ball trail and spin, sparks and points where the ball hits, glowing lamps, a light show while waiting.**
+- ✅ [GHUB-0431] **Pinball: ball trail and spin, sparks and points where the ball hits, glowing lamps, a light show while waiting.**
   Lamps brighter in the centre (Adams 2005). Points appear at the hit,
   large and slow-fading. All scaled by the Effects setting.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in d5cb9a1. Trail and spin, sparks and points at
+  the hit, centre-bright lamps, light show between games (clock now runs
+  after game over until the table is left). 4K frame 8.7 -> 10.2 ms.
   **Layman:** The table comes alive: the ball leaves a short trail, hits spark and show their points on the spot, and lamps glow and chase between games.
   Kind: enhancement.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0432] **Pinball: check the flipper feel against published physics.**
+- ✅ [GHUB-0432] **Pinball: check the flipper feel against published physics.**
   Measure first: sub-steps per frame (no ball through a flipper),
   strength by hit point along the flipper, and whether a held flipper
   can cradle the ball (Gustafsson 2016). Fix only what measures short.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 8252b17. Measured: 0 of 1134 top-speed shots
+  tunnel; strength rises to ~60% along the flipper then holds at top
+  speed (left). Fixed: a held flipper now catches a ball rolling down
+  its inlane (landing friction).
   **Layman:** Make sure the flippers hit harder at the tip and can catch and hold the ball.
   Kind: investigate.
   Source: user-request-2026-12-17.
