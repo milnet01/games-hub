@@ -12414,18 +12414,25 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: investigate.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0433] **Hold the Line: a hit you can feel, a bonus ship, and a chain bonus.**
+- ✅ [GHUB-0433] **Hold the Line: a hit you can feel, a bonus ship, and a chain bonus.**
   Hit-stop and sound matched to the hit (Lin et al. 2022). Every bomb
   pattern still leaves a way to survive.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in ff53c94. Per-species hit sound and hit-stop
+  (0.035-0.07 s, none with Effects Off); chain up to x5 with a draining
+  bar; a gold bonus shell every 18 s that drops no bombs.
   **Layman:** Hits land with a short pause and a matching sound, a bonus ship crosses the top now and then, and quick kills in a row score more.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0434] **Hold the Line: a big wave every fifth wave, and pick-ups.**
+- ✅ [GHUB-0434] **Hold the Line: a big wave every fifth wave, and pick-ups.**
   Each wave has its own formation and a hint of its weak side. Long,
   visible pick-up timers. Original designs only.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 812bb66. Four formations named on the wave
+  banner; the Brood Mother every fifth wave (only her glowing side can
+  be hurt); shield, wider shot and slower bombs every 12th attacker, 15
+  s each with bars. Weak-side hints built for the Brood Mother only.
   **Layman:** Every fifth wave brings a large attacker of its own; some attackers drop a shield, a wider shot or slower bombs.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12553,11 +12560,14 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: fix.
   Source: GHUB-0418 build run 2026-12-17.
 
-- 📋 [GHUB-0451] **Pinball: lock callouts count wrongly and stack over the play.**
+- ✅ [GHUB-0451] **Pinball: lock callouts count wrongly and stack over the play.**
   Seen in shots/GHUB-0429/multiball-owner-crop.png: "BALL 1 LOCKED"
   then "BALL 0 LOCKED", stacked with "MULTIBALL!" and the jackpot line
   across the bumpers. A "+2500" popup overlaps the JACKPOT label. Callouts
   must count up, show at most what can be read, and never hide a ball.
+  Shipped 2026-12-17 in 4e80503. Lock number travels on the event; the
+  multiball lock says only MULTIBALL!; at most two callout lines, in one
+  band, drawn under the balls.
   **Layman:** When balls lock, the words on the table say Ball 1 then Ball 0, and three lines of big words cover the bumpers while balls are moving.
   Kind: fix.
   Source: main-session shot review 2026-12-17.
