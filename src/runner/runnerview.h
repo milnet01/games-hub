@@ -67,6 +67,10 @@ public:
     // shared by both runners.
     static bool relaxedPace();
     static void setRelaxedPace(bool relaxed);
+    // How many goals (GHUB-0421) have been met over all runs of both
+    // runners, kept in the settings; it sets how big the next goals are.
+    static int goalsMet();
+    static void addGoalsMet(int count);
     static constexpr int kTableSize = RunnerChrome::kTableSize;
     // Hands memory the program has freed back to the system, where the C
     // library would otherwise keep it. Both runners call it on leaving.
@@ -78,6 +82,12 @@ public:
     // test can check that the card does not cover the plate (GHUB-0416).
     QRectF scorePlaqueRect() const;
     QRectF readyPanelRect() const;
+    // Where the end-of-run summary sits, in widget pixels (GHUB-0421).
+    QRectF summaryRect() const;
+
+    // This run's three goals (GHUB-0421), and a seam to set them.
+    const RunGoals& goals() const { return m_goals; }
+    RunGoals& goalsForTest() { return m_goals; }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -102,6 +112,10 @@ private:
     void choosePace(bool relaxed);
     // Takes up the stored choice, which the other runner may have changed.
     void followStoredPace();
+    // Brings the goals up to the run, and cheers each one met.
+    void followGoals();
+    // The start card's height in view units, line by line.
+    double readyUnits() const;
     void readEvents();
     void releaseKeys();
     void burst(QPointF at, const QColor& colour, int count, double speed, double lift);
@@ -139,6 +153,13 @@ private:
 
     QList<QAction*> m_actions;
     QAction* m_pause = nullptr;
+    // This run's goals, picked afresh by newGame() from their own sequence;
+    // the goals met over all runs before this one; and the best score
+    // before this run, for the summary.
+    RunGoals m_goals;
+    std::mt19937 m_goalRng { dealSeed() };
+    int m_goalsMetBefore = 0;
+    int m_bestBefore = 0;
     // The Relaxed pace (GHUB-0424), checked when chosen.
     QAction* m_relaxed = nullptr;
     // The run moves on by wall time, one frame at a time (GHUB-0258,

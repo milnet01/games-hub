@@ -189,6 +189,12 @@ public:
     int hearts() const { return m_hearts; }
     int metres() const { return int(m_distance / kUnitsPerMetre); }
     int coinsTaken() const { return m_coinsTaken; }
+    // What else the run has done, for its goals (GHUB-0421): jumps made,
+    // pick-ups taken, near misses paid, and the highest the multiplier rose.
+    int jumps() const { return m_jumps; }
+    int pickupsTaken() const { return m_pickupsTaken; }
+    int nearMisses() const { return m_nearMisses; }
+    int topMultiplier() const { return m_topMultiplier; }
     // The metres plus every point paid for coins, which a Double doubles.
     int score() const { return metres() + m_points; }
     double speed() const { return m_speed; }
@@ -269,6 +275,10 @@ private:
     // Time given to advance() that is not yet a whole step.
     double m_stepCarry = 0.0;
     int m_coinsTaken = 0;
+    int m_jumps = 0;
+    int m_pickupsTaken = 0;
+    int m_nearMisses = 0;
+    int m_topMultiplier = 1;
     // What score() adds to the metres: every point paid for coins.
     int m_points = 0;
     RunPerks m_perks;

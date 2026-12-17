@@ -14,10 +14,12 @@
 #include <QRectF>
 #include <QString>
 
+#include "runner/rungoals.h"
 #include "runner/runperks.h"
 
 #include <array>
 #include <cstdint>
+#include <functional>
 #include <random>
 #include <vector>
 
@@ -206,5 +208,48 @@ double scorePlaqueHeight(const QRectF& strip, double s, bool withUnder);
 double paintScoreRows(QPainter& p, const QRectF& panel, double y, double rowH, double s,
                       const QList<int>& table, int rank, const QColor& ink, const QColor& gold,
                       const QFont& plain, const QFont& bold);
+
+// ---- goals and the run's summary (GHUB-0421) ----
+
+// What a goal asks, in words: "Collect 30 coins".
+QString goalText(const RunGoals::Goal& goal);
+// How far a goal has come: "18 of 30", or "Met!" once met.
+QString goalProgress(const RunGoals::Goal& goal);
+
+// A goal's mark, `radius` across: a gold disc with a dark tick once met, an
+// empty pale ring before, so the two differ in shape as well as colour.
+void paintGoalMark(QPainter& p, QPointF centre, double radius, bool met, double outline);
+
+// One goal in `row`: its mark at the left, then its words in `font`.
+void paintGoalLine(QPainter& p, const QRectF& row, const RunGoals::Goal& goal, const QFont& font, double s);
+
+// The end of a run, in a panel: the score and how near it came to the best,
+// the table of best scores beside the run's goals and how far each came,
+// and how to run again.
+struct RunSummary {
+    QRectF panel; // widget pixels
+    double s = 1.0;
+    bool legible = false;
+    int score = 0;
+    // Where it landed in `table`, or -1.
+    int rank = -1;
+    // The best score before this run: 0 when there was none.
+    int bestBefore = 0;
+    bool relaxed = false;
+    QList<int> table;
+    std::array<RunGoals::Goal, RunGoals::kGoals> goals {};
+    // The view's font, `units` tall in its own units.
+    std::function<QFont(double units, bool bold)> font;
+};
+// How tall the summary is, in the view's units, before the legible size.
+inline constexpr double kRunSummaryUnits = 250.0;
+// How wide it is at most, in the view's units: two columns.
+inline constexpr double kRunSummaryWidthUnits = 580.0;
+void paintRunSummary(QPainter& p, const RunSummary& summary);
+// The line under the score: a new best, or how far short of the best.
+QString scoreVersusBest(int score, int rank, int bestBefore);
+// The start card's heading over the goals, with how many have been met
+// over all runs once there are some.
+QString goalsHeading(int metBefore);
 
 } // namespace RunnerChrome

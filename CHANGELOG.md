@@ -12,6 +12,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Ruin Runner and Ruin Runner Lanes: three goals a run, and a summary at the end** (GHUB-0421)
+  Each run sets three small goals, listed on the start card, such as
+  "Collect 30 coins" or "Make 3 near misses". A banner cheers each one as
+  it is met. When the run ends, the panel shows the score and how far short
+  of the best it came, the best scores beside this run's goals, and how far
+  each goal came. Goals grow as more are met; the count is kept between
+  runs and shared by both Ruin Runners.
+
 - **Ruin Runner and Ruin Runner Lanes: a Relaxed pace** (GHUB-0424)
   A new Relaxed pace button lowers the top speed to three quarters, for
   more time to read the path. Its best scores are kept in a list of their

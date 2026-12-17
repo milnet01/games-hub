@@ -25,6 +25,7 @@
 #include "reversi/board.h"
 #include "runner/lanecourse.h"
 #include "runner/runnercourse.h"
+#include "runner/rungoals.h"
 #include "snake/snakeboard.h"
 #include "freecell/freecelltable.h"
 #include "klondike/klondiketable.h"
@@ -12289,6 +12290,117 @@ void laneNearMissesAreHonest()
 }
 
 // ----------------------------------------------------------------------------
+// Ruin Runner: three goals a run (GHUB-0421)
+// ----------------------------------------------------------------------------
+
+template <typename Course, typename Frame>
+bool runnerCountsForGoals(Course& course, Frame frame)
+{
+    course.start();
+    int jumped = 0;
+    int picked = 0;
+    int near = 0;
+    int top = 1;
+    for (int f = 0; f < 120 * 60 && !course.over(); ++f) {
+        frame(course, course.pilot());
+        for (const auto& e : course.takeEvents()) {
+            jumped += e.kind == Course::EventKind::Jumped ? 1 : 0;
+            picked += e.kind == Course::EventKind::PickedUp ? 1 : 0;
+            near += e.kind == Course::EventKind::NearMiss ? 1 : 0;
+            if (e.kind == Course::EventKind::Multiplier)
+                top = std::max(top, e.value);
+        }
+    }
+    const RunGoals::Tally t = tallyOf(course);
+    std::printf("      %d jumps, %d pick-ups, %d near misses, multiplier up to %d\n", t.jumps, t.pickups,
+                t.nearMisses, t.multiplier);
+    return jumped > 0 && top > 1 && t.jumps == jumped && t.pickups == picked && t.nearMisses == near
+           && t.multiplier == top && t.coins == course.coinsTaken() && t.metres == course.metres();
+}
+
+void runnersKeepGoals()
+{
+    section("Ruin Runner: three goals a run");
+    using Kind = RunGoals::Kind;
+
+    // Three goals of different kinds, sized for the level, the same for a seed.
+    bool different = true;
+    bool sized = true;
+    bool repeatable = true;
+    std::set<int> kindsSeen;
+    for (unsigned seed = 1; seed <= 20; ++seed) {
+        std::mt19937 a(seed);
+        std::mt19937 b(seed);
+        RunGoals first;
+        RunGoals again;
+        first.pick(4, a);
+        again.pick(4, b);
+        std::set<int> kinds;
+        for (int i = 0; i < RunGoals::kGoals; ++i) {
+            const RunGoals::Goal& g = first.goals()[size_t(i)];
+            kinds.insert(int(g.kind));
+            kindsSeen.insert(int(g.kind));
+            sized = sized && g.target == RunGoals::target(g.kind, 4) && g.progress == 0 && !g.met;
+            repeatable = repeatable && g.kind == again.goals()[size_t(i)].kind;
+        }
+        different = different && kinds.size() == size_t(RunGoals::kGoals);
+    }
+    check(different, "run goals: a run has three goals, each of a different kind");
+    check(sized, "run goals: each sized for the level, and none begun");
+    check(repeatable, "run goals: one seed picks the same goals");
+    check(kindsSeen.size() == size_t(RunGoals::kKinds), "run goals: every kind of goal comes up");
+
+    // Goals grow with the level, which rises with goals met over all runs.
+    bool grow = true;
+    for (int k = 0; k < RunGoals::kKinds; ++k) {
+        const Kind kind = Kind(k);
+        grow = grow && RunGoals::target(kind, 0) >= 1
+               && RunGoals::target(kind, RunGoals::kTopLevel) > RunGoals::target(kind, 0)
+               && RunGoals::target(kind, RunGoals::kTopLevel + 5) == RunGoals::target(kind, RunGoals::kTopLevel);
+    }
+    check(grow, "run goals: every kind grows from the first level to the top, and stops there");
+    check(RunGoals::target(Kind::Multiplier, RunGoals::kTopLevel) <= RunPerks::kMaxMultiplier,
+          "run goals: a multiplier goal never asks past the top multiplier");
+    check(RunGoals::levelFor(0) == 0 && RunGoals::levelFor(RunGoals::kMetPerLevel) == 1
+              && RunGoals::levelFor(100000) == RunGoals::kTopLevel,
+          "run goals: the level rises one for each few goals met, up to the top");
+
+    // Progress follows the run, stops at the target, and a goal is met once.
+    RunGoals goals;
+    goals.setForTest({ RunGoals::Goal { Kind::Coins, 10 }, RunGoals::Goal { Kind::Metres, 100 },
+                       RunGoals::Goal { Kind::Jumps, 3 } });
+    RunGoals::Tally tally;
+    tally.coins = 5;
+    tally.metres = 40;
+    const unsigned none = goals.update(tally);
+    tally.coins = 12;
+    const unsigned first = goals.update(tally);
+    const unsigned again = goals.update(tally);
+    check(none == 0 && goals.goals()[1].progress == 40, "run goals: progress follows the run");
+    check(first == 1U && goals.goals()[0].met && goals.goals()[0].progress == 10 && goals.metCount() == 1,
+          "run goals: a goal reached is met, its progress stopping at the target");
+    check(again == 0, "run goals: and it is met only once");
+
+    // The courses count what the goals ask for, as their events say.
+    {
+        const SeedPin pin(2);
+        RunnerCourse side;
+        check(runnerCountsForGoals(side, runnerFrame),
+              "run goals: ruin runner counts its jumps, pick-ups, near misses and top multiplier");
+        LaneCourse lanes;
+        check(runnerCountsForGoals(lanes, laneFrame),
+              "run goals: lane runner counts its jumps, pick-ups, near misses and top multiplier");
+        side.newGame();
+        lanes.newGame();
+        const RunGoals::Tally s = tallyOf(side);
+        const RunGoals::Tally l = tallyOf(lanes);
+        check(s.jumps == 0 && s.pickups == 0 && s.nearMisses == 0 && s.multiplier == 1 && l.jumps == 0
+                  && l.pickups == 0 && l.nearMisses == 0 && l.multiplier == 1,
+              "run goals: and a new run starts its counts afresh");
+    }
+}
+
+// ----------------------------------------------------------------------------
 // Ruin Runner: the Relaxed pace (GHUB-0424)
 // ----------------------------------------------------------------------------
 
@@ -12937,6 +13049,7 @@ int main()
     lanePickupsAreLaidSafely();
     laneNearMissesAreHonest();
     runnersRelaxedPace();
+    runnersKeepGoals();
 
     pyramidDealsAWholePack();
     pyramidRefusesACoveredCard();

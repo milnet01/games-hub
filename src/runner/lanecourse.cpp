@@ -25,6 +25,10 @@ void LaneCourse::newGame()
     m_hearts = kHearts;
     m_hits = 0;
     m_coinsTaken = 0;
+    m_jumps = 0;
+    m_pickupsTaken = 0;
+    m_nearMisses = 0;
+    m_topMultiplier = 1;
     m_points = 0;
     m_perks.reset();
     m_speed = kStartSpeed;
@@ -93,6 +97,7 @@ bool LaneCourse::jump()
     m_airborne = true;
     m_rise = kJumpSpeed;
     m_jumpQueued = 0.0;
+    ++m_jumps;
     // A jump begun at a pit's very edge is close; it pays if it clears.
     for (Obstacle& o : m_obstacles) {
         const double edge = o.z + kForgive;
@@ -313,6 +318,7 @@ void LaneCourse::step(double dt)
         if (u.taken || !reached(u.lane, u.z, u.height))
             continue;
         u.taken = true;
+        ++m_pickupsTaken;
         m_perks.grant(u.power);
         record(EventKind::PickedUp, u.height, int(u.power));
     }
@@ -327,8 +333,10 @@ void LaneCourse::takeCoin(Coin& c)
     m_points += points;
     // A coin a magnet drew in is taken where the runner is.
     record(EventKind::Coin, c.pull >= 1.0 ? m_height + kStandHeight / 2.0 : c.height, points);
-    if (rose)
+    if (rose) {
+        m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
         record(EventKind::Multiplier, m_height + kStandHeight / 2.0, m_perks.multiplier());
+    }
 }
 
 bool LaneCourse::layPickup(int lane, double z)
@@ -405,9 +413,12 @@ void LaneCourse::payNearMiss()
     bool rose = false;
     const int points = m_perks.nearMiss(rose);
     m_points += points;
+    ++m_nearMisses;
     record(EventKind::NearMiss, m_height + kStandHeight / 2.0, points);
-    if (rose)
+    if (rose) {
+        m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
         record(EventKind::Multiplier, m_height + kStandHeight / 2.0, m_perks.multiplier());
+    }
 }
 
 bool LaneCourse::overOpenPit() const

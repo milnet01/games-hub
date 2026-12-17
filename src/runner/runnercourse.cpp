@@ -32,6 +32,10 @@ void RunnerCourse::newGame()
     m_hearts = kHearts;
     m_hits = 0;
     m_coinsTaken = 0;
+    m_jumps = 0;
+    m_pickupsTaken = 0;
+    m_nearMisses = 0;
+    m_topMultiplier = 1;
     m_points = 0;
     m_perks.reset();
     m_speed = kStartSpeed;
@@ -81,6 +85,7 @@ bool RunnerCourse::jump()
     m_airborne = true;
     m_rise = -kJumpSpeed;
     m_jumpQueued = 0.0;
+    ++m_jumps;
     // A jump begun at a pit's very edge is close; it pays if it clears.
     for (Obstacle& o : m_obstacles) {
         const double edge = o.x + kForgive - kRunnerX;
@@ -288,6 +293,7 @@ void RunnerCourse::step(double dt)
         if (u.taken || !grab.contains(u.at))
             continue;
         u.taken = true;
+        ++m_pickupsTaken;
         m_perks.grant(u.power);
         record(EventKind::PickedUp, u.at, int(u.power));
     }
@@ -302,8 +308,10 @@ void RunnerCourse::takeCoin(Coin& c)
     m_points += points;
     // A coin a magnet drew in is taken where the runner is.
     record(EventKind::Coin, c.pull >= 1.0 ? middle() : c.at, points);
-    if (rose)
+    if (rose) {
+        m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
         record(EventKind::Multiplier, middle(), m_perks.multiplier());
+    }
 }
 
 void RunnerCourse::judgeNearMisses(const QRectF& box)
@@ -337,9 +345,12 @@ void RunnerCourse::payNearMiss()
     bool rose = false;
     const int points = m_perks.nearMiss(rose);
     m_points += points;
+    ++m_nearMisses;
     record(EventKind::NearMiss, middle(), points);
-    if (rose)
+    if (rose) {
+        m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
         record(EventKind::Multiplier, middle(), m_perks.multiplier());
+    }
 }
 
 bool RunnerCourse::layPickup(double x)

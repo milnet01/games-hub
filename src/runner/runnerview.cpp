@@ -48,6 +48,7 @@ QString tableKey(bool relaxed = false)
                    : QStringLiteral("runner/best_scores");  // untranslated: settings key
 }
 QString relaxedKey() { return QStringLiteral("runner/relaxed_pace"); } // untranslated: settings key
+QString goalsKey() { return QStringLiteral("runner/goals_met"); }      // untranslated: settings key
 
 using namespace RunnerChrome;
 
@@ -134,6 +135,23 @@ void RunnerView::followStoredPace()
     m_course.setRelaxed(stored);
 }
 
+void RunnerView::followGoals()
+{
+    const unsigned met = m_goals.update(tallyOf(m_course));
+    if (met == 0)
+        return;
+    for (int i = 0; i < RunGoals::kGoals; ++i) {
+        if ((met & (1U << unsigned(i))) == 0U)
+            continue;
+        m_banner = tr("Goal met: %1!").arg(goalText(m_goals.goals()[size_t(i)]));
+        m_bannerAge = 0.0;
+        // Kept at once, so a run left unfinished still counts what it met.
+        if (!m_heldForShot)
+            addGoalsMet(1);
+    }
+    Sound::instance().play(Sound::kWin);
+}
+
 void RunnerView::choosePace(bool relaxed)
 {
     setRelaxedPace(relaxed);
@@ -156,6 +174,9 @@ void RunnerView::newGame()
 {
     m_course.newGame();
     m_course.takeEvents();
+    // Three goals afresh, sized by the goals met over all runs so far.
+    m_goalsMetBefore = goalsMet();
+    m_goals.pick(RunGoals::levelFor(m_goalsMetBefore), m_goalRng);
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
     if (!m_heldForShot)
@@ -261,11 +282,22 @@ void RunnerView::setRelaxedPace(bool relaxed)
     QSettings().setValue(relaxedKey(), relaxed);
 }
 
+int RunnerView::goalsMet()
+{
+    return std::max(0, QSettings().value(goalsKey(), 0).toInt());
+}
+
+void RunnerView::addGoalsMet(int count)
+{
+    QSettings().setValue(goalsKey(), goalsMet() + count);
+}
+
 void RunnerView::gameOver()
 {
     if (m_recorded)
         return;
     m_recorded = true;
+    m_bestBefore = m_table.isEmpty() ? 0 : m_table.first();
     // A --shot run stores nothing (GHUB-0287).
     m_rank = recordScore(m_course.score(), !m_heldForShot, &m_table, m_course.relaxed());
 }
@@ -289,6 +321,8 @@ bool RunnerView::advanceForShot(int turns)
         m_course.advance(1.0 / 60.0);
     }
     m_course.takeEvents();
+    // The goals follow the run silently; a shot stores nothing.
+    m_goals.update(tallyOf(m_course));
     m_particles.clear();
     m_popups.clear();
     m_shake = m_flash = m_hitStop = 0.0;
@@ -310,6 +344,7 @@ void RunnerView::runUnattendedForTest(double seconds)
     for (int f = 0; f < frames && !m_course.over(); ++f) {
         m_course.advance(1.0 / 60.0);
         readEvents();
+        followGoals();
     }
     refresh();
 }
@@ -328,6 +363,7 @@ void RunnerView::tick(double dt)
     m_course.setDuck(m_duckKey || m_duckButton);
     m_course.advance(dt);
     readEvents();
+    followGoals();
     m_landAge += dt;
 
     // A banner names each new season as the run enters it (GHUB-0260).
@@ -1182,10 +1218,36 @@ QRectF RunnerView::panelRect(double heightUnits) const
     return QRectF(centre - panelW / 2.0, f.top() + 160 * s - h / 2.0, panelW, h);
 }
 
+double RunnerView::readyUnits() const
+{
+    // The title, two lines of keys, the goals' heading and three goals, and
+    // the line to start; one line more when it names the Relaxed pace.
+    return 196.0 + (m_course.relaxed() ? 22.0 : 0.0);
+}
+
 QRectF RunnerView::readyPanelRect() const
 {
-    // A line taller when it names the Relaxed pace.
-    return panelRect(m_course.relaxed() ? 172 : 150);
+    // Never over the score plate, nor past the foot of the course.
+    QRectF r = panelRect(readyUnits());
+    const double s = scale();
+    const double plateBottom = scorePlaqueRect().bottom() + 4 * s;
+    if (r.top() < plateBottom)
+        r.moveTop(plateBottom);
+    r.setBottom(std::min(r.bottom(), courseRect().bottom() - 4 * s));
+    return r;
+}
+
+QRectF RunnerView::summaryRect() const
+{
+    // Below the score plate, as wide as two columns need, in the middle of
+    // the room left.
+    const QRectF f = courseRect();
+    const double s = scale();
+    const double w = std::min(f.width() - 30 * s, RunnerChrome::kRunSummaryWidthUnits * s);
+    const double top = scorePlaqueRect().bottom() + 4 * s;
+    const double room = f.bottom() - 4 * s - top;
+    const double h = std::min(room, RunnerChrome::kRunSummaryUnits * s * (Legibility::instance().enabled() ? 1.2 : 1.0));
+    return QRectF(f.center().x() - w / 2.0, top + (room - h) / 2.0, w, h);
 }
 
 void RunnerView::paintPanel(QPainter& p, const QRectF& r) const
@@ -1216,29 +1278,16 @@ void RunnerView::paintOverlay(QPainter& p) const
     const auto panelAt = [&](double heightUnits) { return panelRect(heightUnits); };
 
     if (m_course.over()) {
-        const bool relaxed = m_course.relaxed();
-        const QRectF panel = panelAt(110 + 22 * double(std::max<qsizetype>(1, m_table.size())) + (relaxed ? 22 : 0));
-        paintPanel(p, panel);
-        double y = panel.top() + 10 * s;
-        const double rowH = (legible ? 26 : 22) * s;
-        line(QRectF(panel.left(), y, panel.width(), rowH * 1.3), tr("Out of hearts. The run is over."), 18,
-             QColor(0xff, 0x9a, 0x70));
-        y += rowH * 1.4;
-        line(QRectF(panel.left(), y, panel.width(), rowH),
-             m_rank == 0 ? tr("Score %1 — a new best!").arg(m_course.score())
-                         : tr("Score %1").arg(m_course.score()),
-             17, kInk);
-        y += rowH * 1.1;
-        if (relaxed) {
-            line(QRectF(panel.left(), y, panel.width(), rowH), tr("Best scores at the relaxed pace"), 14, kGold,
-                 false);
-            y += rowH;
-        }
-        y = paintScoreRows(p, panel, y, rowH, s, m_table, m_rank, kInk, kGold, courseFont(16, false),
-                           courseFont(16, true));
-        y += rowH * 0.2;
-        line(QRectF(panel.left(), y, panel.width(), rowH), tr("Space or a click runs again"), 14, kGold,
-             false);
+        paintRunSummary(p, { .panel = summaryRect(),
+                             .s = s,
+                             .legible = legible,
+                             .score = m_course.score(),
+                             .rank = m_rank,
+                             .bestBefore = m_bestBefore,
+                             .relaxed = m_course.relaxed(),
+                             .table = m_table,
+                             .goals = m_goals.goals(),
+                             .font = [this](double units, bool bold) { return courseFont(units, bold); } });
         return;
     }
 
@@ -1253,20 +1302,24 @@ void RunnerView::paintOverlay(QPainter& p) const
     if (m_course.phase() == Course::Phase::Ready) {
         const QRectF panel = readyPanelRect();
         paintPanel(p, panel);
-        const double rowH = panel.height() / (m_course.relaxed() ? 7.0 : 6.0);
-        double y = panel.top() + rowH * 0.3;
-        line(QRectF(panel.left(), y, panel.width(), rowH * 1.4), tr("Ruin Runner"), 28, kGold);
-        y += rowH * 1.5;
-        line(QRectF(panel.left(), y, panel.width(), rowH), tr("Space or Up jumps.  Down ducks."), 15, kInk,
-             false);
-        y += rowH;
-        line(QRectF(panel.left(), y, panel.width(), rowH), tr("Three hearts.  P pauses."), 15, kInk, false);
-        y += rowH;
-        if (m_course.relaxed()) {
-            line(QRectF(panel.left(), y, panel.width(), rowH), tr("Relaxed pace: a lower top speed"), 15, kGold);
-            y += rowH;
-        }
-        line(QRectF(panel.left(), y, panel.width(), rowH), tr("Press Space to start"), 17, kGold);
+        // Rows in course units, scaled to the card's own height.
+        const double u = panel.height() / readyUnits();
+        double y = panel.top() + 6 * u;
+        const auto row = [&](double units) {
+            const QRectF r(panel.left(), y, panel.width(), units * u);
+            y += units * u;
+            return r;
+        };
+        line(row(32), tr("Ruin Runner"), 28, kGold);
+        line(row(22), tr("Space or Up jumps.  Down ducks."), 15, kInk, false);
+        line(row(22), tr("Three hearts.  P pauses."), 15, kInk, false);
+        if (m_course.relaxed())
+            line(row(22), tr("Relaxed pace: a lower top speed"), 15, kGold);
+        line(row(22), goalsHeading(m_goalsMetBefore), 15, kGold);
+        const double inset = panel.width() * 0.16;
+        for (const RunGoals::Goal& g : m_goals.goals())
+            paintGoalLine(p, row(20).adjusted(inset, 0, -inset / 2.0, 0), g, courseFont(14, false), s);
+        line(row(26), tr("Press Space to start"), 17, kGold);
     }
 }
 
@@ -1403,7 +1456,15 @@ QString RunnerView::rulesText() const
         "fills with the coins in the row. Coins and near misses pay times the "
         "multiplier. A coin passed by starts the row again; a hit puts the "
         "multiplier back to one.</li>"
-        "<li>Your %3 best scores are kept, and shown when a run ends.</li>"
+        "<li>Your %3 best scores are kept, and shown when a run ends, with how far "
+        "short of your best the run came.</li>"
+        "<li>Each run sets three goals, listed on the start card: collect so many "
+        "coins, run so far, make so many near misses, and the like. An empty ring "
+        "marks a goal still to do, and a gold disc with a tick one met. A banner "
+        "cheers each goal as you meet it, and the end of the run shows how far each "
+        "came. The more goals you meet, the bigger the next ones; the count is kept "
+        "between runs and shared by both Ruin Runners. Goals add nothing to the "
+        "score.</li>"
         "</ul>"
 
         "<h3>Controls</h3>"

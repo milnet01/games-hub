@@ -96,6 +96,7 @@
 #include <cstdio>
 #include <cstring>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <tuple>
@@ -6183,6 +6184,52 @@ void laneRunnerSteersAndSharesTheTable()
           "lane runner: Space after the end starts a fresh run");
     game.deactivate();
     QSettings().remove(QStringLiteral("runner/best_scores"));
+}
+
+// ---- runnersShowTheirGoals (GHUB-0421) ----
+// Each run of either runner has three goals, sized by the goals met over all
+// runs; one met is kept at once, and the run's end sums them up below the
+// score plate.
+template <typename View>
+void runnerGoalsAreKept(const char* name)
+{
+    const QString key = QStringLiteral("runner/goals_met");
+    QSettings().setValue(key, 2 * RunGoals::kMetPerLevel);
+    View game;
+    game.resize(1000, 740);
+    game.show();
+    game.activate();
+    bool sized = true;
+    std::set<int> kinds;
+    for (const RunGoals::Goal& g : game.goals().goals()) {
+        kinds.insert(int(g.kind));
+        sized = sized && g.target == RunGoals::target(g.kind, 2) && !g.met;
+    }
+    check(kinds.size() == size_t(RunGoals::kGoals) && sized,
+          (std::string(name) + ": a run has three goals, sized by the goals met before").c_str());
+
+    using Kind = RunGoals::Kind;
+    game.goalsForTest().setForTest({ RunGoals::Goal { Kind::Metres, 5 }, RunGoals::Goal { Kind::Coins, 100000 },
+                                     RunGoals::Goal { Kind::Jumps, 100000 } });
+    game.runUnattendedForTest(300.0);
+    check(game.course().over() && game.goals().goals()[0].met && !game.goals().goals()[1].met,
+          (std::string(name) + ": a goal reached in the run is met, and one not reached is not").c_str());
+    check(QSettings().value(key).toInt() == 2 * RunGoals::kMetPerLevel + 1,
+          (std::string(name) + ": and the goal met is kept with the others").c_str());
+    const QRectF summary = game.summaryRect();
+    check(summary.top() >= game.scorePlaqueRect().bottom() && QRectF(game.rect()).contains(summary),
+          (std::string(name) + ": the run's summary sits below the score plate, in the window").c_str());
+    QPixmap shot(game.size());
+    game.render(&shot);
+    game.deactivate();
+    QSettings().remove(key);
+    QSettings().remove(QStringLiteral("runner/best_scores"));
+}
+
+void runnersShowTheirGoals()
+{
+    runnerGoalsAreKept<RunnerView>("runner goals");
+    runnerGoalsAreKept<LaneView>("lane runner goals");
 }
 
 // ---- runnersKeepARelaxedPace (GHUB-0424) ----
@@ -13243,6 +13290,7 @@ int main(int argc, char* argv[])
     runnerPausesAndKeepsItsTable();
     laneRunnerSteersAndSharesTheTable();
     runnersKeepARelaxedPace();
+    runnersShowTheirGoals();
     laneStartCardClearsTheScorePlate();
     runnerStartCardClearsTheScorePlate();
     laneHazeLetGoOutOfSight();

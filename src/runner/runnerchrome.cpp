@@ -455,4 +455,139 @@ double paintScoreRows(QPainter& p, const QRectF& panel, double y, double rowH, d
     return y;
 }
 
+QString goalText(const RunGoals::Goal& goal)
+{
+    const int n = goal.target;
+    switch (goal.kind) {
+    case RunGoals::Kind::Coins:
+        return QCoreApplication::translate("RunnerChrome", "Collect %1 coins").arg(n);
+    case RunGoals::Kind::Metres:
+        return QCoreApplication::translate("RunnerChrome", "Run %1 metres").arg(n);
+    case RunGoals::Kind::NearMisses:
+        return QCoreApplication::translate("RunnerChrome", "Make %1 near misses").arg(n);
+    case RunGoals::Kind::Pickups:
+        return n == 1 ? QCoreApplication::translate("RunnerChrome", "Take a pick-up")
+                      : QCoreApplication::translate("RunnerChrome", "Take %1 pick-ups").arg(n);
+    case RunGoals::Kind::Multiplier:
+        return QCoreApplication::translate("RunnerChrome", "Reach a %1 times multiplier").arg(n);
+    case RunGoals::Kind::Jumps:
+        break;
+    }
+    return QCoreApplication::translate("RunnerChrome", "Jump %1 times").arg(n);
+}
+
+QString goalProgress(const RunGoals::Goal& goal)
+{
+    if (goal.met)
+        return QCoreApplication::translate("RunnerChrome", "Met!");
+    return QCoreApplication::translate("RunnerChrome", "%1 of %2").arg(goal.progress).arg(goal.target);
+}
+
+void paintGoalMark(QPainter& p, QPointF c, double r, bool met, double outline)
+{
+    p.save();
+    if (met) {
+        p.setPen(QPen(kOutline, outline));
+        p.setBrush(kGold);
+        p.drawEllipse(c, r, r);
+        // A tick, dark on the gold.
+        QPainterPath tick;
+        tick.moveTo(c + QPointF(-r * 0.5, r * 0.02));
+        tick.lineTo(c + QPointF(-r * 0.12, r * 0.42));
+        tick.lineTo(c + QPointF(r * 0.55, -r * 0.4));
+        p.setPen(QPen(kOutline, std::max(1.5, r * 0.28), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        p.drawPath(tick);
+    } else {
+        // An empty ring: the goal still to do.
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(kOutline, r * 0.34 + outline));
+        p.drawEllipse(c, r * 0.8, r * 0.8);
+        p.setPen(QPen(kInk, r * 0.34));
+        p.drawEllipse(c, r * 0.8, r * 0.8);
+    }
+    p.restore();
+}
+
+void paintGoalLine(QPainter& p, const QRectF& row, const RunGoals::Goal& goal, const QFont& font, double s)
+{
+    const double r = std::min(row.height() * 0.34, 9.0 * s);
+    paintGoalMark(p, QPointF(row.left() + r + 2 * s, row.center().y()), r, goal.met, std::max(1.0, 1.4 * s));
+    p.setFont(font);
+    const QRectF words = row.adjusted(2.0 * r + 10 * s, 0, 0, 0);
+    shadowedText(p, words, Qt::AlignLeft | Qt::AlignVCenter, goalText(goal), goal.met ? kGold : kInk, 220);
+}
+
+QString scoreVersusBest(int score, int rank, int bestBefore)
+{
+    if (rank == 0)
+        return QCoreApplication::translate("RunnerChrome", "Score %1 — a new best!").arg(score);
+    if (bestBefore > score)
+        return QCoreApplication::translate("RunnerChrome", "Score %1 — %2 short of your best")
+            .arg(score)
+            .arg(bestBefore - score);
+    return QCoreApplication::translate("RunnerChrome", "Score %1").arg(score);
+}
+
+QString goalsHeading(int metBefore)
+{
+    if (metBefore <= 0)
+        return QCoreApplication::translate("RunnerChrome", "Goals this run");
+    return QCoreApplication::translate("RunnerChrome", "Goals this run   (%1 met so far)").arg(metBefore);
+}
+
+void paintRunSummary(QPainter& p, const RunSummary& m)
+{
+    const QRectF& panel = m.panel;
+    const double s = m.s;
+    paintPanel(p, panel, runnerPanel());
+    const auto line = [&](const QRectF& r, const QString& text, double size, const QColor& c, bool bold,
+                          int flags = Qt::AlignCenter) {
+        p.setFont(m.font(size, bold));
+        shadowedText(p, r, flags | Qt::TextWordWrap, text, c, 220);
+    };
+    // Rows as tall as the panel allows: about ten and a half of them.
+    const double rowH = std::min((m.legible ? 26.0 : 22.0) * s, (panel.height() - 16 * s) / 10.6);
+    double y = panel.top() + 8 * s;
+    line(QRectF(panel.left(), y, panel.width(), rowH * 1.3),
+         QCoreApplication::translate("RunnerChrome", "Out of hearts. The run is over."), 18, QColor(0xff, 0x9a, 0x70),
+         true);
+    y += rowH * 1.35;
+    line(QRectF(panel.left(), y, panel.width(), rowH * 1.1), scoreVersusBest(m.score, m.rank, m.bestBefore), 17,
+         m.rank == 0 ? kGold : kInk, true);
+    y += rowH * 1.3;
+
+    // Two columns: the best scores on the left, this run's goals on the right.
+    const double gap = 16 * s;
+    const double colW = (panel.width() - 3 * gap) / 2.0;
+    const QRectF left(panel.left() + gap, y, colW, rowH * 6.4);
+    const QRectF right(left.right() + gap, y, colW, rowH * 6.4);
+    p.save();
+    p.setPen(QPen(QColor(kPanelEdge.red(), kPanelEdge.green(), kPanelEdge.blue(), 90), std::max(1.0, s)));
+    p.drawLine(QPointF(left.right() + gap / 2.0, y + rowH * 0.2), QPointF(left.right() + gap / 2.0, left.bottom()));
+    p.restore();
+
+    line(QRectF(left.left(), y, colW, rowH),
+         m.relaxed ? QCoreApplication::translate("RunnerChrome", "Best at the relaxed pace")
+                   : QCoreApplication::translate("RunnerChrome", "Best scores"),
+         15, kGold, true);
+    paintScoreRows(p, left.adjusted(-20 * s, 0, 20 * s, 0), y + rowH * 1.1, rowH, s, m.table, m.rank, kInk, kGold,
+                   m.font(16, false), m.font(16, true));
+
+    line(QRectF(right.left(), y, colW, rowH), QCoreApplication::translate("RunnerChrome", "This run's goals"), 15,
+         kGold, true);
+    double gy = y + rowH * 1.1;
+    for (const RunGoals::Goal& g : m.goals) {
+        paintGoalLine(p, QRectF(right.left(), gy, colW, rowH), g, m.font(14, g.met), s);
+        gy += rowH * 0.95;
+        line(QRectF(right.left() + 28 * s, gy, colW - 28 * s, rowH * 0.8), goalProgress(g), 13,
+             g.met ? kGold : kInk, g.met, Qt::AlignLeft | Qt::AlignVCenter);
+        gy += rowH * 0.85;
+    }
+
+    y = left.bottom() + rowH * 0.3;
+    line(QRectF(panel.left(), y, panel.width(), rowH),
+         QCoreApplication::translate("RunnerChrome", "Space or a click runs again"), 14, kGold, false);
+}
+
 } // namespace RunnerChrome

@@ -1315,6 +1315,18 @@ and that `pilot()` still runs clean. A double doubles coins, not metres.
 Each token wears a magenta rim no scenery, obstacle or coin uses, and an
 emblem of its own shape (`RunnerChrome::paintPickup`).
 
+**Three goals a run** (`rungoals.*`, GHUB-0421). `RunGoals` picks three
+of different kinds each run and sizes them by a level, which rises with the
+goals met over all runs. That count is `runner/goals_met`, shared by both
+runners and stored the moment a goal is met, so a run left unfinished still
+counts. The course counts what the goals ask for (jumps, pick-ups, near
+misses, the top multiplier) and `tallyOf()` hands it over; the view brings
+the goals up to it each frame. Goals pay no points, so the score tables
+measure runs alone. The start card lists the goals, and the end of a run is
+one panel for both runners (`RunnerChrome::paintRunSummary`): the score
+against the best before the run, the table beside the goals, each marked by
+shape as well as colour.
+
 **Movement carries a knock and the pace** (GHUB-0422), each through
 `effects::motion`, so Off stills it all. The runner squashes as it lands;
 in Lanes it leans into a lane change. A knock holds the picture for
