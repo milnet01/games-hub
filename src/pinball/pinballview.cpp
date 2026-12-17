@@ -57,6 +57,13 @@ constexpr double kBonusCalloutSeconds = 4.5;
 // stacked below another.
 constexpr double kCalloutHeight = 30.0;
 constexpr double kCalloutSpacing = 36.0;
+// Callouts share one band, two lines deep, between the lowest bumper and the
+// mission lamps, so news never covers a bumper and the eye knows where to
+// look. A third line pushes the oldest off: more cannot be read in time.
+constexpr double kCalloutBandY = 432.0;
+constexpr int kMaxCallouts = 2;
+// How quickly a callout glides up into the line its predecessor left.
+constexpr double kCalloutGlide = 10.0;
 // Where the mission panel sits: between the slingshots, below the bumpers.
 constexpr double kMissionLampsY = 500.0;
 constexpr double kMissionNameY = 524.0;
@@ -200,6 +207,10 @@ void PinballView::tick()
     for (Callout& c : m_callouts)
         c.age += frame;
     std::erase_if(m_callouts, [](const Callout& c) { return c.age >= c.life; });
+    for (size_t i = 0; i < m_callouts.size(); ++i) {
+        const double line = kCalloutBandY + kCalloutSpacing * double(i);
+        m_callouts[i].at.ry() += (line - m_callouts[i].at.y()) * std::min(1.0, frame * kCalloutGlide);
+    }
 
     m_animSeconds += frame;
     if (m_table.score() != m_lastScore) {
@@ -281,7 +292,7 @@ void PinballView::handleEvents()
         if (sparks > 0)
             burst(e.at, hit, sparks);
         if (sparks > 0 && e.points > 0 && e.kind != Kind::SkillShot && e.kind != Kind::LanesComplete
-            && e.kind != Kind::MissionComplete && e.kind != Kind::Jackpot && e.kind != Kind::Lock)
+            && e.kind != Kind::Jackpot && e.kind != Kind::Lock)
             m_hitPoints.push_back({ tr("+%1").arg(e.points), e.at, hit.lighter(115) });
 
         switch (e.kind) {
@@ -290,22 +301,22 @@ void PinballView::handleEvents()
             break;
         case Kind::SkillShot:
             Sound::instance().play(Sound::kWin);
-            callout(tr("SKILL SHOT %1").arg(QLocale().toString(e.points)), 230, Theme::kGold, kCalloutSeconds);
+            callout(tr("SKILL SHOT %1").arg(QLocale().toString(e.points)), Theme::kGold, kCalloutSeconds);
             break;
         case Kind::BallSaved:
             Sound::instance().play(Sound::kCoin);
-            callout(tr("BALL SAVED"), 470, kSaverGlow, kCalloutSeconds);
+            callout(tr("BALL SAVED"), kSaverGlow, kCalloutSeconds);
             break;
         case Kind::LanesComplete:
             Sound::instance().play(Sound::kWin);
-            callout(tr("BONUS %1×").arg(m_table.multiplier()), 230, Theme::kGold, kCalloutSeconds);
+            callout(tr("BONUS %1×").arg(m_table.multiplier()), Theme::kGold, kCalloutSeconds);
             break;
         case Kind::DropTarget:
             Sound::instance().play(Sound::kThud);
             break;
         case Kind::DropBank:
             Sound::instance().play(Sound::kWin);
-            callout(tr("KICKBACK LIT"), 430, kKickbackGlow, kCalloutSeconds);
+            callout(tr("KICKBACK LIT"), kKickbackGlow, kCalloutSeconds);
             break;
         case Kind::Spinner:
             if (m_animSeconds - m_lastSpinClick > 0.06) {
@@ -315,39 +326,41 @@ void PinballView::handleEvents()
             break;
         case Kind::Kickback:
             Sound::instance().play(Sound::kLaunch);
-            callout(tr("KICKBACK"), 470, kKickbackGlow, kCalloutSeconds);
+            callout(tr("KICKBACK"), kKickbackGlow, kCalloutSeconds);
             break;
         case Kind::MissionComplete:
             Sound::instance().play(Sound::kWin);
-            callout(tr("MISSION COMPLETE"), 260, Theme::kGold, kCalloutSeconds);
-            callout(tr("+%1").arg(QLocale().toString(e.points)), 260, Theme::kGold, kCalloutSeconds);
-            if (!m_table.finaleRunning())
-                callout(tr("NEXT: %1").arg(missionName(m_table.mission())), 260, kLaneLit, kCalloutSeconds);
+            // The points rise from the hit like any other; the finale that
+            // the last mission opens says the rest in its own two lines.
+            if (!m_table.finaleRunning()) {
+                callout(tr("MISSION COMPLETE"), Theme::kGold, kCalloutSeconds);
+                callout(tr("NEXT: %1").arg(missionName(m_table.mission())), kLaneLit, kCalloutSeconds);
+            }
             break;
         case Kind::FinaleStart:
-            callout(tr("FINALE!"), 260, Theme::kGold, kCalloutSeconds);
-            callout(tr("EVERY HIT +%1").arg(QLocale().toString(PinballTable::kFinaleHitPoints)), 260,
-                    Theme::kGold, kCalloutSeconds);
+            callout(tr("FINALE!"), Theme::kGold, kCalloutSeconds);
+            callout(tr("EVERY HIT +%1").arg(QLocale().toString(PinballTable::kFinaleHitPoints)), Theme::kGold,
+                    kCalloutSeconds);
             break;
         case Kind::FinaleEnd:
             Sound::instance().play(Sound::kCoin);
-            callout(tr("FINALE OVER"), 260, kLaneLit, kCalloutSeconds);
-            callout(tr("ROUND %1").arg(m_table.round()), 260, kLaneLit, kCalloutSeconds);
+            callout(tr("FINALE OVER"), kLaneLit, kCalloutSeconds);
+            callout(tr("ROUND %1").arg(m_table.round()), kLaneLit, kCalloutSeconds);
             break;
         case Kind::Lock:
             Sound::instance().play(Sound::kThud);
-            // The lock that starts multiball has already released the rest.
-            callout(tr("BALL %1 LOCKED").arg(m_table.multiball() ? PinballTable::kLocksForMultiball : m_table.locked()),
-                    260, kLaneLit, kCalloutSeconds);
+            // The lock that starts multiball is called out as MULTIBALL!.
+            if (e.locked < PinballTable::kLocksForMultiball)
+                callout(tr("BALL %1 LOCKED").arg(e.locked), kLaneLit, kCalloutSeconds);
             break;
         case Kind::MultiballStart:
             Sound::instance().play(Sound::kWin);
-            callout(tr("MULTIBALL!"), 260, Theme::kGold, kCalloutSeconds);
-            callout(tr("SHOOT THE LOCK FOR THE JACKPOT"), 260, Theme::kGold, kCalloutSeconds);
+            callout(tr("MULTIBALL!"), Theme::kGold, kCalloutSeconds);
+            callout(tr("SHOOT THE LOCK FOR THE JACKPOT"), Theme::kGold, kCalloutSeconds);
             break;
         case Kind::Jackpot:
             Sound::instance().play(Sound::kWin);
-            callout(tr("JACKPOT %1").arg(QLocale().toString(e.points)), 260, Theme::kGold, kCalloutSeconds);
+            callout(tr("JACKPOT %1").arg(QLocale().toString(e.points)), Theme::kGold, kCalloutSeconds);
             break;
         case Kind::MultiballEnd:
             break;
@@ -357,7 +370,7 @@ void PinballView::handleEvents()
             break;
         case Kind::TiltWarning:
             Sound::instance().play(Sound::kZap);
-            callout(tr("WARNING"), 400, kTiltRed, kCalloutSeconds);
+            callout(tr("WARNING"), kTiltRed, kCalloutSeconds);
             break;
         case Kind::Tilt:
             Sound::instance().play(Sound::kLose);
@@ -367,8 +380,8 @@ void PinballView::handleEvents()
             Sound::instance().play(Sound::kCoin);
             callout(e.times > 1 ? tr("BONUS %1 × %2").arg(QLocale().toString(e.points / e.times)).arg(e.times)
                                 : tr("BONUS"),
-                    400, Theme::kGold, kBonusCalloutSeconds);
-            callout(QLocale().toString(e.points), 400, Theme::kGold, kBonusCalloutSeconds);
+                    Theme::kGold, kBonusCalloutSeconds);
+            callout(QLocale().toString(e.points), Theme::kGold, kBonusCalloutSeconds);
             break;
         case Kind::Bumper:
         case Kind::Sling:
@@ -1006,14 +1019,12 @@ void PinballView::paintCallouts(QPainter& p) const
     }
 }
 
-void PinballView::callout(const QString& text, double y, const QColor& colour, double life)
+void PinballView::callout(const QString& text, const QColor& colour, double life)
 {
-    // Below the lowest callout still showing near this height.
-    double at = y;
-    for (const Callout& c : m_callouts)
-        if (c.age < c.life - 1.0 && c.at.y() > at - kCalloutSpacing && c.at.y() < at + kCalloutSpacing)
-            at = c.at.y() + kCalloutSpacing;
-    m_callouts.push_back({ text, { PinballTable::kDomeCentreX, at }, colour, 0.0, life });
+    if (m_callouts.size() >= size_t(kMaxCallouts))
+        m_callouts.erase(m_callouts.begin());
+    const double line = kCalloutBandY + kCalloutSpacing * double(m_callouts.size());
+    m_callouts.push_back({ text, { PinballTable::kDomeCentreX, line }, colour, 0.0, life });
 }
 
 double PinballView::shakeShown() const
@@ -1347,9 +1358,10 @@ void PinballView::paintEvent(QPaintEvent*)
 
     paintPlungerMeter(p);
 
+    // Under the balls, so words never hide one.
+    paintCallouts(p);
     paintBalls(p);
     paintHits(p);
-    paintCallouts(p);
 
     p.restore();
 

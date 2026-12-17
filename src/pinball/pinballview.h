@@ -96,9 +96,9 @@ private:
     // The ball saver's countdown glow over the drain.
     void paintBallSaver(QPainter& p) const;
     void paintCallouts(QPainter& p) const;
-    // Calls out words on the table at height `y`, below any callout still
-    // showing there, so two at once never print over each other.
-    void callout(const QString& text, double y, const QColor& colour, double life);
+    // Calls out words in the callout band below the bumpers, on the line
+    // under any callout still showing; a third pushes the oldest off.
+    void callout(const QString& text, const QColor& colour, double life);
     // The mission on offer, its progress, a lamp per mission and the bonus,
     // painted on the table below the bumpers (GHUB-0428).
     void paintMission(QPainter& p) const;

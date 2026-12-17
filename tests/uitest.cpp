@@ -5698,17 +5698,22 @@ void pinballMultiballOnTheTable()
     view.tickForTest();
     const QStringList started = view.calloutsShown();
     int most = 0;
+    int mostLines = int(started.size());
     for (int frame = 0; frame < 90; ++frame) {
         for (size_t i = 0; i < t.balls().size(); ++i)
             if (!t.balls()[i].inLane && t.balls()[i].at.y() < 400.0)
                 t.placeBall(i, { 120.0 + 70.0 * double(i), 330.0 + 20.0 * double(i) }, { 40, 300 });
         view.tickForTest();
         most = std::max(most, int(t.balls().size()));
+        mostLines = std::max(mostLines, int(view.calloutsShown().size()));
     }
-    std::printf("      pinball multiball: %d balls at once, trail %d\n", most, view.trailLength());
-    check(locked.contains(QStringLiteral("BALL 1 LOCKED")) && started.contains(QStringLiteral("BALL 2 LOCKED"))
-              && started.contains(QStringLiteral("MULTIBALL!")),
+    std::printf("      pinball multiball: %d balls at once, trail %d; callouts at start: %s\n", most,
+                view.trailLength(), qPrintable(started.join(QStringLiteral(" | "))));
+    check(locked.contains(QStringLiteral("BALL 1 LOCKED")) && started.contains(QStringLiteral("MULTIBALL!")),
           "pinball: a lock and multiball are called out on the table");
+    // GHUB-0451: a burst of news shows as two lines at most, so the words
+    // never cover the bumpers while three balls are in play.
+    check(mostLines <= 2, "pinball: no more than two callouts show at once, even as multiball starts");
     check(most == 3 && t.multiball() && view.trailLength() > 0,
           "pinball: in multiball three balls roll, each with its trail");
 }

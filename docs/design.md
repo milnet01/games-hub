@@ -1262,8 +1262,12 @@ multiplier into a sum counted on the table as the ball ends, and the points
 shown at a hit stay the points it scored. **What the player needs to read is
 painted on the table**, never only in the status bar: the mission and its
 progress below the bumpers, how to launch while the ball waits, the best score
-at game over. A callout starts below any other still showing near its
-height, so a burst of news never prints over itself.
+at game over. **Callouts share one band, two lines deep, between the lowest
+bumper and the mission lamps** (GHUB-0451): a third line pushes the oldest
+off, since more cannot be read while the ball moves, and they are painted
+under the balls, so words never hide one. An event says what a callout needs
+(a lock carries its number), because the table may have moved on by the time
+the view reads it.
 
 **The table holds a list of balls** (GHUB-0429). Each slice moves every ball
 through the same collisions, then balls meet each other as equal weights; a

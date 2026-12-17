@@ -351,7 +351,10 @@ void PinballTable::award(Event::Kind kind, QPointF at, int points, int bumper)
     if (m_tilted)
         m_bonus = 0;
     m_score += points;
-    report({ kind, at, points });
+    Event e { kind, at, points };
+    if (kind == Kind::Lock)
+        e.locked = m_locked;
+    report(e);
     progressMission(kind, at, bumper);
 }
 

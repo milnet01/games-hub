@@ -2303,6 +2303,15 @@ void drainOne(PinballTable& t)
 }
 } // namespace
 
+// The lock number the first Lock event in `events` carries, or -1 for none.
+int pinballLockNumber(const std::vector<PinEvent>& events)
+{
+    for (const PinEvent& e : events)
+        if (e.kind == PinEvent::Kind::Lock)
+            return e.locked;
+    return -1;
+}
+
 void pinballLockAndMultiball()
 {
     PinballTable t = pinballInPlay();
@@ -2312,6 +2321,7 @@ void pinballLockAndMultiball()
     check(pinballCount(events, PinEvent::Kind::Lock) == 1 && t.locked() == 1 && t.balls().size() == 1
               && t.ballInLane() && t.ballsLeft() == 3,
           "pinball: a slow ball dropping into the saucer is locked, and a new ball waits on the plunger");
+    check(pinballLockNumber(events) == 1, "pinball: the first lock is reported as ball 1 locked");
 
     PinballTable skim = pinballInPlay();
     skim.placeBall(PinballTable::kSaucer - QPointF(30, 0), { 1400, 0 });
@@ -2332,6 +2342,8 @@ void pinballLockAndMultiball()
     events = t.takeEvents();
     check(pinballCount(events, PinEvent::Kind::MultiballStart) == 1 && t.multiball() && t.locked() == 0,
           "pinball: the second lock starts multiball");
+    check(pinballLockNumber(events) == PinballTable::kLocksForMultiball,
+          "pinball: the lock that starts multiball is reported as the last ball locked, not as none");
     holdBalls(t, 120);
     check(t.balls().size() == 3 && t.inSaucer() == 0 && t.ballsLeft() == 3,
           "pinball: in multiball three balls are in play");

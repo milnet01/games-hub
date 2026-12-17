@@ -119,6 +119,10 @@ public:
         // For a Bonus, the multiplier it was counted at: points is the bonus
         // times this.
         int times = 1;
+        // For a Lock, how many balls are locked with this one. Carried here
+        // because the lock that starts multiball releases them all before
+        // anyone reads the event.
+        int locked = 0;
     };
 
     static constexpr int kTopLanes = 3;
