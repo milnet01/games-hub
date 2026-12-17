@@ -6,15 +6,18 @@
 #include "sound.h"
 #include "cards/cardart.h"
 #include "cards/cardcodec.h"
+#include "cards/hintglow.h"
 #include "theme.h"
 
 #include <QCoreApplication>
+#include <QActionGroup>
 #include <QDataStream>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QSettings>
 #include <QTimer>
 
 #include <algorithm>
@@ -32,6 +35,28 @@ const char* kSeatNames[HeartsEngine::kPlayers] = {
 
 constexpr int kAiDelayMs = 600;
 constexpr int kTrickPauseMs = 900;
+// While the computers say why, each waits this long after its card: one
+// short sentence, read slowly (GHUB-0441).
+constexpr int kWhyReadMs = 2600;
+
+// untranslated: settings keys and values
+const QString kLevelKey = QStringLiteral("hearts/level"); // untranslated: settings key
+const QString kSayWhyKey = QStringLiteral("hearts/say_why"); // untranslated: settings key
+
+struct LevelChoice {
+    HeartsEngine::Level level;
+    const char* key;
+    const char* label;
+    const char* tip;
+};
+const LevelChoice kLevels[] = {
+    { HeartsEngine::Level::Easy, "easy", QT_TRANSLATE_NOOP("HeartsView", "Easy"), // untranslated: settings value
+      QT_TRANSLATE_NOOP("HeartsView", "Hasty players: they play their lowest card and often take points they could have ducked") },
+    { HeartsEngine::Level::Medium, "medium", QT_TRANSLATE_NOOP("HeartsView", "Medium"), // untranslated: settings value
+      QT_TRANSLATE_NOOP("HeartsView", "Careful players: they duck under every trick they can") },
+    { HeartsEngine::Level::Hard, "hard", QT_TRANSLATE_NOOP("HeartsView", "Hard"), // untranslated: settings value
+      QT_TRANSLATE_NOOP("HeartsView", "Crafty players: they count the cards, hunt the queen of spades and run out of short suits") },
+};
 
 // How far a card chosen for the pass rises out of the hand, as a fraction of a
 // card's height. Named because two places have to agree on it: the hand draws
@@ -111,6 +136,122 @@ void HeartsView::buildActions()
     m_nextHandAction->setEnabled(false);
     connect(m_nextHandAction, &QAction::triggered, this, &HeartsView::startNextHand);
     m_actions.append(m_nextHandAction);
+
+    // GHUB-0441: your last card back, until you play the next one.
+    m_undoAction = new QAction(tr("Undo"), this);
+    m_undoAction->setShortcut(QKeySequence::Undo);
+    m_undoAction->setToolTip(tr("Take back the last card you played (Ctrl+Z)"));
+    m_undoAction->setEnabled(false);
+    connect(m_undoAction, &QAction::triggered, this, &HeartsView::undoLastCard);
+    m_actions.append(m_undoAction);
+
+    auto* sep = new QAction(this);
+    sep->setSeparator(true);
+    m_actions.append(sep);
+
+    // Three levels, each with a style of its own; the choice is kept.
+    auto* group = new QActionGroup(this);
+    const QString stored = QSettings().value(kLevelKey).toString();
+    for (const LevelChoice& choice : kLevels) {
+        auto* a = new QAction(tr(choice.label), this);
+        a->setObjectName(QStringLiteral("hearts-level-%1").arg(QLatin1String(choice.key))); // untranslated: an object name
+        a->setToolTip(tr(choice.tip));
+        a->setCheckable(true);
+        group->addAction(a);
+        const bool chosen = stored == QLatin1String(choice.key)
+            || (stored.isEmpty() && choice.level == HeartsEngine::Level::Medium);
+        if (chosen) {
+            a->setChecked(true);
+            m_level = choice.level;
+        }
+        const HeartsEngine::Level level = choice.level;
+        const QString key = QLatin1String(choice.key);
+        connect(a, &QAction::toggled, this, [this, level, key](bool on) {
+            if (!on)
+                return;
+            QSettings().setValue(kLevelKey, key);
+            setLevel(level);
+        });
+        m_actions.append(a);
+    }
+    m_engine.setLevel(m_level);
+
+    m_sayWhy = QSettings().value(kSayWhyKey, true).toBool();
+    m_sayWhyAction = new QAction(tr("Say Why"), this);
+    m_sayWhyAction->setObjectName(QStringLiteral("hearts-say-why")); // untranslated: an object name
+    m_sayWhyAction->setToolTip(tr("Say on the table why each computer player chose its card, and wait while you read it"));
+    m_sayWhyAction->setCheckable(true);
+    m_sayWhyAction->setChecked(m_sayWhy);
+    connect(m_sayWhyAction, &QAction::toggled, this, [this](bool on) {
+        m_sayWhy = on;
+        QSettings().setValue(kSayWhyKey, on);
+        if (!on)
+            m_why.clear();
+        update();
+    });
+    m_actions.append(m_sayWhyAction);
+}
+
+void HeartsView::setLevel(HeartsEngine::Level level)
+{
+    m_level = level;
+    m_engine.setLevel(level);
+    if (m_beforeMyCard)
+        m_beforeMyCard->setLevel(level);
+}
+
+int HeartsView::pauseAfterComputer(bool trickDone) const
+{
+    const int base = trickDone ? kTrickPauseMs : kAiDelayMs;
+    return m_sayWhy && !m_why.isEmpty() ? std::max(base, kWhyReadMs) : base;
+}
+
+void HeartsView::undoLastCard()
+{
+    if (!m_beforeMyCard || m_engine.phase() != HeartsEngine::Phase::Playing
+        || m_beforeMyCard->handNumber() != m_engine.handNumber())
+        return;
+    m_timer->stop();
+    landDeal();
+    m_engine = *m_beforeMyCard;
+    m_engine.setLevel(m_level);
+    m_beforeMyCard.reset();
+    m_awaitingCollect = false;
+    m_why.clear();
+    update();
+    refresh(tr("Your card is back in your hand. Play again."));
+}
+
+QString HeartsView::whySentence(int seat, const HeartsEngine::AiPlay& play, Suit led) const
+{
+    using Why = HeartsEngine::Why;
+    const QString beaten = cardInWords(play.winning);
+    QString why;
+    switch (play.why) {
+    case Why::OnlyCard: why = tr("it was the only card it could play"); break;
+    case Why::LeadLow: why = tr("a low lead rarely wins the trick"); break;
+    case Why::LeadToVoid: why = tr("it leads its shortest suit, to run out of it"); break;
+    case Why::LeadSpadeForQueen: why = tr("a spade below the queen, to draw the queen of spades out"); break;
+    case Why::Duck: why = tr("it stays under %1, so the trick goes to someone else").arg(beaten); break;
+    case Why::TakeSafeTrick: why = tr("there are no points in the trick, so it wins it with its highest card"); break;
+    case Why::CannotDuck: why = tr("every card it had would beat %1, so it spent its lowest").arg(beaten); break;
+    case Why::PlaysLowest: why = tr("there are points in the trick, so it plays its lowest card"); break;
+    case Why::GetRidOfHigh: why = tr("there are no points in the trick yet, so it gets rid of a high card"); break;
+    case Why::QueenUnderSpade: why = tr("%1 is winning, so the queen of spades goes under it").arg(beaten); break;
+    case Why::ShedQueen: why = tr("it has no %1, so it gives away the queen of spades").arg(suitName(led)); break;
+    case Why::ShedHighSpade: why = tr("it has no %1, so it gets rid of a spade above the queen").arg(suitName(led)); break;
+    case Why::ShedHeart: why = tr("it has no %1, so it gets rid of a heart").arg(suitName(led)); break;
+    case Why::ShedHigh: why = tr("it has no %1, so it gets rid of its highest card").arg(suitName(led)); break;
+    }
+    return tr("%1 played %2: %3.").arg(tr(kSeatNames[seat]), cardInWords(play.card), why);
+}
+
+QRectF HeartsView::whyArea() const
+{
+    const double lift = m_selected.empty() ? 0.0 : cardHeight() * kPassLift;
+    const double bottom = height() - cardHeight() - 16 - lift;
+    const double top = std::min(trickCardRect(0).bottom() + 4.0, bottom);
+    return { 0.0, top, double(width()), bottom - top };
 }
 
 // GHUB-0016. The rules as HeartsEngine enforces them, what its computer
@@ -153,14 +294,24 @@ QString HeartsView::rulesText() const
         "<p><b>The end.</b> The game ends after a hand in which anyone reaches one "
         "hundred points or more. The lowest total wins. Players can tie. Your best "
         "winning score is kept, and lower is better.</p>"
-        "<p><b>The computer players.</b> When passing, they get rid of the Queen of "
-        "spades, the King and Ace of spades, and high hearts first. When they lead, "
-        "they play their lowest card, keeping clear of points. When they follow, "
-        "they play the highest card that still loses to the card that is winning. "
-        "If they cannot, they play their lowest card. The one exception is when "
-        "they play last to a trick with no points in it: then they play their "
-        "highest card. When they have none of the suit led, they throw away the "
-        "Queen of spades first, then high spades, then hearts.</p>"
+        "<p><b>The computer players.</b> Choose how they play on the toolbar. The "
+        "choice is kept.</p>"
+        "<ul>"
+        "<li><b>Easy</b> players are hasty. They play their lowest card, lead their "
+        "lowest card whatever it is, and get rid of their highest card when they "
+        "cannot follow, so they take points a careful player would not.</li>"
+        "<li><b>Medium</b> players are careful. They pass the Queen of spades, the "
+        "King and Ace of spades and high hearts. They play the highest card that "
+        "still loses the trick, and take a trick only when it holds no points. "
+        "When they cannot follow, they throw away the Queen of spades first, then "
+        "high spades, then hearts.</li>"
+        "<li><b>Hard</b> players are crafty. They also count the cards already "
+        "played, lead low spades to draw out the Queen, drop the Queen under a "
+        "higher spade, and run out of a short suit early so they can throw cards "
+        "onto it later.</li>"
+        "</ul>"
+        "<p>With Say Why on, each computer card comes with a line on the table "
+        "saying why it was played, and the computer waits while you read it.</p>"
 
         "<h3>Controls</h3>"
         "<p><b>With the mouse:</b></p>"
@@ -187,8 +338,12 @@ QString HeartsView::rulesText() const
         "are chosen.</li>"
         "<li>Next Hand deals the next hand once a hand is over. The box that shows "
         "the scores has a Next Hand button too.</li>"
-        "</ul>"
-        "<p>Hearts has no Undo. A card you play stays played.</p>");
+        "<li>Undo takes back the last card you played, and the computers' cards "
+        "after it, until you play your next card. Ctrl+Z does the same. A finished "
+        "hand cannot be taken back.</li>"
+        "<li>Easy, Medium and Hard choose how the computers play. Say Why turns "
+        "the line about each computer card on and off.</li>"
+        "</ul>");
 }
 
 void HeartsView::newGame()
@@ -202,6 +357,8 @@ void HeartsView::dealTable()
     landDeal();
     m_engine.newGame();
     Sound::instance().play(Sound::kShuffle);
+    m_beforeMyCard.reset();
+    m_why.clear();
     m_selected.clear();
     m_awaitingCollect = false;
     m_announced = false;
@@ -248,6 +405,8 @@ void HeartsView::startNextHand()
         return;
     landDeal();
     m_engine.nextHand();
+    m_beforeMyCard.reset();
+    m_why.clear();
     launchDeal();
     m_announced = false;
     m_selected.clear();
@@ -312,7 +471,10 @@ void HeartsView::step()
     // plays, the turn does not advance, and the timer restarts on a trick that
     // never changed (GHUB-0160). Falling back to a legal card keeps the hand
     // finishable rather than freezing the table on a bug in chooseAiCard.
-    bool played = m_engine.playCard(seat, m_engine.chooseAiCard(seat));
+    const HeartsEngine::AiPlay choice = m_engine.chooseAiPlay(seat);
+    const Suit led = m_engine.trick().empty() ? choice.card.suit : m_engine.trick().front().second.suit;
+    bool played = m_engine.playCard(seat, choice.card);
+    m_why = played && m_sayWhy ? whySentence(seat, choice, led) : QString();
     if (!played) {
         const std::vector<Card> legal = m_engine.legalPlays(seat);
         played = !legal.empty() && m_engine.playCard(seat, legal.front());
@@ -323,7 +485,7 @@ void HeartsView::step()
     refresh();
 
     // Leave a completed trick on the table briefly before sweeping it up.
-    m_timer->start(m_engine.trickComplete() ? kTrickPauseMs : kAiDelayMs);
+    m_timer->start(pauseAfterComputer(m_engine.trickComplete()));
     if (m_engine.trickComplete())
         m_awaitingCollect = true;
 }
@@ -581,6 +743,9 @@ void HeartsView::refresh(const QString& reason)
                              && m_selected.size() == 3);
     if (m_nextHandAction != nullptr)
         m_nextHandAction->setEnabled(m_engine.phase() == HeartsEngine::Phase::HandOver);
+    if (m_undoAction != nullptr)
+        m_undoAction->setEnabled(m_beforeMyCard && m_engine.phase() == HeartsEngine::Phase::Playing
+                                 && m_beforeMyCard->handNumber() == m_engine.handNumber());
 
     Q_EMIT statusChanged(tr("%1   You %2  West %3  North %4  East %5   %6")
                              .arg(state)
@@ -855,8 +1020,14 @@ void HeartsView::paintEvent(QPaintEvent*)
     if (!hand.empty() && keyboardCursorShown())
         Theme::paintCardCursor(p, handCardRect(m_cursor), legible);
 
-    if (scores.isEmpty())
+    // GHUB-0441: why the last computer played its card, large, with the
+    // usual sentence under it when large play is on.
+    if (scores.isEmpty() && m_sayWhy && !m_why.isEmpty()) {
+        const QString text = legible ? m_why + QLatin1Char('\n') + captionText() : m_why;
+        HintGlow::paintFittedCaption(p, whyArea(), text, HintGlow::sentenceFont(font(), QRectF(rect()), legible));
+    } else if (scores.isEmpty()) {
         paintStatusCaption(p, captionArea());
+    }
 }
 
 void HeartsView::launchDeal()
@@ -973,10 +1144,12 @@ void HeartsView::pressAtCursor()
 
     if (m_engine.phase() != HeartsEngine::Phase::Playing)
         return;
+    const HeartsEngine before = m_engine;
     if (!m_engine.playCard(0, card)) {
         refresh(refusalFor(card));
         return;
     }
+    m_beforeMyCard = before;
     Sound::instance().play(Sound::kCardPlace);
     update();
     refresh();
@@ -1105,6 +1278,9 @@ bool HeartsView::restoreState(const QByteArray& blob)
 
     landDeal();
     m_engine = engine;
+    m_engine.setLevel(m_level);
+    m_beforeMyCard.reset();
+    m_why.clear();
     m_selected = selected;
     // From the table, not the stored byte: a full trick is always waiting to
     // be collected, and a save can carry one with the flag still clear, after

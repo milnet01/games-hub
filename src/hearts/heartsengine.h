@@ -94,9 +94,51 @@ public:
     // Clears a finished trick and hands the lead to its winner.
     void collectTrick();
 
-    // Computer decisions
+    // Computer decisions (GHUB-0441). Each level has a style of its own, and
+    // the weaker ones make the mistakes a person makes, never random ones:
+    //   Easy   (Hasty): spends a high card while a trick has no points yet,
+    //          though a later player may still put points on it; otherwise
+    //          plays and leads its lowest, whatever the points; sheds its
+    //          highest card, not its most dangerous.
+    //   Medium (Careful): ducks under every trick it can, and sheds the
+    //          queen and the high spades first. The level before GHUB-0441.
+    //   Hard   (Crafty): counts the cards gone, leads low spades to draw the
+    //          queen out, drops the queen under a higher spade, and empties a
+    //          short suit early so it can shed onto it later.
+    enum class Level { Easy, Medium, Hard };
+    // Seats 1 to 3; seat 0 keeps its own, for --turns and the tests.
+    void setLevel(Level level);
+    void setSeatLevel(int seat, Level level);
+    Level level(int seat) const { return seatExists(seat) ? m_levels[std::size_t(seat)] : Level::Medium; }
+
+    // Why a computer played its card, for the line on the table.
+    enum class Why {
+        OnlyCard,          // the one legal card
+        LeadLow,           // a low lead rarely wins the trick
+        LeadToVoid,        // leads its shortest suit, to run out of it
+        LeadSpadeForQueen, // a low spade, to draw the queen out
+        Duck,              // stays under the winning card
+        TakeSafeTrick,     // last to play and no points: wins with its highest
+        CannotDuck,        // every card would win: spends its lowest
+        PlaysLowest,       // plays its lowest, without looking further
+        GetRidOfHigh,      // no points on the trick yet: spends a high card
+        QueenUnderSpade,   // the queen goes under a higher spade
+        ShedQueen,         // none of the suit led: gives away the queen
+        ShedHighSpade,     // none of the suit led: a spade above the queen
+        ShedHeart,         // none of the suit led: a heart
+        ShedHigh           // none of the suit led: its highest card
+    };
+    struct AiPlay {
+        Card card;
+        Why why = Why::OnlyCard;
+        Card winning; // the card winning the trick when it played, if any
+    };
+    AiPlay chooseAiPlay(int player) const;
     std::vector<Card> chooseAiPass(int player) const;
-    Card chooseAiCard(int player) const;
+    Card chooseAiCard(int player) const { return chooseAiPlay(player).card; }
+    // Every card already out of play this hand: what a player who watched
+    // the tricks knows. The pack less every hand and the trick on the table.
+    std::vector<Card> cardsGone() const;
 
     // Starts the next hand after HandOver.
     void nextHand();
@@ -144,4 +186,6 @@ private:
     int m_tricksPlayed = 0;
     bool m_heartsBroken = false;
     std::mt19937 m_rng { dealSeed() };
+    // Not saved: the level is a setting the view applies, not the position.
+    std::array<Level, kPlayers> m_levels { Level::Medium, Level::Medium, Level::Medium, Level::Medium };
 };

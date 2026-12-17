@@ -6,6 +6,7 @@
 
 #include <QRectF>
 
+#include <optional>
 #include <vector>
 
 class QTimer;
@@ -46,6 +47,10 @@ public:
     // It walks every card, dimmed ones included, so the hand can be read one
     // card at a time. Exposed for the tests, as KlondikeView::cursorSpot is.
     int cursorSpot() const { return m_cursor; }
+    // GHUB-0441: the line saying why the last computer played its card, and
+    // the level the computers play at.
+    const QString& whyLine() const { return m_why; }
+    HeartsEngine::Level level() const { return m_level; }
 
     // Whether a dealt card is still on its way to a seat, which no rendered
     // picture can answer -- see KlondikeView::flightsInTheAir.
@@ -139,6 +144,23 @@ private:
     QList<QAction*> m_actions;
     QAction* m_passAction = nullptr;
     QAction* m_nextHandAction = nullptr;
+
+    // GHUB-0441: the computers' level, Undo of your last card, and a line on
+    // the table saying why each computer played its card.
+    void setLevel(HeartsEngine::Level level);
+    void undoLastCard();
+    QString whySentence(int seat, const HeartsEngine::AiPlay& play, Suit led) const;
+    // The felt between the trick and your hand, where the line goes.
+    QRectF whyArea() const;
+    // How long the computers wait after a card of theirs: long enough to
+    // read why, while the line is on.
+    int pauseAfterComputer(bool trickDone) const;
+    QAction* m_undoAction = nullptr;
+    QAction* m_sayWhyAction = nullptr;
+    HeartsEngine::Level m_level = HeartsEngine::Level::Medium;
+    bool m_sayWhy = true;
+    std::optional<HeartsEngine> m_beforeMyCard;
+    QString m_why;
 
     HeartsEngine m_engine;
     std::vector<Card> m_selected; // cards chosen for passing

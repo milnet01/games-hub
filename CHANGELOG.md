@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Hearts: three computer levels, Undo, and a line saying why** (GHUB-0441)
+  Easy, Medium and Hard on the toolbar choose how the computers play, and
+  the choice is kept. Easy players are hasty and give points away the way
+  a beginner does; Medium play as before; Hard players count the cards,
+  hunt the queen of spades and run out of short suits. With Say Why on,
+  each computer card comes with a large line on the table, such as "West
+  played the 9 of clubs: it stays under the 10 of clubs", and the computer
+  waits while you read it. Undo, or Ctrl+Z, takes back your last card
+  until you play the next one.
 - **Solitaire, Spider, FreeCell and Pyramid: a win that celebrates, and statistics** (GHUB-0440)
   Winning sends the finished cards falling from their piles, one by one,
   bouncing across the table; any key or click skips it. Then a large panel

@@ -11774,6 +11774,196 @@ void boardsRefuseWhatTheGameCannotReach()
     }
 }
 
+// GHUB-0441. All-computer games, each seat at a level of its own: every card
+// chosen is legal, and the stronger level takes fewer points. Seats 0 and 2
+// play one level and 1 and 3 another, over seeded games, so a rung is the
+// same on every run.
+namespace {
+struct HeartsLadder {
+    int strong = 0; // points taken by seats 0 and 2
+    int weak = 0;   // by seats 1 and 3
+    bool legal = true;
+    int games = 0;
+};
+
+HeartsLadder heartsMatch(HeartsEngine::Level strong, HeartsEngine::Level weak, int games)
+{
+    HeartsLadder out;
+    for (int g = 0; g < games; ++g) {
+        const SeedPin pin(unsigned(7000 + g));
+        HeartsEngine e;
+        for (int seat = 0; seat < HeartsEngine::kPlayers; ++seat)
+            e.setSeatLevel(seat, seat % 2 == 0 ? strong : weak);
+        e.newGame();
+        int guard = 0;
+        while (e.phase() != HeartsEngine::Phase::GameOver && guard++ < 4000) {
+            if (e.phase() == HeartsEngine::Phase::Passing) {
+                for (int p = 0; p < HeartsEngine::kPlayers; ++p)
+                    e.setPass(p, e.chooseAiPass(p));
+                e.executePass();
+                continue;
+            }
+            if (e.phase() == HeartsEngine::Phase::HandOver) {
+                e.nextHand();
+                continue;
+            }
+            if (e.trickComplete()) {
+                e.collectTrick();
+                continue;
+            }
+            const int seat = e.currentPlayer();
+            if (!e.playCard(seat, e.chooseAiCard(seat))) {
+                out.legal = false;
+                break;
+            }
+        }
+        for (int seat = 0; seat < HeartsEngine::kPlayers; ++seat)
+            (seat % 2 == 0 ? out.strong : out.weak) += e.total(seat);
+        ++out.games;
+    }
+    return out;
+}
+} // namespace
+
+void heartsLevelsDiffer()
+{
+    using L = HeartsEngine::Level;
+    constexpr int kGames = 40;
+    const HeartsLadder mediumEasy = heartsMatch(L::Medium, L::Easy, kGames);
+    const HeartsLadder hardEasy = heartsMatch(L::Hard, L::Easy, kGames);
+    const HeartsLadder hardMedium = heartsMatch(L::Hard, L::Medium, kGames);
+    std::printf("      hearts levels over %d games, points taken: medium %d v easy %d, hard %d v easy %d, "
+                "hard %d v medium %d\n",
+                kGames, mediumEasy.strong, mediumEasy.weak, hardEasy.strong, hardEasy.weak, hardMedium.strong,
+                hardMedium.weak);
+    check(mediumEasy.legal && hardEasy.legal && hardMedium.legal, "hearts levels: every card each level plays is legal");
+    check(mediumEasy.strong < mediumEasy.weak, "hearts levels: Medium takes fewer points than Easy");
+    check(hardEasy.strong < hardEasy.weak, "hearts levels: Hard takes fewer points than Easy");
+    check(hardMedium.strong < hardMedium.weak, "hearts levels: Hard takes fewer points than Medium");
+}
+
+// GHUB-0441. Each level's choice, and the reason it gives, on a hand-built
+// position: a later trick, hearts unbroken unless said.
+namespace {
+HeartsEngine heartsAt(const std::array<std::vector<Card>, HeartsEngine::kPlayers>& hands,
+                      const std::vector<std::pair<int, Card>>& trick, int leader, bool broken, bool& ok)
+{
+    const int held = int(hands[std::size_t((leader + int(trick.size())) % 4)].size());
+    QByteArray blob;
+    {
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        for (const std::vector<Card>& h : hands)
+            cardcodec::writePile(out, h);
+        for (int i = 0; i < HeartsEngine::kPlayers; ++i)
+            cardcodec::writePile(out, {});
+        for (int i = 0; i < 2 * HeartsEngine::kPlayers; ++i)
+            out << qint32(0);
+        out << qint32(trick.size());
+        for (const std::pair<int, Card>& played : trick) {
+            out << qint8(played.first);
+            cardcodec::writeCard(out, played.second);
+        }
+        out << qint8(HeartsEngine::Phase::Playing) << qint32(0) << qint8((leader + int(trick.size())) % 4)
+            << qint8(leader) << qint8(leader) << qint8(HeartsEngine::kCardsPerHand - held) << qint8(broken ? 1 : 0);
+    }
+    QDataStream in(blob);
+    HeartsEngine e;
+    ok = e.load(in);
+    return e;
+}
+
+Card hc(Suit s, int rank)
+{
+    return Card { s, rank, true };
+}
+} // namespace
+
+void heartsLevelsGiveTheirReasons()
+{
+    using L = HeartsEngine::Level;
+    using W = HeartsEngine::Why;
+    const Suit C = Suit::Clubs;
+    const Suit D = Suit::Diamonds;
+    const Suit H = Suit::Hearts;
+    const Suit S = Suit::Spades;
+    bool ok = false;
+
+    // West led the 10 of clubs; North holds the 2, 9 and jack of clubs.
+    {
+        const std::array<std::vector<Card>, 4> hands { {
+            { hc(D, 2), hc(D, 3), hc(D, 4) },
+            { hc(D, 5), hc(D, 6) },
+            { hc(C, 2), hc(C, 9), hc(C, kJack) },
+            { hc(D, 7), hc(D, 8), hc(D, 9) },
+        } };
+        HeartsEngine e = heartsAt(hands, { { 1, hc(C, 10) } }, 1, false, ok);
+        check(ok, "hearts reasons: the ducking position loads");
+        e.setSeatLevel(2, L::Medium);
+        const HeartsEngine::AiPlay medium = e.chooseAiPlay(2);
+        check(medium.card == hc(C, 9) && medium.why == W::Duck && medium.winning == hc(C, 10),
+              "hearts reasons: Medium ducks with the 9 under the 10, and says so");
+        e.setSeatLevel(2, L::Easy);
+        const HeartsEngine::AiPlay easy = e.chooseAiPlay(2);
+        check(easy.card == hc(C, kJack) && easy.why == W::GetRidOfHigh,
+              "hearts reasons: Easy spends its jack while the trick has no points, a hasty player's mistake");
+    }
+    // West led the king of spades; North holds the queen and the 3.
+    {
+        const std::array<std::vector<Card>, 4> hands { {
+            { hc(D, 2), hc(D, 3), hc(D, 4) },
+            { hc(D, 5), hc(D, 6) },
+            { hc(S, kQueen), hc(S, 3), hc(C, 4) },
+            { hc(D, 7), hc(D, 8), hc(D, 9) },
+        } };
+        HeartsEngine e = heartsAt(hands, { { 1, hc(S, kKing) } }, 1, false, ok);
+        e.setSeatLevel(2, L::Hard);
+        const HeartsEngine::AiPlay hard = e.chooseAiPlay(2);
+        check(ok && hard.card == hc(S, kQueen) && hard.why == W::QueenUnderSpade,
+              "hearts reasons: Hard drops the queen under the king");
+        e.setSeatLevel(2, L::Medium);
+        check(e.chooseAiPlay(2).card == hc(S, kQueen) && e.chooseAiPlay(2).why == W::Duck,
+              "hearts reasons: Medium plays the queen as its highest card under the king");
+    }
+    // North to lead, holding low spades, with the queen still out.
+    {
+        const std::array<std::vector<Card>, 4> hands { {
+            { hc(S, kQueen), hc(D, 3), hc(D, 4) },
+            { hc(D, 5), hc(D, 6), hc(D, 10) },
+            { hc(S, 5), hc(S, 9), hc(D, 2) },
+            { hc(D, 7), hc(D, 8), hc(D, 9) },
+        } };
+        HeartsEngine e = heartsAt(hands, {}, 2, false, ok);
+        e.setSeatLevel(2, L::Hard);
+        const HeartsEngine::AiPlay hard = e.chooseAiPlay(2);
+        check(ok && hard.card == hc(S, 9) && hard.why == W::LeadSpadeForQueen,
+              "hearts reasons: Hard leads a spade below the queen to draw her out");
+        e.setSeatLevel(2, L::Medium);
+        const HeartsEngine::AiPlay medium = e.chooseAiPlay(2);
+        check(medium.card == hc(D, 2) && medium.why == W::LeadLow, "hearts reasons: Medium leads its lowest");
+    }
+    // East led a club; North has none, and holds the queen of spades and the ace of hearts.
+    {
+        const std::array<std::vector<Card>, 4> hands { {
+            { hc(D, 2), hc(D, 3), hc(D, 4) },
+            { hc(D, 5), hc(D, 6), hc(D, 10) },
+            { hc(S, kQueen), hc(H, kAce), hc(D, 9) },
+            { hc(D, 7), hc(D, 8) },
+        } };
+        HeartsEngine e = heartsAt(hands, { { 3, hc(C, 5) } }, 3, true, ok);
+        // East led, so seat 0 then seats 1 and 2 follow; play seats 0 and 1 first.
+        e.playCard(0, hc(D, 2));
+        e.playCard(1, hc(D, 5));
+        e.setSeatLevel(2, L::Medium);
+        const HeartsEngine::AiPlay medium = e.chooseAiPlay(2);
+        check(ok && medium.card == hc(S, kQueen) && medium.why == W::ShedQueen,
+              "hearts reasons: Medium, out of clubs, gives the queen away");
+        e.setSeatLevel(2, L::Easy);
+        const HeartsEngine::AiPlay easy = e.chooseAiPlay(2);
+        check(easy.card == hc(H, kAce) && easy.why == W::ShedHeart,
+              "hearts reasons: Easy sheds its highest card, the ace of hearts, and keeps the queen");
+    }
+}
+
 // GHUB-0283 (canasta-core-hearts-02, -05). A hand-written Hearts engine save,
 // so each case changes exactly one thing about a position the game reaches.
 namespace {
@@ -15026,6 +15216,8 @@ int main()
     sudokuLoadRefusesWhatTheGameCannotMake();
     boardsRefuseWhatTheGameCannotReach();
     heartsLoadChecksWhoseTurnItIs();
+    heartsLevelsDiffer();
+    heartsLevelsGiveTheirReasons();
     canastaLoadChecksTheCardsNotJustTheCount();
 
     section("Chess");

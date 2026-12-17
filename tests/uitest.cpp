@@ -5210,6 +5210,74 @@ HeartsEngine heartsEngineOf(const HeartsView& view)
 }
 } // namespace
 
+// GHUB-0441: Hearts' level is chosen on the toolbar and kept, the line
+// saying why a computer played comes with Say Why on, and Undo takes back
+// your last card.
+void heartsLevelsUndoAndWhy()
+{
+    QSettings().remove(QStringLiteral("hearts/level"));
+    QSettings().remove(QStringLiteral("hearts/say_why"));
+    HeartsView view;
+    view.resize(1390, 1130);
+    view.show();
+    view.activate();
+    drain();
+    QAction* hard = nullptr;
+    QAction* undo = nullptr;
+    QAction* sayWhy = nullptr;
+    for (QAction* a : view.gameActions()) {
+        if (a->objectName() == QLatin1String("hearts-level-hard"))
+            hard = a;
+        if (a->objectName() == QLatin1String("hearts-say-why"))
+            sayWhy = a;
+        if (a->text() == QLatin1String("Undo"))
+            undo = a;
+    }
+    check(view.level() == HeartsEngine::Level::Medium && hard != nullptr && undo != nullptr && sayWhy != nullptr
+              && sayWhy->isChecked(),
+          "hearts levels: Medium to begin with, Say Why on, and an Undo button");
+    if (hard == nullptr || undo == nullptr)
+        return;
+    hard->trigger();
+    check(view.level() == HeartsEngine::Level::Hard
+              && QSettings().value(QStringLiteral("hearts/level")).toString() == QLatin1String("hard"),
+          "hearts levels: choosing Hard is kept");
+    {
+        HeartsView again;
+        check(again.level() == HeartsEngine::Level::Hard, "hearts levels: the next game opens at Hard");
+    }
+
+    for (int i = 0; i < 3; ++i) {
+        pressKey(&view, Qt::Key_Space);
+        pressKey(&view, Qt::Key_Right);
+    }
+    pressKey(&view, Qt::Key_Return);
+    const auto myTurn = [&view] {
+        const HeartsEngine e = heartsEngineOf(view);
+        return e.phase() == HeartsEngine::Phase::Playing && e.currentPlayer() == 0 && !e.trickComplete();
+    };
+    for (int waited = 0; waited < 30'000 && !myTurn(); waited += 100)
+        pump(100);
+    const HeartsEngine atTurn = heartsEngineOf(view);
+    const bool computerPlayed = !atTurn.trick().empty() || atTurn.tricksPlayed() > 0;
+    std::printf("      hearts why: \"%s\"\n", qPrintable(view.whyLine()));
+    check(myTurn() && (!computerPlayed || view.whyLine().contains(QLatin1String(" played the "))),
+          "hearts why: a computer's card comes with a line saying why");
+    const std::size_t before = atTurn.hand(0).size();
+    for (int i = 0; i < 14 && heartsEngineOf(view).hand(0).size() == before; ++i) {
+        pressKey(&view, Qt::Key_Space);
+        pressKey(&view, Qt::Key_Right);
+    }
+    check(heartsEngineOf(view).hand(0).size() == before - 1 && undo->isEnabled(),
+          "hearts undo: after your card, Undo is offered");
+    undo->trigger();
+    const HeartsEngine back = heartsEngineOf(view);
+    check(back.hand(0).size() == before && back.currentPlayer() == 0 && !undo->isEnabled(),
+          "hearts undo: your card comes back, and it is your turn again");
+    view.deactivate();
+    QSettings().remove(QStringLiteral("hearts/level"));
+}
+
 void heartsHoldHandComputerLeadsAfterTheDeal()
 {
     // Three hands played right out, so the next one is the fourth: Hold.
@@ -14121,6 +14189,7 @@ int main(int argc, char* argv[])
     winCelebrationFallsAndSkips();
     klondikeShowsItsStatistics();
     klondikeWinCascades();
+    heartsLevelsUndoAndWhy();
     winnableDealsOnlyIsKept<KlondikeView>(QStringLiteral("klondike"));
     winnableDealsOnlyIsKept<FreeCellView>(QStringLiteral("freecell"));
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));

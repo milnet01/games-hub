@@ -198,18 +198,24 @@ void HintGlow::paintSentence(QPainter& p, const QRectF& area, const QFont& f) co
 {
     m_plate = {};
     m_platePixelSize = 0;
-    if (!showing())
-        return;
+    if (showing())
+        m_plate = paintFittedCaption(p, area, m_sentence, f, &m_platePixelSize);
+}
+
+QRectF HintGlow::paintFittedCaption(QPainter& p, const QRectF& area, const QString& text, const QFont& f,
+                                    int* usedPixelSize)
+{
     QFont fitted = f;
-    QRectF plate = Theme::captionRect(area, m_sentence, fitted);
+    QRectF plate = Theme::captionRect(area, text, fitted);
     if (fitted.pixelSize() > 0) {
         const int floor = int(f.pixelSize() * 0.75);
         while (!area.contains(plate) && fitted.pixelSize() - 2 >= floor) {
             fitted.setPixelSize(fitted.pixelSize() - 2);
-            plate = Theme::captionRect(area, m_sentence, fitted);
+            plate = Theme::captionRect(area, text, fitted);
         }
     }
-    m_plate = plate;
-    m_platePixelSize = fitted.pixelSize();
-    Theme::paintCaption(p, area, m_sentence, fitted, Qt::AlignBottom);
+    if (usedPixelSize != nullptr)
+        *usedPixelSize = fitted.pixelSize();
+    Theme::paintCaption(p, area, text, fitted, Qt::AlignBottom);
+    return plate;
 }

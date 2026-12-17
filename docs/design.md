@@ -1034,6 +1034,15 @@ rotation, the forced two-of-clubs lead, following suit, no points on the
 first trick, hearts breaking, and the moon shot (26 to everyone *else*).
 `HeartsView` is presentation and timers only.
 
+**The computers' level is per seat in the engine and not saved** (GHUB-0441):
+it is a setting the view applies after every load and undo, so a save
+format change was not needed. `chooseAiPlay` returns the card and a `Why`
+the view words; Medium is the play from before the levels, unchanged.
+`cardsGone()` is what Hard counts: the pack less every hand and the trick,
+which a player watching the table knows. Undo keeps one engine copy from
+before your last card and refuses once the hand is scored.
+`heartsLevelsDiffer` prints the ladder; a rung is the same on every run.
+
 **The Queen of Spades breaks hearts here as well as a heart does.** That is a
 variant rather than the strictest rule, and it is the one the widely-known
 Windows version plays, so it is kept — but it was in the code and in no

@@ -355,44 +355,152 @@ bool HeartsEngine::winnerIsShared() const
 // Computer play
 // ---------------------------------------------------------------------------
 
+void HeartsEngine::setLevel(Level level)
+{
+    for (int seat = 1; seat < kPlayers; ++seat)
+        m_levels[std::size_t(seat)] = level;
+}
+
+void HeartsEngine::setSeatLevel(int seat, Level level)
+{
+    if (seatExists(seat))
+        m_levels[std::size_t(seat)] = level;
+}
+
+std::vector<Card> HeartsEngine::cardsGone() const
+{
+    std::vector<Card> gone;
+    for (const Card& c : makeDeck(1, 4)) {
+        bool held = false;
+        for (const std::vector<Card>& h : m_hands)
+            held = held || std::find(h.begin(), h.end(), c) != h.end();
+        for (const auto& [seat, played] : m_trick)
+            held = held || played == c;
+        if (!held)
+            gone.push_back(c);
+    }
+    return gone;
+}
+
+namespace {
+
+int countSuit(const std::vector<Card>& hand, Suit s)
+{
+    return int(std::count_if(hand.begin(), hand.end(), [s](const Card& c) { return c.suit == s; }));
+}
+
+bool holds(const std::vector<Card>& cards, const Card& c)
+{
+    return std::find(cards.begin(), cards.end(), c) != cards.end();
+}
+
+const Card kKingOfSpades { Suit::Spades, kKing, true };
+const Card kAceOfSpades { Suit::Spades, kAce, true };
+
+} // namespace
+
 std::vector<Card> HeartsEngine::chooseAiPass(int player) const
 {
     std::vector<Card> hand = m_hands[std::size_t(player)];
-
-    // Rank each card by how much trouble it is worth shedding. High spades are
-    // the priority: the Queen alone is half the points in the hand.
-    std::sort(hand.begin(), hand.end(), [](const Card& a, const Card& b) {
-        return danger(a) > danger(b);
-    });
-
-    hand.resize(std::min<std::size_t>(3, hand.size()));
-    return hand;
+    std::vector<std::pair<int, Card>> ranked;
+    const Level lvl = level(player);
+    const int spades = countSuit(hand, Suit::Spades);
+    const bool hasQueen = holds(hand, kQueenOfSpades);
+    for (const Card& c : hand) {
+        int worth = danger(c);
+        if (lvl == Level::Easy) {
+            // Simply its highest cards, the queen no different from any other.
+            worth = trickValue(c);
+        } else if (lvl == Level::Hard) {
+            // The queen is safe among five or more spades: the others run out
+            // first. Without her, the ace and king of spades are where she lands.
+            if (c == kQueenOfSpades && spades >= 5)
+                worth = 50;
+            else if ((c == kAceOfSpades || c == kKingOfSpades) && !hasQueen)
+                worth = 950 + trickValue(c);
+            // A club or diamond suit of three or fewer, passed whole, leaves
+            // a void to shed onto.
+            else if ((c.suit == Suit::Clubs || c.suit == Suit::Diamonds) && countSuit(hand, c.suit) <= 3)
+                worth = 300 + trickValue(c);
+        }
+        ranked.emplace_back(worth, c);
+    }
+    std::stable_sort(ranked.begin(), ranked.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+    std::vector<Card> out;
+    for (std::size_t i = 0; i < ranked.size() && out.size() < 3; ++i)
+        out.push_back(ranked[i].second);
+    return out;
 }
 
-Card HeartsEngine::chooseAiCard(int player) const
+HeartsEngine::AiPlay HeartsEngine::chooseAiPlay(int player) const
 {
     const std::vector<Card> legal = legalPlays(player);
     if (legal.empty())
         return {};
+    const Level lvl = level(player);
+    const std::vector<Card>& hand = m_hands[std::size_t(player)];
+    const auto byRank = [](const Card& a, const Card& b) { return trickValue(a) < trickValue(b); };
+    const auto lowest = [&](const std::vector<Card>& cards) { return *std::min_element(cards.begin(), cards.end(), byRank); };
+    const auto highest = [&](const std::vector<Card>& cards) { return *std::max_element(cards.begin(), cards.end(), byRank); };
 
-    const bool leading = m_trick.empty();
+    // The card winning the trick so far.
+    Card winning;
+    int best = 0;
+    if (!m_trick.empty()) {
+        const Suit lead = m_trick.front().second.suit;
+        for (const auto& [p, c] : m_trick) {
+            if (c.suit == lead && trickValue(c) > best) {
+                best = trickValue(c);
+                winning = c;
+            }
+        }
+    }
+    if (legal.size() == 1)
+        return { legal.front(), Why::OnlyCard, winning };
 
-    if (leading) {
-        // Lead the lowest card available; low leads rarely win tricks, which
-        // is the whole aim.
-        return *std::min_element(legal.begin(), legal.end(), [](const Card& a, const Card& b) {
-            const int pa = pointsFor(a) * 20 + trickValue(a);
-            const int pb = pointsFor(b) * 20 + trickValue(b);
-            return pa < pb;
-        });
+    if (m_trick.empty()) {
+        if (lvl == Level::Easy)
+            return { lowest(legal), Why::LeadLow, {} };
+        if (lvl == Level::Hard) {
+            const std::vector<Card> gone = cardsGone();
+            const bool queenOut = !holds(gone, kQueenOfSpades) && !holds(hand, kQueenOfSpades);
+            // Draw the queen: a spade below her, with neither her guards nor
+            // her in hand, makes whoever holds her play under or onto it.
+            if (queenOut && !holds(hand, kAceOfSpades) && !holds(hand, kKingOfSpades)) {
+                std::vector<Card> lowSpades;
+                for (const Card& c : legal)
+                    if (c.suit == Suit::Spades && trickValue(c) < trickValue(kQueenOfSpades))
+                        lowSpades.push_back(c);
+                if (!lowSpades.empty())
+                    return { highest(lowSpades), Why::LeadSpadeForQueen, {} };
+            }
+            // Otherwise the shortest club or diamond suit, lowest first, to
+            // run out of it.
+            int shortest = 99;
+            std::vector<Card> fromShort;
+            for (const Suit s : { Suit::Clubs, Suit::Diamonds }) {
+                std::vector<Card> inSuit;
+                for (const Card& c : legal)
+                    if (c.suit == s)
+                        inSuit.push_back(c);
+                if (!inSuit.empty() && int(inSuit.size()) < shortest) {
+                    shortest = int(inSuit.size());
+                    fromShort = inSuit;
+                }
+            }
+            if (!fromShort.empty() && shortest <= 3)
+                return { lowest(fromShort), Why::LeadToVoid, {} };
+        }
+        // Lead the lowest card available, a point card last: low leads
+        // rarely win tricks, which is the whole aim.
+        return { *std::min_element(legal.begin(), legal.end(),
+                                   [](const Card& a, const Card& b) {
+                                       return pointsFor(a) * 20 + trickValue(a) < pointsFor(b) * 20 + trickValue(b);
+                                   }),
+                 Why::LeadLow, {} };
     }
 
     const Suit lead = m_trick.front().second.suit;
-    int highest = 0;
-    for (const auto& [p, c] : m_trick)
-        if (c.suit == lead)
-            highest = std::max(highest, trickValue(c));
-
     const bool mustFollow = legal.front().suit == lead && legal.back().suit == lead;
     const bool lastToPlay = m_trick.size() == kPlayers - 1;
     int trickPoints = 0;
@@ -400,34 +508,66 @@ Card HeartsEngine::chooseAiCard(int player) const
         trickPoints += pointsFor(c);
 
     if (mustFollow) {
-        // Duck under the current winner when we can.
+        if (lvl == Level::Easy) {
+            // A person in a hurry: with no points on the trick yet, a high
+            // card goes, though a player after may still put points on it;
+            // with points there, its lowest.
+            if (trickPoints == 0)
+                return { highest(legal), Why::GetRidOfHigh, winning };
+            const Card c = lowest(legal);
+            return { c, trickValue(c) < best ? Why::PlaysLowest : Why::CannotDuck, winning };
+        }
+        if (lvl == Level::Hard && lead == Suit::Spades && holds(legal, kQueenOfSpades)
+            && trickValue(winning) > trickValue(kQueenOfSpades))
+            return { kQueenOfSpades, Why::QueenUnderSpade, winning };
         std::vector<Card> under;
         for (const Card& c : legal)
-            if (trickValue(c) < highest)
+            if (trickValue(c) < best)
                 under.push_back(c);
-
         if (!under.empty()) {
             // Duck: the highest card that still stays under the winner, so the
             // trick is not taken and no low card is wasted.
-            return *std::max_element(under.begin(), under.end(), [](const Card& a, const Card& b) {
-                return trickValue(a) < trickValue(b);
-            });
+            return { highest(under), Why::Duck, winning };
         }
         if (lastToPlay && trickPoints == 0) {
-            // Nothing to lose: dump the highest card and keep the low ones.
-            return *std::max_element(legal.begin(), legal.end(), [](const Card& a, const Card& b) {
-                return trickValue(a) < trickValue(b);
-            });
+            // Nothing to lose: take it with the highest card and keep the low
+            // ones. Crafty keeps the queen's guards while she is out.
+            std::vector<Card> pool = legal;
+            if (lvl == Level::Hard && lead == Suit::Spades && pool.size() > 1)
+                std::erase_if(pool, [](const Card& c) { return c == kQueenOfSpades; });
+            return { highest(pool), Why::TakeSafeTrick, winning };
         }
-        return *std::min_element(legal.begin(), legal.end(), [](const Card& a, const Card& b) {
-            return trickValue(a) < trickValue(b);
-        });
+        return { lowest(legal), Why::CannotDuck, winning };
     }
 
-    // Void in the led suit — the moment to unload the dangerous cards.
-    return *std::max_element(legal.begin(), legal.end(), [](const Card& a, const Card& b) {
-        return danger(a) < danger(b);
-    });
+    // None of the suit led: the moment to shed.
+    const auto shed = [&](const Card& c) {
+        if (c == kQueenOfSpades)
+            return AiPlay { c, Why::ShedQueen, winning };
+        if (c.suit == Suit::Spades && trickValue(c) > trickValue(kQueenOfSpades))
+            return AiPlay { c, Why::ShedHighSpade, winning };
+        if (c.suit == Suit::Hearts)
+            return AiPlay { c, Why::ShedHeart, winning };
+        return AiPlay { c, Why::ShedHigh, winning };
+    };
+    if (lvl == Level::Easy)
+        return shed(highest(legal));
+    if (lvl == Level::Hard) {
+        // The queen and her guards first, then hearts; then the top of the
+        // shortest suit, to run out of it.
+        const Card worst = *std::max_element(legal.begin(), legal.end(),
+                                             [](const Card& a, const Card& b) { return danger(a) < danger(b); });
+        if (danger(worst) >= 400)
+            return shed(worst);
+        const Card top = *std::max_element(legal.begin(), legal.end(), [&](const Card& a, const Card& b) {
+            const int sa = countSuit(hand, a.suit);
+            const int sb = countSuit(hand, b.suit);
+            return sa != sb ? sa > sb : trickValue(a) < trickValue(b);
+        });
+        return shed(top);
+    }
+    return shed(*std::max_element(legal.begin(), legal.end(),
+                                  [](const Card& a, const Card& b) { return danger(a) < danger(b); }));
 }
 
 // ---------------------------------------------------------------------------

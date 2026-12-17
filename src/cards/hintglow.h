@@ -55,6 +55,11 @@ public:
     // free of piles. When the plate at `f`'s size would not fit inside the
     // area, the font steps down, never below three quarters of it.
     void paintSentence(QPainter& p, const QRectF& area, const QFont& f) const;
+    // A caption plate at the foot of `area`, its pixel-sized font `f` stepped
+    // down as paintSentence() does until it fits. Returns the plate; the
+    // size used goes to `usedPixelSize` when given.
+    static QRectF paintFittedCaption(QPainter& p, const QRectF& area, const QString& text, const QFont& f,
+                                     int* usedPixelSize = nullptr);
     // Where the last paintSentence() put its plate, and the pixel size it
     // set the words at, for a test.
     QRectF plate() const { return m_plate; }
