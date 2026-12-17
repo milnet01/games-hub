@@ -1275,6 +1275,15 @@ draws it in the saucer. The saucer holds only a ball slower than
 `kSaucerMaxSpeed`, and `pinballLockReachable()` measures how many shots from
 the flippers' reach drop in, so moving it shows up as a number.
 
+**The nudge and the tilt are rules, in the core** (GHUB-0430). `nudge()`
+pushes every ball in play and shakes the table by one; the shake settles over
+time, and its level alone decides the warning and the tilt, so how often is
+safe is a pair of numbers, `kTiltWarnAt` and `kTiltAt`, and not a count kept
+anywhere. A tilt kills the flippers and the bonus, and the saver and the
+kickback with them, so a tilted ball cannot be rescued; it lasts until the
+ball is lost, and `newBall()` clears it. The view only shakes the cabinet,
+through `effects::shake()`.
+
 **The view's effects pass through `effects.*`** (GHUB-0431): sparks through
 `particles()`, the trail, the spin glint and the points' rise through
 `motion()`, the light show's swing through `flash()`. The points themselves

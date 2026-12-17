@@ -5713,6 +5713,43 @@ void pinballMultiballOnTheTable()
           "pinball: in multiball three balls roll, each with its trail");
 }
 
+// GHUB-0430: the Up arrow nudges. The table shakes as far as the Effects
+// setting allows, and nudging too often warns, then tilts -- on the table.
+void pinballNudgeOnTheTable()
+{
+    const effects::Level was = effects::level();
+    for (const effects::Level level : { effects::Level::Full, effects::Level::Off }) {
+        effects::setLevel(level);
+        PinballView view;
+        view.resize(640, 900);
+        PinballTable& t = view.tableForTest();
+        t.launch();
+        while (!t.ballInPlayfield())
+            view.tickForTest();
+        t.placeBall({ 200, 300 }, { 0, 0 });
+        const QPointF before = t.velocity();
+        QKeyEvent up(QEvent::KeyPress, Qt::Key_Up, Qt::NoModifier);
+        QCoreApplication::sendEvent(&view, &up);
+        const bool lifted = t.velocity().y() < before.y() - 100.0;
+        view.tickForTest();
+        const double shake = view.shakeShown();
+        std::printf("      pinball nudge, effects %s: shake %.2f px\n", level == effects::Level::Full ? "Full" : "Off",
+                    shake);
+        if (level == effects::Level::Full) {
+            check(lifted && shake > 0.0, "pinball: the Up arrow nudges the ball, and the table shakes");
+            QCoreApplication::sendEvent(&view, &up);
+            view.tickForTest();
+            const bool warned = view.calloutsShown().contains(QStringLiteral("WARNING"));
+            QCoreApplication::sendEvent(&view, &up);
+            view.tickForTest();
+            check(warned && t.tilted(), "pinball: nudging too often warns on the table, then tilts");
+        } else {
+            check(lifted && shake == 0.0, "pinball: with effects Off the nudge still works, but nothing shakes");
+        }
+    }
+    effects::setLevel(was);
+}
+
 // GHUB-0409 (puzzles-arcade-41): the one clock the timed puzzles share, on a
 // time source the test moves itself, so nothing here waits on a real second.
 void gameClockCounts()
@@ -13565,6 +13602,7 @@ int main(int argc, char* argv[])
     pinballEffectsOnTheTable();
     pinballCalloutsOnTheTable();
     pinballMultiballOnTheTable();
+    pinballNudgeOnTheTable();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();
     chessRestoresALongGame();

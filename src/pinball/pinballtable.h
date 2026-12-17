@@ -109,6 +109,9 @@ public:
             MultiballStart,  // the last lock: every ball comes out to play
             MultiballEnd,    // down to one ball again
             Jackpot,         // the saucer hit while multiball runs
+            Nudge,           // the table shoved; the balls in play pushed
+            TiltWarning,     // nudged too often: one more and it tilts
+            Tilt,            // flippers dead and bonus gone, for this ball
         };
         Kind kind = Kind::Bumper;
         QPointF at;
@@ -166,6 +169,18 @@ public:
     static constexpr int kLockPoints = 2500;
     static constexpr int kJackpotPoints = 10000;
 
+    // The nudge: a shove that lifts every ball in play and pushes it towards
+    // the middle. A second inside the cooldown pushes nothing. Every nudge
+    // shakes the table by 1, which settles at kTiltSettle a second; shaken
+    // to kTiltWarnAt it warns, to kTiltAt it tilts. So one nudge every three
+    // seconds is safe, and three inside a second and a half tilt.
+    static constexpr double kNudgeLift = 260.0;
+    static constexpr double kNudgeSide = 120.0;
+    static constexpr double kNudgeCooldown = 0.5;
+    static constexpr double kTiltSettle = 1.0 / 3.0;
+    static constexpr double kTiltWarnAt = 1.5;
+    static constexpr double kTiltAt = 2.5;
+
     struct Flipper {
         QPointF pivot;
         double length = 74.0;
@@ -201,6 +216,9 @@ public:
     static double skillCharge(int lane);
     // Fires the plunger. Does nothing unless the ball is waiting in the lane.
     void launch();
+    // Shoves the table (GHUB-0430). Nothing while no ball is in play or the
+    // table has tilted.
+    void nudge();
 
     // Every ball on the table. One, except in multiball and the moment a
     // lock serves a new ball; never empty while the game runs.
@@ -218,6 +236,10 @@ public:
     // Balls held in the lock, waiting for multiball.
     int locked() const { return m_locked; }
     bool multiball() const { return m_multiball; }
+    // Tilted: the flippers are dead and the bonus lost until the next ball.
+    bool tilted() const { return m_tilted; }
+    // How shaken the table is, 0 up to kTiltAt.
+    double tiltLevel() const { return m_tiltLevel; }
     // Balls about to be kicked out of the saucer.
     int inSaucer() const { return m_saucerQueue; }
     double plunger() const { return m_plunger; }
@@ -344,6 +366,10 @@ private:
     // Balls waiting in the saucer to be kicked out, and the time to the next.
     int m_saucerQueue = 0;
     double m_saucerClock = 0.0;
+    bool m_tilted = false;
+    double m_tiltLevel = 0.0;
+    // Seconds until a nudge pushes again.
+    double m_nudgeClock = 0.0;
 
     double m_plunger = 0.0;
     int m_ballsLeft = 3;

@@ -318,8 +318,9 @@ numbers that shaped the deal — pack size, jokers and cards dealt — wait for 
 next hand, since they cannot change under cards already dealt.
 
 **Pinball.** Hold `Space` to charge the plunger, release to launch. `Z` and `M`
-(or the arrow keys) work the flippers; clicking the left or right half of the
-table does the same. Three balls. A launch that falls short rolls back to the
+(or the left and right arrow keys) work the flippers; clicking the left or
+right half of the table does the same. The up arrow nudges the table; nudge
+too often and it tilts, and the flippers stop until the next ball. Three balls. A launch that falls short rolls back to the
 plunger rather than costing you a ball.
 
 **Hold the Line.** The left and right arrows (or `A` and `D`) move the cannon;

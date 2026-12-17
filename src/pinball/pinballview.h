@@ -45,6 +45,9 @@ public:
     int trailLength() const;
     // The words being called out on the table now, oldest first (GHUB-0428).
     QStringList calloutsShown() const;
+    // How far the table is shaking now, in pixels, after the Effects setting
+    // (GHUB-0430).
+    double shakeShown() const;
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -185,6 +188,8 @@ private:
     // Rises to 1 whenever the score moves and decays away, driving the
     // everything-flashes moment after a hit.
     double m_celebrate = 0.0;
+    // Rises to 1 on a nudge and settles fast: the table's shake.
+    double m_shake = 0.0;
     int m_lastScore = 0;
     bool m_plungerHeld = false;
     unsigned m_leftHolds = 0;

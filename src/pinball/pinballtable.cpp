@@ -289,6 +289,9 @@ void PinballTable::newBall()
     m_saveCounting = false;
     m_multiplier = 1;
     m_bonus = 0;
+    m_tilted = false;
+    m_tiltLevel = 0.0;
+    m_nudgeClock = 0.0;
 }
 
 // One ball, parked on the plunger. A saved ball comes back through here
@@ -344,6 +347,9 @@ void PinballTable::award(Event::Kind kind, QPointF at, int points, int bumper)
     default:
         break;
     }
+    // A tilted ball's bonus is lost, and gathers nothing more.
+    if (m_tilted)
+        m_bonus = 0;
     m_score += points;
     report({ kind, at, points });
     progressMission(kind, at, bumper);
@@ -446,9 +452,38 @@ void PinballTable::endFinale()
 void PinballTable::setFlipper(bool left, bool pressed)
 {
     Flipper& f = left ? m_left : m_right;
+    // A tilted table's flippers are dead.
+    pressed = pressed && !m_tilted;
     if (pressed && !f.pressed && ballRolling() && !m_gameOver)
         shiftLanes(left);
     f.pressed = pressed;
+}
+
+void PinballTable::nudge()
+{
+    if (m_gameOver || m_tilted || !ballRolling())
+        return;
+    m_tiltLevel += 1.0;
+    if (m_nudgeClock <= 0.0) {
+        for (Ball& b : m_balls) {
+            if (b.inLane)
+                continue;
+            const double side = b.at.x() < kDomeCentreX ? kNudgeSide : -kNudgeSide;
+            b.velocity += QPointF(side, -kNudgeLift);
+        }
+        m_nudgeClock = kNudgeCooldown;
+        report({ Event::Kind::Nudge, QPointF(kDomeCentreX, 400), 0 });
+    }
+    if (m_tiltLevel >= kTiltAt) {
+        // The tilt: the flippers drop and stay down, and the bonus is gone.
+        m_tilted = true;
+        m_bonus = 0;
+        m_left.pressed = false;
+        m_right.pressed = false;
+        report({ Event::Kind::Tilt, QPointF(kDomeCentreX, 400), 0 });
+    } else if (m_tiltLevel >= kTiltWarnAt) {
+        report({ Event::Kind::TiltWarning, QPointF(kDomeCentreX, 400), 0 });
+    }
 }
 
 void PinballTable::shiftLanes(bool left)
@@ -503,6 +538,8 @@ void PinballTable::advance(double seconds)
     }
     if (m_saveCounting)
         m_saveLeft = std::max(0.0, m_saveLeft - seconds);
+    m_nudgeClock = std::max(0.0, m_nudgeClock - seconds);
+    m_tiltLevel = std::max(0.0, m_tiltLevel - seconds * kTiltSettle);
     if (finaleRunning() && ballRolling()) {
         m_finaleLeft = std::max(0.0, m_finaleLeft - seconds);
         if (m_finaleLeft <= 0.0)
@@ -806,7 +843,7 @@ void PinballTable::advanceDropBank(double seconds)
 // up the outlane and into play; the kickback then waits for the drop bank.
 void PinballTable::checkKickback(Ball& b)
 {
-    if (!m_kickbackLit || b.at.x() > kOutlaneX - 4.0 || b.at.y() < kKickbackY || b.velocity.y() < 0.0)
+    if (!m_kickbackLit || m_tilted || b.at.x() > kOutlaneX - 4.0 || b.at.y() < kKickbackY || b.velocity.y() < 0.0)
         return;
     b.velocity = kKickbackVelocity;
     m_kickbackLit = false;
@@ -816,8 +853,8 @@ void PinballTable::checkKickback(Ball& b)
 void PinballTable::loseBall()
 {
     // The saver gives the ball back once: to the plunger, with the skill shot
-    // on offer again but no second save.
-    if (m_saveLeft > 0.0) {
+    // on offer again but no second save. Never a tilted ball.
+    if (m_saveLeft > 0.0 && !m_tilted) {
         award(Event::Kind::BallSaved, QPointF(kDomeCentreX, kDrainY), 0);
         m_saveLeft = 0.0;
         m_saveCounting = false;

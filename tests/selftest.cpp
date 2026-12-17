@@ -2384,6 +2384,72 @@ void pinballLockReachable()
     check(locks > 0, "pinball: shots from the flippers reach the lock");
 }
 
+// GHUB-0430: the nudge and the tilt. A nudge lifts the ball and pushes it
+// towards the middle; a second inside the cooldown pushes nothing; nudging
+// too often warns, then tilts: the flippers go dead and the bonus is lost
+// for that ball, and only that ball.
+void pinballNudgeAndTilt()
+{
+    using Kind = PinEvent::Kind;
+    PinballTable t;
+    t.launch();
+    while (!t.ballInPlayfield())
+        t.advance(1.0 / 60.0);
+    t.takeEvents();
+    t.placeBall({ 60, 400 }, { 0, 0 });
+    t.nudge();
+    std::vector<PinEvent> events = t.takeEvents();
+    check(pinballCount(events, Kind::Nudge) == 1 && t.velocity().y() <= -PinballTable::kNudgeLift + 1.0
+              && t.velocity().x() > 0.0,
+          "pinball: a nudge lifts the ball and pushes it towards the middle");
+
+    const QPointF pushed = t.velocity();
+    t.nudge();
+    events = t.takeEvents();
+    check(pinballCount(events, Kind::Nudge) == 0 && t.velocity() == pushed
+              && pinballCount(events, Kind::TiltWarning) == 1,
+          "pinball: a second nudge inside the cooldown pushes nothing, and warns of a tilt");
+
+    rollThrough(t, 0);
+    check(t.bonus() > 0, "pinball: (the ball has a bonus to lose)");
+    t.nudge();
+    events = t.takeEvents();
+    t.setFlipper(true, true);
+    check(pinballCount(events, Kind::Tilt) == 1 && t.tilted() && t.bonus() == 0 && !t.leftFlipper().pressed,
+          "pinball: a third quick nudge tilts: the flippers go dead and the bonus is lost");
+    rollThrough(t, 1);
+    check(t.bonus() == 0, "pinball: a tilted ball gathers no bonus");
+
+    // The saver is still running: a tilted ball is lost all the same.
+    check(t.ballSaveLeft() > 0.0, "pinball: (the ball saver is still running)");
+    t.placeBall({ 200, 700 }, { 0, 400 });
+    t.advance(0.2);
+    events = t.takeEvents();
+    check(t.ballsLeft() == 2 && !t.gameOver() && pinballCount(events, Kind::BallSaved) == 0
+              && pinballCount(events, Kind::Bonus) == 0,
+          "pinball: the tilted ball is lost, saver or not, and counts no bonus");
+    t.launch();
+    while (!t.ballInPlayfield())
+        t.advance(1.0 / 60.0);
+    t.setFlipper(true, true);
+    check(!t.tilted() && t.leftFlipper().pressed, "pinball: the next ball plays with its flippers, never the game lost");
+    t.setFlipper(true, false);
+
+    // A nudge every three seconds or so never warns.
+    PinballTable calm = pinballInPlay();
+    int warnings = 0;
+    for (int i = 0; i < 12; ++i) {
+        calm.placeBall({ 200, 200 }, { 0, 0 });
+        calm.nudge();
+        warnings += pinballCount(calm.takeEvents(), Kind::TiltWarning);
+        for (int frame = 0; frame < 186; ++frame) {
+            calm.placeBall({ 200, 200 }, { 0, 0 });
+            calm.advance(1.0 / 60.0);
+        }
+    }
+    check(warnings == 0 && !calm.tilted(), "pinball: a nudge every three seconds never warns or tilts");
+}
+
 // GHUB-0427: no new toy feeds the drain. Shots from the left flipper's reach
 // at the drop bank, and at the bumpers for comparison: how many come back down
 // and drain within a second and a fifth of the hit, with nobody flipping.
@@ -14040,6 +14106,7 @@ int main()
     pinballEndOfBallBonus();
     pinballLockAndMultiball();
     pinballLockReachable();
+    pinballNudgeAndTilt();
     pinballToysKeepTheBallUp();
 
     section("Cards");

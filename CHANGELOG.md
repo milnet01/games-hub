@@ -12,6 +12,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Pinball: nudge the table, with a tilt warning** (GHUB-0430)
+  The Up arrow shoves the table: the ball lifts and moves towards the
+  middle, and the cabinet shakes (as far as the Effects setting allows). A
+  second shove within half a second pushes nothing. Shove too often and
+  WARNING shows on the table; once more and it tilts: the flippers stop and
+  that ball's bonus is lost, until the ball is gone. The game always goes on
+  with the next ball. One nudge every three seconds or so is always safe.
+
 - **Pinball: a lock and multiball** (GHUB-0429)
   A round hole on the upper right, marked LOCK, holds a slow ball: that
   ball is locked and a new one waits in the launch lane. Lock a second and

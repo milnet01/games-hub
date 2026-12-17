@@ -44,6 +44,11 @@ constexpr QColor kSaverGlow { 0x4d, 0xe0, 0xc0 };
 constexpr QColor kKickbackGlow { 0xff, 0x7a, 0x59 };
 constexpr QColor kLaneLit { 0x4f, 0xc3, 0xf7 };
 constexpr QColor kTargetFace { 0xff, 0x9f, 0x43 };
+constexpr QColor kTiltRed { 0xff, 0x55, 0x4f };
+// The table's shake on a nudge, in table units at full strength, and how
+// fast it settles.
+constexpr double kNudgeShake = 7.0;
+constexpr double kShakeSettle = 5.0;
 // How long a callout stays on the table, fading over the last part; the
 // bonus stays longer, being sums to read.
 constexpr double kCalloutSeconds = 2.8;
@@ -202,6 +207,7 @@ void PinballView::tick()
         m_celebrate = 1.0;
     }
     m_celebrate = std::max(0.0, m_celebrate - frame * 2.2);
+    m_shake = std::max(0.0, m_shake - frame * kShakeSettle);
 
     if (m_table.takeBallLost()) {
         Sound::instance().play(Sound::kDrain);
@@ -267,6 +273,9 @@ void PinballView::handleEvents()
         case Kind::FinaleEnd:
         case Kind::Bonus:
         case Kind::MultiballEnd:
+        case Kind::Nudge:
+        case Kind::TiltWarning:
+        case Kind::Tilt:
             break;
         }
         if (sparks > 0)
@@ -341,6 +350,18 @@ void PinballView::handleEvents()
             callout(tr("JACKPOT %1").arg(QLocale().toString(e.points)), 260, Theme::kGold, kCalloutSeconds);
             break;
         case Kind::MultiballEnd:
+            break;
+        case Kind::Nudge:
+            Sound::instance().play(Sound::kThud);
+            m_shake = 1.0;
+            break;
+        case Kind::TiltWarning:
+            Sound::instance().play(Sound::kZap);
+            callout(tr("WARNING"), 400, kTiltRed, kCalloutSeconds);
+            break;
+        case Kind::Tilt:
+            Sound::instance().play(Sound::kLose);
+            m_shake = 1.0;
             break;
         case Kind::Bonus:
             Sound::instance().play(Sound::kCoin);
@@ -995,6 +1016,11 @@ void PinballView::callout(const QString& text, double y, const QColor& colour, d
     m_callouts.push_back({ text, { PinballTable::kDomeCentreX, at }, colour, 0.0, life });
 }
 
+double PinballView::shakeShown() const
+{
+    return effects::shake(kNudgeShake * m_shake * m_shake * scale());
+}
+
 QStringList PinballView::calloutsShown() const
 {
     QStringList shown;
@@ -1147,6 +1173,12 @@ void PinballView::paintGuide(QPainter& p) const
         paintTableText(p, tr("NEW GAME TO PLAY AGAIN"), { PinballTable::kDomeCentreX, 552 }, 13, kLaneLit, 0.9);
         return;
     }
+    // A tilt stays on the table until the ball is gone.
+    if (m_table.tilted()) {
+        paintTableText(p, tr("TILT"), { PinballTable::kDomeCentreX, 420 }, 44, kTiltRed, 1.0);
+        paintTableText(p, tr("NO FLIPPERS UNTIL THE NEXT BALL"), { PinballTable::kDomeCentreX, 456 }, 13, kTiltRed,
+                       1.0);
+    }
     if (m_table.ballInLane()) {
         paintTableText(p, tr("HOLD SPACE, LET GO TO LAUNCH"), { PinballTable::kDomeCentreX, 592 }, 12, kLaneLit,
                        0.9);
@@ -1220,6 +1252,10 @@ void PinballView::paintEvent(QPaintEvent*)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.fillRect(rect(), QColor(0x0a, 0x0c, 0x14));
+
+    // A nudge shakes the whole cabinet, as far as the Effects setting allows.
+    if (const double shake = shakeShown(); shake > 0.0)
+        p.translate(std::sin(m_animSeconds * 71.0) * shake, std::cos(m_animSeconds * 53.0) * shake);
 
     const double s = scale();
     const QRectF table(toScreen({ 0, 0 }),
@@ -1374,6 +1410,9 @@ void PinballView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Space:
         m_plungerHeld = true;
         break;
+    case Qt::Key_Up:
+        m_table.nudge();
+        break;
     default:
         GameView::keyPressEvent(event);
     }
@@ -1491,6 +1530,12 @@ QString PinballView::rulesText() const
         "launched, so three balls are in play. While it lasts, the hole scores a 10,000 "
         "jackpot and throws the ball back out. The ball is over only when the last ball on "
         "the table is lost.</li>"
+        "<li>Nudge: the Up arrow shoves the table, lifting the ball and pushing it towards "
+        "the middle, which can save a ball heading for the drain. A second nudge within half "
+        "a second pushes nothing. Nudge too often and WARNING shows on the table; once more "
+        "and the table tilts: the flippers stop working and the bonus is lost until that ball "
+        "is gone. The game carries on with the next ball. One nudge every three seconds or so "
+        "is always safe.</li>"
         "<li>The three round bumpers in the middle score 100 points each time "
         "the ball hits them, and throw it away again.</li>"
         "<li>The two slanted kickers just above the flippers, called slingshots, "
@@ -1515,6 +1560,7 @@ QString PinballView::rulesText() const
         "for the left flipper, or on the right half for the right flipper.</li>"
         "<li>Launch button: launches the waiting ball gently.</li>"
         "<li>New Game button, or Ctrl+N: start again with three balls.</li>"
+        "<li>Up arrow: nudge the table, to shove the ball up and towards the middle.</li>"
         "<li>There is no pause in this game.</li>"
         "</ul>");
 }
