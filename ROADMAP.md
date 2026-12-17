@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=417 -->
+<!-- ants-roadmap-id-high-water: GHUB=449 -->
 
 # Games Hub — Roadmap
 
@@ -12210,6 +12210,288 @@ type. The review reports stay on the reviewing machine.
   **Layman:** Before each release, an automatic check finds documents that went out of date because the code they describe moved.
   Kind: chore.
   Source: owner-decision-2026-12-10.
+
+## Livelier games — from research, 2026-12-17
+
+The owner asked on 2026-12-17 for better graphics in every game, and for
+
+each game to adopt what published research and the best games of its kind
+
+do that we do not. The research and its sources are
+docs/research/game-improvements-2026-12-17.md.
+
+Genre mechanics only: no name, art, sound or layout from any one game.
+
+Build order: the Effects setting first, since every later item adds
+
+effects it must obey; then the runners and Pinball, which the owner named;
+
+then arcade, cards, puzzles and board games. Every new effect is checked
+
+against "can this be read slowly?" before "does it look neat?".
+
+- 📋 [GHUB-0418] **One Effects setting calms or strengthens shake, flashes and bursts in every game.**
+  Kao 2020 found no feedback and a flood of it both worse than a
+  moderate amount. One persisted setting scales screen shake,
+  hit-stop, particle counts and flashes in every game that has them,
+  and Off keeps a calm cue (a short colour pulse) so nothing is lost.
+  Later items read it rather than adding their own.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** A single choice, Off, Gentle or Full, for how lively the effects are, remembered between sessions.
+  Kind: accessibility.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0419] **Runners: shield, magnet and double-score pick-ups.**
+  Both runners. Placed by the course generator where taking one never
+  forces a risk the fair-course rules forbid; pilot() still runs clean.
+  A timer ring on the play surface, not the status bar, and a warning
+  flash before one ends. The shield breaks with a burst on a hit.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Grab a glowing pick-up to survive one hit, pull coins to you, or score double for a while.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0420] **Runners: a near-miss bonus and a combo multiplier.**
+  Both runners. A thin zone around each obstacle pays a near-miss
+  bonus with a spark; never a fake one. The multiplier rises with
+  unbroken coin runs and near misses and drops to one on a hit. Coin
+  chime rises with the chain.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Coins in a row and close shaves build a score multiplier, shown big beside the score, which a hit resets.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0421] **Runners: three goals a run, and a summary at the end.**
+  Both runners. Goals are picked fresh each run and progress is kept
+  between runs (settings persist). The end panel lists goals met and
+  the distance short of the best score.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Each run gives three small goals, like collect 50 coins; the end of the run shows which you met and how close you came to your best.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0422] **Runners: landing squash, a brief freeze on a hit, speed streaks, a lean on lane change.**
+  Both runners. Each scaled by the Effects setting. Hit-stop is a few
+  frames and never moves the course clock unfairly.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** The runner squashes as it lands, the picture pauses a moment on a hit, streaks show top speed, and the Lanes runner leans as it changes lane.
+  Kind: enhancement.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0423] **Runners: obstacle patterns in learnable rhythms, with a rest after each hard one.**
+  Both runners. Hand-built chunks, each with easy-to-hard versions,
+  chosen by rhythm first and obstacles second (Smith et al., FDG 2009).
+  pilot() remains the proof of fairness.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Obstacles come in patterns you can learn, with a breather after each hard stretch.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0424] **Runners: a Relaxed pace.**
+  Both runners. A persisted option capping the top pace; its scores go
+  in their own list so they never compete with full-pace runs.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** A slower top speed for anyone who wants more time to read the path.
+  Kind: accessibility.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0425] **Runners: rare gems on a risky line, collected as a set per season.**
+  Both runners. Gems keep a colour no scenery or coin uses.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** A few gems sit on harder paths; find one of each in every season.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0426] **Pinball: a ball saver and a skill shot at launch.**
+  A countdown glow on the drain shows the saver is on. The skill
+  lane lights in turn; the calibrated plunger finally has a target.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** A lost ball in the first seconds comes back, and a well-judged launch into the lit lane scores a bonus.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0427] **Pinball: rollover lanes, a drop-target bank, a spinner and a kickback.**
+  Lighting all top lanes raises the bonus multiplier; the flippers
+  move the lit lane. The drop bank resets with a visible sweep. The
+  kickback lights again from the targets. pinballLaunch() and the
+  physics checks are rerun on the new layout.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** New things to aim at: lanes to light, targets that drop, a spinner, and a kicker that saves one ball from the left outlane.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0428] **Pinball: missions, an end-of-ball bonus, and callouts on the table.**
+  Missions are easy to understand though not easy to finish (Lockhart
+  2014); finishing them all opens a final mode that loops back rather
+  than ending the game. Callouts are painted on the table, large and
+  slow.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Clear goals such as light the three lanes, with big words on the table saying what to do next, and a bonus counted after each ball.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0429] **Pinball: multiball.**
+  The ball ends only when the last ball drains. Needs a list of balls
+  in the table core.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Lock two balls, then play three at once.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0430] **Pinball: nudge, with a tilt warning.**
+  A cooldown between nudges; a tilt costs the ball's bonus and
+  flippers, never the game.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** A key gives the table a small shove to rescue a ball; too many in a row gives a warning, then a tilt.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0431] **Pinball: ball trail and spin, sparks and points where the ball hits, glowing lamps, a light show while waiting.**
+  Lamps brighter in the centre (Adams 2005). Points appear at the hit,
+  large and slow-fading. All scaled by the Effects setting.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** The table comes alive: the ball leaves a short trail, hits spark and show their points on the spot, and lamps glow and chase between games.
+  Kind: enhancement.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0432] **Pinball: check the flipper feel against published physics.**
+  Measure first: sub-steps per frame (no ball through a flipper),
+  strength by hit point along the flipper, and whether a held flipper
+  can cradle the ball (Gustafsson 2016). Fix only what measures short.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Make sure the flippers hit harder at the tip and can catch and hold the ball.
+  Kind: investigate.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0433] **Hold the Line: a hit you can feel, a bonus ship, and a chain bonus.**
+  Hit-stop and sound matched to the hit (Lin et al. 2022). Every bomb
+  pattern still leaves a way to survive.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Hits land with a short pause and a matching sound, a bonus ship crosses the top now and then, and quick kills in a row score more.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0434] **Hold the Line: a big wave every fifth wave, and pick-ups.**
+  Each wave has its own formation and a hint of its weak side. Long,
+  visible pick-up timers. Original designs only.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Every fifth wave brings a large attacker of its own; some attackers drop a shield, a wider shot or slower bombs.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0435] **Snake: smooth gliding movement, a burst on each meal, and a speed choice.**
+  Movement style mattered most to players in one small study.
+  Speed is a persisted option.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** The snake glides instead of jumping square to square, each meal pops, and you choose how fast it starts.
+  Kind: enhancement.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0436] **Snake: wrap-around, obstacle and bonus-food modes.**
+  Each mode keeps its own best score.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** New ways to play: go through one wall and come out of the other, dodge blocks, or chase food that soon disappears.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0437] **2048: sliding tiles, a pop on each merge, a burst at milestones, and more grid sizes.**
+  Measure first which animations exist. Each tile value carries a
+  mark as well as a colour. Sizes keep their own best scores.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Tiles slide and pop as they join, big tiles celebrate, and you can play on smaller or larger grids or keep going past 2048.
+  Kind: enhancement.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0438] **Solitaires: a hint that says why.**
+  Each step of a hint highlights the card, then the target. Hints are
+  counted, not penalised.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Klondike, Spider, FreeCell and Pyramid get a Hint button that shows a good move and says in plain words why, like frees the buried 7.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0439] **Klondike and FreeCell: a winnable-deals-only option.**
+  About 18% of Klondike deals cannot be won (Blake and Gent). A solver
+  checks the deal before it is shown; FreeCell almost always can be.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Choose to be dealt only games that can be won.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0440] **Solitaires: a win celebration and a statistics panel.**
+  Celebration skippable and scaled by the Effects setting.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Winning sends the cards cascading, and a panel shows games won, your win rate, best streak and best time.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0441] **Hearts: three opponent levels with their own styles, and undo.**
+  Opponents weakened and varied on purpose were more fun (Carleton
+  "Breaking Hearts"). A short line says why the computer played its card.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Choose how strong the computer players are, each with a style of its own, and take back a card.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0442] **Mahjong Solitaire: more layouts.**
+  Built backwards from a solution, as today's layout is.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Several tile arrangements to choose from, each still always clearable.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0443] **Chess, Draughts and Reversi: a hint in three steps.**
+  Reversi has a hint today; it gains the steps and the reason.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Ask for help and the game first shows which piece, then where, then a one-line reason.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0444] **Chess and Draughts: move dots, captured pieces and a move list.**
+  Each a toggle, sized for 4K. Captured pieces drawn with the board art.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Dots show where a picked-up piece can go, taken pieces sit beside the board, and a list shows the moves so far.
+  Kind: enhancement.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0445] **Chess: computer levels that play like a person of that strength.**
+  McIlroy-Young et al., KDD 2020. Approximate with typical-error
+  choices (missed short tactics, greedy captures) rather than a trained
+  model.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Easier levels make the mistakes a real player of that level would, not random blunders.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0446] **Minesweeper: a no-guess board option and a hint.**
+  A human-style solver opens the board from the first click; mines
+  move until it solves (Tatham). The hint uses the same solver.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Choose boards that never need a guess, and ask for a hint that shows a safe square and why.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0447] **Sudoku: hints that name the technique, undo and redo, and automatic pencil marks.**
+  Difficulty rated by the same human-style solver (Pelánek 2014).
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Hints say which trick applies and highlight the cells before giving the digit; mistakes can be undone; pencil marks can fill themselves in.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0448] **Twisty Cube: a beginner guide that shows the next move on the cube.**
+  Layer by layer, for the 3x3 first (Ren et al., DIS 2025).
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** A guide shows the next turn as an arrow on the cube with one sentence saying why, step by step to a solved cube.
+  Kind: feature.
+  Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0449] **Card, board and puzzle games: eased moves, a settle, and a glint on success.**
+  One pass per family, each a moderate amount and scaled by the
+  Effects setting.
+  Research: docs/research/game-improvements-2026-12-17.md.
+  **Layman:** Pieces and cards glide and settle instead of snapping, and a good move gets a small shine.
+  Kind: enhancement.
+  Source: user-request-2026-12-17.
 
 ## 1.4.0 — Getting it to other people
 
