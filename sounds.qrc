@@ -22,6 +22,10 @@
     <file alias="zap.wav">assets/sounds/zap.wav</file>
     <file alias="jump.wav">assets/sounds/jump.wav</file>
     <file alias="coin.wav">assets/sounds/coin.wav</file>
+    <file alias="coin_2.wav">assets/sounds/coin_2.wav</file>
+    <file alias="coin_3.wav">assets/sounds/coin_3.wav</file>
+    <file alias="coin_4.wav">assets/sounds/coin_4.wav</file>
+    <file alias="coin_5.wav">assets/sounds/coin_5.wav</file>
     <file alias="thud.wav">assets/sounds/thud.wav</file>
 </qresource>
 </RCC>

@@ -12,6 +12,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Ruin Runner and Ruin Runner Lanes: near misses and a score multiplier** (GHUB-0420)
+  Passing very close to something without touching it pays a near-miss
+  bonus, shown by a spark and the word "Close!". Ten coins in a row, or a
+  near miss, raise a score multiplier, up to five times, shown large beside
+  the score with a bar that fills with the coins in the row. A hit puts it
+  back to one. The coin chime climbs a step each time the multiplier rises.
+
 - **Ruin Runner and Ruin Runner Lanes: shield, magnet and double-coin pick-ups** (GHUB-0419)
   Now and then a round token with a pink rim lies on the path. A shield
   takes the next knock without costing a heart, a magnet pulls nearby coins

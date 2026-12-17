@@ -92,6 +92,12 @@ bool LaneCourse::jump()
     m_airborne = true;
     m_rise = kJumpSpeed;
     m_jumpQueued = 0.0;
+    // A jump begun at a pit's very edge is close; it pays if it clears.
+    for (Obstacle& o : m_obstacles) {
+        const double edge = o.z + kForgive;
+        if (o.kind == Kind::Pit && !o.spent && std::abs(o.lane - m_lane) < 0.5 && edge > 0.0 && edge <= kNearPit)
+            o.close = true;
+    }
     record(EventKind::Jumped, 0.0);
     return true;
 }
@@ -227,6 +233,13 @@ void LaneCourse::step(double dt)
             m_height = 0.0;
             m_rise = 0.0;
             m_airborne = false;
+            // So is a landing just past a pit's far edge.
+            for (Obstacle& o : m_obstacles) {
+                const double past = -(o.far() - kForgive);
+                if (o.kind == Kind::Pit && !o.spent && std::abs(o.lane - m_lane) < 0.5 && past >= 0.0
+                    && past <= kNearPit)
+                    o.close = true;
+            }
             record(EventKind::Landed, 0.0);
         }
     }
@@ -266,6 +279,8 @@ void LaneCourse::step(double dt)
     }
 
     const double top = m_height + (m_slide ? kSlideHeight : kStandHeight);
+    judgeNearMisses();
+
     // Within reach: in the runner's lane, beside it, from its feet to just
     // over its head.
     const auto reached = [&](double lane, double z, double height) {
@@ -279,8 +294,12 @@ void LaneCourse::step(double dt)
         // over kPullSeconds, even if the magnet runs out meanwhile.
         if (c.pull > 0.0 || (magnet && c.z > -kRunnerDepth / 2.0 && c.z < kMagnetReach))
             c.pull = std::min(1.0, c.pull + dt / RunPerks::kPullSeconds);
-        if (c.pull >= 1.0 || reached(c.lane, c.z, c.height))
+        if (c.pull >= 1.0 || reached(c.lane, c.z, c.height)) {
             takeCoin(c);
+        } else if (!c.missed && c.pull == 0.0 && c.z < -0.6) {
+            c.missed = true;
+            m_perks.coinMissed();
+        }
     }
     for (Pickup& u : m_pickups) {
         if (u.taken || !reached(u.lane, u.z, u.height))
@@ -295,10 +314,13 @@ void LaneCourse::takeCoin(Coin& c)
 {
     c.taken = true;
     ++m_coinsTaken;
-    const int points = RunnerCourse::kCoinPoints * (m_perks.active(RunPerks::Power::Double) ? 2 : 1);
+    bool rose = false;
+    const int points = m_perks.coin(RunnerCourse::kCoinPoints, rose);
     m_points += points;
     // A coin a magnet drew in is taken where the runner is.
     record(EventKind::Coin, c.pull >= 1.0 ? m_height + kStandHeight / 2.0 : c.height, points);
+    if (rose)
+        record(EventKind::Multiplier, m_height + kStandHeight / 2.0, m_perks.multiplier());
 }
 
 bool LaneCourse::layPickup(int lane, double z)
@@ -319,25 +341,65 @@ bool LaneCourse::layPickup(int lane, double z)
 
 bool LaneCourse::touches(const Obstacle& o) const
 {
-    if (std::abs(o.lane - m_lane) >= 0.5 - kForgiveLane + kRunnerHalfLane)
+    return within(o, 0.0, 0.0, 0.0);
+}
+
+bool LaneCourse::within(const Obstacle& o, double lanes, double depth, double height) const
+{
+    if (std::abs(o.lane - m_lane) >= 0.5 - kForgiveLane + kRunnerHalfLane + lanes)
         return false;
-    if (o.z + kForgive >= kRunnerDepth / 2.0 || o.far() - kForgive <= -kRunnerDepth / 2.0)
+    if (o.z + kForgive - depth >= kRunnerDepth / 2.0 || o.far() - kForgive <= -kRunnerDepth / 2.0)
         return false;
     const double top = m_height + (m_slide ? kSlideHeight : kStandHeight);
     switch (o.kind) {
     case Kind::Root:
-        return m_height < kRootHeight - kForgive;
+        return m_height < kRootHeight - kForgive + height;
     case Kind::Block:
-        return m_height < kBlockHeight;
+        return m_height < kBlockHeight + height;
     case Kind::Lintel:
         // Down from well above any jump to the underside, so it cannot be
         // jumped over.
-        return top > kLintelClearance + kForgive;
+        return top > kLintelClearance + kForgive - height;
     case Kind::Pit:
         // Only the runner's middle over the hole counts; overOpenPit() asks.
-        return std::abs(o.lane - m_lane) < 0.5 && o.z + kForgive < 0.0 && o.far() - kForgive > 0.0;
+        return std::abs(o.lane - m_lane) < 0.5 + lanes && o.z + kForgive - depth < 0.0 && o.far() - kForgive > 0.0;
     }
     return false;
+}
+
+void LaneCourse::judgeNearMisses()
+{
+    for (Obstacle& o : m_obstacles) {
+        if (o.judged)
+            continue;
+        if (o.spent) {
+            o.judged = true;
+            continue;
+        }
+        // A pit is marked close by jump() and the landing instead.
+        if (o.kind != Kind::Pit) {
+            if (touches(o))
+                o.touched = true;   // in the safe moment after a hit
+            else if (within(o, kNearLanes, kNearDepth, kNearHeight))
+                o.close = true;
+        }
+        // Judged once its close zone is behind the runner.
+        if (o.far() - kForgive + std::max(kNearDepth, kNearPit) <= -kRunnerDepth / 2.0) {
+            o.judged = true;
+            if (o.close && !o.touched)
+                payNearMiss();
+        }
+    }
+}
+
+void LaneCourse::payNearMiss()
+{
+    bool rose = false;
+    const int points = m_perks.nearMiss(rose);
+    m_points += points;
+    record(EventKind::NearMiss, m_height + kStandHeight / 2.0, points);
+    if (rose)
+        record(EventKind::Multiplier, m_height + kStandHeight / 2.0, m_perks.multiplier());
 }
 
 bool LaneCourse::overOpenPit() const

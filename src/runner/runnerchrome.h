@@ -153,6 +153,10 @@ void paintShieldBubble(QPainter& p, QPointF centre, double rx, double ry, double
 // never a hard blink. The Effects setting softens it but never puts it out.
 double powerWarning(double left, double time);
 
+// The coin's chime for a `multiplier`: a whole tone higher for each step it
+// has risen, so a long row of coins is heard climbing (GHUB-0420).
+QString coinSound(int multiplier);
+
 // The banner when a power starts, and when it runs out.
 QString powerStarted(RunPerks::Power power);
 QString powerEnded(RunPerks::Power power);
@@ -179,6 +183,11 @@ struct ScoreStrip {
     std::array<double, RunPerks::kPowers> powers {};
     // The run's clock, for the pulse of a power about to end.
     double time = 0.0;
+    // The score multiplier (GHUB-0420), shown large beside the score once
+    // above one, with the coins in the current row as a bar of
+    // RunPerks::kChainCoins steps under it.
+    int multiplier = 1;
+    int chain = 0;
 };
 
 void paintScoreStrip(QPainter& p, const ScoreStrip& strip);

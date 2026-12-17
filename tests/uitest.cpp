@@ -9415,7 +9415,9 @@ int main(int argc, char* argv[])
             QStringLiteral("slingshot"), QStringLiteral("flipper"), QStringLiteral("launch"),
             QStringLiteral("drain"), QStringLiteral("win"), QStringLiteral("lose"),
             QStringLiteral("zap"), QStringLiteral("pop"), QStringLiteral("march"),
-            QStringLiteral("jump"), QStringLiteral("coin"), QStringLiteral("thud") };
+            QStringLiteral("jump"), QStringLiteral("coin"), QStringLiteral("thud"),
+            QStringLiteral("coin_2"), QStringLiteral("coin_3"), QStringLiteral("coin_4"),
+            QStringLiteral("coin_5") };
 
         QStringList missing;
         for (const QString& name : effects) {

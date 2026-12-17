@@ -72,6 +72,15 @@ public:
     // A magnet catches coins up to this far ahead of the runner, at any height.
     static constexpr double kMagnetReach = 170.0;
 
+    // A near miss (GHUB-0420): the runner came within kNearX before or kNearY
+    // above or below an obstacle's hit box and never touched it. Nothing
+    // behind it counts, so standing up the moment a lintel is past is not
+    // one. A pit's is a
+    // jump begun within kNearX of its near edge, or a landing within kNearX
+    // past its far edge. Each obstacle pays at most once, as it goes by.
+    static constexpr double kNearX = 12.0;
+    static constexpr double kNearY = 8.0;
+
     // Obstacle sizes. A gap's width grows with the pace; see gapWidth().
     static constexpr double kRootWidth = 34.0;
     static constexpr double kRootHeight = 22.0;
@@ -102,12 +111,15 @@ public:
     // PickedUp, PowerEnded and ShieldBroke carry the RunPerks::Power in
     // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
     enum class EventKind {
-        Started, Jumped, Landed, Coin, Hit, Fell, Milestone, GameOver, PickedUp, PowerEnded, ShieldBroke
+        Started, Jumped, Landed, Coin, Hit, Fell, Milestone, GameOver, PickedUp, PowerEnded, ShieldBroke,
+        NearMiss, Multiplier
     };
     struct Event {
         EventKind kind = EventKind::Started;
         QPointF at;
-        int value = 0;   // the metres, for Milestone; the points, for Coin
+        // The metres, for Milestone; the points, for Coin and NearMiss; the
+        // new multiplier, for Multiplier.
+        int value = 0;
     };
 
     struct Obstacle {
@@ -116,6 +128,11 @@ public:
         double width = 0.0;
         bool spent = false;   // already cost a heart, so it can hurt no more
         int look = 0;         // which of a few drawings; no effect on play
+        // For the near miss: the runner came close, it touched (in the safe
+        // moment after a hit), and the obstacle has been judged.
+        bool close = false;
+        bool touched = false;
+        bool judged = false;
         double right() const { return x + width; }
         double centre() const { return x + width / 2.0; }
     };
@@ -124,6 +141,8 @@ public:
         bool taken = false;
         // 0 to 1: how far a magnet has drawn it from `at` to the runner.
         double pull = 0.0;
+        // Gone by untaken, which broke the row of coins.
+        bool missed = false;
     };
     struct Pickup {
         RunPerks::Power power = RunPerks::Power::Shield;
@@ -217,6 +236,10 @@ private:
     // Whether a pick-up is due at course x `x`; if so, lays it there.
     bool layPickup(double x);
     void takeCoin(Coin& c);
+    // Marks what the runner came close to, and pays for each obstacle gone
+    // by close and untouched.
+    void judgeNearMisses(const QRectF& box);
+    void payNearMiss();
     void takeHit(Obstacle& o, EventKind kind);
     void record(EventKind kind, QPointF at, int value = 0);
     double randomFraction();

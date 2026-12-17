@@ -379,7 +379,7 @@ void LaneView::readEvents()
             burst(at, kPath.lighter(110), 10, 70.0, 0.0);
             break;
         case Course::EventKind::Coin:
-            Sound::instance().play(Sound::kCoin);
+            Sound::instance().play(coinSound(m_course.perks().multiplier()));
             burst(at, kGold, 12, 90.0, 20.0);
             burst(at, QColor(255, 255, 230), 5, 60.0, 30.0);
             m_popups.push_back({ at, QStringLiteral("+%1").arg(e.value), 0.0, kGold });
@@ -414,6 +414,16 @@ void LaneView::readEvents()
             break;
         case Course::EventKind::PowerEnded:
             m_banner = powerEnded(RunPerks::Power(e.value));
+            m_bannerAge = 0.0;
+            break;
+        case Course::EventKind::NearMiss:
+            // A spark where the shave was, and what it paid.
+            burst(at, QColor(255, 255, 255), 14, 150.0, 30.0);
+            burst(at, kPickupRim.lighter(130), 10, 110.0, 30.0);
+            m_popups.push_back({ at - QPointF(0, 14), tr("Close! +%1").arg(e.value), 0.0, QColor(255, 255, 255) });
+            break;
+        case Course::EventKind::Multiplier:
+            m_banner = tr("Multiplier up: %1 times!").arg(e.value);
             m_bannerAge = 0.0;
             break;
         case Course::EventKind::ShieldBroke:
@@ -1549,7 +1559,9 @@ void LaneView::paintHud(QPainter& p) const
              .powers = { m_course.perks().left(RunPerks::Power::Shield),
                          m_course.perks().left(RunPerks::Power::Magnet),
                          m_course.perks().left(RunPerks::Power::Double) },
-             .time = m_time });
+             .time = m_time,
+             .multiplier = m_course.perks().multiplier(),
+             .chain = m_course.perks().chain() });
 }
 
 QRectF LaneView::hudStripRect() const
@@ -1824,6 +1836,13 @@ QString LaneView::rulesText() const
         "<ul>"
         "<li>One point for every metre run.</li>"
         "<li>%2 points for every coin.</li>"
+        "<li>%4 points for a near miss: passing very close to something without "
+        "touching it. A spark and the words Close! show it.</li>"
+        "<li>%5 coins in a row, or a near miss, raise the score multiplier by one, "
+        "up to %6 times. It shows large beside the score, with a bar under it that "
+        "fills with the coins in the row. Coins and near misses pay times the "
+        "multiplier. A coin passed by starts the row again; a hit puts the "
+        "multiplier back to one.</li>"
         "<li>Your %3 best scores are kept, and shown when a run ends.</li>"
         "</ul>"
 
@@ -1841,5 +1860,8 @@ QString LaneView::rulesText() const
         "</ul>")
         .arg(Course::kHearts)
         .arg(RunnerCourse::kCoinPoints)
-        .arg(RunnerChrome::kTableSize);
+        .arg(RunnerChrome::kTableSize)
+        .arg(RunPerks::kNearMissPoints)
+        .arg(RunPerks::kChainCoins)
+        .arg(RunPerks::kMaxMultiplier);
 }

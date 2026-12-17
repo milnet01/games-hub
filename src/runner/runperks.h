@@ -3,9 +3,10 @@
 #include <array>
 #include <cstddef>
 
-// The pick-ups both runners lay on the course (GHUB-0419): what each one does
-// and how long it lasts. The rules only, shared by RunnerCourse and
-// LaneCourse, which decide where one is laid and when it is taken.
+// The pick-ups both runners lay on the course (GHUB-0419), what each one does
+// and how long it lasts, and the score multiplier (GHUB-0420). The rules
+// only, shared by RunnerCourse and LaneCourse, which decide where a pick-up
+// is laid, when it is taken, and what counts as a near miss.
 class RunPerks
 {
 public:
@@ -21,7 +22,16 @@ public:
     // A coin a magnet has caught reaches the runner this long after.
     static constexpr double kPullSeconds = 0.3;
 
-    void reset() { m_left = {}; }
+    // The multiplier starts at one. Every kChainCoins coins taken in a row,
+    // and every near miss, raise it by one, up to kMaxMultiplier. A coin
+    // passed by breaks the row but keeps the multiplier; a knock with no
+    // shield up puts it back to one.
+    static constexpr int kMaxMultiplier = 5;
+    static constexpr int kChainCoins = 10;
+    // A near miss pays this, times the multiplier, before it rises.
+    static constexpr int kNearMissPoints = 10;
+
+    void reset();
     // Starts `power`, or starts it afresh.
     void grant(Power power);
     // Runs every timer down by `dt`. Returns the powers that ran out, one
@@ -31,9 +41,30 @@ public:
     double left(Power power) const { return m_left[std::size_t(power)]; }
     bool active(Power power) const { return left(power) > 0.0; }
     // A knock the runner took. True when a shield was up: it takes the knock
-    // and is gone, and the course charges no heart.
+    // and is gone, the course charges no heart and the multiplier stays.
+    // False otherwise, and the multiplier goes back to one.
     bool absorbKnock();
 
+    int multiplier() const { return m_multiplier; }
+    // Coins taken since the row was last broken.
+    int chain() const { return m_chain; }
+    // A coin taken, worth `base`: returns what it pays, times the
+    // multiplier and twice over under a Double. `rose` says whether the
+    // multiplier went up after it.
+    int coin(int base, bool& rose);
+    // A coin passed by: the row is broken.
+    void coinMissed() { m_chain = 0; }
+    // A near miss: returns what it pays, as coin() does, and raises the
+    // multiplier. `rose` is false only at the top.
+    int nearMiss(bool& rose);
+
 private:
+    // Points times the multiplier, and doubled under a Double.
+    int pays(int base) const;
+    // Up one, to the top. Returns whether it moved.
+    bool raise();
+
     std::array<double, kPowers> m_left {};
+    int m_multiplier = 1;
+    int m_chain = 0;
 };

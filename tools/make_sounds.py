@@ -211,6 +211,18 @@ def coin(i, n, t):
     return (sine(freq, t) + 0.3 * sine(freq * 2, t)) * envelope(i, n, 0.003, 0.9, 1.8) * 0.4
 
 
+def coin_up(step):
+    """A coin taken with the multiplier up: the same two notes, a whole tone
+    higher for each step the multiplier has risen."""
+    lift = 2 ** (2 * step / 12)
+
+    def recipe(i, n, t):
+        freq = (1318.5 if t < 0.05 else 1760.0) * lift
+        return (sine(freq, t) + 0.3 * sine(freq * 2, t)) * envelope(i, n, 0.003, 0.9, 1.8) * 0.4
+
+    return recipe
+
+
 def thud(i, n, t):
     """Running into something: a dull low knock with a scuff of noise."""
     knock = sine(95 * math.exp(-t * 6.0) + 45, t) * envelope(i, n, 0.002, 0.8, 2.2)
@@ -261,6 +273,10 @@ RECIPES = [
     ("march", 0.12, march),
     ("jump", 0.18, jump),
     ("coin", 0.20, coin),
+    ("coin_2", 0.20, coin_up(1)),
+    ("coin_3", 0.20, coin_up(2)),
+    ("coin_4", 0.20, coin_up(3)),
+    ("coin_5", 0.20, coin_up(4)),
     ("thud", 0.35, thud),
 ]
 

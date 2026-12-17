@@ -11408,7 +11408,7 @@ void runnerPilotIsNeverHit()
                 sawMilestone = sawMilestone
                                || (e.kind == RunnerCourse::EventKind::Milestone
                                    && e.value == RunnerCourse::kMilestoneMetres);
-                if (e.kind == RunnerCourse::EventKind::Coin)
+                if (e.kind == RunnerCourse::EventKind::Coin || e.kind == RunnerCourse::EventKind::NearMiss)
                     paid += e.value;
             }
         }
@@ -11425,7 +11425,7 @@ void runnerPilotIsNeverHit()
     check(clean, "ruin runner: a perfect runner is never hit, on any seed, for four minutes");
     check(everyKind, "ruin runner: and meets roots, stones, pits and lintels on the way");
     check(topPace, "ruin runner: the pace rises to its cap and stops there");
-    check(scoreAddsUp, "ruin runner: the score is the metres plus what each coin paid, five or more");
+    check(scoreAddsUp, "ruin runner: the score is the metres plus what each coin and near miss paid");
     check(milestones, "ruin runner: every hundred metres is announced");
 
     // The sizes that make that true at every pace, not just the ones a seed
@@ -11648,6 +11648,153 @@ void runnerPickupsAreLaidSafely()
 }
 
 // ----------------------------------------------------------------------------
+// Ruin Runner near misses and the multiplier (GHUB-0420)
+// ----------------------------------------------------------------------------
+
+void runPerksMultiplier()
+{
+    section("Ruin Runner: near misses and the multiplier");
+
+    RunPerks perks;
+    bool rose = false;
+    int paid = 0;
+    bool roseEarly = false;
+    for (int i = 0; i < RunPerks::kChainCoins; ++i) {
+        paid += perks.coin(5, rose);
+        roseEarly = roseEarly || (rose && i + 1 < RunPerks::kChainCoins);
+    }
+    check(paid == 5 * RunPerks::kChainCoins && rose && !roseEarly && perks.multiplier() == 2,
+          "multiplier: a row of ten coins pays plain, then raises it to two");
+    check(perks.coin(5, rose) == 10 && !rose, "multiplier: and the next coin pays twice");
+    perks.coinMissed();
+    check(perks.chain() == 0 && perks.multiplier() == 2,
+          "multiplier: a coin passed by breaks the row, and the multiplier stays");
+    check(perks.nearMiss(rose) == 2 * RunPerks::kNearMissPoints && rose && perks.multiplier() == 3,
+          "multiplier: a near miss pays at it, then raises it");
+    perks.grant(RunPerks::Power::Double);
+    check(perks.coin(5, rose) == 5 * 3 * 2, "multiplier: a double doubles on top of it");
+    for (int i = 0; i < 10; ++i)
+        perks.nearMiss(rose);
+    check(perks.multiplier() == RunPerks::kMaxMultiplier && !rose, "multiplier: it stops at five");
+    perks.grant(RunPerks::Power::Shield);
+    perks.absorbKnock();
+    check(perks.multiplier() == RunPerks::kMaxMultiplier, "multiplier: a knock the shield takes keeps it");
+    perks.absorbKnock();
+    check(perks.multiplier() == 1 && perks.chain() == 0, "multiplier: a knock with no shield puts it back to one");
+}
+
+// One go at an obstacle laid ahead: nobody at the keys until its near edge
+// is `startAhead` units from the runner's front, then a jump, or a duck
+// held. Reports whether a near miss was paid and whether a heart went.
+struct NearTrial {
+    bool near = false;
+    bool hit = false;
+};
+
+NearTrial runnerNearTrial(RunnerCourse::Kind kind, double startAhead)
+{
+    RunnerCourse course;
+    course.start();
+    RunnerCourse::Obstacle o;
+    o.kind = kind;
+    o.width = kind == RunnerCourse::Kind::Root   ? RunnerCourse::kRootWidth
+              : kind == RunnerCourse::Kind::Arch ? RunnerCourse::kArchWidth
+                                                 : RunnerCourse::gapWidth(course.speed());
+    o.x = RunnerCourse::kRunnerX + RunnerCourse::kRunnerHalfWidth + 200.0;
+    course.layForTest({ o });
+    NearTrial out;
+    bool acted = false;
+    for (int f = 0; f < 3 * 60 && !course.obstacles().empty(); ++f) {
+        const double ahead = course.obstacles().front().x - RunnerCourse::kRunnerX - RunnerCourse::kRunnerHalfWidth;
+        RunnerCourse::Input in;
+        if (!acted && ahead <= startAhead) {
+            acted = true;
+            in.jump = kind != RunnerCourse::Kind::Arch;
+        }
+        // The duck is let go the moment the lintel is past, as pilot() does.
+        in.duck = acted && kind == RunnerCourse::Kind::Arch
+                  && course.obstacles().front().right() > RunnerCourse::kRunnerX - RunnerCourse::kRunnerHalfWidth;
+        runnerFrame(course, in);
+        for (const RunnerCourse::Event& e : course.takeEvents())
+            out.near = out.near || e.kind == RunnerCourse::EventKind::NearMiss;
+        if (course.obstacles().front().right() < -40.0)
+            break;
+    }
+    out.hit = course.hits() > 0;
+    return out;
+}
+
+// A near miss is paid for a close shave and only for one: never with a hit,
+// never for the wide clearance the perfect runner takes.
+void runnerNearMissesAreHonest()
+{
+    struct Case {
+        RunnerCourse::Kind kind;
+        const char* name;
+        double from;
+        double to;
+        double pilotAt; // where pilot() acts at the starting pace
+    };
+    const double v = RunnerCourse::kStartSpeed;
+    const double side = RunnerCourse::kRunnerHalfWidth;
+    const Case cases[] = {
+        { RunnerCourse::Kind::Root, "root", -40.0, 220.0,
+          RunnerCourse::jumpLead(v) - RunnerCourse::kRootWidth / 2.0 - side },
+        { RunnerCourse::Kind::Arch, "lintel", -20.0, 80.0, v * 0.15 + 8.0 },
+        { RunnerCourse::Kind::Gap, "pit", -20.0, 220.0,
+          RunnerCourse::jumpLead(v) - RunnerCourse::gapWidth(v) / 2.0 - side },
+    };
+    for (const Case& c : cases) {
+        bool someNear = false;
+        bool neverWithHit = true;
+        for (double at = c.from; at <= c.to; at += 1.0) {
+            const NearTrial t = runnerNearTrial(c.kind, at);
+            someNear = someNear || (t.near && !t.hit);
+            neverWithHit = neverWithHit && !(t.near && t.hit);
+        }
+        const NearTrial pilot = runnerNearTrial(c.kind, c.pilotAt);
+        check(someNear, (std::string("ruin runner: a close shave past a ") + c.name + " pays a near miss").c_str());
+        check(neverWithHit, (std::string("ruin runner: and a ") + c.name + " that cost a heart never pays one").c_str());
+        check(!pilot.near && !pilot.hit,
+              (std::string("ruin runner: the perfect runner's wide clearance of a ") + c.name + " pays none").c_str());
+    }
+}
+
+// The multiplier as the course keeps it: ten coins in a row raise it, the
+// next pays more, and a knock puts it back.
+void runnerMultiplierRisesAndFalls()
+{
+    const SeedPin pin(1);
+    RunnerCourse course;
+    course.start();
+    std::vector<RunnerCourse::Coin> coins;
+    for (int i = 0; i < RunPerks::kChainCoins + 1; ++i)
+        coins.push_back({ QPointF(RunnerCourse::kRunnerX + 60.0 + i * 26.0, RunnerCourse::kGroundY - 20.0) });
+    RunnerCourse::Obstacle root;
+    root.kind = RunnerCourse::Kind::Root;
+    root.width = RunnerCourse::kRootWidth;
+    root.x = RunnerCourse::kRunnerX + 60.0 + (RunPerks::kChainCoins + 2) * 26.0;
+    course.layForTest({ root }, coins);
+    int risenTo = 0;
+    int lastCoin = 0;
+    bool fellBack = false;
+    for (int f = 0; f < 4 * 60 && !fellBack; ++f) {
+        runnerFrame(course, {});
+        for (const RunnerCourse::Event& e : course.takeEvents()) {
+            if (e.kind == RunnerCourse::EventKind::Multiplier)
+                risenTo = e.value;
+            if (e.kind == RunnerCourse::EventKind::Coin)
+                lastCoin = e.value;
+            if (e.kind == RunnerCourse::EventKind::Hit)
+                fellBack = course.perks().multiplier() == 1;
+        }
+    }
+    check(risenTo == 2, "ruin runner: ten coins in a row raise the multiplier to two");
+    check(lastCoin == 2 * RunnerCourse::kCoinPoints, "ruin runner: and the next coin pays twice");
+    check(fellBack, "ruin runner: a hit puts the multiplier back to one");
+}
+
+// ----------------------------------------------------------------------------
 // Ruin Runner, three lanes (GHUB-0241)
 // ----------------------------------------------------------------------------
 
@@ -11832,7 +11979,7 @@ void lanePilotIsNeverHit()
                 wayThrough = wayThrough && !(full && anyBlock);
             }
             for (const LaneCourse::Event& e : course.takeEvents())
-                if (e.kind == LaneCourse::EventKind::Coin)
+                if (e.kind == LaneCourse::EventKind::Coin || e.kind == LaneCourse::EventKind::NearMiss)
                     paid += e.value;
         }
         std::printf("      seed %u: %d m, %d coins, %d hits, pace %.1f\n", seed, course.metres(),
@@ -11850,7 +11997,7 @@ void lanePilotIsNeverHit()
     check(wideRows, "lane runner: rows come one, two and three lanes wide");
     check(wayThrough, "lane runner: and a full row never holds a block, so there is always a way through");
     check(topPace, "lane runner: the pace rises to its cap and stops there");
-    check(scoreAddsUp, "lane runner: the score is the metres plus what each coin paid, as side-on");
+    check(scoreAddsUp, "lane runner: the score is the metres plus what each coin and near miss paid, as side-on");
 
     bool pitsJumpable = true;
     for (double v = LaneCourse::kStartSpeed; v <= LaneCourse::kMaxSpeed; v += 0.5)
@@ -12039,6 +12186,106 @@ void lanePickupsAreLaidSafely()
     check(powers.size() == size_t(RunPerks::kPowers), "lane runner: of every kind");
     check(safe, "lane runner: each lies in a lane the next row leaves open");
     check(clean, "lane runner: and the perfect runner is still never hit");
+}
+
+
+// GHUB-0420: Lanes' near misses and multiplier.
+struct LaneNearTrial {
+    bool near = false;
+    bool hit = false;
+};
+
+// Nobody at the keys until the obstacle's near face is `startAhead` metres
+// off, then one move: a step aside for a block, a jump for a root.
+LaneNearTrial laneNearTrial(LaneCourse::Kind kind, double startAhead)
+{
+    LaneCourse course;
+    course.start();
+    LaneCourse::Obstacle o;
+    o.kind = kind;
+    o.lane = 1;
+    o.z = 12.0;
+    o.depth = kind == LaneCourse::Kind::Block ? LaneCourse::kBlockDepth : LaneCourse::kRootDepth;
+    o.row = 900;
+    course.layForTest({ o });
+    LaneNearTrial out;
+    bool acted = false;
+    for (int f = 0; f < 3 * 60 && !course.obstacles().empty(); ++f) {
+        LaneCourse::Input in;
+        if (!acted && course.obstacles().front().z <= startAhead) {
+            acted = true;
+            in.steer = kind == LaneCourse::Kind::Block ? 1 : 0;
+            in.jump = kind != LaneCourse::Kind::Block;
+        }
+        laneFrame(course, in);
+        for (const LaneCourse::Event& e : course.takeEvents())
+            out.near = out.near || e.kind == LaneCourse::EventKind::NearMiss;
+        if (course.obstacles().front().far() < -3.0)
+            break;
+    }
+    out.hit = course.hits() > 0;
+    return out;
+}
+
+void laneNearMissesAreHonest()
+{
+    section("Ruin Runner, three lanes: near misses and the multiplier");
+    const double v = LaneCourse::kStartSpeed;
+    struct Case {
+        LaneCourse::Kind kind;
+        const char* name;
+        double pilotAt;
+    };
+    const Case cases[] = {
+        { LaneCourse::Kind::Block, "block", 8.0 },
+        { LaneCourse::Kind::Root, "root", LaneCourse::jumpLead(v) - LaneCourse::kRootDepth / 2.0 },
+    };
+    for (const Case& c : cases) {
+        bool someNear = false;
+        bool neverWithHit = true;
+        for (double at = -0.5; at <= 6.0; at += 0.05) {
+            const LaneNearTrial t = laneNearTrial(c.kind, at);
+            someNear = someNear || (t.near && !t.hit);
+            neverWithHit = neverWithHit && !(t.near && t.hit);
+        }
+        const LaneNearTrial pilot = laneNearTrial(c.kind, c.pilotAt);
+        check(someNear, (std::string("lane runner: a close shave past a ") + c.name + " pays a near miss").c_str());
+        check(neverWithHit, (std::string("lane runner: and a ") + c.name + " that cost a heart never pays one").c_str());
+        check(!pilot.near && !pilot.hit,
+              (std::string("lane runner: the perfect runner's wide clearance of a ") + c.name + " pays none").c_str());
+    }
+
+    // The multiplier: ten coins in a row raise it, a hit puts it back.
+    const SeedPin pin(1);
+    LaneCourse course;
+    course.start();
+    std::vector<LaneCourse::Coin> coins;
+    for (int i = 0; i < RunPerks::kChainCoins + 1; ++i)
+        coins.push_back({ 1, 2.0 + i * LaneCourse::kCoinPitch });
+    LaneCourse::Obstacle block;
+    block.kind = LaneCourse::Kind::Block;
+    block.lane = 1;
+    block.z = 2.0 + (RunPerks::kChainCoins + 2) * LaneCourse::kCoinPitch;
+    block.depth = LaneCourse::kBlockDepth;
+    block.row = 900;
+    course.layForTest({ block }, coins);
+    int risenTo = 0;
+    int lastCoin = 0;
+    bool fellBack = false;
+    for (int f = 0; f < 6 * 60 && !fellBack; ++f) {
+        laneFrame(course, {});
+        for (const LaneCourse::Event& e : course.takeEvents()) {
+            if (e.kind == LaneCourse::EventKind::Multiplier)
+                risenTo = e.value;
+            if (e.kind == LaneCourse::EventKind::Coin)
+                lastCoin = e.value;
+            if (e.kind == LaneCourse::EventKind::Hit)
+                fellBack = course.perks().multiplier() == 1;
+        }
+    }
+    check(risenTo == 2, "lane runner: ten coins in a row raise the multiplier to two");
+    check(lastCoin == 2 * RunnerCourse::kCoinPoints, "lane runner: and the next coin pays twice");
+    check(fellBack, "lane runner: a hit puts the multiplier back to one");
 }
 
 // ---------------------------------------------------------------------------
@@ -12608,6 +12855,9 @@ int main()
     runPerksTimeAndShield();
     runnerPickupsWork();
     runnerPickupsAreLaidSafely();
+    runPerksMultiplier();
+    runnerNearMissesAreHonest();
+    runnerMultiplierRisesAndFalls();
 
     laneStartsReadyAndMoves();
     laneSafeMomentCoversPits();
@@ -12616,6 +12866,7 @@ int main()
     laneHitsCostHearts();
     lanePickupsWork();
     lanePickupsAreLaidSafely();
+    laneNearMissesAreHonest();
 
     pyramidDealsAWholePack();
     pyramidRefusesACoveredCard();

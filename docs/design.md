@@ -1310,6 +1310,17 @@ and that `pilot()` still runs clean. A double doubles coins, not metres.
 Each token wears a magenta rim no scenery, obstacle or coin uses, and an
 emblem of its own shape (`RunnerChrome::paintPickup`).
 
+**A near miss is paid only for a real one** (GHUB-0420). Each obstacle has
+a close zone: its hit box grown towards the runner and up and down, never
+behind, so standing up the moment a lintel is past pays nothing. An
+obstacle passed close and never touched pays once, as it goes by; one that
+cost a heart, or was touched in the safe moment after a hit, pays nothing.
+A pit's is a jump begun at its very edge or a landing just past it. Coins
+in a row and near misses raise `RunPerks`' multiplier, a coin passed by
+breaks the row, and a knock with no shield puts it back to one. The
+self-test tries every jump or duck timing against one obstacle: some pay a
+near miss, none that cost a heart does, and `pilot()`'s timing pays none.
+
 `advanceForShot` treats a turn as one second run by `pilot()`, and clears
 every effect before it returns.
 

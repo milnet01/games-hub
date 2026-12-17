@@ -80,6 +80,12 @@ bool RunnerCourse::jump()
     m_airborne = true;
     m_rise = -kJumpSpeed;
     m_jumpQueued = 0.0;
+    // A jump begun at a pit's very edge is close; it pays if it clears.
+    for (Obstacle& o : m_obstacles) {
+        const double edge = o.x + kForgive - kRunnerX;
+        if (o.kind == Kind::Gap && !o.spent && edge > 0.0 && edge <= kNearX)
+            o.close = true;
+    }
     record(EventKind::Jumped, QPointF(kRunnerX, m_feetY));
     return true;
 }
@@ -207,6 +213,12 @@ void RunnerCourse::step(double dt)
                 m_feetY = kGroundY;
                 m_rise = 0.0;
                 m_airborne = false;
+                // So is a landing just past a pit's far edge.
+                for (Obstacle& o : m_obstacles) {
+                    const double past = kRunnerX - (o.right() - kForgive);
+                    if (o.kind == Kind::Gap && !o.spent && past >= 0.0 && past <= kNearX)
+                        o.close = true;
+                }
                 record(EventKind::Landed, QPointF(kRunnerX, m_feetY));
             } else if (m_feetY > kGroundY + kFallDepth || !overOpenGap()) {
                 // The pit nearest the runner's middle is the one fallen into.
@@ -243,6 +255,8 @@ void RunnerCourse::step(double dt)
         }
     }
 
+    judgeNearMisses(box);
+
     const QRectF reach = box.adjusted(-kCoinRadius, -kCoinRadius, kCoinRadius, kCoinRadius);
     const bool magnet = m_perks.active(RunPerks::Power::Magnet);
     for (Coin& c : m_coins) {
@@ -253,8 +267,12 @@ void RunnerCourse::step(double dt)
         const double ahead = c.at.x() - kRunnerX;
         if (c.pull > 0.0 || (magnet && ahead > -kRunnerHalfWidth && ahead < kMagnetReach))
             c.pull = std::min(1.0, c.pull + dt / RunPerks::kPullSeconds);
-        if (c.pull >= 1.0 || reach.contains(c.at))
+        if (c.pull >= 1.0 || reach.contains(c.at)) {
             takeCoin(c);
+        } else if (!c.missed && c.pull == 0.0 && c.at.x() < kRunnerX - kRunnerHalfWidth - kCoinRadius) {
+            c.missed = true;
+            m_perks.coinMissed();
+        }
     }
 
     const QRectF grab = box.adjusted(-kPickupRadius, -kPickupRadius, kPickupRadius, kPickupRadius);
@@ -271,10 +289,49 @@ void RunnerCourse::takeCoin(Coin& c)
 {
     c.taken = true;
     ++m_coinsTaken;
-    const int points = kCoinPoints * (m_perks.active(RunPerks::Power::Double) ? 2 : 1);
+    bool rose = false;
+    const int points = m_perks.coin(kCoinPoints, rose);
     m_points += points;
     // A coin a magnet drew in is taken where the runner is.
     record(EventKind::Coin, c.pull >= 1.0 ? middle() : c.at, points);
+    if (rose)
+        record(EventKind::Multiplier, middle(), m_perks.multiplier());
+}
+
+void RunnerCourse::judgeNearMisses(const QRectF& box)
+{
+    for (Obstacle& o : m_obstacles) {
+        if (o.judged)
+            continue;
+        if (o.spent) {
+            o.judged = true;
+            continue;
+        }
+        // A pit is marked close by jump() and the landing instead.
+        if (o.kind != Kind::Gap) {
+            const QRectF hurts = hitBox(o);
+            if (hurts.intersects(box))
+                o.touched = true;   // in the safe moment after a hit
+            else if (hurts.adjusted(-kNearX, -kNearY, 0.0, kNearY).intersects(box))
+                o.close = true;
+        }
+        // Judged once its close zone is behind the runner.
+        if (o.right() - kForgive + kNearX < box.left()) {
+            o.judged = true;
+            if (o.close && !o.touched)
+                payNearMiss();
+        }
+    }
+}
+
+void RunnerCourse::payNearMiss()
+{
+    bool rose = false;
+    const int points = m_perks.nearMiss(rose);
+    m_points += points;
+    record(EventKind::NearMiss, middle(), points);
+    if (rose)
+        record(EventKind::Multiplier, middle(), m_perks.multiplier());
 }
 
 bool RunnerCourse::layPickup(double x)
