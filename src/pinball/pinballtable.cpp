@@ -14,6 +14,13 @@ constexpr double kSubStep = 1.0 / 480.0;
 // kick is read straight off it and the two have to be thought about together --
 // see the swing assist there (GHUB-0165).
 constexpr double kFlipperRate = 18.0;
+// A ball landing on a still blade keeps this share of its speed along the
+// blade: friction turns the rest into spin, and a solid ball that starts
+// rolling keeps five sevenths (Gustafsson 2016, GHUB-0432).
+constexpr double kRollingShare = 5.0 / 7.0;
+// How hard a ball must meet a blade for that to count as a landing. Resting
+// contact re-reports about 2 a slice under gravity, far below this.
+constexpr double kLandingSpeed = 40.0;
 
 double lengthOf(QPointF v) { return std::hypot(v.x(), v.y()); }
 
@@ -346,13 +353,24 @@ void PinballTable::collideFlipper(Flipper& f, double dt)
     const QPointF arm = closest - f.pivot;
     const double sign = f.facingRight ? 1.0 : -1.0;
     const QPointF surface(-arm.y() * angularSpeed * sign, arm.x() * angularSpeed * sign);
+    const double impact = -dot(m_velocity - surface, normal);
     bounce(normal, 1.55, surface);
+
+    // A still blade is rubber the ball lands on, not glass it skates along.
+    // Without this a fast ball from the inlane slid up a held flipper and off
+    // its tip, so it could not be caught. Landings only: applied to resting
+    // contact it would stop a ball rolling down a blade at all.
+    const double swing = std::abs(angularSpeed);
+    if (swing <= 0.5 && impact > kLandingSpeed) {
+        const QPointF along(-normal.y(), normal.x());
+        const double slide = dot(m_velocity - surface, along);
+        m_velocity -= along * slide * (1.0 - kRollingShare);
+    }
 
     // The assist on top of the bounce. The blade's rate is fixed, so this is
     // the same 468 on every mid-swing contact, and the cap cannot bind at that
     // rate: it guards a rate someone raises later. Do not inflate angularSpeed
     // or the surface term above to get more kick (GHUB-0165).
-    const double swing = std::abs(angularSpeed);
     if (swing > 0.5)
         m_velocity += normal * std::min(swing * 26.0, 520.0);
 }

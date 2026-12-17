@@ -625,6 +625,8 @@ QString PinballView::rulesText() const
         "the ball hits them, and throw it away again.</li>"
         "<li>The two slanted kickers just above the flippers, called slingshots, "
         "score 50 points each time they kick the ball.</li>"
+        "<li>Hold a flipper up to catch a ball rolling down towards it. "
+        "The ball settles at the flipper's base, and you can flip it from there.</li>"
         "<li>A ball that falls past the flippers into the gap at the bottom is lost. "
         "The next ball then waits in the lane.</li>"
         "<li>The game ends when the last ball is lost. Your best score is kept.</li>"

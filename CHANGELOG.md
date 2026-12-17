@@ -208,6 +208,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Pinball: a held flipper catches the ball** (GHUB-0432)
+  Hold a flipper up and a ball rolling down towards it now settles at the
+  flipper's base, ready to aim, instead of skating up the flipper and off
+  its end. A ball dropping hard onto a raised flipper still bounces off, as
+  on a real table. Checked at the same time and left as they were: a fast
+  ball never passes through a flipper, and a hit nearer the tip sends the
+  ball off harder.
+
 - **Ruin Runner: the score strip and message boxes look like Lanes'** (GHUB-0416)
   The hearts, score and best now sit on dark rounded plates, so they read
   over the leaves, and the hearts are glossy. The start, pause and game-over

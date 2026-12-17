@@ -46,6 +46,7 @@
 #include <cmath>
 #include <cstdio>
 #include <algorithm>
+#include <numbers>
 #include <array>
 #include <optional>
 #include <map>
@@ -1665,9 +1666,10 @@ void pinballBounceRestitution()
         { "dome 0.66", { 200, 28 }, { 0, -300 }, 0, { 38.708730659, 193.716056828 }, 0 },
         { "bumper 1.5 + kick", { 105, 292 }, { 300, 0 }, 0, { -349.999691628, 1.944802372 }, 100 },
         { "sling 0.7 + kick", { 96.5, 524 }, { -100, 0 }, 0, { 247.519968620, -179.783165415 }, 50 },
-        { "flipper rest 1.55", { 150, 652 }, { 0, 200 }, 1, { 134.925836365, -33.777866182 }, 0 },
+        // A still blade keeps 5/7 of the ball's slide along it (GHUB-0432).
+        { "flipper rest 1.55", { 150, 652 }, { 0, 200 }, 1, { 110.054714455, -48.018121264 }, 0 },
         { "flipper swing 1.55 + assist", { 150, 652 }, { 0, 200 }, 2, { 902.006186508, -1520.192511294 }, 0 },
-        { "right flipper rest 1.55", { 250, 652 }, { 0, 200 }, 3, { -134.925836365, -33.777866182 }, 0 },
+        { "right flipper rest 1.55", { 250, 652 }, { 0, 200 }, 3, { -110.054714455, -48.018121264 }, 0 },
         { "gate 0.3 from above", { 369, 183 }, { 0, 100 }, 0, { 0.0, -30.5625 }, 0 },
     };
     for (const Case& c : cases) {
@@ -1682,6 +1684,131 @@ void pinballBounceRestitution()
                   && t.score() == c.expectScore,
               (std::string("pinball: bounce pinned: ") + c.name).c_str());
     }
+}
+
+// GHUB-0432: the flipper measured against published pinball physics
+// (Gustafsson 2016). Three things a player feels: a fast ball never passes
+// through a blade, a hit nearer the tip sends the ball off faster, and a
+// held flipper can catch a ball coming down the inlane.
+
+// The table runs about eight physics slices to a 16 ms frame. Every fast shot
+// at either blade -- at rest, held up, or swinging into the ball -- must end on
+// the side it came from.
+void pinballFlipperNeverTunnelled()
+{
+    int crossed = 0, tried = 0;
+    for (int mode = 0; mode < 3; ++mode) {
+        for (const bool left : { true, false }) {
+            for (int i = 0; i <= 20; ++i) {
+                for (int a = -4; a <= 4; ++a) {
+                    PinballTable t;
+                    if (mode == 1) {
+                        t.setFlipper(left, true);
+                        t.advance(0.2);
+                    }
+                    const PinballTable::Flipper& f = left ? t.leftFlipper() : t.rightFlipper();
+                    const QPointF blade = t.flipperTip(f) - f.pivot;
+                    const QPointF onBlade = f.pivot + blade * (0.05 + 0.9 * i / 20.0);
+                    const double heading = std::numbers::pi / 2 + a * 0.15;
+                    const QPointF v(std::cos(heading) * 1700.0, std::sin(heading) * 1700.0);
+                    t.placeBall(onBlade - v * (40.0 / 1700.0), v);
+                    if (mode == 2)
+                        t.setFlipper(left, true);
+                    // Which side of the blade the ball is on, while it is over the blade.
+                    auto side = [&t, &f](bool& over) {
+                        const QPointF ab = t.flipperTip(f) - f.pivot;
+                        const QPointF ap = t.ball() - f.pivot;
+                        const double along = (ap.x() * ab.x() + ap.y() * ab.y())
+                                             / (ab.x() * ab.x() + ab.y() * ab.y());
+                        over = along > 0.02 && along < 0.98;
+                        return ab.x() * ap.y() - ab.y() * ap.x();
+                    };
+                    // A crossing is the ball changing sides in one slice while
+                    // over the blade; rolling round an end to the far side is not.
+                    bool wasOver = false;
+                    double was = side(wasOver);
+                    for (int slice = 0; slice < 240; ++slice) {
+                        t.advance(1.0 / 480.0);
+                        bool over = false;
+                        const double now = side(over);
+                        if (over && wasOver && (now > 0) != (was > 0)) {
+                            ++crossed;
+                            break;
+                        }
+                        was = now;
+                        wasOver = over;
+                    }
+                    ++tried;
+                }
+            }
+        }
+    }
+    std::printf("      pinball: %.1f physics slices a 16 ms frame; %d of %d fast shots crossed a blade\n",
+                0.016 * 480.0, crossed, tried);
+    check(crossed == 0, "pinball: no ball at top speed passes through a flipper");
+}
+
+// A ball resting on the blade, flipped from a point further out, leaves
+// faster: the blade's surface moves faster the further from the pivot. The
+// top speed is the table's cap, which the outer part of the blade reaches.
+void pinballFlipperStrongerTowardTip()
+{
+    std::vector<double> exits;
+    for (int i = 1; i <= 10; ++i) {
+        PinballTable t;
+        const PinballTable::Flipper& f = t.leftFlipper();
+        const QPointF blade = t.flipperTip(f) - f.pivot;
+        const double length = std::hypot(blade.x(), blade.y());
+        QPointF up(blade.y() / length, -blade.x() / length);
+        if (up.y() > 0)
+            up = -up;
+        t.placeBall(f.pivot + blade * (i / 10.0 - 0.02) + up * 18.5, { 0, 0 });
+        t.setFlipper(true, true);
+        t.advance(24.0 / 480.0);
+        exits.push_back(std::hypot(t.velocity().x(), t.velocity().y()));
+        std::printf("      pinball: flipped from %.2f of the blade, leaves at %.0f\n",
+                    i / 10.0 - 0.02, exits.back());
+    }
+    bool rising = true;
+    for (size_t i = 1; i < exits.size(); ++i)
+        rising = rising && exits[i] >= exits[i - 1] - 1.0;
+    check(rising && exits.back() > exits.front() * 2.0,
+          "pinball: a flipper hits harder the nearer the tip the ball sits");
+}
+
+// A held flipper catches: a ball rolling down the inlane onto a raised blade
+// comes to rest in the crook at its base. Before GHUB-0432 the blade was
+// frictionless, so a ball arriving at 600 skated up the blade, off its tip and
+// into the drain. 800 is about what a ball dropped from the bumpers reaches;
+// faster than that it bounces off the rubber, as on a real table, so 1000 is
+// reported and not asserted.
+void pinballHeldFlipperCatches()
+{
+    int caught = 0, tried = 0;
+    for (const bool left : { true, false }) {
+        for (int speed = 200; speed <= 1000; speed += 200) {
+            const bool asserted = speed <= 800;
+            PinballTable t;
+            t.setFlipper(left, true);
+            t.advance(0.2);
+            const double x = left ? 40.0 : PinballTable::kLaneX - 26.0;
+            const double dir = left ? 1.0 : -1.0;
+            t.placeBall({ x, 548 }, { dir * speed * 0.68, speed * 0.73 });
+            for (int frame = 0; frame < 180; ++frame)
+                t.advance(1.0 / 60.0);
+            const PinballTable::Flipper& f = left ? t.leftFlipper() : t.rightFlipper();
+            const bool held = t.ballsLeft() == 3
+                              && std::hypot(t.ball().x() - f.pivot.x(), t.ball().y() - f.pivot.y()) < 40.0
+                              && std::hypot(t.velocity().x(), t.velocity().y()) < 20.0;
+            std::printf("      pinball: %s inlane ball at %d %s\n", left ? "left" : "right", speed,
+                        held ? "caught" : "lost");
+            if (asserted) {
+                caught += held ? 1 : 0;
+                ++tried;
+            }
+        }
+    }
+    check(caught == tried, "pinball: a held flipper catches a ball rolling down its inlane");
 }
 
 // Bumpers must score, or the table is scenery.
@@ -13285,6 +13412,9 @@ int main()
     pinballScoring();
     pinballNoPumpBehindSling();
     pinballBounceRestitution();
+    pinballFlipperNeverTunnelled();
+    pinballFlipperStrongerTowardTip();
+    pinballHeldFlipperCatches();
 
     section("Cards");
     deckRules();

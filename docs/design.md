@@ -1229,6 +1229,15 @@ the self-test locks this in across all plunger strengths.
 visible line it reads as a wall sealing the launch lane — that was a reported
 bug, not a theory.
 
+**A still flipper takes 2/7 of a landing ball's slide along it** (GHUB-0432).
+That is the friction that turns sliding into spin (Gustafsson 2016), and it is
+what lets a held flipper catch a ball from the inlane; frictionless, the ball
+skated off the tip. It acts on landings only, never on resting contact, or a
+ball could not roll down a blade. The self-test measures the rest of the feel
+rather than assuming it: no fast ball crosses a blade, and exit speed rises
+from pivot to tip until the table's speed cap, which the outer part of the
+blade reaches.
+
 ### Hold the Line
 
 Core: `holdlinefield.*`. View: `holdlineview.*`. Both in `src/holdline/`.
