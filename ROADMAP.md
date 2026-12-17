@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=449 -->
+<!-- ants-roadmap-id-high-water: GHUB=450 -->
 
 # Games Hub — Roadmap
 
@@ -12230,13 +12230,19 @@ then arcade, cards, puzzles and board games. Every new effect is checked
 
 against "can this be read slowly?" before "does it look neat?".
 
-- 📋 [GHUB-0418] **One Effects setting calms or strengthens shake, flashes and bursts in every game.**
+- ✅ [GHUB-0418] **One Effects setting calms or strengthens shake, flashes and bursts in every game.**
   Kao 2020 found no feedback and a flood of it both worse than a
   moderate amount. One persisted setting scales screen shake,
   hit-stop, particle counts and flashes in every game that has them,
   and Off keeps a calm cue (a short colour pulse) so nothing is lost.
   Later items read it rather than adding their own.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in ce06c44. Preferences: "Shake, flashes and
+  bursts" Off/Gentle/Full (display/effects, default Full). src/effects.*
+  scales shake, flashes and bursts in both runners, Hold the Line,
+  Twisty confetti and Pinball lamp flash; Off keeps a faint colour
+  pulse. Twisty still spins the solved cube once on Off; Pinball hit
+  lights stay as the calm cue.
   **Layman:** A single choice, Off, Gentle or Full, for how lively the effects are, remembered between sessions.
   Kind: accessibility.
   Source: user-request-2026-12-17.
@@ -12492,6 +12498,15 @@ against "can this be read slowly?" before "does it look neat?".
   **Layman:** Pieces and cards glide and settle instead of snapping, and a good move gets a small shine.
   Kind: enhancement.
   Source: user-request-2026-12-17.
+
+- 📋 [GHUB-0450] **uitest "refused best: the hub shows its settings banner" fails intermittently.**
+  Seen failing three runs in a row, then passing with no change
+  (2026-12-17). Likely a race: another game window catches the
+  "save refused" signal first. Find the race; make the check
+  deterministic.
+  **Layman:** One automatic check sometimes fails for no real reason, which hides real failures.
+  Kind: fix.
+  Source: GHUB-0418 build run 2026-12-17.
 
 ## 1.4.0 — Getting it to other people
 
