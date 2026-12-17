@@ -87,9 +87,7 @@ bool Scores::recordHigh(const QString& key, int value)
     settings().sync();
     if (has(key) && value <= best(key))
         return false;
-    settings().setValue(key, value);
-    settings().sync();
-    return true;
+    return store(key, value);
 }
 
 bool Scores::recordLow(const QString& key, int value)
@@ -97,9 +95,31 @@ bool Scores::recordLow(const QString& key, int value)
     settings().sync(); // as recordHigh: never write over a newer best
     if (has(key) && value >= best(key))
         return false;
-    settings().setValue(key, value);
+    return store(key, value);
+}
+
+bool Scores::store(const QString& key, int value)
+{
+    // setValue() returns nothing; a full disk or a read-only folder shows only
+    // in status() after the flush. A best that was not kept is no best.
+    // Written through a QSettings of its own, because status() never goes
+    // back to NoError: one refusal on the shared object would refuse every
+    // best after it, even once the folder is writable again.
+    QSettings write;
+    write.setValue(key, value);
+    write.sync();
     settings().sync();
-    return true;
+    if (write.status() == QSettings::NoError)
+        return true;
+    m_writeFailed = true;
+    return false;
+}
+
+bool Scores::takeWriteFailed()
+{
+    const bool failed = m_writeFailed;
+    m_writeFailed = false;
+    return failed;
 }
 
 void Scores::clear()

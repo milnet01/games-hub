@@ -116,6 +116,8 @@ private:
     // Reads back whether a settings write actually landed, and says so once if
     // it did not. QSettings reports that nowhere else.
     void checkSettingsWritable(QSettings& s);
+    // Puts the "settings cannot be saved" banner up, once a run.
+    void reportSettingsTrouble();
     // Writes one key only when its value has actually moved, and reports
     // whether it wrote. Everything worth keeping goes through here, so the
     // autosave tick costs a comparison rather than a disk write.

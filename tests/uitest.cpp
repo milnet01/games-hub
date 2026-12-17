@@ -1433,6 +1433,48 @@ void settingsWarningStaysOnThePlaySurface()
     QSettings().remove(QStringLiteral("probe"));
 }
 
+// GHUB-0401: a best score the settings store refused was still announced as
+// kept. recordHigh and recordLow now say false, and the hub shows its banner.
+void refusedBestScoreIsNotKept()
+{
+    QSettings probe;
+    probe.setValue(QStringLiteral("probe"), 1);
+    probe.sync();
+    // No folder to make read-only where settings live in the registry.
+    if (!QFileInfo::exists(probe.fileName())) {
+        std::printf("SKIP  refused best: the settings store is not a file here\n");
+        probe.remove(QStringLiteral("probe"));
+        return;
+    }
+    const QString high = QStringLiteral("test/best_refused_high");
+    const QString low = QStringLiteral("test/best_refused_low");
+    QSettings().remove(high);
+    QSettings().remove(low);
+    const QString dirPath = QFileInfo(QFileInfo(probe.fileName()).absolutePath()).absoluteFilePath();
+    const QFile::Permissions was = QFile::permissions(dirPath);
+    {
+        HubWindow hub;
+        hub.show();
+        hub.openGameNamed(QStringLiteral("Snake")); // offers no save, so the tick writes nothing of its own
+        pump(1400);                                  // the window size is written while it still can be
+        auto* banner = hub.findChild<QLabel*>(QStringLiteral("settingsTroubleNotice"));
+        check(banner != nullptr && !banner->isVisible(), "refused best: no banner to begin with");
+        check(QFile::setPermissions(dirPath, QFile::ReadOwner | QFile::ExeOwner),
+              "refused best: the test store can be made read-only");
+        check(!Scores::instance().recordHigh(high, 900), "refused best: recordHigh says a refused write is no best");
+        check(!Scores::instance().recordLow(low, 30), "refused best: recordLow says a refused write is no best");
+        pump(1400); // past the autosave interval, where the hub looks
+        check(banner != nullptr && banner->isVisible(),
+              "refused best: the hub shows its settings banner");
+        QFile::setPermissions(dirPath, was);
+    }
+    QFile::setPermissions(dirPath, was);
+    check(Scores::instance().recordHigh(high, 950), "refused best: once the store is writable again a best is kept");
+    QSettings().remove(high);
+    QSettings().remove(low);
+    QSettings().remove(QStringLiteral("probe"));
+}
+
 // GHUB-0290: four small review findings in the hub.
 void smallHubFixes()
 {
@@ -13012,6 +13054,7 @@ int main(int argc, char* argv[])
     openingAGameDoesNotRewriteItsSave();
     aRefusedMahjongSaveSaysSo();
     settingsWarningStaysOnThePlaySurface();
+    refusedBestScoreIsNotKept();
     smallHubFixes();
 
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));

@@ -210,6 +210,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **A best score that could not be saved is no longer called a new best** (GHUB-0401)
+  When the settings folder cannot be written, a game used to celebrate a
+  new best that would be forgotten on restart. It now does not, and the
+  hub shows its "Settings cannot be saved" message, which now names best
+  scores too.
 - **Ruin Runner Lanes: the signs under the lanes are sharp on a 4K screen** (GHUB-0406)
   The jump, slide and go-round signs were stretched with the scenery on a
   large screen and looked soft. They are now drawn at the screen's own

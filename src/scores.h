@@ -24,14 +24,24 @@ public:
     int best(const QString& key, int fallback = 0) const;
 
     // Records a result. Returns true when it beat the stored best (or when it
-    // is the first result for that key), which is what the games use to say
-    // "new best".
+    // is the first result for that key) and the store kept it, which is what
+    // the games use to say "new best". A write the store refused returns false
+    // and raises the flag takeWriteFailed() reads.
     bool recordHigh(const QString& key, int value);
     bool recordLow(const QString& key, int value);
+
+    // Whether a best was refused by the store since the last call, so the hub
+    // can show its settings banner. Reading it lowers it.
+    bool takeWriteFailed();
 
     // Forgets every recorded best, and nothing else. It does NOT reset the
     // app: the legibility switch, the mute, saved games and remembered window
     // sizes all live in the same store and are left alone. A reset-everything
     // button belongs in a method named for that.
     void clear();
+
+private:
+    bool store(const QString& key, int value);
+
+    bool m_writeFailed = false;
 };

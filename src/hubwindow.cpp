@@ -6,6 +6,7 @@
 #include "legiblefont.h"
 #include "hubtiles.h"
 #include "preferencesdialog.h"
+#include "scores.h"
 #include "sound.h"
 #include "cards/card.h"
 #include "chess/chessart.h"
@@ -1002,6 +1003,11 @@ void HubWindow::checkSettingsWritable(QSettings& s)
     // disk. Otherwise writeIfChanged skips that value for ever after, and a
     // store that becomes writable again is never caught up.
     m_written.clear();
+    reportSettingsTrouble();
+}
+
+void HubWindow::reportSettingsTrouble()
+{
     if (m_settingsTroubleReported)
         return;
 
@@ -1011,7 +1017,7 @@ void HubWindow::checkSettingsWritable(QSettings& s)
     // is nowhere left to say it.
     m_settingsTroubleReported = true;
     const QString warning =
-        tr("Settings cannot be saved — games and window sizes will not be remembered.");
+        tr("Settings cannot be saved — games, best scores and window sizes will not be remembered.");
     m_status->setText(warning);
     m_troubleNotice->setText(tr("%1\nClick here to hide this message.").arg(warning));
     m_troubleNotice->show();
@@ -1037,6 +1043,10 @@ bool HubWindow::writeIfChanged(QSettings& s, const QString& key, const QByteArra
 
 void HubWindow::autosaveTick()
 {
+    // A best score the store refused (GHUB-0401): Scores cannot show anything
+    // itself, so the hub says it here, on the play surface.
+    if (Scores::instance().takeWriteFailed())
+        reportSettingsTrouble();
     if (!m_geometryReady || !m_remembering)
         return;
 
