@@ -47,6 +47,8 @@ public:
     // Runs `seconds` with nobody at the keys, through the same path the
     // clock takes, so a test can reach the end of a run without waiting.
     void runUnattendedForTest(double seconds);
+    // One frame of the clock's own tick, for a check.
+    void tickForTest(double seconds) { tick(seconds); }
 
     const LaneCourse& course() const { return m_course; }
 
@@ -118,6 +120,8 @@ private:
     // snow or dust.
     void paintAir(QPainter& p) const;
     void paintEffects(QPainter& p) const;
+    // Near the top pace, thin light streaks rush past (GHUB-0422).
+    void paintStreaks(QPainter& p) const;
     void paintPopups(QPainter& p) const;
     void paintSigns(QPainter& p) const;
     static void paintSign(QPainter& p, QPointF centre, double radius, Sign sign, double outline);
@@ -169,6 +173,8 @@ private:
     double m_time = 0.0;
     double m_shake = 0.0;
     double m_flash = 0.0;
+    // Seconds a knock still holds the picture, and the run with it.
+    double m_hitStop = 0.0;
     // The camera follows the runner across, part of the way, smoothly.
     double m_cameraX = 0.0;
     // Where the runner's stride was last frame, to raise dust as a foot lands.

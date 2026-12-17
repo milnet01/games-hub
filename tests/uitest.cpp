@@ -5974,6 +5974,36 @@ void runnerKeepsRealTime(const char* name)
     game.deactivate();
 }
 
+// GHUB-0422: a knock holds the picture for a few frames and no more, and
+// the Effects setting reaches it: with Off there is no hold at all.
+template <class View>
+void runnerHitStops(const char* name)
+{
+    const effects::Level was = effects::level();
+    for (const effects::Level level : { effects::Level::Full, effects::Level::Off }) {
+        effects::setLevel(level);
+        View game;
+        game.resize(900, 560);
+        // Nobody at the keys: on until the first knock.
+        for (int i = 0; i < 60 * 30 && game.course().hits() == 0; ++i)
+            game.runUnattendedForTest(1.0 / 60.0);
+        const double at = game.course().runSeconds();
+        game.tickForTest(1.0 / 60.0);
+        const bool held = game.course().runSeconds() == at;
+        for (int i = 0; i < 10; ++i)
+            game.tickForTest(1.0 / 60.0);
+        const bool movesOn = game.course().runSeconds() > at;
+        if (level == effects::Level::Full) {
+            check(game.course().hits() == 1 && held,
+                  (std::string(name) + ": a knock holds the picture for a moment").c_str());
+            check(movesOn, (std::string(name) + ": and the run carries on within a few frames").c_str());
+        } else {
+            check(!held, (std::string(name) + ": with effects Off, a knock does not hold it").c_str());
+        }
+    }
+    effects::setLevel(was);
+}
+
 // The view from behind takes the same keys as the side-on game plus Left and
 // Right, signs the next row under its lanes, and writes into the side-on
 // game's table rather than one of its own.
@@ -7456,6 +7486,7 @@ int main(int argc, char* argv[])
         check(effects::particles(22) == 0, "effects: Off throws no bursts");
         check(effects::flash(1.0) > 0.0 && effects::flash(1.0) < 1.0,
               "effects: Off keeps a fainter flash, so a hit is still seen");
+        check(effects::motion(1.0) == 0.0, "effects: Off makes no squash, lean, freeze or streak (GHUB-0422)");
 
         effects::setLevel(effects::Level::Gentle);
         check(stored() == QStringLiteral("gentle"), "effects: Gentle reaches the settings store");
@@ -7464,10 +7495,12 @@ int main(int argc, char* argv[])
               "effects: Gentle throws fewer, and never rounds a burst away");
         check(effects::flash(1.0) > effects::flash(0.0) && effects::flash(1.0) < 1.0,
               "effects: Gentle flashes more softly");
+        check(effects::motion(1.0) > 0.0 && effects::motion(1.0) < 1.0, "effects: Gentle moves the picture less");
 
         effects::setLevel(effects::Level::Full);
         check(stored() == QStringLiteral("full"), "effects: Full reaches the settings store");
-        check(effects::shake(5.0) == 5.0 && effects::particles(22) == 22 && effects::flash(1.0) == 1.0,
+        check(effects::shake(5.0) == 5.0 && effects::particles(22) == 22 && effects::flash(1.0) == 1.0
+                  && effects::motion(1.0) == 1.0,
               "effects: Full is each game's own look, unchanged");
     }
 
@@ -13152,6 +13185,8 @@ int main(int argc, char* argv[])
     pitScenerySitsStill();
     runnerKeepsRealTime<LaneView>("lane runner");
     runnerKeepsRealTime<RunnerView>("runner");
+    runnerHitStops<LaneView>("lane runner");
+    runnerHitStops<RunnerView>("runner");
     runnerSeasonsComeInTurn();
     runnerSeasonsLeavePathGrassItsColour();
     twistyTurnsByDragAndKey();

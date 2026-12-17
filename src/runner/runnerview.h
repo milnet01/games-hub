@@ -48,6 +48,8 @@ public:
     // readEvents() rather than the clock's tick(), so a test can reach the
     // end of a run without waiting.
     void runUnattendedForTest(double seconds);
+    // One frame of the clock's own tick, for a check.
+    void tickForTest(double seconds) { tick(seconds); }
 
     // The saved table, best first, at most kTableSize long. The view from
     // behind (LaneView) shares it.
@@ -111,6 +113,8 @@ private:
     void paintAir(QPainter& p) const;
     void paintWarnings(QPainter& p) const;
     void paintEffects(QPainter& p) const;
+    // Near the top pace, thin light streaks rush past (GHUB-0422).
+    void paintStreaks(QPainter& p) const;
     void paintPopups(QPainter& p) const;
     void paintHud(QPainter& p) const;
     void paintOverlay(QPainter& p) const;
@@ -155,6 +159,8 @@ private:
     double m_time = 0.0;
     double m_shake = 0.0;
     double m_flash = 0.0;
+    // Seconds a knock still holds the picture, and the run with it.
+    double m_hitStop = 0.0;
     // Seconds since a banner went up, and what it says.
     double m_bannerAge = 10.0;
     QString m_banner;

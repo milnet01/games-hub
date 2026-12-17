@@ -153,7 +153,7 @@ void LaneView::newGame()
     m_rank = -1;
     m_particles.clear();
     m_popups.clear();
-    m_shake = m_flash = 0.0;
+    m_shake = m_flash = m_hitStop = 0.0;
     m_cameraX = laneX(m_course.lane()) * kCameraFollow;
     m_stride = 0.0;
     m_bannerAge = 10.0;
@@ -269,7 +269,7 @@ bool LaneView::advanceForShot(int turns)
     m_course.takeEvents();
     m_particles.clear();
     m_popups.clear();
-    m_shake = m_flash = 0.0;
+    m_shake = m_flash = m_hitStop = 0.0;
     m_bannerAge = 10.0;
     m_landAge = 10.0;
     m_lookShown = Biomes::at(m_course.distance()).main();
@@ -296,6 +296,13 @@ void LaneView::runUnattendedForTest(double seconds)
 
 void LaneView::tick(double dt)
 {
+    // A knock holds the picture for a few frames. The course waits too, so
+    // the hold costs the player no time.
+    if (m_hitStop > 0.0) {
+        m_hitStop = std::max(0.0, m_hitStop - dt);
+        update();
+        return;
+    }
     m_time += dt;
 
     m_course.setSlide(m_slideKey || m_slideButton);
@@ -391,6 +398,7 @@ void LaneView::readEvents()
             burst(at, QColor(255, 255, 255), 8, 90.0, 40.0);
             m_shake = 1.0;
             m_flash = 1.0;
+            m_hitStop = effects::motion(kHitStopSeconds);
             if (m_course.hearts() > 0) {
                 m_banner = m_course.hearts() == 1 ? tr("Ouch! Last heart.")
                                                   : tr("Ouch! %1 hearts left.").arg(m_course.hearts());
@@ -431,6 +439,7 @@ void LaneView::readEvents()
             burst(at, kShieldBlue.lighter(150), 26, 180.0, 40.0);
             burst(at, QColor(255, 255, 255), 10, 120.0, 40.0);
             m_shake = 0.6;
+            m_hitStop = effects::motion(kHitStopSeconds);
             m_banner = tr("The shield took the knock!");
             m_bannerAge = 0.0;
             break;
@@ -741,6 +750,7 @@ void LaneView::paintEvent(QPaintEvent*)
         q.setClipRect(QRectF(0, 0, kCanvasW, kCanvasH));
         paintEffects(q);
         paintAir(q);
+        paintStreaks(q);
         paintLeaves(q);
         q.restore();
         drawSeasonBlend(q, m_sceneOverlay, QPointF(0, 0));
@@ -1290,9 +1300,9 @@ void LaneView::paintRunner(QPainter& p) const
     p.save();
     p.translate(project(x, m_course.height(), 0));
     p.scale(k, -k);
-    p.rotate(std::clamp((m_course.targetLane() - m_course.lane()) * 14.0, -10.0, 10.0));
+    p.rotate(effects::motion(std::clamp((m_course.targetLane() - m_course.lane()) * 14.0, -10.0, 10.0)));
     if (m_landAge < 0.16 && !sliding) {
-        const double squash = 1.0 - m_landAge / 0.16;
+        const double squash = effects::motion(1.0 - m_landAge / 0.16);
         p.scale(1.0 + 0.08 * squash, 1.0 - 0.12 * squash);
     }
     const double o = outline / k;
@@ -1474,6 +1484,42 @@ void LaneView::paintAir(QPainter& p) const
 void LaneView::paintEffects(QPainter& p) const
 {
     paintParticles(p, m_particles);
+}
+
+void LaneView::paintStreaks(QPainter& p) const
+{
+    // From past half the climb to the top pace they fade in, rushing out
+    // from the far end of the path over the sky and the sides, never across
+    // the path itself. Each is placed by the distance run, so a held shot
+    // shows the same streaks every time.
+    const double pace = (m_course.speed() - Course::kStartSpeed) / (Course::kMaxSpeed - Course::kStartSpeed);
+    const double strength = effects::motion(std::clamp((pace - 0.55) / 0.45, 0.0, 1.0));
+    if (strength <= 0.0 || m_course.phase() != Course::Phase::Running)
+        return;
+    const QPointF far(kCanvasW / 2.0, kHorizon);
+    const int count = effects::particles(22);
+    // What drifts in the air may leave the painter faded.
+    p.save();
+    p.setOpacity(1.0);
+    for (int i = 0; i < count; ++i) {
+        const auto n = std::uint32_t(i);
+        const double a = fraction(n * 2654435761U + 17U);
+        const double b = fraction(n * 2246822519U + 5U);
+        // Upwards and out to either side, a little below level at most.
+        const double angle = -std::numbers::pi - 0.25 + a * (std::numbers::pi + 0.5);
+        const QPointF way(std::cos(angle), std::sin(angle));
+        const double out = 60.0 + std::fmod(m_course.distance() * (6.0 + 4.0 * b) + a * 997.0, 280.0);
+        const double length = 20.0 + out * 0.25;
+        const QPointF from = far + way * out;
+        const QPointF to = far + way * (out + length);
+        const int alpha = int(170 * strength * std::min(1.0, (out - 60.0) / 80.0));
+        QLinearGradient trail(from, to);
+        trail.setColorAt(0.0, QColor(255, 255, 255, 0));
+        trail.setColorAt(1.0, QColor(255, 255, 255, alpha));
+        p.setPen(QPen(QBrush(trail), 1.7, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(from, to);
+    }
+    p.restore();
 }
 
 void LaneView::paintPopups(QPainter& p) const

@@ -24,6 +24,10 @@ void setLevel(Level chosen);
 double shake(double amount);
 // A flash at `strength` (0 to 1), softened by the setting but never put out.
 double flash(double strength);
+// A movement the picture makes to carry what happened, `amount` at full
+// strength: a squash, a lean, a freeze on a hit, speed streaks
+// (GHUB-0422). Zero when Off, half when Gentle.
+double motion(double amount);
 // How many of a burst's `count` particles to throw. Zero when Off; Gentle
 // halves it but keeps at least one, so no burst vanishes.
 int particles(int count);

@@ -26,6 +26,11 @@ class QPainterPath;
 
 namespace RunnerChrome {
 
+// How long a knock holds the picture at full strength (GHUB-0422): a few
+// frames, through effects::motion. The course waits with it, so the hold
+// costs the player no time.
+inline constexpr double kHitStopSeconds = 0.07;
+
 // The runners' palette, shared by their views and their art.
 inline constexpr QColor kOutline { 0x14, 0x0c, 0x06 };
 inline constexpr QColor kGold { 0xff, 0xd0, 0x3a };

@@ -551,7 +551,8 @@ Each of these has one home:
   keys sets `Qt::StrongFocus`; nothing else makes `setFocus()` work.
 - **How lively effects are** — `src/effects.h` (GHUB-0418). A game keeps its
   full-strength shake, flash and burst figures and passes each through
-  `effects::shake`, `effects::flash` or `effects::particles` as it uses it,
+  `effects::shake`, `effects::flash`, `effects::particles` or
+  `effects::motion` (a squash, lean, hit-stop or streak) as it uses it,
   never storing a scaled copy, so the Preferences choice shows on the next
   frame. Off stills the picture and throws no bursts, but keeps a fainter
   flash: that flash is what still says a hit landed. A new effect, hit-stop
@@ -1309,6 +1310,14 @@ The self-test checks every pick-up's place against the obstacles round it,
 and that `pilot()` still runs clean. A double doubles coins, not metres.
 Each token wears a magenta rim no scenery, obstacle or coin uses, and an
 emblem of its own shape (`RunnerChrome::paintPickup`).
+
+**Movement carries a knock and the pace** (GHUB-0422), each through
+`effects::motion`, so Off stills it all. The runner squashes as it lands;
+in Lanes it leans into a lane change. A knock holds the picture for
+`kHitStopSeconds`, and the course waits with it, so the hold costs the
+player no time and `advanceForShot`, which drives the course alone, never
+meets one. Near the top pace thin streaks rush past, placed by the distance
+run so a held shot is the same every time; in Lanes they keep off the path.
 
 **A near miss is paid only for a real one** (GHUB-0420). Each obstacle has
 a close zone: its hit box grown towards the runner and up and down, never

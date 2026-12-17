@@ -122,7 +122,7 @@ void RunnerView::newGame()
     m_rank = -1;
     m_particles.clear();
     m_popups.clear();
-    m_shake = m_flash = 0.0;
+    m_shake = m_flash = m_hitStop = 0.0;
     m_bannerAge = 10.0;
     m_landAge = 10.0;
     m_lookShown = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
@@ -238,7 +238,7 @@ bool RunnerView::advanceForShot(int turns)
     m_course.takeEvents();
     m_particles.clear();
     m_popups.clear();
-    m_shake = m_flash = 0.0;
+    m_shake = m_flash = m_hitStop = 0.0;
     m_bannerAge = 10.0;
     m_landAge = 10.0;
     m_lookShown = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
@@ -263,6 +263,13 @@ void RunnerView::runUnattendedForTest(double seconds)
 
 void RunnerView::tick(double dt)
 {
+    // A knock holds the picture for a few frames. The course waits too, so
+    // the hold costs the player no time.
+    if (m_hitStop > 0.0) {
+        m_hitStop = std::max(0.0, m_hitStop - dt);
+        update();
+        return;
+    }
     m_time += dt;
 
     m_course.setDuck(m_duckKey || m_duckButton);
@@ -345,6 +352,7 @@ void RunnerView::readEvents()
             burst(e.at, QColor(255, 255, 255), 8, 80.0, 40.0);
             m_shake = 1.0;
             m_flash = 1.0;
+            m_hitStop = effects::motion(kHitStopSeconds);
             if (m_course.hearts() > 0) {
                 m_banner = m_course.hearts() == 1 ? tr("Ouch! Last heart.")
                                                   : tr("Ouch! %1 hearts left.").arg(m_course.hearts());
@@ -385,6 +393,7 @@ void RunnerView::readEvents()
             burst(e.at, kShieldBlue.lighter(150), 26, 170.0, 40.0);
             burst(e.at, QColor(255, 255, 255), 10, 110.0, 40.0);
             m_shake = 0.6;
+            m_hitStop = effects::motion(kHitStopSeconds);
             m_banner = tr("The shield took the knock!");
             m_bannerAge = 0.0;
             break;
@@ -604,6 +613,7 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
     paintShield(q);
     paintEffects(q);
     paintAir(q);
+    paintStreaks(q);
     q.restore();
 
     seasons([&](const RunnerArt::Layers& l) {
@@ -799,7 +809,7 @@ void RunnerView::paintRunner(QPainter& p) const
     // Landing squashes the runner for a moment.
     p.save();
     if (m_landAge < 0.16 && !sliding) {
-        const double k = 1.0 - m_landAge / 0.16;
+        const double k = effects::motion(1.0 - m_landAge / 0.16);
         p.translate(x, feet);
         p.scale(1.0 + 0.08 * k, 1.0 - 0.12 * k);
         p.translate(-x, -feet);
@@ -1030,6 +1040,37 @@ void RunnerView::paintWarnings(QPainter& p) const
 void RunnerView::paintEffects(QPainter& p) const
 {
     paintParticles(p, m_particles);
+}
+
+void RunnerView::paintStreaks(QPainter& p) const
+{
+    // From past half the climb to the top pace they fade in. Each is placed
+    // by the distance run, so a held shot shows the same streaks every time,
+    // and they keep above the obstacles' tops.
+    const double pace = (m_course.speed() - Course::kStartSpeed) / (Course::kMaxSpeed - Course::kStartSpeed);
+    const double strength = effects::motion(std::clamp((pace - 0.55) / 0.45, 0.0, 1.0));
+    if (strength <= 0.0 || m_course.phase() != Course::Phase::Running)
+        return;
+    const int count = effects::particles(14);
+    // What drifts in the air may leave the painter faded.
+    p.save();
+    p.setOpacity(1.0);
+    for (int i = 0; i < count; ++i) {
+        const auto n = std::uint32_t(i);
+        const double a = fraction(n * 2654435761U + 17U);
+        const double b = fraction(n * 2246822519U + 5U);
+        const double c = fraction(n * 3266489917U + 29U);
+        const double length = 40.0 + 60.0 * b;
+        const double span = Course::kWidth + length + 60.0;
+        const double x = Course::kWidth + 30.0 - std::fmod(m_course.distance() * (2.0 + b) + a * span, span);
+        const double y = 30.0 + c * 170.0;
+        QLinearGradient trail(QPointF(x, y), QPointF(x + length, y));
+        trail.setColorAt(0.0, QColor(255, 255, 255, int(120 * strength)));
+        trail.setColorAt(1.0, QColor(255, 255, 255, 0));
+        p.setPen(QPen(QBrush(trail), 1.4, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(x, y), QPointF(x + length, y));
+    }
+    p.restore();
 }
 
 void RunnerView::paintPopups(QPainter& p) const

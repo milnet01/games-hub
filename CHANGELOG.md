@@ -12,6 +12,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Ruin Runner and Ruin Runner Lanes: a livelier run** (GHUB-0422)
+  The picture holds for a moment when the runner is knocked, so the knock
+  is felt. Near top speed, light streaks rush past. The landing squash and
+  the Lanes runner's lean into a lane change now follow the "Shake, flashes
+  and bursts" setting: Gentle halves them, and Off turns them all off.
+
 - **Ruin Runner and Ruin Runner Lanes: near misses and a score multiplier** (GHUB-0420)
   Passing very close to something without touching it pays a near-miss
   bonus, shown by a spark and the word "Close!". Ten coins in a row, or a

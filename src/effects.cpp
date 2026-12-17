@@ -80,6 +80,22 @@ double flash(double strength)
     return strength;
 }
 
+// Gentle's share of a movement: enough to feel, half of Full.
+constexpr double kGentleMotion = 0.5;
+
+double motion(double amount)
+{
+    switch (current()) {
+    case Level::Off:
+        return 0.0;
+    case Level::Gentle:
+        return amount * kGentleMotion;
+    case Level::Full:
+        break;
+    }
+    return amount;
+}
+
 int particles(int count)
 {
     switch (current()) {
