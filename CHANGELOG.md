@@ -231,6 +231,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   the middle of it, as a cross. The list said it lay square with the
   rest. It now says what is drawn.
 
+- **Canasta: Undo stops at the end of a hand** (GHUB-0304)
+  After a computer went out, Ctrl+Z in the next hand could rewind into the
+  finished hand and take its score away. Once the next hand is dealt there
+  is nothing to undo.
+
 - **Mahjong: a save that no longer loads says so** (GHUB-0315)
   A rules change can make a half-played game's save fail to load. The
   table used to deal a new game without a word. It now says on the board

@@ -5015,6 +5015,61 @@ void canastaNewGameLetsGoOfADrag()
           "canasta new game: a new game lets go of the drag and the picked cards");
 }
 
+// ---- canastaUndoStopsAtTheHandBoundary (GHUB-0304) ----
+//
+// canasta-view-02. The undo point outlived the hand, so Ctrl+Z after the next
+// deal rewound into the finished, scored hand.
+void canastaUndoStopsAtTheHandBoundary()
+{
+    const auto engineOf = [](const CanastaView& view) {
+        canasta::Engine engine;
+        QDataStream in(view.saveState());
+        in.setVersion(QDataStream::Qt_6_0);
+        quint32 version = 0;
+        qint32 engineTail = 0;
+        qint32 viewFields = 0;
+        in >> version >> engineTail >> viewFields;
+        engine.load(in, engineTail);
+        return engine;
+    };
+    const auto settle = [](CanastaView& view) {
+        for (int i = 0; i < 80 && view.hasPendingAnimation(); ++i)
+            pump(50);
+    };
+    CanastaView canasta;
+    canasta.resize(1400, 760);
+    bool yourDraw = false;
+    for (int turn = 0; turn < 600 && !yourDraw; ++turn) {
+        canasta.advanceForShot(1);
+        const canasta::Engine e = engineOf(canasta);
+        yourDraw = e.phase() == canasta::Engine::Phase::Draw && e.currentSeat() == 0;
+    }
+    settle(canasta);
+    // To the stock, and draw from it: your draw is a move Undo can take back.
+    for (int i = 0; i < 4 && canasta.cursorSpot().y() != CanastaView::kCentreRow; ++i)
+        pressKey(&canasta, Qt::Key_Up);
+    for (int i = 0; i < 4 && canasta.cursorSpot().x() != 0; ++i)
+        pressKey(&canasta, Qt::Key_Left);
+    pressKey(&canasta, Qt::Key_Space);
+    QAction* undo = nullptr;
+    for (QAction* a : canasta.gameActions())
+        if (a->text() == QStringLiteral("Undo"))
+            undo = a;
+    check(yourDraw && undo != nullptr && undo->isEnabled(), "canasta undo: your draw can be undone");
+    if (undo == nullptr)
+        return;
+    // Every seat, yours too, played by the computer to the end of the hand.
+    bool handOver = false;
+    for (int turn = 0; turn < 2000 && !handOver; ++turn) {
+        canasta.advanceForShot(1);
+        handOver = engineOf(canasta).phase() == canasta::Engine::Phase::HandOver;
+    }
+    check(handOver, "canasta undo: play reaches the end of the hand");
+    pressKey(&canasta, Qt::Key_Return); // the next hand
+    check(engineOf(canasta).phase() != canasta::Engine::Phase::HandOver && !undo->isEnabled(),
+          "canasta undo: once the next hand is dealt, Undo is off (GHUB-0304)");
+}
+
 // ---- canastaSaysWhyAMoveIsOutOfTurn (GHUB-0296) ----
 //
 // canasta-view-03. Melding before the draw and drawing a second time were
@@ -12985,6 +13040,7 @@ int main(int argc, char* argv[])
     spiderDealRowPutsTheHeldRunBack();
     canastaNewGameLetsGoOfADrag();
     canastaSaysWhyAMoveIsOutOfTurn();
+    canastaUndoStopsAtTheHandBoundary();
     spiderDealFliesFaceDown();
     heartsRecordsAWinWhileHidden();
     canastaRestoreChecksTheTarget();

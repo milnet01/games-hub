@@ -2631,6 +2631,9 @@ void CanastaView::continueAfterHand()
     m_awaitingContinue = false;
     settleTable();
     m_engine.nextHand();
+    // Undo stops at the hand boundary (GHUB-0304): rewinding from the new
+    // deal would un-score the hand just finished.
+    forgetUndo();
     m_canastasShown = 0;
     sortHand();
     Sound::instance().play(Sound::kShuffle);
@@ -3710,7 +3713,7 @@ QString CanastaView::rulesText() const
         "<li>New Game: start a fresh game.</li>"
         "<li>Undo: take back your last move. "
         "If it was a throw, the computers' turns since then are taken back too. "
-        "Only one move can be taken back.</li>"
+        "Only one move can be taken back, and none once the next hand is dealt.</li>"
         "<li>Discard: throw away the one card you have picked up.</li>"
         "<li>Sort: keep your hand in order, wild cards first, then aces down.</li>"
         "<li>Easy, Medium, Hard and Expert: how well the computers play.</li>"
