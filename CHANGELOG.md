@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **One choice for how lively the effects are** (GHUB-0418)
+  Preferences has a new setting, "Shake, flashes and bursts": Off, Gentle
+  or Full. It reaches the screen shake, the flashes and the bursts of
+  sparks and dust in Ruin Runner, Ruin Runner Lanes and Hold the Line, the
+  confetti when Twisty Cube is solved, and Pinball's lamps when the score
+  moves. Off keeps a soft colour pulse, so a hit is still seen without
+  anything shaking. Full, the look until now, is the default, and the
+  choice is remembered.
+
 - **Ruin Runner and Ruin Runner Lanes: seasons along the run** (GHUB-0260)
   A run passes from the jungle into autumn woods, then snowfall, then the
   dry season, and round again. The leaves turn orange and gold, snow

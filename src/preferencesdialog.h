@@ -7,7 +7,8 @@ class QLabel;
 class QSlider;
 
 // The one place that shows every app-wide setting (GHUB-0068): sound, its
-// volume, large play, whether the app asks for support now and then, and --
+// volume, large play, how lively the effects are (GHUB-0418), whether the app
+// asks for support now and then, and --
 // in a download that can update itself -- the daily update check (GHUB-0043).
 // Each game's own rules stay inside that game, where they are wanted.
 //

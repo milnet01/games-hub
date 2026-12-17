@@ -220,6 +220,7 @@ set(GAME_VIEW_SOURCES
     # QtCore-only today, but a rules core has no business reading a display
     # preference — so it links into the view half, not the self-test's.
     src/legibility.cpp
+    src/effects.cpp
     src/donate.cpp
     src/donatedialog.cpp
     src/preferencesdialog.cpp

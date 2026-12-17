@@ -4,6 +4,7 @@
 
 #include "donate.h"
 #include "donatedialog.h"
+#include "effects.h"
 #include "glyphcache.h"
 #include "legiblefont.h"
 #include "preferencesdialog.h"
@@ -53,6 +54,7 @@
 #include <QTimer>
 #include <QAction>
 #include <QCheckBox>
+#include <QComboBox>
 #include <QSlider>
 #include <QTextBrowser>
 #include <QTextDocumentFragment>
@@ -7403,6 +7405,18 @@ int main(int argc, char* argv[])
               "legibility: with no stored value the switch is off");
     }
 
+    // ---- effectsDefaultFull (GHUB-0418) ----
+    //
+    // Here for the same reason as the block above: the level is read from the
+    // store once, at first use, and a running game reads it every frame.
+    {
+        QSettings settings;
+        settings.remove(QStringLiteral("display/effects"));
+        settings.sync();
+        check(effects::level() == effects::Level::Full,
+              "effects: with no stored value the games keep their full effects");
+    }
+
     // ---- legibilityPersists (INV-1) ----
     //
     // A freshly constructed QSettings reads the backing store rather than the
@@ -7425,6 +7439,36 @@ int main(int argc, char* argv[])
         check(afterOff.contains(QStringLiteral("display/legibility"))
                   && !afterOff.value(QStringLiteral("display/legibility")).toBool(),
               "legibility: and turning it off again does too");
+    }
+
+    // ---- effectsPersistAndOffStillsTheScreen (GHUB-0418) ----
+    //
+    // Each level is read back through a fresh QSettings, as legibilityPersists
+    // does, and then through the helper every game asks.
+    {
+        const auto stored = [] {
+            return QSettings().value(QStringLiteral("display/effects")).toString();
+        };
+
+        effects::setLevel(effects::Level::Off);
+        check(stored() == QStringLiteral("off"), "effects: Off reaches the settings store");
+        check(effects::shake(5.0) == 0.0, "effects: Off does not move the picture at all");
+        check(effects::particles(22) == 0, "effects: Off throws no bursts");
+        check(effects::flash(1.0) > 0.0 && effects::flash(1.0) < 1.0,
+              "effects: Off keeps a fainter flash, so a hit is still seen");
+
+        effects::setLevel(effects::Level::Gentle);
+        check(stored() == QStringLiteral("gentle"), "effects: Gentle reaches the settings store");
+        check(effects::shake(5.0) > 0.0 && effects::shake(5.0) < 5.0, "effects: Gentle shakes less");
+        check(effects::particles(22) > 0 && effects::particles(22) < 22 && effects::particles(1) == 1,
+              "effects: Gentle throws fewer, and never rounds a burst away");
+        check(effects::flash(1.0) > effects::flash(0.0) && effects::flash(1.0) < 1.0,
+              "effects: Gentle flashes more softly");
+
+        effects::setLevel(effects::Level::Full);
+        check(stored() == QStringLiteral("full"), "effects: Full reaches the settings store");
+        check(effects::shake(5.0) == 5.0 && effects::particles(22) == 22 && effects::flash(1.0) == 1.0,
+              "effects: Full is each game's own look, unchanged");
     }
 
     // ---- legibilityReachesBackgroundGames (INV-2) ----
@@ -11362,6 +11406,7 @@ int main(int argc, char* argv[])
         const double wasVolume = Sound::instance().volume();
         const bool wasLarge = Legibility::instance().enabled();
         const bool wasAsking = donate::asksEnabled();
+        const effects::Level wasEffects = effects::level();
 
         {
             PreferencesDialog prefs;
@@ -11405,6 +11450,16 @@ int main(int argc, char* argv[])
                 check(donate::asksEnabled() == !wasAsking,
                       "preferences: the support reminder can be turned off and on here");
                 asking->setChecked(wasAsking);
+            }
+
+            auto* lively = prefs.findChild<QComboBox*>(QStringLiteral("prefEffects"));
+            check(lively != nullptr && lively->currentIndex() == int(wasEffects),
+                  "preferences: the effects choice is there, showing what is in force");
+            if (lively != nullptr) {
+                lively->setCurrentIndex(int(effects::Level::Off));
+                check(effects::level() == effects::Level::Off,
+                      "preferences: choosing Off calms every game's effects");
+                lively->setCurrentIndex(int(wasEffects));
             }
         }
 

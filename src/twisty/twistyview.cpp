@@ -1,5 +1,6 @@
 #include "twistyview.h"
 
+#include "effects.h"
 #include "legibility.h"
 #include "scores.h"
 #include "sound.h"
@@ -415,7 +416,7 @@ void TwistyView::throwConfetti()
     const auto unit = [&] { return double(fx() - fx.min()) / double(fx.max() - fx.min()); };
     const QPointF from = puzzleArea().center();
     m_confetti.clear();
-    for (int i = 0; i < 120; ++i) {
+    for (int i = 0, thrown = effects::particles(120); i < thrown; ++i) {
         const double angle = (-90.0 + (unit() - 0.5) * 120.0) * std::numbers::pi / 180.0;
         const double speed = 380.0 + 420.0 * unit();
         m_confetti.push_back({ from, QPointF(std::cos(angle), std::sin(angle)) * speed, 360.0 * unit(),

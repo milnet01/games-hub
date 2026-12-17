@@ -1,5 +1,6 @@
 #include "laneview.h"
 
+#include "effects.h"
 #include "legibility.h"
 #include "runner/bands.h"
 #include "runner/biomes.h"
@@ -410,7 +411,7 @@ void LaneView::readEvents()
 
 void LaneView::burst(QPointF at, const QColor& colour, int count, double speed, double lift)
 {
-    burstDust(m_particles, m_fx, at, colour, count, speed, lift, 2.0, 2.5);
+    burstDust(m_particles, m_fx, at, colour, effects::particles(count), speed, lift, 2.0, 2.5);
 }
 
 void LaneView::refresh()
@@ -656,7 +657,7 @@ void LaneView::paintEvent(QPaintEvent*)
     const auto seasonIndex = [&](Biomes::Look look) { return m_seasonsReady ? size_t(look) : size_t(0); };
     QPointF shake;
     if (m_shake > 0.0) {
-        const double amount = 5.0 * m_shake * m_shake * m_scenePixels / s;
+        const double amount = effects::shake(5.0 * m_shake * m_shake * m_scenePixels / s);
         shake = QPointF(std::sin(m_time * 71.0) * amount, std::cos(m_time * 53.0) * amount);
     }
 
@@ -766,7 +767,7 @@ void LaneView::paintEvent(QPaintEvent*)
     p.drawRect(QRectF(f.right(), 0, width() - f.right(), height()));
 
     if (m_flash > 0.0)
-        p.fillRect(rect(), QColor(255, 80, 40, int(80 * m_flash)));
+        p.fillRect(rect(), QColor(255, 80, 40, int(80 * effects::flash(m_flash))));
 
     paintHud(p);
     paintOverlay(p);

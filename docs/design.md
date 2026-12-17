@@ -337,9 +337,9 @@ holes. The tests find tiles by their `tile/<id>` object name, because the
 filter row is made of push buttons too.
 
 **Preferences (`src/preferencesdialog.*`) shows every app-wide setting in one
-place** (GHUB-0068): sound, volume, large play and the support reminder. It
-writes each through the setting's own owner — `Sound`, `Legibility`,
-`donate::` — and holds no copy, so it cannot disagree with the toolbar. Changes
+place** (GHUB-0068): sound, volume, large play, effects and the support
+reminder. It writes each through the setting's own owner — `Sound`,
+`Legibility`, `effects::`, `donate::` — and holds no copy, so it cannot disagree with the toolbar. Changes
 apply at once, with Close as the only button. Per-game rules stay in their
 games. It has no "reset everything" button: a reset would have every stored
 family below to clear, and none is built.
@@ -549,6 +549,14 @@ Each of these has one home:
   `translatable` ctest case enforces them.
 - **Playing without a mouse** — § The game contract. A new game that takes
   keys sets `Qt::StrongFocus`; nothing else makes `setFocus()` work.
+- **How lively effects are** — `src/effects.h` (GHUB-0418). A game keeps its
+  full-strength shake, flash and burst figures and passes each through
+  `effects::shake`, `effects::flash` or `effects::particles` as it uses it,
+  never storing a scaled copy, so the Preferences choice shows on the next
+  frame. Off stills the picture and throws no bursts, but keeps a fainter
+  flash: that flash is what still says a hit landed. A new effect, hit-stop
+  included, reads this helper rather than adding a switch of its own. It is
+  stored under `display/effects` as a word, and Full is the default.
 - **Saves** — below.
 
 ### Saves

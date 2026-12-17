@@ -1,5 +1,6 @@
 #include "holdlineview.h"
 
+#include "effects.h"
 #include "legibility.h"
 #include "runner/runnerchrome.h"
 #include "sound.h"
@@ -324,7 +325,7 @@ void HoldLineView::readEvents()
 
 void HoldLineView::burst(QPointF at, const QColor& colour, int count, double speed)
 {
-    for (int i = 0; i < count; ++i) {
+    for (int i = 0, thrown = effects::particles(count); i < thrown; ++i) {
         const double angle = unit(m_fx) * 2.0 * std::numbers::pi;
         const double v = speed * (0.25 + 0.75 * unit(m_fx));
         const double life = 0.35 + 0.5 * unit(m_fx);
@@ -548,7 +549,7 @@ void HoldLineView::paintEvent(QPaintEvent*)
 
     p.save();
     if (m_shake > 0.0) {
-        const double amount = 6.0 * m_shake * m_shake;
+        const double amount = effects::shake(6.0 * m_shake * m_shake);
         p.translate(std::sin(m_time * 71.0) * amount, std::cos(m_time * 53.0) * amount);
     }
     p.drawPixmap(0, 0, m_backdrop);
@@ -572,7 +573,7 @@ void HoldLineView::paintEvent(QPaintEvent*)
     p.restore();
 
     if (m_flash > 0.0)
-        p.fillRect(rect(), QColor(255, 120, 60, int(90 * m_flash)));
+        p.fillRect(rect(), QColor(255, 120, 60, int(90 * effects::flash(m_flash))));
 
     paintHud(p);
     paintOverlay(p);
@@ -871,13 +872,14 @@ void HoldLineView::paintCannon(QPainter& p, double x, bool live) const
 
     // A flash at the muzzle as it fires.
     if (live && m_muzzle > 0.0) {
+        const double muzzle = effects::flash(m_muzzle);
         QRadialGradient flash(QPointF(0, -22), 12);
-        flash.setColorAt(0.0, QColor(255, 255, 255, int(255 * m_muzzle)));
+        flash.setColorAt(0.0, QColor(255, 255, 255, int(255 * muzzle)));
         flash.setColorAt(0.4, QColor(kShotColour.red(), kShotColour.green(), kShotColour.blue(),
-                                     int(180 * m_muzzle)));
+                                     int(180 * muzzle)));
         flash.setColorAt(1.0, QColor(kShotColour.red(), kShotColour.green(), kShotColour.blue(), 0));
         p.setBrush(flash);
-        p.drawEllipse(QPointF(0, -22), 12 * m_muzzle + 4, 12 * m_muzzle + 4);
+        p.drawEllipse(QPointF(0, -22), 12 * muzzle + 4, 12 * muzzle + 4);
     }
     p.restore();
 }

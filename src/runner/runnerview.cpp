@@ -1,5 +1,6 @@
 #include "runnerview.h"
 
+#include "effects.h"
 #include "legibility.h"
 #include "runner/bands.h"
 #include "runner/framepacer.h"
@@ -364,7 +365,7 @@ void RunnerView::readEvents()
 
 void RunnerView::burst(QPointF at, const QColor& colour, int count, double speed, double lift)
 {
-    burstDust(m_particles, m_fx, at, colour, count, speed, lift, 1.5, 2.0);
+    burstDust(m_particles, m_fx, at, colour, effects::particles(count), speed, lift, 1.5, 2.0);
 }
 
 void RunnerView::refresh()
@@ -477,7 +478,7 @@ void RunnerView::paintEvent(QPaintEvent*)
     // rather than resampled.
     QPoint shake;
     if (m_shake > 0.0) {
-        const double amount = 5.0 * m_shake * m_shake * frame.pixels / s;
+        const double amount = effects::shake(5.0 * m_shake * m_shake * frame.pixels / s);
         shake = QPoint(int(std::lround(std::sin(m_time * 71.0) * amount)),
                        int(std::lround(std::cos(m_time * 53.0) * amount)));
     }
@@ -513,7 +514,7 @@ void RunnerView::paintEvent(QPaintEvent*)
     p.drawRect(QRectF(f.right(), 0, width() - f.right(), height()));
 
     if (m_flash > 0.0)
-        p.fillRect(rect(), QColor(255, 80, 40, int(80 * m_flash)));
+        p.fillRect(rect(), QColor(255, 80, 40, int(80 * effects::flash(m_flash))));
 
     paintHud(p);
     paintOverlay(p);

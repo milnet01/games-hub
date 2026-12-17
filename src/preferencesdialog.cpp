@@ -1,11 +1,13 @@
 #include "preferencesdialog.h"
 
 #include "donate.h"
+#include "effects.h"
 #include "legibility.h"
 #include "legiblefont.h"
 #include "sound.h"
 
 #include <QCheckBox>
+#include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFontMetrics>
 #include <QHBoxLayout>
@@ -94,6 +96,23 @@ PreferencesDialog::PreferencesDialog(QWidget* parent)
     connect(legible, &QCheckBox::toggled, this,
             [](bool on) { Legibility::instance().setEnabled(on); });
     outer->addWidget(legible);
+
+    // Off, Gentle, Full in the enum's own order, so a row is its level.
+    auto* effectsRow = new QHBoxLayout;
+    auto* effectsLabel = new QLabel(tr("Shake, flashes and bursts"), this);
+    auto* lively = new QComboBox(this);
+    lively->setObjectName(QStringLiteral("prefEffects"));
+    lively->addItem(tr("Off: a calm colour pulse, nothing moves"));
+    lively->addItem(tr("Gentle"));
+    lively->addItem(tr("Full"));
+    lively->setCurrentIndex(int(effects::level()));
+    lively->setAccessibleName(tr("Shake, flashes and bursts"));
+    effectsLabel->setBuddy(lively);
+    connect(lively, &QComboBox::currentIndexChanged, this,
+            [](int row) { effects::setLevel(effects::Level(row)); });
+    effectsRow->addWidget(effectsLabel);
+    effectsRow->addWidget(lively, 1);
+    outer->addLayout(effectsRow);
 
     auto* asking = new QCheckBox(tr("Ask now and then whether you would like to support the project"),
                                  this);

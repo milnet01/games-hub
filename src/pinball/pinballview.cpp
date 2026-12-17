@@ -1,5 +1,6 @@
 #include "pinballview.h"
 
+#include "effects.h"
 #include "legibility.h"
 #include "scores.h"
 #include "sound.h"
@@ -333,7 +334,7 @@ void PinballView::paintLamps(QPainter& p) const
     for (const Lamp& lamp : m_lamps) {
         // Idle chase, plus a full-brightness flash whenever the score moves.
         const double chase = 0.5 + 0.5 * std::sin(m_animSeconds * 3.4 - lamp.group * 0.7);
-        const double level = std::clamp(0.22 + chase * 0.38 + m_celebrate * 0.75, 0.0, 1.0);
+        const double level = std::clamp(0.22 + chase * 0.38 + effects::flash(m_celebrate) * 0.75, 0.0, 1.0);
 
         const QPointF c = toScreen(lamp.at);
         const double r = lamp.radius * s;
