@@ -2674,63 +2674,79 @@ void snakeBlocksAreFair()
 }
 
 // GHUB-0436. Bonus: after a few apples a star comes, worth more than an
-// apple, and goes again if it is not eaten in time.
+// apple, and goes again if it is not eaten in time. Played over many seeds
+// (GHUB-0454): the deal is otherwise random per run, so a check that holds
+// for most boards passed or failed by the run.
 void snakeBonusComesAndGoes()
 {
-    SnakeBoard board;
-    board.setMode(SnakeBoard::Mode::Bonus);
-    board.newGame();
-    int apples = 0;
-    for (int steps = 0; steps < 3000 && !board.hasBonus() && !board.over(); ++steps) {
-        board.turn(board.pilot());
-        if (board.step() == SnakeBoard::Step::Ate)
-            ++apples;
-    }
-    std::printf("      snake bonus: a star after %d apples, %d steps to eat it\n", apples,
-                board.bonusStepsLeft());
-    check(board.hasBonus() && apples == SnakeBoard::kApplesPerBonus,
-          "snake bonus: a star comes after every few apples");
-    check(board.bonusStepsLeft() == SnakeBoard::kBonusSteps && !board.occupies(board.bonus())
-              && board.bonus() != board.food(),
-          "snake bonus: on a free square, with its full time to run");
-
-    // Left alone, it goes: steer for the apple, and see the star's time run.
-    SnakeBoard leave = board;
-    int lasted = 0;
-    bool eaten = false;
-    while (leave.hasBonus() && !leave.over() && lasted <= SnakeBoard::kBonusSteps) {
-        const QPoint head = leave.head();
-        const QPoint food = leave.food();
-        QPoint best = leave.pending();
-        int bestCost = 1 << 20;
-        for (const QPoint d : { QPoint(1, 0), QPoint(0, 1), QPoint(-1, 0), QPoint(0, -1) }) {
-            const QPoint n = head + d;
-            const bool deadly = !SnakeBoard::inBounds(n) || (leave.occupies(n) && n != leave.snake().back());
-            const int cost = (deadly ? 1000 : 0) + (n == leave.bonus() ? 500 : 0)
-                + std::abs(food.x() - n.x()) + std::abs(food.y() - n.y());
-            if (d + leave.pending() != QPoint(0, 0) && cost < bestCost) {
-                bestCost = cost;
-                best = d;
-            }
+    constexpr int kSeeds = 200;
+    int comes = 0;
+    int freeSquare = 0;
+    int goes = 0;
+    int eats = 0;
+    for (unsigned seed = 1; seed <= unsigned(kSeeds); ++seed) {
+        const SeedPin pin(seed);
+        SnakeBoard board;
+        board.setMode(SnakeBoard::Mode::Bonus);
+        board.newGame();
+        int apples = 0;
+        for (int steps = 0; steps < 3000 && !board.hasBonus() && !board.over(); ++steps) {
+            board.turn(board.pilot());
+            if (board.step() == SnakeBoard::Step::Ate)
+                ++apples;
         }
-        leave.turn(best);
-        eaten = leave.step() == SnakeBoard::Step::AteBonus || eaten;
-        ++lasted;
-    }
-    check(!eaten && !leave.hasBonus() && lasted == SnakeBoard::kBonusSteps,
-          "snake bonus: a star left alone goes after its steps run out");
+        comes += board.hasBonus() && apples == SnakeBoard::kApplesPerBonus;
+        freeSquare += board.bonusStepsLeft() == SnakeBoard::kBonusSteps && !board.occupies(board.bonus())
+            && board.bonus() != board.food();
 
-    // Chased, it scores its own points and grows the snake by one.
-    const int before = board.score();
-    const std::size_t length = board.snake().size();
-    SnakeBoard::Step last = SnakeBoard::Step::Moved;
-    for (int steps = 0; steps < 200 && board.hasBonus() && !board.over(); ++steps) {
-        board.turn(board.pilot());
-        last = board.step();
+        // Steers by `cost` of each way that is not straight back, a deadly way
+        // costing most.
+        const auto steer = [](SnakeBoard& b, const auto& cost) {
+            QPoint best = b.pending();
+            int bestCost = 1 << 20;
+            for (const QPoint d : { QPoint(1, 0), QPoint(0, 1), QPoint(-1, 0), QPoint(0, -1) }) {
+                const QPoint n = b.head() + d;
+                const bool deadly = !SnakeBoard::inBounds(n) || (b.occupies(n) && n != b.snake().back());
+                const int c = (deadly ? 1000 : 0) + cost(n);
+                if (d + b.pending() != QPoint(0, 0) && c < bestCost) {
+                    bestCost = c;
+                    best = d;
+                }
+            }
+            b.turn(best);
+        };
+        const auto towards = [](QPoint from, QPoint to) { return std::abs(to.x() - from.x()) + std::abs(to.y() - from.y()); };
+
+        // Left alone, it goes: steer for the apple, and see the star's time run.
+        SnakeBoard leave = board;
+        int lasted = 0;
+        bool eaten = false;
+        while (leave.hasBonus() && !leave.over() && lasted <= SnakeBoard::kBonusSteps) {
+            steer(leave, [&](QPoint n) { return (n == leave.bonus() ? 500 : 0) + towards(n, leave.food()); });
+            eaten = leave.step() == SnakeBoard::Step::AteBonus || eaten;
+            ++lasted;
+        }
+        goes += !eaten && !leave.hasBonus() && lasted == SnakeBoard::kBonusSteps;
+
+        // Chased, it scores its own points and grows the snake by one. The
+        // chase steps round the apple: eating it on the way would add its own
+        // points and length.
+        const int before = board.score();
+        const std::size_t length = board.snake().size();
+        SnakeBoard::Step last = SnakeBoard::Step::Moved;
+        for (int steps = 0; steps < 200 && board.hasBonus() && !board.over(); ++steps) {
+            steer(board, [&](QPoint n) { return (n == board.food() ? 500 : 0) + towards(n, board.bonus()); });
+            last = board.step();
+        }
+        eats += last == SnakeBoard::Step::AteBonus && board.score() == before + SnakeBoard::kBonusScore
+            && board.snake().size() == length + 1;
     }
-    check(last == SnakeBoard::Step::AteBonus && board.score() == before + SnakeBoard::kBonusScore
-              && board.snake().size() == length + 1,
-          "snake bonus: eating the star scores its points and grows the snake");
+    std::printf("      snake bonus: of %d seeds, a star came %d, on a free square %d, went %d, eaten %d\n", kSeeds,
+                comes, freeSquare, goes, eats);
+    check(comes == kSeeds, "snake bonus: a star comes after every few apples");
+    check(freeSquare == kSeeds, "snake bonus: on a free square, with its full time to run");
+    check(goes == kSeeds, "snake bonus: a star left alone goes after its steps run out");
+    check(eats == kSeeds, "snake bonus: eating the star scores its points and grows the snake");
 }
 
 // GHUB-0435. The pilot steers the shots and the view's tests to the food, so
