@@ -8813,7 +8813,7 @@ type. The review reports stay on the reviewing machine.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0272] **Score book: check the integrity of the third-party code it loads (supply chain).**
+- ✅ [GHUB-0272] **Score book: check the integrity of the third-party code it loads (supply chain).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: scorepad/index.html, scorepad/sw.js.
   Details, remedy and test: the local review ledger, row scorepad-12,
@@ -8821,11 +8821,13 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. Remedy: bundle the
   Firebase library with the score book instead of loading it remotely.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in 53ea306 (Firebase 12.18.0 bundled; node book
+  test red then green).
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0273] **Score book: limit how long shared rooms keep their data (data retention).**
+- ✅ [GHUB-0273] **Score book: limit how long shared rooms keep their data (data retention).**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   Files: scorepad/index.html, scorepad/README.md.
   Details, remedy and test: the local review ledger, row scorepad-13,
@@ -8833,6 +8835,9 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. Rule: shared rooms
   expire after about 30 days.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in 53ea306 (read rule in scorepad/README.md; node
+  rules test red then green). The owner still pastes the new rules into
+  the Firebase console.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
@@ -9556,7 +9561,7 @@ type. The review reports stay on the reviewing machine.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0304] **Canasta: Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.**
+- ✅ [GHUB-0304] **Canasta: Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   canasta-view-02.
   Where: src/canasta/canastaview.cpp:2597,
@@ -9570,6 +9575,8 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. Rule: Undo stops at the
   hand boundary. Verify the cited lines first.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in be3c209 (uitest
+  canastaUndoStopsAtTheHandBoundary, red then green).
   **Layman:** Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9661,7 +9668,7 @@ type. The review reports stay on the reviewing machine.
   Kind: feature.
   Source: claude-suggestion-2026-08-24.
 
-- 📋 [GHUB-0404] **Canasta: two computer-player findings that change how it plays.**
+- ✅ [GHUB-0404] **Canasta: two computer-player findings that change how it plays.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - canasta-core-hearts-26 (LOW) Canasta Medium: the opening trim is
   undone by the extend pass on an unfrozen pile, so it changes nothing
@@ -9677,6 +9684,8 @@ type. The review reports stay on the reviewing machine.
   its opening meld like Hard (verify first). The freeze-budget
   carry-over finding is left as is.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in 43c1f7b (Medium only; -27 left as decided).
+  Ladder hard v medium moved +172 to +188.
   **Layman:** Two possible changes to how the Canasta computer plays; yours to decide.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9800,7 +9809,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0402] **Snake: what happens when the snake fills the whole board.**
+- ✅ [GHUB-0402] **Snake: what happens when the snake fills the whole board.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - puzzles-arcade-03 (LOW) Snake: full-board comment is false and play
   continues then dies on the stale food square —
@@ -9810,6 +9819,8 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. In scope: a snake that
   fills the board ends the game as a win.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in a76ac50 (selftest snakeFillingTheBoardWins, red
+  then green).
   **Layman:** A rare end to a perfect Snake game that may need a rule decision.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9864,7 +9875,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0315] **Mahjong: A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.**
+- ✅ [GHUB-0315] **Mahjong: A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.**
   Review: Codebase. Severity MEDIUM. Full review 2026-12-04, ledger row
   mahjong-01.
   Where: src/mahjong/mahjongtable.cpp:912,
@@ -9880,6 +9891,9 @@ type. The review reports stay on the reviewing machine.
   that no longer loads is refused with a message, and the save version
   is bumped, never lost silently.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in 1ea02a8 (uitest aRefusedMahjongSaveSaysSo, red
+  then green); save version 2 carries a rules revision, version 1 still
+  loads.
   **Layman:** A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9924,7 +9938,7 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: review-contract-GHUB-0244-2026-11-18.
 
-- 📋 [GHUB-0405] **Mahjong: Riichi is offered with one wall tile left.**
+- ✅ [GHUB-0405] **Mahjong: Riichi is offered with one wall tile left.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04).
   - mahjong-39 (LOW, measure) Riichi is offered with one wall tile left
   — src/mahjong/mahjongtable.cpp:358
@@ -9933,6 +9947,8 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. Rule: Riichi needs at
   least 4 wall tiles left.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in f4d8184 (selftest riichiDeclaring, red then
+  green).
   **Layman:** Whether Riichi may be declared with almost no tiles left is a rule for you to decide.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10239,7 +10255,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0330] **Score book: A game filed before anyone reached the target is counted as a win for whoever was ahead.**
+- ✅ [GHUB-0330] **Score book: A game filed before anyone reached the target is counted as a win for whoever was ahead.**
   Review: Debt. Severity MEDIUM. Full review 2026-12-04, ledger row
   scorepad-21.
   Where: scorepad/index.html:439, scorepad/index.html:420.
@@ -10252,11 +10268,12 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. Rule: a game filed
   before anyone reached the target is shown as unfinished, not a win.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in 53ea306 (node book test red then green).
   **Layman:** A game filed before anyone reached the target is counted as a win for whoever was ahead.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0331] **Score book: 2 possible small bugs from the December review.**
+- ✅ [GHUB-0331] **Score book: 2 possible small bugs from the December review.**
   Review: Codebase. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -10268,6 +10285,8 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. In scope: both
   findings; sharing gives up after about 10 seconds offline.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
+  2026-12-17: shipped in 53ea306, both findings (node book test red then
+  green; offline give-up tested against a stand-in database only).
   **Layman:** 2 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -12123,7 +12142,7 @@ type. The review reports stay on the reviewing machine.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0397] **Docs: 4 possible document fixes from the December review.**
+- ✅ [GHUB-0397] **Docs: 4 possible document fixes from the December review.**
   Review: Document. Full review 2026-12-04 (tag review-full-2026-12-04);
   each to be measured or decided before fixing. One line per finding:
   ledger row, severity, problem, where.
@@ -12145,6 +12164,7 @@ type. The review reports stay on the reviewing machine.
   yet released "next release" until it ships. docs-16: the README gains
   a short Windows build section, an uninstall section, and where saves
   and scores live.
+  2026-12-17: docs-02 and docs-16 shipped in 53ea306.
   **Layman:** 4 possible document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
