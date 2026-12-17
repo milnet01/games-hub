@@ -1322,7 +1322,9 @@ where a point of the run is, blending one season into the next over
 `Biomes::kChangeMetres`, and a banner names each as the run enters it. A
 season is the jungle's finished art recoloured once by `Biomes::colour`:
 leaves change colour, the light warms or cools, and snow settles on the tops
-of things. **Obstacles and coins are never recoloured**, so they keep the
+of things. The grass along the path keeps its hue and takes only the light
+(`Part::Ground`), since autumn and the dry season would turn it root orange
+and coin gold. **Obstacles and coins are never recoloured**, so they keep the
 colours no scenery uses; the UI test checks the obstacles' pictures are the
 jungle's own in every season. Each season has its own weather, painted by
 `RunnerArt::paintWeather`. The side-on view cross-fades its scenery through

@@ -253,7 +253,13 @@ void colour(QImage& image, Look look, Part part, double snowDepth)
                 double sat = 0.0;
                 double val = 0.0;
                 toHsv(c[0], c[1], c[2], hue, sat, val);
-                if (sat >= 0.16 && val >= 0.06 && hue >= kFoliageHueFrom && hue <= kFoliageHueTo) {
+                // The grass along the path keeps its hue and only takes the
+                // season's light, so nothing at path level wears an obstacle's
+                // colour (GHUB-0322): the seasons turn the scenery above it.
+                if (part == Part::Ground && sat >= 0.16 && val >= 0.06 && hue >= kFoliageHueFrom
+                    && hue <= kFoliageHueTo) {
+                    fromHsv(hue, sat, std::min(1.0, val * g.value), c[0], c[1], c[2]);
+                } else if (sat >= 0.16 && val >= 0.06 && hue >= kFoliageHueFrom && hue <= kFoliageHueTo) {
                     const double moved = g.hue + g.spread * (2.0 * patch(x, y) - 1.0) + (hue - 115.0) * 0.25;
                     fromHsv(moved, std::min(1.0, sat * g.saturation), std::min(1.0, val * g.value), c[0], c[1], c[2]);
                     if (g.snow && part == Part::Sky)

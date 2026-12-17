@@ -36,7 +36,8 @@ QString name(Look look);
 enum class Part {
     Sky,     // opaque, sky and far land; takes the season's light
     Scenery, // trees, ruins, plants; snow settles on their tops
-    Ground,  // the path and the grass along it; snow settles on it
+    Ground,  // the path and the grass along it; the grass keeps its hue and
+             // takes only the season's light; snow settles on it
 };
 
 // Colours `image` for `look`, in place. `snowDepth` is how deep, in pixels,

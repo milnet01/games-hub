@@ -210,6 +210,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner: the grass along the path stays green in every season** (GHUB-0322)
+  In autumn the grass beside the path turned the orange of the roots you
+  jump, and in the dry season the gold of the coins. It now keeps its
+  green and only takes the season's light, so roots and coins stand out.
+  The trees and plants above the path still change colour.
 - **Score book: a game filed before anyone reached the target is unfinished** (GHUB-0330)
   Past games used to give the win to whoever was ahead, even when the
   game was put away early. Such a game now reads "unfinished" and counts

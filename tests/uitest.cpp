@@ -5990,6 +5990,40 @@ void runnerSeasonsComeInTurn()
     check(untouched, "runner seasons: every season recolours the scenery and leaves the obstacles as they are");
 }
 
+// The grass along the path stays clear of the obstacles' colours in every
+// season: autumn once turned it root orange and the dry season coin gold
+// (GHUB-0322). The seasons grade only the scenery above the path.
+void runnerSeasonsLeavePathGrassItsColour()
+{
+    // The jungle palette's ground-strip greens (runnerart.cpp's moss, grass,
+    // grassLight and the flower stalk).
+    const QColor greens[] = { QColor(0x5c, 0x9a, 0x3a), QColor(0x4c, 0x8c, 0x30), QColor(0x7c, 0xb8, 0x48),
+                              QColor(0x4c, 0x8c, 0x30).darker(120) };
+    const QColor obstacles[] = { RunnerChrome::kRoot, RunnerChrome::kGold, RunnerChrome::kStone,
+                                 RunnerChrome::kWall };
+    const auto apart = [](double a, double b) {
+        const double d = std::fmod(std::abs(a - b), 360.0);
+        return std::min(d, 360.0 - d);
+    };
+    double nearest = 360.0;
+    for (int look = 1; look < Biomes::kLooks; ++look) {
+        for (const QColor& green : greens) {
+            // Big enough to take every patch of the grade's spread.
+            QImage strip(96, 96, QImage::Format_ARGB32_Premultiplied);
+            strip.fill(green);
+            Biomes::colour(strip, Biomes::Look(look), Biomes::Part::Ground, 0.0);
+            for (int y = 0; y < strip.height(); y += 3)
+                for (int x = 0; x < strip.width(); x += 3) {
+                    const double hue = strip.pixelColor(x, y).hsvHueF() * 360.0;
+                    for (const QColor& obstacle : obstacles)
+                        nearest = std::min(nearest, apart(hue, obstacle.hsvHueF() * 360.0));
+                }
+        }
+    }
+    std::printf("      runner seasons: path grass at least %.1f degrees of hue from any obstacle\n", nearest);
+    check(nearest >= 15.0, "runner seasons: the grass along the path keeps clear of the obstacles' colours");
+}
+
 void laneRunnerSteersAndSharesTheTable()
 {
     QSettings().remove(QStringLiteral("runner/best_scores"));
@@ -13019,6 +13053,7 @@ int main(int argc, char* argv[])
     runnerKeepsRealTime<LaneView>("lane runner");
     runnerKeepsRealTime<RunnerView>("runner");
     runnerSeasonsComeInTurn();
+    runnerSeasonsLeavePathGrassItsColour();
     twistyTurnsByDragAndKey();
     undoNeverCountsAWinTwice();
 
