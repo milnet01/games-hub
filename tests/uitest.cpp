@@ -5655,6 +5655,50 @@ void snakeGlidesBurstsAndKeepsItsSpeed()
     }
 }
 
+// GHUB-0436: the way to play is kept across a restart, each keeps its own
+// best score, and in Wrap the head glides in from the far edge rather than
+// sweeping back across the board.
+void snakeModesAreKeptAndScoredApart()
+{
+    using Mode = SnakeBoard::Mode;
+    const QString key = QStringLiteral("snake/mode");
+    const QVariant was = QSettings().value(key);
+    {
+        SnakeView v;
+        QAction* wrap = nullptr;
+        for (QAction* a : v.gameActions())
+            if (a->objectName() == QLatin1String("snake/mode/wrap"))
+                wrap = a;
+        check(wrap != nullptr, "snake: offers Wrap");
+        if (wrap)
+            wrap->trigger();
+    }
+    SnakeView again;
+    check(again.mode() == Mode::Wrap && again.boardForTest().mode() == Mode::Wrap,
+          "snake: the way to play chosen is kept, and the next game is played that way");
+
+    const QStringList keys { SnakeView::bestKeyFor(Mode::Walls), SnakeView::bestKeyFor(Mode::Wrap),
+                             SnakeView::bestKeyFor(Mode::Blocks), SnakeView::bestKeyFor(Mode::Bonus) };
+    std::printf("      snake best keys: %s\n", qPrintable(keys.join(u' ')));
+    check(keys.first() == QStringLiteral("snake/best_score") && QSet<QString>(keys.begin(), keys.end()).size() == 4,
+          "snake: each way to play keeps its own best, and Walls keeps the key it always had");
+
+    // Drive right until the head comes through the edge.
+    SnakeBoard& board = again.boardForTest();
+    for (int i = 0; i < SnakeBoard::kWidth && board.head().x() != 0; ++i)
+        again.stepForTest();
+    const QPointF half = again.segmentShownAt(0, 0.5);
+    std::printf("      snake wrap: head at %d,%d, drawn half-way at %.2f,%.2f\n", board.head().x(), board.head().y(),
+                half.x(), half.y());
+    check(board.head().x() == 0 && !board.dead() && std::abs(half.x() + 0.5) < 1e-9,
+          "snake wrap: through the edge, the head glides in from just past the other side");
+
+    if (was.isValid())
+        QSettings().setValue(key, was);
+    else
+        QSettings().remove(key);
+}
+
 // GHUB-0451 follow-up: a bumper hit again while its points still rise adds
 // to them. Two words stacked there drew the newer one's dark outline over
 // the older one's letters, leaving a black smudge above the newer points.
@@ -13740,6 +13784,7 @@ int main(int argc, char* argv[])
     pinballEffectsOnTheTable();
     pinballRepeatHitsShareOnePopup();
     snakeGlidesBurstsAndKeepsItsSpeed();
+    snakeModesAreKeptAndScoredApart();
     pinballCalloutsOnTheTable();
     pinballMultiballOnTheTable();
     pinballNudgeOnTheTable();

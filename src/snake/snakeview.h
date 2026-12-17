@@ -44,6 +44,11 @@ public:
     // The step time each choice starts at, in milliseconds.
     static int startIntervalMs(StartSpeed speed);
 
+    // The way to play, kept across a restart (GHUB-0436); each keeps its own
+    // best score, under its own key. Walls keeps the key Snake always had.
+    SnakeBoard::Mode mode() const { return m_board.mode(); }
+    static QString bestKeyFor(SnakeBoard::Mode mode);
+
     // Whether a turn is waiting for the next step. For the UI test, which
     // checks that a key pressed while paused is not saved up (GHUB-0230).
     bool hasQueuedTurn() const { return m_board.pending() != m_board.direction(); }
@@ -76,6 +81,8 @@ private:
     void gameOver();
     void refresh();
     void setStartSpeed(StartSpeed speed);
+    void setMode(SnakeBoard::Mode mode);
+    QString bestKey() const { return bestKeyFor(m_board.mode()); }
 
     // The step clock and the frame clock run and stop together.
     void startClocks();
@@ -84,12 +91,16 @@ private:
     void tickFrame();
     // How far through the current step the drawing is, 0 to 1.
     double glideProgress() const;
-    void mealBurst(QPoint cell);
+    // Sparks, a ring and the points rising, from the square eaten.
+    void mealBurst(QPoint cell, int points, bool star);
 
     QRect boardRect() const;
     double cellSize() const;
     void paintBackground(QPainter& p, const QRect& board, double cell);
     void paintFood(QPainter& p, const QRect& board, double cell) const;
+    void paintBlocks(QPainter& p, const QRect& board, double cell) const;
+    void paintStar(QPainter& p, const QRect& board, double cell) const;
+    void paintOpenEdges(QPainter& p, const QRect& board, double cell) const;
     void paintSnake(QPainter& p, const QRect& board, double cell) const;
     void paintMealEffects(QPainter& p, const QRect& board, double cell) const;
 
@@ -98,6 +109,7 @@ private:
     QTimer* m_frameTimer = nullptr;
     QAction* m_pause = nullptr;
     QActionGroup* m_speedGroup = nullptr;
+    QActionGroup* m_modeGroup = nullptr;
 
     // The rules. Everything below is the clock and the presentation: how fast
     // the snake moves, whether it has been set going, and whether the hub has

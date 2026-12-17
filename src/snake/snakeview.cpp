@@ -21,12 +21,14 @@ namespace {
 // A function for the reason scores.h's own key helpers are: nothing is built
 // at static-initialisation time, and QStringLiteral's data is static, so the
 // copy this returns costs nothing.
-QString bestKey() { return QStringLiteral("snake/best_score"); } // untranslated: settings key
 QString speedKey() { return QStringLiteral("snake/start_speed"); } // untranslated: settings key
+QString modeKey() { return QStringLiteral("snake/mode"); } // untranslated: settings key
 constexpr QColor kBoardDark { 0x14, 0x30, 0x22 };
 constexpr QColor kBoardLight { 0x18, 0x38, 0x28 };
 constexpr QColor kApple { 0xe8, 0x51, 0x4f };
 constexpr QColor kGold { 0xf4, 0xc4, 0x4e };
+constexpr QColor kStone { 0x8a, 0x82, 0x74 };
+constexpr QColor kOpenEdge { 0x7f, 0xd6, 0xe0 };
 
 // The fastest the snake ever goes, however it started.
 constexpr int kTopSpeedMs = 60;
@@ -46,6 +48,34 @@ constexpr SpeedName kSpeeds[] = {
     { SnakeView::StartSpeed::Medium, "medium", QT_TRANSLATE_NOOP("SnakeView", "Medium") }, // untranslated: stored value
     { SnakeView::StartSpeed::Fast, "fast", QT_TRANSLATE_NOOP("SnakeView", "Fast") }, // untranslated: stored value
 };
+
+// The ways to play, stored by name as the speeds are.
+struct ModeName {
+    SnakeBoard::Mode mode;
+    const char* stored;
+    const char* label;
+    const char* tip;
+};
+constexpr ModeName kModes[] = {
+    { SnakeBoard::Mode::Walls, "walls", QT_TRANSLATE_NOOP("SnakeView", "Walls"), // untranslated: stored value
+      QT_TRANSLATE_NOOP("SnakeView", "The classic game: a wall all round") },
+    { SnakeBoard::Mode::Wrap, "wrap", QT_TRANSLATE_NOOP("SnakeView", "Wrap"), // untranslated: stored value
+      QT_TRANSLATE_NOOP("SnakeView", "No walls: leave one edge and come back in at the other") },
+    { SnakeBoard::Mode::Blocks, "blocks", QT_TRANSLATE_NOOP("SnakeView", "Blocks"), // untranslated: stored value
+      QT_TRANSLATE_NOOP("SnakeView", "Stone blocks to steer round") },
+    { SnakeBoard::Mode::Bonus, "bonus", QT_TRANSLATE_NOOP("SnakeView", "Bonus"), // untranslated: stored value
+      QT_TRANSLATE_NOOP("SnakeView", "A gold star now and then, gone if not eaten soon") },
+};
+}
+
+QString SnakeView::bestKeyFor(SnakeBoard::Mode mode)
+{
+    // Walls is the game Snake always was, so it keeps the key its best score
+    // has always been under.
+    for (const ModeName& m : kModes)
+        if (m.mode == mode && mode != SnakeBoard::Mode::Walls)
+            return QStringLiteral("snake/best_score_") + QLatin1String(m.stored); // untranslated: settings key
+    return QStringLiteral("snake/best_score"); // untranslated: settings key
 }
 
 int SnakeView::startIntervalMs(StartSpeed speed)
@@ -71,6 +101,10 @@ SnakeView::SnakeView(QWidget* parent)
     for (const SpeedName& s : kSpeeds)
         if (stored == QLatin1String(s.stored))
             m_startSpeed = s.speed;
+    const QString storedMode = QSettings().value(modeKey()).toString();
+    for (const ModeName& m : kModes)
+        if (storedMode == QLatin1String(m.stored))
+            m_board.setMode(m.mode);
 
     m_timer = new QTimer(this);
     connect(m_timer, &QTimer::timeout, this, &SnakeView::step);
@@ -125,6 +159,34 @@ void SnakeView::buildActions()
         connect(a, &QAction::triggered, this, [this, speed] { setStartSpeed(speed); });
         m_actions.append(a);
     }
+
+    auto* modeSeparator = new QAction(this);
+    modeSeparator->setSeparator(true);
+    m_actions.append(modeSeparator);
+
+    // The way to play. Picking one starts a new game in it.
+    m_modeGroup = new QActionGroup(this);
+    m_modeGroup->setExclusive(true);
+    for (const ModeName& m : kModes) {
+        auto* a = new QAction(tr(m.label), this);
+        a->setObjectName(QStringLiteral("snake/mode/") + QLatin1String(m.stored)); // untranslated: object name
+        a->setToolTip(tr(m.tip));
+        a->setCheckable(true);
+        a->setChecked(m.mode == m_board.mode());
+        m_modeGroup->addAction(a);
+        const SnakeBoard::Mode mode = m.mode;
+        connect(a, &QAction::triggered, this, [this, mode] { setMode(mode); });
+        m_actions.append(a);
+    }
+}
+
+void SnakeView::setMode(SnakeBoard::Mode mode)
+{
+    m_board.setMode(mode);
+    for (const ModeName& m : kModes)
+        if (m.mode == mode)
+            QSettings().setValue(modeKey(), QLatin1String(m.stored));
+    newGame();
 }
 
 void SnakeView::setStartSpeed(StartSpeed speed)
@@ -188,6 +250,7 @@ void SnakeView::step()
 {
     const std::deque<QPoint> before = m_board.snake();
     const QPoint food = m_board.food();
+    const QPoint star = m_board.bonus();
     const SnakeBoard::Step result = m_board.step();
     switch (result) {
     case SnakeBoard::Step::Died:
@@ -195,8 +258,12 @@ void SnakeView::step()
         gameOver();
         return;
     case SnakeBoard::Step::Ate:
+    case SnakeBoard::Step::AteBonus:
         Sound::instance().play(Sound::kDig);
-        mealBurst(food);
+        if (result == SnakeBoard::Step::AteBonus)
+            mealBurst(star, SnakeBoard::kBonusScore, true);
+        else
+            mealBurst(food, SnakeBoard::kFoodScore, false);
         // Speed up gently, with a floor so it stays playable. How fast the
         // snake moves is the view's business; the core only says it ate.
         m_speedMs = std::max(kTopSpeedMs, m_speedMs - 3);
@@ -222,7 +289,17 @@ QPointF SnakeView::segmentShownAt(int index, double progress) const
 {
     const std::deque<QPoint>& body = m_board.snake();
     const QPointF to(body[std::size_t(index)]);
-    const QPointF from = std::size_t(index) < m_from.size() ? m_from[std::size_t(index)] : to;
+    QPointF from = std::size_t(index) < m_from.size() ? m_from[std::size_t(index)] : to;
+    // Through an edge in Wrap: glide in from just past the opposite edge, as
+    // if the grid ran on.
+    if (from.x() - to.x() > 1.5)
+        from.rx() -= kGridWidth;
+    else if (to.x() - from.x() > 1.5)
+        from.rx() += kGridWidth;
+    if (from.y() - to.y() > 1.5)
+        from.ry() -= kGridHeight;
+    else if (to.y() - from.y() > 1.5)
+        from.ry() += kGridHeight;
     return from + (to - from) * std::clamp(progress, 0.0, 1.0);
 }
 
@@ -233,16 +310,16 @@ double SnakeView::glideProgress() const
     return std::clamp(double(m_sinceStep.elapsed()) / double(m_speedMs), 0.0, 1.0);
 }
 
-void SnakeView::mealBurst(QPoint cell)
+void SnakeView::mealBurst(QPoint cell, int points, bool star)
 {
     const QPointF centre = QPointF(cell) + QPointF(0.5, 0.5);
-    m_meals.push_back({ centre, SnakeBoard::kFoodScore, 0.0 });
+    m_meals.push_back({ centre, points, 0.0 });
 
     std::uniform_real_distribution<double> angle(0.0, 2.0 * std::numbers::pi);
     std::uniform_real_distribution<double> speed(2.5, 6.5);
     std::uniform_real_distribution<double> life(0.4, 0.75);
-    const QColor colours[] = { kApple, kGold, QColor(0x8c, 0xd9, 0x6a) };
-    const int count = effects::particles(18);
+    const QColor colours[] = { star ? kGold.lighter(130) : kApple, kGold, QColor(0x8c, 0xd9, 0x6a) };
+    const int count = effects::particles(star ? 30 : 18);
     for (int i = 0; i < count; ++i) {
         const double a = angle(m_sparkRng);
         const double v = speed(m_sparkRng);
@@ -401,6 +478,78 @@ void SnakeView::paintFood(QPainter& p, const QRect& board, double cell) const
 
     p.setBrush(QColor(255, 255, 255, 120));
     p.drawEllipse(centre - QPointF(radius * 0.38, radius * 0.38), radius * 0.22, radius * 0.15);
+}
+
+void SnakeView::paintBlocks(QPainter& p, const QRect& board, double cell) const
+{
+    // Raised stone, lit from above, each with a cross cut into it: a block is
+    // told by its shape and its mark as well as its colour.
+    for (const QPoint b : m_board.blocks()) {
+        const QRectF box(board.x() + b.x() * cell + cell * 0.04, board.y() + b.y() * cell + cell * 0.04,
+                         cell * 0.92, cell * 0.92);
+        QLinearGradient face(box.topLeft(), box.bottomLeft());
+        face.setColorAt(0.0, kStone.lighter(125));
+        face.setColorAt(1.0, kStone.darker(130));
+        p.setPen(QPen(QColor(0x2a, 0x26, 0x20), std::max(1.0, cell * 0.04)));
+        p.setBrush(face);
+        p.drawRoundedRect(box, cell * 0.12, cell * 0.12);
+        const QRectF cut = box.adjusted(cell * 0.26, cell * 0.26, -cell * 0.26, -cell * 0.26);
+        p.setPen(QPen(QColor(0x3a, 0x34, 0x2c, 200), std::max(1.0, cell * 0.07), Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(cut.topLeft(), cut.bottomRight());
+        p.drawLine(cut.topRight(), cut.bottomLeft());
+    }
+}
+
+void SnakeView::paintStar(QPainter& p, const QRect& board, double cell) const
+{
+    if (!m_board.hasBonus())
+        return;
+    const QPoint at = m_board.bonus();
+    const QPointF centre(board.x() + (at.x() + 0.5) * cell, board.y() + (at.y() + 0.5) * cell);
+    const double outer = cell * 0.40;
+    QPainterPath star;
+    for (int i = 0; i < 10; ++i) {
+        const double angle = -std::numbers::pi / 2 + i * std::numbers::pi / 5;
+        const double r = (i % 2 == 0) ? outer : outer * 0.45;
+        const QPointF point = centre + QPointF(std::cos(angle) * r, std::sin(angle) * r);
+        if (i == 0)
+            star.moveTo(point);
+        else
+            star.lineTo(point);
+    }
+    star.closeSubpath();
+    Theme::paintContactShadow(p, centre + QPointF(0, cell * 0.05), outer * 0.8);
+    QRadialGradient shine(centre - QPointF(outer * 0.3, outer * 0.3), outer * 1.4);
+    shine.setColorAt(0.0, kGold.lighter(140));
+    shine.setColorAt(1.0, kGold.darker(115));
+    p.setPen(QPen(QColor(0x5a, 0x40, 0x08), std::max(1.0, cell * 0.04)));
+    p.setBrush(shine);
+    p.drawPath(star);
+
+    // Its time, as a ring that shrinks as the steps run out, and turns red
+    // for the last few.
+    const double left = double(m_board.bonusStepsLeft()) / double(SnakeBoard::kBonusSteps);
+    const bool hurry = m_board.bonusStepsLeft() <= 10;
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(QColor(0, 0, 0, 90), std::max(1.5, cell * 0.08)));
+    const QRectF ring(centre - QPointF(cell * 0.48, cell * 0.48), QSizeF(cell * 0.96, cell * 0.96));
+    p.drawEllipse(ring);
+    p.setPen(QPen(hurry ? QColor(0xff, 0x6a, 0x5a) : QColor(0xff, 0xf4, 0xd0), std::max(1.5, cell * 0.08),
+                  Qt::SolidLine, Qt::RoundCap));
+    p.drawArc(ring, 90 * 16, int(360 * 16 * left));
+}
+
+void SnakeView::paintOpenEdges(QPainter& p, const QRect& board, double cell) const
+{
+    // Wrap has no walls: a dashed bright edge says the way through is open.
+    if (m_board.mode() != SnakeBoard::Mode::Wrap)
+        return;
+    const double w = std::max(2.0, cell * 0.08);
+    QPen pen(kOpenEdge, w, Qt::CustomDashLine, Qt::FlatCap);
+    pen.setDashPattern({ 3.0, 2.0 });
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    p.drawRect(QRectF(board).adjusted(w / 2, w / 2, -w / 2, -w / 2));
 }
 
 void SnakeView::paintSnake(QPainter& p, const QRect& board, double cell) const
@@ -566,9 +715,12 @@ void SnakeView::paintEvent(QPaintEvent*)
 
     p.save();
     p.setClipRect(r);
+    paintBlocks(p, r, cell);
     paintFood(p, r, cell);
+    paintStar(p, r, cell);
     paintSnake(p, r, cell);
     paintMealEffects(p, r, cell);
+    paintOpenEdges(p, r, cell);
     p.restore();
 
     // The score and "game over" are written on the board itself.
@@ -618,7 +770,7 @@ QString SnakeView::rulesText() const
 
         "<h3>How it plays</h3>"
         "<ul>"
-        "<li>The snake lives on a grid with a wall all round it.</li>"
+        "<li>The snake lives on a grid. In most ways to play there is a wall all round it.</li>"
         "<li>It waits at the start. It sets off when you press a direction key.</li>"
         "<li>Once moving, it never stops. You only choose which way it turns.</li>"
         "<li>It cannot turn straight back on itself. That key is ignored.</li>"
@@ -628,7 +780,7 @@ QString SnakeView::rulesText() const
         "up to a top speed.</li>"
         "<li>Slow, Medium and Fast choose how fast a new game sets off. "
         "Picking one starts a new game. Your choice is kept for next time.</li>"
-        "<li>The game ends when the head hits the wall or the snake's own body. "
+        "<li>The game ends when the head hits the wall, a block or the snake's own body. "
         "The square the tail is just leaving is safe to move into.</li>"
         "<li>A snake that fills the whole board wins the game.</li>"
         "<li>Your best score is kept. The end of each game shows your score "
@@ -639,6 +791,21 @@ QString SnakeView::rulesText() const
         "<li>While the game is paused, the arrow keys do nothing.</li>"
         "</ul>"
 
+        "<h3>Ways to play</h3>"
+        "<ul>"
+        "<li><b>Walls</b>: the classic game, with a wall all round.</li>"
+        "<li><b>Wrap</b>: no walls. Leave one edge and you come back in at the opposite edge. "
+        "A dashed bright edge shows the way through.</li>"
+        "<li><b>Blocks</b>: grey stone blocks, each marked with a cross, are laid on the board. "
+        "Hitting one ends the game. They never stand in the snake's way at the start, "
+        "and every open square can be reached.</li>"
+        "<li><b>Bonus</b>: after every four apples a gold star appears. It is worth 50 points "
+        "and makes the snake one square longer. The ring round it shrinks as its time runs out, "
+        "and turns red near the end. After 40 steps it is gone.</li>"
+        "<li>Each way to play keeps its own best score. Picking one starts a new game, "
+        "and your choice is kept for next time.</li>"
+        "</ul>"
+
         "<h3>Controls</h3>"
         "<ul>"
         "<li>Arrow keys, or W, A, S and D: turn the snake up, left, down and right.</li>"
@@ -647,6 +814,7 @@ QString SnakeView::rulesText() const
         "<li>Space, or the Pause button: pause, and press again to carry on.</li>"
         "<li>New Game button, or Ctrl+N: start again.</li>"
         "<li>Slow, Medium or Fast button: start a new game at that speed.</li>"
+        "<li>Walls, Wrap, Blocks or Bonus button: start a new game that way.</li>"
         "<li>The mouse is not used in this game.</li>"
         "</ul>");
 }

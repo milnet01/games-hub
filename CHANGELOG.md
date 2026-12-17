@@ -17,6 +17,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   with a rounded body that narrows to its tail. Each apple bursts into
   sparks with a ring and its points rising from it. Slow, Medium and Fast
   choose how fast a new game sets off, and the choice is kept.
+- **Snake: Wrap, Blocks and Bonus** (GHUB-0436)
+  Three new ways to play beside the classic Walls. In Wrap the snake leaves
+  one edge and comes back in at the other, shown by a dashed bright edge. In
+  Blocks, stone blocks marked with a cross stand on the board, never in the
+  snake's way at the start and never shutting off a square. In Bonus a gold
+  star worth 50 points follows every four apples, with a ring that shrinks
+  as its time runs out. Each way keeps its own best score, and the choice is
+  kept.
 
 - **Hold the Line: formations, the Brood Mother, and pick-ups** (GHUB-0434)
   Each wave now comes in its own shape: the wall, the arrowhead, the lattice

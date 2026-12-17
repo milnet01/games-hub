@@ -1211,6 +1211,13 @@ The board and its chequer are drawn once per size into a pixmap, since the
 glide repaints every frame. `SnakeBoard::pilot()` steers `--turns` and the
 tests that need the snake to reach its food.
 
+**Four ways to play, each with its own best** (GHUB-0436). Walls keeps the
+best-score key Snake always had; Wrap, Blocks and Bonus add their own. Blocks
+are laid again until the layout is fair: none on the snake's starting lane,
+every open square reachable from the head, and none a dead end, so no apple
+can land where the snake cannot go. `snakeBlocksAreFair()` checks this over
+many layouts.
+
 ### 2048
 
 Core: `twenty48board.*`. View: `twenty48view.*`. Both in `src/twenty48/`.

@@ -2594,6 +2594,143 @@ void snakeDiesAtTheWall()
           "snake: on the step that leaves the grid, and not before");
 }
 
+// GHUB-0436. Wrap has no walls: driving off the right edge comes back in at
+// the left, on the same row, alive.
+void snakeWrapComesRoundTheEdge()
+{
+    SnakeBoard board;
+    board.setMode(SnakeBoard::Mode::Wrap);
+    board.newGame();
+    const int row = board.head().y();
+    bool crossed = false;
+    for (int steps = 0; steps < SnakeBoard::kWidth && !board.over(); ++steps) {
+        const QPoint before = board.head();
+        board.step();
+        crossed = crossed || (before.x() == SnakeBoard::kWidth - 1 && board.head() == QPoint(0, row));
+    }
+    check(crossed && !board.dead(), "snake wrap: off the right edge, in at the left, still alive");
+}
+
+// GHUB-0436. Blocks never trap the snake at its start and never wall food
+// off: the starting lane is clear, every open square can be reached from the
+// head, and none is a dead end. Checked over many layouts.
+void snakeBlocksAreFair()
+{
+    SnakeBoard board;
+    board.setMode(SnakeBoard::Mode::Blocks);
+    int laid = 0;
+    int fair = 0;
+    int clearStart = 0;
+    const int kLayouts = 60;
+    for (int game = 0; game < kLayouts; ++game) {
+        board.newGame();
+        laid += board.blocks().empty() ? 0 : 1;
+        const QPoint head = board.head();
+        // Straight on from the start, and the rows beside it, are open.
+        bool lane = true;
+        for (int x = head.x() - SnakeBoard::kStartLength; x < SnakeBoard::kWidth; ++x)
+            for (int dy = -1; dy <= 1; ++dy)
+                lane = lane && !board.blocked(QPoint(x, head.y() + dy));
+        clearStart += lane ? 1 : 0;
+
+        const auto open = [&](QPoint p) { return SnakeBoard::inBounds(p) && !board.blocked(p); };
+        std::vector<QPoint> todo { head };
+        std::vector<bool> seen(std::size_t(SnakeBoard::kWidth * SnakeBoard::kHeight), false);
+        seen[std::size_t(head.y() * SnakeBoard::kWidth + head.x())] = true;
+        int reached = 1;
+        while (!todo.empty()) {
+            const QPoint p = todo.back();
+            todo.pop_back();
+            for (const QPoint d : { QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1) }) {
+                const QPoint n = p + d;
+                if (!open(n) || seen[std::size_t(n.y() * SnakeBoard::kWidth + n.x())])
+                    continue;
+                seen[std::size_t(n.y() * SnakeBoard::kWidth + n.x())] = true;
+                ++reached;
+                todo.push_back(n);
+            }
+        }
+        bool noDeadEnd = true;
+        for (int x = 0; x < SnakeBoard::kWidth; ++x)
+            for (int y = 0; y < SnakeBoard::kHeight; ++y) {
+                if (!open(QPoint(x, y)))
+                    continue;
+                int ways = 0;
+                for (const QPoint d : { QPoint(1, 0), QPoint(-1, 0), QPoint(0, 1), QPoint(0, -1) })
+                    ways += open(QPoint(x, y) + d) ? 1 : 0;
+                noDeadEnd = noDeadEnd && ways >= 2;
+            }
+        const int openSquares = SnakeBoard::kWidth * SnakeBoard::kHeight - int(board.blocks().size());
+        if (reached == openSquares && noDeadEnd && !board.blocked(board.food()))
+            ++fair;
+    }
+    std::printf("      snake blocks: %d of %d layouts laid blocks, %d fair, %d with a clear start\n", laid,
+                kLayouts, fair, clearStart);
+    check(laid == kLayouts, "snake blocks: every game lays blocks");
+    check(clearStart == kLayouts, "snake blocks: never on the snake's starting lane");
+    check(fair == kLayouts, "snake blocks: every open square is reachable, none a dead end, food never in a block");
+}
+
+// GHUB-0436. Bonus: after a few apples a star comes, worth more than an
+// apple, and goes again if it is not eaten in time.
+void snakeBonusComesAndGoes()
+{
+    SnakeBoard board;
+    board.setMode(SnakeBoard::Mode::Bonus);
+    board.newGame();
+    int apples = 0;
+    for (int steps = 0; steps < 3000 && !board.hasBonus() && !board.over(); ++steps) {
+        board.turn(board.pilot());
+        if (board.step() == SnakeBoard::Step::Ate)
+            ++apples;
+    }
+    std::printf("      snake bonus: a star after %d apples, %d steps to eat it\n", apples,
+                board.bonusStepsLeft());
+    check(board.hasBonus() && apples == SnakeBoard::kApplesPerBonus,
+          "snake bonus: a star comes after every few apples");
+    check(board.bonusStepsLeft() == SnakeBoard::kBonusSteps && !board.occupies(board.bonus())
+              && board.bonus() != board.food(),
+          "snake bonus: on a free square, with its full time to run");
+
+    // Left alone, it goes: steer for the apple, and see the star's time run.
+    SnakeBoard leave = board;
+    int lasted = 0;
+    bool eaten = false;
+    while (leave.hasBonus() && !leave.over() && lasted <= SnakeBoard::kBonusSteps) {
+        const QPoint head = leave.head();
+        const QPoint food = leave.food();
+        QPoint best = leave.pending();
+        int bestCost = 1 << 20;
+        for (const QPoint d : { QPoint(1, 0), QPoint(0, 1), QPoint(-1, 0), QPoint(0, -1) }) {
+            const QPoint n = head + d;
+            const bool deadly = !SnakeBoard::inBounds(n) || (leave.occupies(n) && n != leave.snake().back());
+            const int cost = (deadly ? 1000 : 0) + (n == leave.bonus() ? 500 : 0)
+                + std::abs(food.x() - n.x()) + std::abs(food.y() - n.y());
+            if (d + leave.pending() != QPoint(0, 0) && cost < bestCost) {
+                bestCost = cost;
+                best = d;
+            }
+        }
+        leave.turn(best);
+        eaten = leave.step() == SnakeBoard::Step::AteBonus || eaten;
+        ++lasted;
+    }
+    check(!eaten && !leave.hasBonus() && lasted == SnakeBoard::kBonusSteps,
+          "snake bonus: a star left alone goes after its steps run out");
+
+    // Chased, it scores its own points and grows the snake by one.
+    const int before = board.score();
+    const std::size_t length = board.snake().size();
+    SnakeBoard::Step last = SnakeBoard::Step::Moved;
+    for (int steps = 0; steps < 200 && board.hasBonus() && !board.over(); ++steps) {
+        board.turn(board.pilot());
+        last = board.step();
+    }
+    check(last == SnakeBoard::Step::AteBonus && board.score() == before + SnakeBoard::kBonusScore
+              && board.snake().size() == length + 1,
+          "snake bonus: eating the star scores its points and grows the snake");
+}
+
 // GHUB-0435. The pilot steers the shots and the view's tests to the food, so
 // it has to get there: ten apples from a fresh board, without a crash.
 void snakePilotReachesFood()
@@ -14451,6 +14588,9 @@ int main()
     snakePlaysByItsOwnRules();
     snakeFillingTheBoardWins();
     snakePilotReachesFood();
+    snakeWrapComesRoundTheEdge();
+    snakeBlocksAreFair();
+    snakeBonusComesAndGoes();
 
     twenty48MergesOnce();
     twenty48ReachesItsTarget();
