@@ -1387,6 +1387,8 @@ colour, so they stand out from the jungle.
 **The lane signs are the side-on badge's counterpart.** `signs()` reads the
 next row, the one `pilot()` reads, and shows a sign under each lane it fills
 for the last `kSignSeconds` before it arrives. A clear lane has no sign.
+The signs are painted over the stretched scene at the window's own
+sharpness, like the words, because the player reads them to choose a move.
 
 **The play is painted into a picture of its own, no sharper than 1920 by
 1080, and stretched over the canvas** (`kSceneScaleCap`). A frame costs by
@@ -1398,7 +1400,7 @@ letters ready-made, so `keepLargeGlyphs()` (`src/glyphcache.h`) raises that limi
 (GHUB-0263).
 
 **The sky, ground and world are painted in bands of rows, one to a core, at
-once** (`Bands::paint`), and the effects, leaves and signs after them on one painter. Nothing a
+once** (`Bands::paint`), and the effects and leaves after them on one painter. Nothing a
 band paints draws text. In the owner's window, about 1390 by 1130, a frame took
 about 13 ms before the bands and the folded haze and about 5 after, on
 2026-11-21 on a quiet machine.

@@ -210,6 +210,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Ruin Runner Lanes: the signs under the lanes are sharp on a 4K screen** (GHUB-0406)
+  The jump, slide and go-round signs were stretched with the scenery on a
+  large screen and looked soft. They are now drawn at the screen's own
+  sharpness, like the score.
 - **Ruin Runner: the grass along the path stays green in every season** (GHUB-0322)
   In autumn the grass beside the path turned the orange of the roots you
   jump, and in the dry season the gold of the coins. It now keeps its

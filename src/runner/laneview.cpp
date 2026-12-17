@@ -714,8 +714,6 @@ void LaneView::paintEvent(QPaintEvent*)
         paintLeaves(q);
         q.restore();
         drawSeasonBlend(q, m_sceneOverlay, QPointF(0, 0));
-        q.scale(m_scenePixels, m_scenePixels);
-        paintSigns(q);
     }
 
     QPainter p(this);
@@ -740,6 +738,16 @@ void LaneView::paintEvent(QPaintEvent*)
     }
     p.restore();
     p.drawImage(sceneRect, m_scene);
+
+    // The lane signs are read to choose a move, so they too are painted at
+    // the window's own sharpness rather than stretched with the capped scene
+    // (GHUB-0406). Like the scene's overlay, they do not shake.
+    p.save();
+    p.setClipRect(f);
+    p.translate(corner);
+    p.scale(s, s);
+    paintSigns(p);
+    p.restore();
 
     // The coin pop-ups are words, so they are painted here at the window's
     // own sharpness rather than into the capped scene (GHUB-0319).

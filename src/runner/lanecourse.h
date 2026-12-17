@@ -70,8 +70,10 @@ public:
     static constexpr double kForgive = 0.12;
     static constexpr double kForgiveLane = 0.08;
 
-    // Each kind first appears this far into a run, so the run teaches them
-    // one at a time. Blocks come first: they teach the lanes.
+    // Each kind is first laid once the runner has come this far, so the run
+    // teaches them one at a time. Rows are laid up to kSightDepth ahead, so
+    // the runner first meets a kind up to that much further on. Blocks come
+    // first: they teach the lanes.
     static constexpr int kRootFromMetres = 60;
     static constexpr int kLintelFromMetres = 150;
     static constexpr int kPitFromMetres = 250;
