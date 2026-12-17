@@ -51,6 +51,32 @@ public:
         double flash = 0.0;
     };
 
+    // A rollover switch in a top lane. The ball rolls over it rather than
+    // into it, so it has no wall; it notices the ball's centre crossing it.
+    struct Rollover {
+        QPointF at;
+        double flash = 0.0;
+    };
+
+    // Something that happened on the table: what, where, and what it scored.
+    // The view drains these each frame and shows them on the table itself --
+    // a callout, a spark, a sound -- so the table stays free of any drawing
+    // or audio. A new toy adds a kind here and pushes it through award().
+    struct Event {
+        enum class Kind { Bumper, Sling, Rollover, SkillShot, BallSaved };
+        Kind kind = Kind::Bumper;
+        QPointF at;
+        int points = 0;
+    };
+
+    static constexpr int kTopLanes = 3;
+    // How long the ball saver runs once a ball reaches the play field.
+    static constexpr double kBallSaveSeconds = 10.0;
+    // How long each top lane stays the skill-shot lane while the ball waits.
+    static constexpr double kSkillLaneSeconds = 1.2;
+    static constexpr int kRolloverPoints = 100;
+    static constexpr int kSkillShotPoints = 5000;
+
     struct Flipper {
         QPointF pivot;
         double length = 74.0;
@@ -74,6 +100,13 @@ public:
     // about rather than hunting for a launch that happens to produce it.
     void placeBall(QPointF at, QPointF velocity);
     void chargePlunger(double seconds);
+    // The launch speed a plunger charge (0 to 1) gives. The soft half of the
+    // stroke covers the top lanes evenly, so it can aim the skill shot; the
+    // upper half adds the rest of the power.
+    static double launchSpeedFor(double charge);
+    // The charge that drops the ball into top lane `lane`, for the marks on
+    // the plunger meter.
+    static double skillCharge(int lane);
     // Fires the plunger. Does nothing unless the ball is waiting in the lane.
     void launch();
 
@@ -94,6 +127,16 @@ public:
     // dependency; the view drains these each frame and makes the noise.
     int takeBumperHits() { const int v = m_bumperHits; m_bumperHits = 0; return v; }
     int takeSlingHits() { const int v = m_slingHits; m_slingHits = 0; return v; }
+    // Everything that happened since the last call, oldest first.
+    std::vector<Event> takeEvents() { std::vector<Event> v; v.swap(m_events); return v; }
+
+    const std::vector<Rollover>& rollovers() const { return m_rollovers; }
+    // The top lane worth a skill shot, or -1 once the launch has missed it.
+    // It moves along the lanes while the ball waits in the launch lane.
+    int skillLane() const { return m_skillLive || m_inLane ? m_skillLane : -1; }
+    // Seconds of ball saver left. Full while the ball waits, counting down
+    // once it reaches the play field; 0 once it is spent or has run out.
+    double ballSaveLeft() const { return m_saveLeft; }
 
     const std::vector<Wall>& walls() const { return m_walls; }
     const std::vector<Bumper>& bumpers() const { return m_bumpers; }
@@ -115,9 +158,14 @@ private:
     void collideBumper(Bumper& b);
     void collideFlipper(Flipper& f, double dt);
     void loseBall();
+    void newBall();
+    void award(Event::Kind kind, QPointF at, int points);
+    void checkRollovers(QPointF from);
 
     std::vector<Wall> m_walls;
     std::vector<Bumper> m_bumpers;
+    std::vector<Rollover> m_rollovers;
+    std::vector<Event> m_events;
     Flipper m_left;
     Flipper m_right;
 
@@ -133,4 +181,14 @@ private:
     bool m_ballLost = false;
     int m_bumperHits = 0;
     int m_slingHits = 0;
+
+    // The skill shot: which lane is on offer, the clock that moves it along
+    // while the ball waits, and whether the launched ball can still take it.
+    int m_skillLane = 0;
+    double m_skillClock = 0.0;
+    bool m_skillLive = false;
+    // The ball saver. Armed with each new ball, counting once the ball is in
+    // the play field, and spent by the one save it makes.
+    double m_saveLeft = 0.0;
+    bool m_saveCounting = false;
 };

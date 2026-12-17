@@ -12,6 +12,18 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Pinball: a ball saver and a skill shot** (GHUB-0426)
+  For ten seconds after each new ball reaches the table, a green glow and a
+  shrinking bar over the drain show the ball saver is on; a ball lost then
+  comes back to the launch lane, once a ball. Three lanes now sit at the
+  top of the table. While the ball waits, one of them is lit gold and the
+  gold lane moves along. The plunger meter, now running up the launch lane,
+  has a mark for each lane: pull to the gold mark and the ball drops into
+  that lane for a 5,000-point skill shot, called out in large words on the
+  table. The soft half of the plunger now aims across the lanes, so a
+  middling pull launches a little more gently than before; a full pull is
+  as strong as ever, and fills a little more slowly.
+
 - **Ruin Runner and Ruin Runner Lanes: rare gems, a set to find in every season** (GHUB-0425)
   Now and then a teal gem sits low just before something to jump. Only a
   jump begun late takes it, and it counts only if that obstacle is then

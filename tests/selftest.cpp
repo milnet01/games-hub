@@ -1811,6 +1811,126 @@ void pinballHeldFlipperCatches()
     check(caught == tried, "pinball: a held flipper catches a ball rolling down its inlane");
 }
 
+// GHUB-0426: the skill shot. The top lane on offer moves along while the ball
+// waits; a launch charged to that lane's mark drops into it and scores the
+// bonus. A launch into another lane, or past them all, scores none.
+namespace {
+using PinEvent = PinballTable::Event;
+
+// Charges the plunger to `charge` in small pulls, as holding Space does.
+void chargeTo(PinballTable& t, double charge)
+{
+    while (t.plunger() < charge - 1e-9)
+        t.chargePlunger(0.0005);
+}
+
+// Launches at `charge` with `lane` on offer and plays four seconds; answers
+// the skill-shot points scored and the lanes rolled over, in order.
+std::pair<int, std::vector<int>> pinballSkillLaunch(int lane, double charge)
+{
+    PinballTable t;
+    while (t.skillLane() != lane)
+        t.advance(1.0 / 60.0);
+    chargeTo(t, charge);
+    t.launch();
+    int skill = 0;
+    std::vector<int> lanes;
+    for (int frame = 0; frame < 240; ++frame) {
+        t.advance(1.0 / 60.0);
+        for (const PinEvent& e : t.takeEvents()) {
+            if (e.kind == PinEvent::Kind::SkillShot)
+                skill += e.points;
+            if (e.kind == PinEvent::Kind::Rollover)
+                for (int i = 0; i < PinballTable::kTopLanes; ++i)
+                    if (t.rollovers()[size_t(i)].at == e.at)
+                        lanes.push_back(i);
+        }
+    }
+    return { skill, lanes };
+}
+} // namespace
+
+void pinballSkillShot()
+{
+    PinballTable waiting;
+    std::vector<int> offered;
+    for (int frame = 0; frame < 300; ++frame) {
+        waiting.advance(1.0 / 60.0);
+        if (offered.empty() || offered.back() != waiting.skillLane())
+            offered.push_back(waiting.skillLane());
+    }
+    check(offered.size() >= 4 && offered[0] != offered[1] && offered[1] != offered[2],
+          "pinball: the skill-shot lane moves along while the ball waits");
+
+    bool allHit = true;
+    for (int lane = 0; lane < PinballTable::kTopLanes; ++lane) {
+        const auto [skill, lanes] = pinballSkillLaunch(lane, PinballTable::skillCharge(lane));
+        std::printf("      pinball: lane %d at charge %.2f: skill %d, first lane %d\n", lane,
+                    PinballTable::skillCharge(lane), skill, lanes.empty() ? -1 : lanes.front());
+        allHit = allHit && skill == PinballTable::kSkillShotPoints && !lanes.empty()
+                 && lanes.front() == lane;
+    }
+    check(allHit, "pinball: a launch charged to a lane's mark drops into it and scores the skill shot");
+
+    // Aimed at lane 0 with lane 2 on offer: it rolls over lane 0 and earns nothing.
+    const auto [wrong, wrongLanes] = pinballSkillLaunch(2, PinballTable::skillCharge(0));
+    check(wrong == 0 && !wrongLanes.empty() && wrongLanes.front() == 0,
+          "pinball: a launch into a lane that is not on offer scores no skill shot");
+
+    // A full plunge rides the dome past every lane.
+    const auto [full, fullLanes] = pinballSkillLaunch(1, 1.0);
+    check(full == 0, "pinball: a full plunge passes the lanes and scores no skill shot");
+}
+
+// GHUB-0426: the ball saver. It waits, full, while the ball is in the lane,
+// counts down once the ball reaches the play field, and gives back the first
+// ball lost inside that time -- to the plunger, once.
+void pinballBallSaver()
+{
+    PinballTable t;
+    for (int frame = 0; frame < 300; ++frame)
+        t.advance(1.0 / 60.0);
+    check(t.ballSaveLeft() == PinballTable::kBallSaveSeconds,
+          "pinball: the ball saver waits, full, while the ball sits in the lane");
+
+    t.launch();
+    while (!t.ballInPlayfield())
+        t.advance(1.0 / 60.0);
+    t.advance(1.0);
+    check(t.ballSaveLeft() > 0.0 && t.ballSaveLeft() < PinballTable::kBallSaveSeconds,
+          "pinball: once the ball is in play the saver counts down");
+
+    t.takeEvents();
+    t.placeBall({ 200, 700 }, { 0, 400 });
+    t.advance(0.2);
+    bool saved = false;
+    for (const PinEvent& e : t.takeEvents())
+        saved = saved || e.kind == PinEvent::Kind::BallSaved;
+    check(saved && t.ballsLeft() == 3 && t.ballInLane() && t.ballSaveLeft() == 0.0,
+          "pinball: a ball lost while the saver runs comes back to the plunger");
+
+    t.launch();
+    while (!t.ballInPlayfield())
+        t.advance(1.0 / 60.0);
+    t.placeBall({ 200, 700 }, { 0, 400 });
+    t.advance(0.2);
+    check(t.ballsLeft() == 2, "pinball: the saver saves one ball, not every ball");
+    check(t.ballSaveLeft() == PinballTable::kBallSaveSeconds,
+          "pinball: the next ball comes with a fresh saver");
+
+    // Run out: held in play past the saver's time, then lost.
+    PinballTable late;
+    late.launch();
+    for (int frame = 0; frame < 60 * 11; ++frame) {
+        late.placeBall({ 200, 200 }, { 0, 0 });
+        late.advance(1.0 / 60.0);
+    }
+    check(late.ballSaveLeft() == 0.0, "pinball: the saver runs out");
+    late.placeBall({ 200, 700 }, { 0, 400 });
+    late.advance(0.2);
+    check(late.ballsLeft() == 2, "pinball: a ball lost after the saver ran out is lost");
+}
+
 // Bumpers must score, or the table is scenery.
 void pinballScoring()
 {
@@ -13415,6 +13535,8 @@ int main()
     pinballFlipperNeverTunnelled();
     pinballFlipperStrongerTowardTip();
     pinballHeldFlipperCatches();
+    pinballSkillShot();
+    pinballBallSaver();
 
     section("Cards");
     deckRules();

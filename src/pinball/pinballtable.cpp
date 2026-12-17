@@ -22,6 +22,28 @@ constexpr double kRollingShare = 5.0 / 7.0;
 // contact re-reports about 2 a slice under gravity, far below this.
 constexpr double kLandingSpeed = 40.0;
 
+// What a full plunger adds to the weakest launch, and how fast it fills.
+constexpr double kPlungerRange = 380.0;
+constexpr double kPlungerRate = 1.2;
+// The soft half of the stroke adds only this much, evenly, so the drop
+// point moves steadily across the top lanes as the meter fills; the rest of
+// the range comes in the upper half.
+constexpr double kSoftShare = 0.5;
+constexpr double kSoftRange = 60.0;
+
+// The top lanes' rollovers: the line they sit on, each one's centre, and how
+// far either side of it the ball still counts as in that lane. Each centre is
+// where the launch from kSkillCharge's matching charge first comes down
+// through the line, measured by the self-test's pinballSkillShot().
+constexpr double kRolloverY = 150.0;
+constexpr double kRolloverX[PinballTable::kTopLanes] = { 115.0, 160.0, 205.0 };
+constexpr double kSkillCharge[PinballTable::kTopLanes] = { 0.39, 0.24, 0.09 };
+// Half the lane spacing, so the lanes meet and every soft launch is in one.
+constexpr double kRolloverHalfWidth = 22.5;
+// A launched ball below this line, in the play field, has missed the lanes.
+constexpr double kSkillMissY = 260.0;
+constexpr size_t kMaxEvents = 64;
+
 double lengthOf(QPointF v) { return std::hypot(v.x(), v.y()); }
 
 double dot(QPointF a, QPointF b) { return a.x() * b.x() + a.y() * b.y(); }
@@ -134,6 +156,13 @@ void PinballTable::buildTable()
     m_bumpers.push_back(bumper(258, 292));
     m_bumpers.push_back(bumper(kDomeCentreX, 372));
 
+    // The top lanes, one rollover each. Each sits where a soft launch of one
+    // strength first falls through, so the plunger can aim at it -- see
+    // skillCharge().
+    m_rollovers.clear();
+    for (const double x : kRolloverX)
+        m_rollovers.push_back({ QPointF(x, kRolloverY) });
+
     m_left = Flipper();
     m_left.pivot = { 108, 640 };
     m_right = Flipper();
@@ -154,15 +183,50 @@ void PinballTable::newGame()
     m_ballsLeft = 3;
     m_gameOver = false;
     m_ballLost = false;
-    resetBall();
+    m_events.clear();
+    newBall();
 }
 
+// A fresh ball: parked in the lane with a full ball saver.
+void PinballTable::newBall()
+{
+    resetBall();
+    m_saveLeft = kBallSaveSeconds;
+    m_saveCounting = false;
+}
+
+// Parks the ball on the plunger. A short launch and a saved ball come back
+// through here too, so neither re-arms the saver.
 void PinballTable::resetBall()
 {
     m_ball = QPointF(kLaneCentre, kBallPark);
     m_velocity = QPointF(0, 0);
     m_inLane = true;
     m_plunger = 0.0;
+    m_skillLive = false;
+}
+
+double PinballTable::launchSpeedFor(double charge)
+{
+    const double c = std::clamp(charge, 0.0, 1.0);
+    if (c <= kSoftShare)
+        return minimumLaunchSpeed() + kSoftRange * c / kSoftShare;
+    const double hard = (c - kSoftShare) / (1.0 - kSoftShare);
+    return minimumLaunchSpeed() + kSoftRange + (kPlungerRange - kSoftRange) * hard * hard;
+}
+
+double PinballTable::skillCharge(int lane)
+{
+    return kSkillCharge[std::clamp(lane, 0, kTopLanes - 1)];
+}
+
+void PinballTable::award(Event::Kind kind, QPointF at, int points)
+{
+    m_score += points;
+    // A check that never drains the list must not grow it without end.
+    if (m_events.size() >= kMaxEvents)
+        m_events.erase(m_events.begin());
+    m_events.push_back({ kind, at, points });
 }
 
 void PinballTable::setFlipper(bool left, bool pressed)
@@ -173,16 +237,17 @@ void PinballTable::setFlipper(bool left, bool pressed)
 void PinballTable::chargePlunger(double seconds)
 {
     if (m_inLane)
-        m_plunger = std::min(1.0, m_plunger + seconds * 1.6);
+        m_plunger = std::min(1.0, m_plunger + seconds * kPlungerRate);
 }
 
 void PinballTable::launch()
 {
     if (!m_inLane || m_gameOver)
         return;
-    m_velocity = QPointF(0, -(minimumLaunchSpeed() + m_plunger * 380.0));
+    m_velocity = QPointF(0, -launchSpeedFor(m_plunger));
     m_inLane = false;
     m_plunger = 0.0;
+    m_skillLive = true;
 }
 
 QPointF PinballTable::flipperTip(const Flipper& f) const
@@ -195,6 +260,14 @@ void PinballTable::advance(double seconds)
 {
     if (m_gameOver)
         return;
+
+    // The skill shot moves along the lanes while the ball waits.
+    if (m_inLane) {
+        m_skillClock += seconds;
+        m_skillLane = int(m_skillClock / kSkillLaneSeconds) % kTopLanes;
+    }
+    if (m_saveCounting)
+        m_saveLeft = std::max(0.0, m_saveLeft - seconds);
 
     double remaining = seconds;
     while (remaining > 0.0 && !m_gameOver) {
@@ -226,6 +299,8 @@ void PinballTable::advance(double seconds)
         w.flash = std::max(0.0, w.flash - seconds * 3.0);
     for (Bumper& b : m_bumpers)
         b.flash = std::max(0.0, b.flash - seconds * 3.0);
+    for (Rollover& r : m_rollovers)
+        r.flash = std::max(0.0, r.flash - seconds * 1.5);
 }
 
 void PinballTable::stepPhysics(double dt)
@@ -239,6 +314,7 @@ void PinballTable::stepPhysics(double dt)
     if (speed > kMaxSpeed)
         m_velocity *= kMaxSpeed / speed;
 
+    const QPointF from = m_ball;
     m_ball += m_velocity * dt;
 
     for (Wall& w : m_walls)
@@ -247,6 +323,17 @@ void PinballTable::stepPhysics(double dt)
         collideBumper(b);
     collideFlipper(m_left, dt);
     collideFlipper(m_right, dt);
+    checkRollovers(from);
+
+    if (ballInPlayfield()) {
+        // The saver's clock starts when the ball reaches the play field, so a
+        // slow launch does not spend it.
+        if (m_saveLeft > 0.0)
+            m_saveCounting = true;
+        // Below the lanes and still no skill shot: the launch missed it.
+        if (m_ball.y() > kSkillMissY)
+            m_skillLive = false;
+    }
 
     // A launch that did not make it round the dome slides back down the lane.
     // That is a fumbled shot, not a lost ball: re-park it for another go.
@@ -259,14 +346,44 @@ void PinballTable::stepPhysics(double dt)
         loseBall();
 }
 
+// A rollover counts the ball's centre crossing its line, either way, within
+// the lane's width.
+void PinballTable::checkRollovers(QPointF from)
+{
+    for (int i = 0; i < int(m_rollovers.size()); ++i) {
+        Rollover& r = m_rollovers[size_t(i)];
+        const double before = from.y() - r.at.y();
+        const double after = m_ball.y() - r.at.y();
+        if ((before < 0.0) == (after < 0.0) || std::abs(m_ball.x() - r.at.x()) > kRolloverHalfWidth)
+            continue;
+        r.flash = 1.0;
+        award(Event::Kind::Rollover, r.at, kRolloverPoints);
+        if (m_skillLive) {
+            m_skillLive = false;
+            if (i == m_skillLane)
+                award(Event::Kind::SkillShot, r.at, kSkillShotPoints);
+        }
+    }
+}
+
 void PinballTable::loseBall()
 {
+    // The saver gives the ball back once: to the plunger, with the skill shot
+    // on offer again but no second save.
+    if (m_saveLeft > 0.0) {
+        award(Event::Kind::BallSaved, QPointF(kDomeCentreX, kDrainY), 0);
+        m_saveLeft = 0.0;
+        m_saveCounting = false;
+        resetBall();
+        return;
+    }
     --m_ballsLeft;
     m_ballLost = true;
     if (m_ballsLeft <= 0) {
         m_gameOver = true;
+        m_saveLeft = 0.0;
     } else {
-        resetBall();
+        newBall();
     }
 }
 
@@ -321,7 +438,7 @@ void PinballTable::collideWall(Wall& w)
     if (w.kick > 0.0 && dot(normal, w.kickFace) > 0.0) {
         m_velocity += normal * w.kick;
         w.flash = 1.0;
-        m_score += w.score;
+        award(Event::Kind::Sling, closest, w.score);
         ++m_slingHits;
     }
 }
@@ -335,7 +452,7 @@ void PinballTable::collideBumper(Bumper& b)
     m_velocity += normal * b.kick;
 
     b.flash = 1.0;
-    m_score += b.score;
+    award(Event::Kind::Bumper, b.centre + normal * b.radius, b.score);
     ++m_bumperHits;
 }
 

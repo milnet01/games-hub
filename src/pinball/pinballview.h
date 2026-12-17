@@ -64,6 +64,19 @@ private:
     void paintPlayfieldArt(QPainter& p) const;
     void paintLamps(QPainter& p) const;
     void buildLamps();
+    // The top lanes with their rollovers, and the skill-shot lane lit.
+    void paintTopLanes(QPainter& p) const;
+    // The plunger meter in the launch lane, marked where each top lane is.
+    void paintPlungerMeter(QPainter& p) const;
+    // The ball saver's countdown glow over the drain.
+    void paintBallSaver(QPainter& p) const;
+    void paintCallouts(QPainter& p) const;
+    // Words painted on the table, outlined so they read over anything, at
+    // `centre` in table units and `height` table units tall.
+    void paintTableText(QPainter& p, const QString& text, QPointF centre, double height,
+                        const QColor& colour, double opacity) const;
+    // Turns what the table reports into sounds and callouts.
+    void handleEvents();
 
     // Painted light inserts. They are decoration only — the table's physics
     // knows nothing about them — so they live here rather than in the model.
@@ -88,6 +101,16 @@ private:
     QTimer* m_timer = nullptr;
     PinballTable m_table;
     std::vector<Lamp> m_lamps;
+
+    // A large word or two painted on the table for a moment -- SKILL SHOT,
+    // BALL SAVED -- slow to fade, so it can be read (the status bar is not).
+    struct Callout {
+        QString text;
+        QPointF at;      // table units
+        QColor colour;
+        double age = 0.0;
+    };
+    std::vector<Callout> m_callouts;
     double m_animSeconds = 0.0;
     // Rises to 1 whenever the score moves and decays away, driving the
     // everything-flashes moment after a hit.

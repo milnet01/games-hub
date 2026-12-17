@@ -36,6 +36,12 @@ bool isRightShift(const QKeyEvent* event)
 }
 constexpr QColor kPlayfield { 0x1b, 0x21, 0x3d };
 constexpr QColor kWallInk { 0x7d, 0x8a, 0xa8 };
+constexpr QColor kSaverGlow { 0x4d, 0xe0, 0xc0 };
+// How long a callout stays on the table, fading over the last part.
+constexpr double kCalloutSeconds = 2.8;
+// The plunger meter runs up the empty launch lane above the parked ball.
+constexpr double kMeterTop = 488.0;
+constexpr double kMeterBottom = 640.0;
 }
 
 PinballView::PinballView(QWidget* parent)
@@ -71,6 +77,7 @@ void PinballView::buildActions()
 void PinballView::newGame()
 {
     m_table.newGame();
+    m_callouts.clear();
     m_lastScore = 0;
     m_celebrate = 0.0;
     m_announced = false;
@@ -135,6 +142,10 @@ void PinballView::tick()
         Sound::instance().play(Sound::kBumper);
     if (m_table.takeSlingHits() > 0)
         Sound::instance().play(Sound::kSlingshot);
+    handleEvents();
+    for (Callout& c : m_callouts)
+        c.age += frame;
+    std::erase_if(m_callouts, [](const Callout& c) { return c.age >= kCalloutSeconds; });
 
     m_animSeconds += frame;
     if (m_table.score() != m_lastScore) {
@@ -155,6 +166,30 @@ void PinballView::tick()
 
     refresh();
     update();
+}
+
+void PinballView::handleEvents()
+{
+    using Kind = PinballTable::Event::Kind;
+    for (const PinballTable::Event& e : m_table.takeEvents()) {
+        switch (e.kind) {
+        case Kind::Rollover:
+            Sound::instance().play(Sound::kPop);
+            break;
+        case Kind::SkillShot:
+            Sound::instance().play(Sound::kWin);
+            m_callouts.push_back({ tr("SKILL SHOT %1").arg(e.points), { PinballTable::kDomeCentreX, 230 },
+                                   Theme::kGold });
+            break;
+        case Kind::BallSaved:
+            Sound::instance().play(Sound::kCoin);
+            m_callouts.push_back({ tr("BALL SAVED"), { PinballTable::kDomeCentreX, 470 }, kSaverGlow });
+            break;
+        case Kind::Bumper:
+        case Kind::Sling:
+            break; // sounded from the hit counts above
+        }
+    }
 }
 
 void PinballView::announceGameOver()
@@ -285,6 +320,9 @@ void PinballView::paintPlayfieldArt(QPainter& p) const
     // warning underfoot instead of scenery on the table.
     // A radial falloff, so the warning has no edges of its own to look like
     // an object painted on the board.
+    // The ball saver paints its own glow here while it runs.
+    if (m_table.ballSaveLeft() > 0.0 && !m_table.gameOver())
+        return;
     const QPointF mouth = toScreen({ 200, 712 });
     QRadialGradient fade(mouth, 96 * s);
     fade.setColorAt(0.0, QColor(0xe8, 0x51, 0x4f, 96));
@@ -366,6 +404,197 @@ void PinballView::paintLamps(QPainter& p) const
     }
 }
 
+// The top lanes: a soft insert down each, an arrow lamp pointing at its
+// rollover, and the rollover button itself. The insert has no edge, so it
+// cannot read as a wall the ball would have to clear.
+void PinballView::paintTopLanes(QPainter& p) const
+{
+    const double s = scale();
+    const int skill = m_table.skillLane();
+    const double pulse = 0.5 + 0.5 * std::sin(m_animSeconds * 6.0);
+    const std::vector<PinballTable::Rollover>& lanes = m_table.rollovers();
+
+    for (int i = 0; i < int(lanes.size()); ++i) {
+        const PinballTable::Rollover& r = lanes[size_t(i)];
+
+        const QRectF stripe(toScreen(r.at + QPointF(-17, -50)), QSizeF(34 * s, 72 * s));
+        QLinearGradient insert(stripe.topLeft(), stripe.bottomLeft());
+        insert.setColorAt(0.0, QColor(255, 255, 255, 0));
+        insert.setColorAt(0.55, QColor(255, 255, 255, 20));
+        insert.setColorAt(1.0, QColor(255, 255, 255, 0));
+        p.setPen(Qt::NoPen);
+        p.setBrush(insert);
+        p.drawRoundedRect(stripe, 14 * s, 14 * s);
+
+        QColor colour(0x4f, 0xc3, 0xf7);
+        double level = 0.18 + 0.82 * r.flash;
+        if (i == skill) {
+            colour = Theme::kGold;
+            level = std::max(level, 0.55 + 0.45 * pulse);
+        }
+
+        const QPointF tip = toScreen(r.at + QPointF(0, -15));
+        const double w = 11.0 * s;
+        const double h = 17.0 * s;
+        if (level > 0.4) {
+            QRadialGradient halo(tip - QPointF(0, h * 0.5), h * 2.2);
+            QColor glow = colour;
+            glow.setAlphaF(float(std::min(0.6, (level - 0.4) * 1.1)));
+            halo.setColorAt(0.0, glow);
+            glow.setAlpha(0);
+            halo.setColorAt(1.0, glow);
+            p.setBrush(halo);
+            p.drawEllipse(tip - QPointF(0, h * 0.5), h * 2.2, h * 2.2);
+        }
+        QPainterPath arrow;
+        arrow.moveTo(tip);
+        arrow.lineTo(tip + QPointF(-w, -h));
+        arrow.lineTo(tip + QPointF(w, -h));
+        arrow.closeSubpath();
+        const QColor lit = QColor::fromHsvF(colour.hueF(), float(colour.saturationF() * (1.0 - level * 0.35)),
+                                            float(std::min(1.0, 0.28 + level * 0.8)));
+        p.setPen(QPen(QColor(0, 0, 0, 120), std::max(0.8, s)));
+        p.setBrush(lit);
+        p.drawPath(arrow);
+
+        // The rollover button: a flat silver oval set in the board.
+        const QPointF button = toScreen(r.at);
+        QRadialGradient metal(button - QPointF(2 * s, 2 * s), 9 * s);
+        metal.setColorAt(0.0, r.flash > 0.5 ? QColor(0xff, 0xf6, 0xd0) : QColor(0xe6, 0xec, 0xf4));
+        metal.setColorAt(1.0, QColor(0x6a, 0x74, 0x86));
+        p.setBrush(metal);
+        p.setPen(QPen(QColor(0, 0, 0, 120), std::max(0.8, s)));
+        p.drawEllipse(button, 7.5 * s, 5.0 * s);
+    }
+
+    if (skill >= 0)
+        paintTableText(p, tr("SKILL SHOT"), { PinballTable::kDomeCentreX, 88 }, 20, Theme::kGold,
+                       0.65 + 0.35 * pulse);
+}
+
+// The plunger's charge, filling up the empty launch lane. A mark for each top
+// lane shows how far to pull for it; the lane on offer has the gold mark.
+void PinballView::paintPlungerMeter(QPainter& p) const
+{
+    if (!m_table.ballInLane())
+        return;
+    const double s = scale();
+    const QRectF meter(toScreen({ 359, kMeterTop }), toScreen({ 379, kMeterBottom }));
+    p.setBrush(QColor(0x16, 0x1b, 0x30));
+    p.setPen(QPen(QColor(255, 255, 255, 70), std::max(1.0, s * 0.6)));
+    p.drawRoundedRect(meter, 4 * s, 4 * s);
+
+    const double fill = (meter.height() - 2) * m_table.plunger();
+    if (fill > 0) {
+        QLinearGradient charge(meter.bottomLeft(), meter.topLeft());
+        charge.setColorAt(0.0, QColor(0x4f, 0xc3, 0xf7));
+        charge.setColorAt(1.0, QColor(0xff, 0x9f, 0x43));
+        p.setPen(Qt::NoPen);
+        p.setBrush(charge);
+        p.drawRoundedRect(QRectF(meter.left() + 1, meter.bottom() - 1 - fill, meter.width() - 2, fill),
+                          3 * s, 3 * s);
+    }
+
+    for (int lane = 0; lane < PinballTable::kTopLanes; ++lane) {
+        const double y = meter.bottom() - 1 - (meter.height() - 2) * PinballTable::skillCharge(lane);
+        const bool onOffer = lane == m_table.skillLane();
+        const QColor ink = onOffer ? Theme::kGold : QColor(0xc8, 0xd2, 0xe2);
+        p.setPen(QPen(ink, std::max(1.5, (onOffer ? 2.6 : 1.4) * s), Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(meter.left() - 3 * s, y), QPointF(meter.right() + 3 * s, y));
+        if (onOffer) {
+            // A pointer from the lane wall, so the gold mark cannot be missed.
+            QPainterPath pointer;
+            const QPointF at(meter.left() - 3 * s, y);
+            pointer.moveTo(at);
+            pointer.lineTo(at + QPointF(-6 * s, -5 * s));
+            pointer.lineTo(at + QPointF(-6 * s, 5 * s));
+            pointer.closeSubpath();
+            p.setPen(Qt::NoPen);
+            p.setBrush(Theme::kGold);
+            p.drawPath(pointer);
+        }
+    }
+}
+
+// While the saver runs, a calm green glow sits over the drain with a bar that
+// shrinks as the time runs down; in its last seconds it blinks.
+void PinballView::paintBallSaver(QPainter& p) const
+{
+    const double left = m_table.ballSaveLeft();
+    if (left <= 0.0 || m_table.gameOver())
+        return;
+    const double s = scale();
+    const double share = left / PinballTable::kBallSaveSeconds;
+    const double blink = left < 3.0 ? 0.55 + 0.45 * std::sin(m_animSeconds * 12.0) : 1.0;
+
+    const QPointF mouth = toScreen({ PinballTable::kDomeCentreX, 712 });
+    QRadialGradient glow(mouth, 90 * s);
+    QColor g = kSaverGlow;
+    g.setAlphaF(float(0.5 * blink));
+    glow.setColorAt(0.0, g);
+    g.setAlphaF(float(0.18 * blink));
+    glow.setColorAt(0.6, g);
+    g.setAlpha(0);
+    glow.setColorAt(1.0, g);
+    p.setPen(Qt::NoPen);
+    p.setBrush(glow);
+    p.drawEllipse(mouth, 90 * s, 58 * s);
+
+    const double half = 38.0 * share;
+    QColor bar = kSaverGlow;
+    bar.setAlphaF(float(0.9 * blink));
+    p.setBrush(bar);
+    p.drawRoundedRect(QRectF(toScreen({ PinballTable::kDomeCentreX - half, 705 }),
+                             toScreen({ PinballTable::kDomeCentreX + half, 711 })),
+                      3 * s, 3 * s);
+    paintTableText(p, tr("BALL SAVE"), { PinballTable::kDomeCentreX, 694 }, 12, kSaverGlow, blink);
+}
+
+void PinballView::paintCallouts(QPainter& p) const
+{
+    for (const Callout& c : m_callouts) {
+        const double fadeIn = std::min(1.0, c.age / 0.2);
+        const double fadeOut = std::clamp((kCalloutSeconds - c.age) / 1.0, 0.0, 1.0);
+        const double rise = effects::motion(14.0) * c.age / kCalloutSeconds;
+        paintTableText(p, c.text, c.at - QPointF(0, rise), 30, c.colour, std::min(fadeIn, fadeOut));
+    }
+}
+
+void PinballView::paintTableText(QPainter& p, const QString& text, QPointF centre, double height,
+                                 const QColor& colour, double opacity) const
+{
+    const double s = scale();
+    const double grown = Legibility::instance().enabled() ? 1.2 : 1.0;
+    QFont f = font();
+    f.setBold(true);
+    int pixels = std::max(10, int(height * grown * s));
+    f.setPixelSize(pixels);
+    // Never wider than the play field: a long translation shrinks to fit.
+    const double room = 340.0 * s;
+    const double wide = QFontMetricsF(f).horizontalAdvance(text);
+    if (wide > room) {
+        pixels = std::max(8, int(pixels * room / wide));
+        f.setPixelSize(pixels);
+    }
+    const QPointF c = toScreen(centre);
+    const QRectF box(c.x() - room, c.y() - pixels, room * 2, pixels * 2);
+
+    // The outline is the text drawn dark around itself: glyphs come from the
+    // font cache, where a stroked outline path cost a few milliseconds a
+    // frame at 4K.
+    p.save();
+    p.setOpacity(p.opacity() * std::clamp(opacity, 0.0, 1.0));
+    p.setFont(f);
+    p.setPen(QColor(0x08, 0x0a, 0x12, 230));
+    const double o = std::max(1.5, pixels * 0.07);
+    for (const QPointF d : { QPointF(-o, 0), QPointF(o, 0), QPointF(0, -o), QPointF(0, o),
+                             QPointF(-o, -o), QPointF(o, o), QPointF(-o, o), QPointF(o, -o) })
+        p.drawText(box.translated(d), Qt::AlignCenter, text);
+    p.setPen(colour);
+    p.drawText(box, Qt::AlignCenter, text);
+    p.restore();
+}
+
 void PinballView::paintEvent(QPaintEvent*)
 {
     QPainter p(this);
@@ -391,7 +620,9 @@ void PinballView::paintEvent(QPaintEvent*)
     p.setClipPath(tablePath);
 
     paintPlayfieldArt(p);
+    paintBallSaver(p);
     paintLamps(p);
+    paintTopLanes(p);
 
     for (const PinballTable::Wall& w : m_table.walls()) {
         // The one-way gate is never drawn: as a visible line it reads as a wall
@@ -451,24 +682,7 @@ void PinballView::paintEvent(QPaintEvent*)
     paintFlipper(p, m_table.leftFlipper());
     paintFlipper(p, m_table.rightFlipper());
 
-    // Plunger charge, drawn in the lane so the power is visible.
-    if (m_table.ballInLane()) {
-        const QRectF meter(toScreen({ 359, 672 }), QSizeF(20 * s, 44 * s));
-        p.setBrush(QColor(0x16, 0x1b, 0x30));
-        p.setPen(QPen(QColor(255, 255, 255, 55), 1));
-        p.drawRoundedRect(meter, 3 * s, 3 * s);
-        const double fill = (meter.height() - 2) * m_table.plunger();
-        if (fill > 0) {
-            QLinearGradient charge(meter.bottomLeft(), meter.topLeft());
-            charge.setColorAt(0.0, QColor(0x4f, 0xc3, 0xf7));
-            charge.setColorAt(1.0, QColor(0xff, 0x9f, 0x43));
-            p.setPen(Qt::NoPen);
-            p.setBrush(charge);
-            p.drawRoundedRect(QRectF(meter.left() + 1, meter.bottom() - 1 - fill,
-                                     meter.width() - 2, fill),
-                              2 * s, 2 * s);
-        }
-    }
+    paintPlungerMeter(p);
 
     const QPointF ball = toScreen(m_table.ball());
     const double br = m_table.ballRadius() * s;
@@ -482,6 +696,8 @@ void PinballView::paintEvent(QPaintEvent*)
     p.drawEllipse(ball, br, br);
     p.setBrush(QColor(255, 255, 255, 190));
     p.drawEllipse(ball - QPointF(br * 0.34, br * 0.40), br * 0.26, br * 0.20);
+
+    paintCallouts(p);
 
     p.restore();
 
@@ -621,6 +837,15 @@ QString PinballView::rulesText() const
         "<li>Even the weakest launch reaches the table. "
         "If a ball ever rolls back down the lane, it is put back to launch again. "
         "It is not lost.</li>"
+        "<li>While the ball waits, one of the three lanes at the top is lit gold "
+        "for a skill shot, and the gold lane moves along every second or so. "
+        "The plunger meter in the launch lane has a mark for each lane, and the lit "
+        "lane's mark is gold. Pull the plunger to that mark and let go: the ball drops "
+        "into that lane and scores 5,000 points.</li>"
+        "<li>Each top lane scores 100 points when the ball rolls over it.</li>"
+        "<li>Ball save: when a new ball reaches the table, a green glow with a shrinking "
+        "bar shows over the drain for ten seconds. A ball lost while it shows comes "
+        "back to the launch lane. It saves one ball each time.</li>"
         "<li>The three round bumpers in the middle score 100 points each time "
         "the ball hits them, and throw it away again.</li>"
         "<li>The two slanted kickers just above the flippers, called slingshots, "

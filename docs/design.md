@@ -1229,6 +1229,18 @@ the self-test locks this in across all plunger strengths.
 visible line it reads as a wall sealing the launch lane — that was a reported
 bug, not a theory.
 
+**The soft half of the plunger aims; the upper half adds power** (GHUB-0426).
+`launchSpeedFor()` adds speed evenly over the first half of the charge, so the
+point where a soft launch first falls moves steadily across the top lanes, and
+each lane's rollover sits where one charge, `skillCharge()`, drops the ball.
+Move a lane, the dome or the launch and `pinballSkillShot()` says which mark
+no longer lands. The rollovers have no walls: a painted lane edge would read
+as one, as the gate did.
+
+**Everything the table does that a player should see goes out as an
+`Event`** — kind, place, points — and the view turns each into a callout,
+sound or spark. A new toy adds a kind and scores through `award()`.
+
 **A still flipper takes 2/7 of a landing ball's slide along it** (GHUB-0432).
 That is the friction that turns sliding into spin (Gustafsson 2016), and it is
 what lets a held flipper catch a ball from the inlane; frictionless, the ball
