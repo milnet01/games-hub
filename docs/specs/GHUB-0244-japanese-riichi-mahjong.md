@@ -561,8 +561,9 @@ yaku and outside furiten, so it never makes a false call.
 
 ### 4.12 Saves and settings
 
-**The save layout does not change, and `kBlobVersion` stays 1.**
-`MahjongTableView::encodeSave` writes the rule set, the length, the first
+**`kBlobVersion` is 2: a rules revision (`mahjong::kRulesRevision`) follows
+the version, and a version 1 save, which has none, is still read**
+(GHUB-0315). `MahjongTableView::encodeSave` then writes the rule set, the length, the first
 dealer, then each hand's seed and four bytes per move: seat, action, tile and
 a chow's lowest tile. Riichi adds one stored value: `Action::Riichi`,
 appended after `Action::Pass`, so every existing value keeps its number. A

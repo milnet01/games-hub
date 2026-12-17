@@ -900,9 +900,9 @@ void HubWindow::toggleFavourite(int index)
     applyFilter();
 }
 
-void HubWindow::showResumeNotice()
+void HubWindow::showResumeNotice(const QString& text)
 {
-    m_resumeNotice->setText(tr("Carried on from where you left off."));
+    m_resumeNotice->setText(text);
     layOutResumeNotice();
     m_resumeNotice->show();
     m_resumeNotice->raise();
@@ -1214,6 +1214,7 @@ void HubWindow::openGame(int index)
         leaving->deactivate();
 
     bool resumed = false;
+    QString refused;
     if (!e.view) {
         e.view = e.create();
         // Only the page on screen writes to the status bar. Connecting every
@@ -1236,6 +1237,8 @@ void HubWindow::openGame(int index)
         const QByteArray state = QSettings().value(saveKey(e.name)).toByteArray();
         if (!state.isEmpty()) {
             resumed = e.view->restoreState(state);
+            if (!resumed)
+                refused = e.view->refusedSaveText();
             // Opening is not a move, so it writes nothing (GHUB-0285, GHUB-0288).
             // Recorded as already written, the position the restore left is
             // skipped by writeIfChanged until the player changes it. Otherwise
@@ -1262,7 +1265,10 @@ void HubWindow::openGame(int index)
     m_resumeNotice->hide();
     if (resumed) {
         m_status->setText(tr("Carried on from where you left off."));
-        showResumeNotice();
+        showResumeNotice(tr("Carried on from where you left off."));
+    } else if (!refused.isEmpty()) {
+        m_status->setText(refused);
+        showResumeNotice(refused);
     }
 }
 

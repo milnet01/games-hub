@@ -168,6 +168,10 @@ public:
     // Returns false if the state is from an older build or is corrupt, in which
     // case the game keeps the fresh one it already dealt.
     virtual bool restoreState(const QByteArray&) { return false; }
+    // Why the last restoreState() refused a save, in words the hub shows on
+    // the board; empty says nothing. A game whose saves can stop loading
+    // after a rules change answers here, so the game is never lost silently.
+    virtual QString refusedSaveText() const { return {}; }
 
     // True while this game holds animation state that a settings change would
     // CONSUME rather than pause. Canasta's cards in flight carry a destination

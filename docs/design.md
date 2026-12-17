@@ -367,7 +367,8 @@ the tick nearly free: an unchanged value costs a comparison and no write.
 GHUB-0288). `openGame()` records the position the restore left, whether it
 loaded or was refused, as already written. Otherwise a refused save was
 replaced by the fresh deal, and a resumed one was written back over a second
-copy's newer save. A game with a clock still writes at its first tick.
+copy's newer save. A refusal the game explains in `refusedSaveText()` is shown
+on the board. A game with a clock still writes at its first tick.
 
 Best scores are not part of this and never were: `scores.cpp` writes and
 syncs on every change already.
@@ -1149,7 +1150,9 @@ disagree.
 players chose; draws are not moves, since the wall decides them. A game is its
 hands. `Game::replay` plays every move back through `Hand::play`, which
 refuses anything not in `legalMoves()`, so a save no game could reach is
-refused whole. The totals, the dealer and the wind are never stored: they are
+refused whole. **A rules change can do that to an honest save**, so the save
+carries `mahjong::kRulesRevision`, raised with each such change, and a
+refused save says on the board whether older rules are why (GHUB-0315). The totals, the dealer and the wind are never stored: they are
 what the replay gives — and under Riichi so are the counters, the riichi
 sticks, the dora and furiten.
 

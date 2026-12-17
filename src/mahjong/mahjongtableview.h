@@ -37,6 +37,7 @@ public:
     TurnLight turnLight() const override { return m_turn.value(); }
     QByteArray saveState() const override;
     bool restoreState(const QByteArray& blob) override;
+    QString refusedSaveText() const override { return m_refused; }
     // Under the legibility switch the plate carries the table's sentence.
     QString captionText() const override;
     // For --shot: every seat played by the computer through the rules core,
@@ -244,6 +245,8 @@ private:
     mahjong::Length m_nextLength = mahjong::Length::FullGame;
     std::mt19937 m_rng;
     bool m_resumed = false;
+    // Why the last restoreState refused a save; empty when it did not.
+    QString m_refused;
 
     // Your hand: the tile picked out to throw, as an index into it.
     int m_picked = -1;

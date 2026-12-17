@@ -231,6 +231,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   the middle of it, as a cross. The list said it lay square with the
   rest. It now says what is drawn.
 
+- **Mahjong: a save that no longer loads says so** (GHUB-0315)
+  A rules change can make a half-played game's save fail to load. The
+  table used to deal a new game without a word. It now says on the board
+  that the saved game was played under older rules, or could not be read,
+  and keeps the old save until you make a move.
+
 - **Snake: a snake that fills the whole board wins** (GHUB-0402)
   Eating the apple on the last free square used to leave the game running
   until the head ran into the old apple's square and died. It now ends the

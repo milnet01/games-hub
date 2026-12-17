@@ -138,8 +138,9 @@ private:
     static QString categoryId(Category c);
     // Stars or unstars a game, and keeps the choice between sessions.
     void toggleFavourite(int index);
-    // Says on the board, not only in the status bar, that a game came back.
-    void showResumeNotice();
+    // Says on the board, not only in the status bar, that a game came back,
+    // or why its save was refused.
+    void showResumeNotice(const QString& text);
     // Sizes it for the large-play switch and centres it over the board.
     void layOutResumeNotice();
     void layOutTroubleNotice();

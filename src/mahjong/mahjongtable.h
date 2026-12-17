@@ -19,6 +19,10 @@
 namespace mahjong {
 
 constexpr int kSeats = 4;
+// Raised whenever a rules change can make a move an older save recorded
+// illegal, so a save that stops replaying can say why (GHUB-0315). 1 is the
+// Riichi wall minimum, GHUB-0405; a save without the field is 0.
+constexpr int kRulesRevision = 1;
 // Each seat's opening hand, before East's first draw.
 constexpr int kHandTiles = 13;
 

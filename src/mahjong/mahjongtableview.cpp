@@ -33,7 +33,8 @@ using mahjong::Phase;
 
 namespace {
 
-constexpr quint32 kBlobVersion = 1;
+// 2 adds the rules revision after the version (GHUB-0315); 1 is still read.
+constexpr quint32 kBlobVersion = 2;
 constexpr double kTileAspect = 1.3;
 constexpr double kMargin = 10.0;
 // The smallest line height of a result panel, in pixels: larger under the
@@ -2355,7 +2356,7 @@ QByteArray MahjongTableView::encodeSave(mahjong::RuleSetId rules, mahjong::Lengt
     QByteArray blob;
     QDataStream out(&blob, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
-    out << kBlobVersion << quint8(rules) << quint8(length) << quint8(firstDealer) << quint32(records.size());
+    out << kBlobVersion << quint32(mahjong::kRulesRevision) << quint8(rules) << quint8(length) << quint8(firstDealer) << quint32(records.size());
     for (const mahjong::HandRecord& r : records) {
         out << quint32(r.seed) << quint32(r.moves.size());
         for (const Move& m : r.moves)
@@ -2384,13 +2385,20 @@ bool MahjongTableView::restoreState(const QByteArray& blob)
 {
     QDataStream in(blob);
     in.setVersion(QDataStream::Qt_6_0);
+    // Said whenever a save is refused; replaced below when the rules moved on.
+    m_refused = tr("Your saved Mahjong game could not be read.\nA new game has been dealt.");
     quint32 version = 0;
+    quint32 revision = 0;
     quint8 rules = 0;
     quint8 length = 0;
     quint8 dealer = 0;
     quint32 hands = 0;
-    in >> version >> rules >> length >> dealer >> hands;
-    if (in.status() != QDataStream::Ok || version != kBlobVersion || !mahjong::knownRuleSet(rules)
+    in >> version;
+    if (version >= 2)
+        in >> revision;
+    in >> rules >> length >> dealer >> hands;
+    if (in.status() != QDataStream::Ok || version < 1 || version > kBlobVersion
+        || revision > quint32(mahjong::kRulesRevision) || !mahjong::knownRuleSet(rules)
         || (length != quint8(mahjong::Length::EastRound) && length != quint8(mahjong::Length::FullGame))
         || dealer >= mahjong::kSeats || hands == 0 || hands > kMostHands)
         return false;
@@ -2422,8 +2430,12 @@ bool MahjongTableView::restoreState(const QByteArray& blob)
     // whole save, and the game on screen is left alone.
     std::optional<mahjong::Game> game =
         mahjong::Game::replay(mahjong::RuleSetId(rules), mahjong::Length(length), dealer, records);
+    if (!game && revision < quint32(mahjong::kRulesRevision))
+        m_refused = tr("Your saved Mahjong game was played under older rules and cannot go on.\n"
+                       "A new game has been dealt.");
     if (!game || game->over())
         return false;
+    m_refused.clear();
 
     abandonThinking();
     m_game = std::move(*game);

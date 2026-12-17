@@ -1592,6 +1592,63 @@ void openingAGameDoesNotRewriteItsSave()
     QSettings().remove(key);
 }
 
+void aRefusedMahjongSaveSaysSo()
+{
+    // GHUB-0315. A rules change can make a move an older save recorded
+    // illegal, and the replay then refuses the whole save. Stand-in: a save
+    // whose first discard is a tile the seat never held. The player must be
+    // told, not handed a fresh deal in silence, and the save must survive.
+    const QString key = QStringLiteral("saved/Mahjong");
+    mahjong::Game g(mahjong::RuleSetId::HongKong, mahjong::Length::FullGame);
+    g.startHand(101);
+    for (int step = 0; step < 40 && g.handInPlay(); ++step) {
+        const mahjong::Hand& h = *g.hand();
+        const int seat = h.phase() == mahjong::Phase::Turn ? h.toMove() : h.waitingOn().front();
+        g.play(mahjong::chooseMove(h, seat));
+    }
+    std::vector<mahjong::HandRecord> records = g.records();
+    bool changed = false;
+    for (mahjong::Move& m : records.back().moves) {
+        if (m.action == mahjong::Action::Discard) {
+            m.tile = mahjong::kFlowerFirst;
+            changed = true;
+            break;
+        }
+    }
+    const QByteArray blob = MahjongTableView::encodeSave(g.ruleSetId(), g.length(), g.firstDealer(), records);
+    QSettings().setValue(key, blob);
+    {
+        HubWindow hub;
+        hub.show();
+        hub.openGameNamed(QStringLiteral("Mahjong"));
+        pump(60);
+        const QLabel* notice = hub.findChild<QLabel*>(QStringLiteral("resumeNotice"));
+        check(changed && notice != nullptr && notice->isVisible()
+                  && !notice->text().contains(QStringLiteral("Carried on")),
+              "refused save: a Mahjong save that no longer replays is refused with a notice (GHUB-0315)");
+        for (QAction* a : hub.findChildren<QAction*>())
+            if (a->text().contains(QStringLiteral("All Games")))
+                a->trigger();
+        pump(40);
+    }
+    check(QSettings().value(key).toByteArray() == blob,
+          "refused save: and the refused save is kept, not overwritten (GHUB-0315)");
+    QSettings().remove(key);
+
+    // The same save in the first format, which carried no rules revision: a
+    // save from before the rules moved on says so.
+    QByteArray older = blob;
+    older.remove(4, 4);              // the revision, after the version
+    older[3] = 1;                    // version 1, big-endian
+    MahjongTableProbe view;
+    check(!view.restoreState(older) && view.refusedSaveText().contains(QStringLiteral("older rules")),
+          "refused save: a first-format save that no longer replays blames older rules (GHUB-0315)");
+    const QByteArray good = MahjongTableView::encodeSave(g.ruleSetId(), g.length(), g.firstDealer(), g.records());
+    check(view.restoreState(good) && view.refusedSaveText().isEmpty(),
+          "refused save: a save that replays restores and says nothing (GHUB-0315)");
+    view.deactivate();
+}
+
 // A save-format change that refuses the old format is not a crash: the hub
 // keeps the fresh deal it already made, the app runs, nothing looks broken, and
 // the player's half-finished game is gone without being told.
@@ -12843,6 +12900,7 @@ int main(int argc, char* argv[])
 
     aGameIsBankedWhileItIsBeingPlayed();
     openingAGameDoesNotRewriteItsSave();
+    aRefusedMahjongSaveSaysSo();
     settingsWarningStaysOnThePlaySurface();
     smallHubFixes();
 
