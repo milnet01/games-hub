@@ -1332,6 +1332,16 @@ starts the next, and no dialog opens. Behind it the clock runs only until the
 last effect has faded, then stops, as Pinball's does at game over: the stars
 stand still rather than repainting the window sixty times a second.
 
+**A hit lands with weight** (GHUB-0433): each species bursts with its own
+sound, light for the jellyfish and a heavy clank for the pod, and the picture
+holds for a few hundredths of a second, longer for a heavier body. The field
+waits through the hold, so it costs the player no time; the Effects setting
+scales it, and Off removes it. Quick kills make a chain, scored in the core
+and shown under the ground at the left with a bar that drains. The bonus
+ship, a coiled shell banded in violet, crosses above the wave on a clock of
+play time, not chance, and drops nothing, so no bomb pattern is any denser
+for it.
+
 `advanceForShot` treats a turn as one second flown by a simple pilot, and
 clears every effect before it returns. A run it ends is not stored in the
 table: the panel shows its rank, the settings are untouched (GHUB-0287).

@@ -36,6 +36,11 @@ void HoldLineField::newGame()
     m_move = 0;
     m_shotLive = false;
     m_pauseLeft = 0.0;
+    m_chain = 0;
+    m_chainLeft = 0.0;
+    m_bonusShip = BonusShip();
+    m_bonusShipClock = 0.0;
+    m_bonusShipSide = 1;
     m_events.clear();
 
     // Shelters are built once per game, not per wave: what you shot away in
@@ -140,6 +145,7 @@ void HoldLineField::step(double dt)
     case Phase::Over:
         return;
     case Phase::Respawning:
+        moveBonusShip(dt);
         m_pauseLeft -= dt;
         if (m_pauseLeft <= 0.0) {
             m_pauseLeft = 0.0;
@@ -148,6 +154,7 @@ void HoldLineField::step(double dt)
         }
         return;
     case Phase::WaveCleared:
+        moveBonusShip(dt);
         m_cannonX = std::clamp(m_cannonX + m_move * kCannonSpeed * dt, kCannonMinX, kCannonMaxX);
         m_pauseLeft -= dt;
         if (m_pauseLeft <= 0.0) {
@@ -163,6 +170,15 @@ void HoldLineField::step(double dt)
     }
 
     m_cannonX = std::clamp(m_cannonX + m_move * kCannonSpeed * dt, kCannonMinX, kCannonMaxX);
+
+    if (m_chain > 0) {
+        m_chainLeft -= dt;
+        if (m_chainLeft <= 0.0) {
+            m_chainLeft = 0.0;
+            m_chain = 0;
+        }
+    }
+    moveBonusShip(dt);
 
     m_marchClock += dt;
     if (m_marchClock >= marchInterval()) {
@@ -251,19 +267,33 @@ void HoldLineField::moveShot(double dt)
         if (a.alive && attackerBox(a).adjusted(-kReachAttacker, 0, kReachAttacker, 0).contains(tip)) {
             a.alive = false;
             m_shotLive = false;
-            const int points = kRowPoints[std::size_t(a.row)];
+            addChainLink();
+            const int points = kRowPoints[std::size_t(a.row)] * m_chain;
             m_score += points;
-            record(EventKind::AttackerHit, a.centre, a.row, points);
+            record(EventKind::AttackerHit, a.centre, a.row, points, m_chain);
             if (attackersLeft() == 0) {
                 const int bonus = kWaveBonusPer * m_wave;
                 m_score += bonus;
                 m_bombs.clear();
+                m_chain = 0;
+                m_chainLeft = 0.0;
                 m_phase = Phase::WaveCleared;
                 m_pauseLeft = kWavePause;
                 record(EventKind::WaveCleared, QPointF(kWidth / 2.0, kHeight / 2.0), -1, bonus);
             }
             return;
         }
+    }
+
+    // Above the wave, the bonus ship.
+    if (m_bonusShip.live
+        && bonusShipBox(m_bonusShip).adjusted(-kReachAttacker, 0, kReachAttacker, 0).contains(tip)) {
+        const int points = bonusShipPoints();
+        m_score += points;
+        m_shotLive = false;
+        m_bonusShip.live = false;
+        record(EventKind::BonusShipHit, QPointF(m_bonusShip.x, kBonusShipY), -1, points);
+        return;
     }
 
     // A shot meeting a bomb takes both out of the air.
@@ -390,6 +420,8 @@ void HoldLineField::loseLife()
     --m_lives;
     m_bombs.clear();
     m_shotLive = false;
+    m_chain = 0;
+    m_chainLeft = 0.0;
     if (m_lives <= 0) {
         m_lives = 0;
         end(Ending::OutOfLives);
@@ -406,14 +438,55 @@ void HoldLineField::end(Ending why)
     m_move = 0;
     m_bombs.clear();
     m_shotLive = false;
+    m_bonusShip.live = false;
     record(EventKind::GameOver, QPointF(m_cannonX, kCannonY));
 }
 
-void HoldLineField::record(EventKind kind, QPointF at, int row, int points)
+int HoldLineField::bonusShipPoints() const
+{
+    return std::min(400, 150 + 50 * (m_wave - 1));
+}
+
+QRectF HoldLineField::bonusShipBox(const BonusShip& ship)
+{
+    return { ship.x - kBonusShipHalfWidth, kBonusShipY - kBonusShipHalfHeight, 2 * kBonusShipHalfWidth,
+             2 * kBonusShipHalfHeight };
+}
+
+void HoldLineField::moveBonusShip(double dt)
+{
+    if (!m_bonusShip.live) {
+        // Only play time counts towards the next crossing.
+        if (m_phase != Phase::Playing)
+            return;
+        m_bonusShipClock += dt;
+        if (m_bonusShipClock < kBonusShipEvery)
+            return;
+        m_bonusShipClock = 0.0;
+        const double start = m_bonusShipSide > 0 ? -kBonusShipHalfWidth : kWidth + kBonusShipHalfWidth;
+        m_bonusShip = { true, start, m_bonusShipSide };
+        m_bonusShipSide = -m_bonusShipSide;
+        record(EventKind::BonusShipArrived, QPointF(start, kBonusShipY));
+        return;
+    }
+    m_bonusShip.x += m_bonusShip.direction * kBonusShipSpeed * dt;
+    if (m_bonusShip.x < -kBonusShipHalfWidth || m_bonusShip.x > kWidth + kBonusShipHalfWidth) {
+        m_bonusShip.live = false;
+        record(EventKind::BonusShipLeft, QPointF(m_bonusShip.x, kBonusShipY));
+    }
+}
+
+void HoldLineField::addChainLink()
+{
+    m_chain = m_chainLeft > 0.0 ? std::min(m_chain + 1, kMaxChain) : 1;
+    m_chainLeft = kChainSeconds;
+}
+
+void HoldLineField::record(EventKind kind, QPointF at, int row, int points, int chain)
 {
     // A caller that never reads them (a test, a --shot run) must not grow the
     // list for ever; the oldest go first, since only the newest are drawn.
     if (m_events.size() >= 256)
         m_events.erase(m_events.begin());
-    m_events.push_back({ kind, at, row, points });
+    m_events.push_back({ kind, at, row, points, chain });
 }

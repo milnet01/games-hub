@@ -191,6 +191,39 @@ def pop(i, n, t):
     return crackle * 0.45 + tone * 0.5
 
 
+def hit_light(i, n, t):
+    """A jellyfish bursting: a light glassy ping over a fine crackle."""
+    crackle = noise() * envelope(i, n, 0.0005, 0.25, 3.5)
+    freq = 2300 * math.exp(-t * 6.0) + 1300
+    ping = (sine(freq, t) * 0.7 + sine(freq * 2.01, t) * 0.3) * envelope(i, n, 0.002, 0.85, 2.4)
+    return crackle * 0.3 + ping * 0.55
+
+
+def hit_heavy(i, n, t):
+    """An armoured pod bursting: a low thump under a short metal clank."""
+    thump = sine(150 * math.exp(-t * 10.0) + 55, t) * envelope(i, n, 0.003, 0.8, 2.2)
+    clank = (sine(523, t) + sine(837, t) * 0.7 + sine(1187, t) * 0.5) * envelope(i, n, 0.001, 0.3, 3.0)
+    scuff = noise() * envelope(i, n, 0.0005, 0.15, 3.0)
+    return thump * 0.6 + clank * 0.25 + scuff * 0.3
+
+
+def ship_call(i, n, t):
+    """The bonus ship arriving: a soft warble that rises and falls once."""
+    sweep = math.sin(math.pi * i / n)
+    freq = 480 + 220 * sweep + 30 * math.sin(2 * math.pi * 7.0 * t)
+    return (sine(freq, t) * 0.8 + triangle(freq * 0.5, t) * 0.2) * sweep * 0.5
+
+
+def ship_hit(i, n, t):
+    """The bonus ship downed: a bright run of four falling notes."""
+    notes = (1568.0, 1318.5, 1046.5, 784.0)
+    step = min(len(notes) - 1, int(t / 0.07))
+    local = t - step * 0.07
+    note = sine(notes[step], t) * math.exp(-local * 18.0)
+    sparkle = noise() * envelope(i, n, 0.0005, 0.12, 3.0)
+    return note * 0.6 * envelope(i, n, 0.002, 0.95, 1.2) + sparkle * 0.25
+
+
 def march(i, n, t):
     """One step of the wave: a soft, low, unpitched thump. No tune."""
     thump = sine(70 + 40 * math.exp(-t * 30.0), t) * envelope(i, n, 0.004, 0.7, 2.5)
@@ -271,6 +304,10 @@ RECIPES = [
     ("zap", 0.16, zap),
     ("pop", 0.24, pop),
     ("march", 0.12, march),
+    ("hit_light", 0.20, hit_light),
+    ("hit_heavy", 0.32, hit_heavy),
+    ("ship_call", 0.45, ship_call),
+    ("ship_hit", 0.40, ship_hit),
     ("jump", 0.18, jump),
     ("coin", 0.20, coin),
     ("coin_2", 0.20, coin_up(1)),

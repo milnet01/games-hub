@@ -40,6 +40,9 @@ public:
     void tickForTest() { tick(); }
     // Whether the wave banner is painted now (GHUB-0320).
     bool bannerDrawn() const;
+    // Seconds the picture still holds after a hit (GHUB-0433).
+    double hitStopLeft() const { return m_hitStop; }
+    HoldLineField& fieldForTest() { return m_field; }
     void showBannerForTest(const QString& text)
     {
         m_banner = text;
@@ -85,6 +88,7 @@ private:
     // `live` is the cannon in play, which flashes as it fires; a life icon is not.
     void paintCannon(QPainter& p, double x, bool live) const;
     void paintShotsAndBombs(QPainter& p) const;
+    void paintBonusShip(QPainter& p) const;
     void paintEffects(QPainter& p) const;
     void paintHud(QPainter& p) const;
     void paintOverlay(QPainter& p) const;
@@ -144,6 +148,9 @@ private:
     double m_shake = 0.0;
     double m_flash = 0.0;
     double m_muzzle = 0.0;
+    // A hit holds the picture this many seconds more; the field waits too,
+    // so the hold costs the player no time.
+    double m_hitStop = 0.0;
     // Seconds since a wave was cleared or started, for its banner.
     double m_bannerAge = 10.0;
     QString m_banner;

@@ -13,6 +13,10 @@
     <file alias="launch.wav">assets/sounds/launch.wav</file>
     <file alias="lose.wav">assets/sounds/lose.wav</file>
     <file alias="march.wav">assets/sounds/march.wav</file>
+    <file alias="hit_light.wav">assets/sounds/hit_light.wav</file>
+    <file alias="hit_heavy.wav">assets/sounds/hit_heavy.wav</file>
+    <file alias="ship_call.wav">assets/sounds/ship_call.wav</file>
+    <file alias="ship_hit.wav">assets/sounds/ship_hit.wav</file>
     <file alias="pop.wav">assets/sounds/pop.wav</file>
     <file alias="shuffle.wav">assets/sounds/shuffle.wav</file>
     <file alias="slingshot.wav">assets/sounds/slingshot.wav</file>

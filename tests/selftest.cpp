@@ -12062,6 +12062,71 @@ void holdLineShotsScoreAndWear()
           "hold the line: a shot into a shelter wears it away and scores nothing");
 }
 
+// GHUB-0433: quick kills in a row make a chain, and each scores its row's
+// points times the chain's links; a pause longer than kChainSeconds ends it.
+void holdLineChainRewardsQuickKills()
+{
+    HoldLineField field;
+    const int bottom = HoldLineField::kRowPoints[HoldLineField::kRows - 1];
+    const int above = HoldLineField::kRowPoints[HoldLineField::kRows - 2];
+    field.fire();
+    holdLineLandTheShot(field);
+    check(field.score() == bottom && field.chain() == 1, "hold the line: a first kill starts a chain of one");
+    field.fire();
+    holdLineLandTheShot(field);
+    int chained = 0;
+    for (const HoldLineField::Event& e : field.takeEvents())
+        if (e.kind == HoldLineField::EventKind::AttackerHit)
+            chained = e.chain;
+    check(field.score() == bottom + 2 * above && chained == 2,
+          "hold the line: a second kill soon after scores its points twice, as link two");
+    field.advance(HoldLineField::kChainSeconds + 0.1);
+    check(field.chain() == 0, "hold the line: the chain ends when no kill comes in time");
+}
+
+// GHUB-0433: the bonus ship comes by itself, crosses above the wave, drops
+// nothing, and a shot that meets it scores its points.
+void holdLineBonusShipCrosses()
+{
+    HoldLineField field;
+    field.setMove(1);
+    field.setMove(0);
+    bool arrived = false;
+    for (int i = 0; i < 120 * int(HoldLineField::kBonusShipEvery + 2) && !arrived && !field.over(); ++i) {
+        field.clearBombsForTest(); // the cannon stands unhurt, so every second is play
+        field.advance(1.0 / 120.0);
+        arrived = field.bonusShip().live;
+    }
+    check(arrived, "hold the line: the bonus ship comes by after a spell of play");
+
+    HoldLineField shot;
+    shot.setCannonXForTest(HoldLineField::kCannonMinX + 10.0); // clear of the wave and the shelters
+    // Far enough back that it is overhead when the shot reaches its height.
+    shot.sendBonusShipForTest(shot.cannonX() - 50.0, 1);
+    shot.fire();
+    const int before = shot.score();
+    bool hit = false;
+    for (int i = 0; i < 240 && !hit; ++i) {
+        shot.advance(1.0 / 120.0);
+        for (const HoldLineField::Event& e : shot.takeEvents())
+            hit = hit || (e.kind == HoldLineField::EventKind::BonusShipHit && e.points > 0);
+    }
+    check(hit && shot.score() - before == shot.bonusShipPoints() && !shot.bonusShip().live,
+          "hold the line: a shot that meets the bonus ship scores its points and downs it");
+
+    HoldLineField flown;
+    flown.setMove(1);
+    flown.setMove(0);
+    flown.sendBonusShipForTest(-HoldLineField::kBonusShipHalfWidth, 1);
+    bool left = false;
+    for (int i = 0; i < 120 * 10 && !left; ++i) {
+        flown.advance(1.0 / 120.0);
+        for (const HoldLineField::Event& e : flown.takeEvents())
+            left = left || e.kind == HoldLineField::EventKind::BonusShipLeft;
+    }
+    check(left && !flown.bonusShip().live, "hold the line: a bonus ship left alone flies off the far side");
+}
+
 void holdLineEndsWhenUndefended()
 {
     const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
@@ -14260,6 +14325,8 @@ int main()
     coresStepInWholeSlices();
     holdLineMarches();
     holdLineShotsScoreAndWear();
+    holdLineChainRewardsQuickKills();
+    holdLineBonusShipCrosses();
     holdLineEndsWhenUndefended();
     holdLineClearsAWave();
 

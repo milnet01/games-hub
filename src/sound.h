@@ -39,6 +39,10 @@ public:
     static constexpr const char* kJump = "jump";              // untranslated: a sound name
     static constexpr const char* kCoin = "coin";              // untranslated: a sound name
     static constexpr const char* kThud = "thud";              // untranslated: a sound name
+    static constexpr const char* kHitLight = "hit_light";     // untranslated: a sound name
+    static constexpr const char* kHitHeavy = "hit_heavy";     // untranslated: a sound name
+    static constexpr const char* kShipCall = "ship_call";     // untranslated: a sound name
+    static constexpr const char* kShipHit = "ship_hit";       // untranslated: a sound name
 
     static Sound& instance();
 

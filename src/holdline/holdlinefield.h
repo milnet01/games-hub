@@ -79,6 +79,21 @@ public:
     static constexpr std::array<int, kRows> kRowPoints { 30, 20, 20, 10, 10 };
     static constexpr int kWaveBonusPer = 50;
 
+    // A chain (GHUB-0433): an attacker felled within kChainSeconds of the
+    // last one adds a link, and each kill scores its row's points times the
+    // links, up to kMaxChain. A lost cannon or a cleared wave ends it.
+    static constexpr double kChainSeconds = 1.6;
+    static constexpr int kMaxChain = 5;
+
+    // The bonus ship (GHUB-0433): after every kBonusShipEvery seconds of play
+    // it crosses above the wave, from alternate sides, dropping nothing.
+    // Shooting it scores bonusShipPoints().
+    static constexpr double kBonusShipY = 62.0;
+    static constexpr double kBonusShipHalfWidth = 18.0;
+    static constexpr double kBonusShipHalfHeight = 9.0;
+    static constexpr double kBonusShipSpeed = 70.0;
+    static constexpr double kBonusShipEvery = 18.0;
+
     // Where play stands. Ready waits for the first shot or move, so nothing
     // happens before the player is looking.
     enum class Phase { Ready, Playing, Respawning, WaveCleared, Over };
@@ -86,12 +101,14 @@ public:
     enum class Ending { None, OutOfLives, Landed };
 
     enum class EventKind { Fired, AttackerHit, CannonHit, ShelterHit, BombBurst, Marched,
-                           WaveCleared, WaveStarted, GameOver };
+                           WaveCleared, WaveStarted, GameOver, BonusShipArrived, BonusShipHit,
+                           BonusShipLeft };
     struct Event {
         EventKind kind = EventKind::Fired;
         QPointF at;
         int row = -1;     // the attacker's row, for AttackerHit
-        int points = 0;   // what it scored, for AttackerHit and WaveCleared
+        int points = 0;   // what it scored, for AttackerHit, BonusShipHit and WaveCleared
+        int chain = 0;    // the chain's links with this kill, for AttackerHit
     };
 
     struct Attacker {
@@ -102,6 +119,11 @@ public:
     struct Bomb {
         QPointF centre;
         double speed = 0.0;
+    };
+    struct BonusShip {
+        bool live = false;
+        double x = 0.0;      // its centre; it flies along kBonusShipY
+        int direction = 1;   // +1 left to right, -1 right to left
     };
     struct Shelter {
         QPointF topLeft;
@@ -146,6 +168,13 @@ public:
     const std::array<Shelter, kShelters>& shelters() const { return m_shelters; }
     // Seconds between march steps right now: it shortens as the wave thins.
     double marchInterval() const;
+    // The chain's links now, 0 when there is none, and the seconds left to
+    // add the next.
+    int chain() const { return m_chain; }
+    double chainLeft() const { return m_chainLeft; }
+    const BonusShip& bonusShip() const { return m_bonusShip; }
+    // What the bonus ship is worth in the wave now.
+    int bonusShipPoints() const;
 
     // Test seams (GHUB-0320, GHUB-0323): put a chosen thing in the way.
     // One shelter reduced to a single row of blocks, one block thick, whose
@@ -160,10 +189,13 @@ public:
     }
     void setCannonXForTest(double x) { m_cannonX = x; }
     void layBombForTest(QPointF centre, double speed) { m_bombs.push_back({ centre, speed }); }
+    void sendBonusShipForTest(double x, int direction) { m_bonusShip = { true, x, direction }; }
+    void clearBombsForTest() { m_bombs.clear(); }
 
     static QRectF attackerBox(const Attacker& a);
     static QRectF blockRect(const Shelter& s, int row, int column);
     QRectF cannonBox() const;
+    static QRectF bonusShipBox(const BonusShip& ship);
 
 private:
     void startWave();
@@ -171,13 +203,17 @@ private:
     void march();
     void moveShot(double dt);
     void moveBombs(double dt);
+    // Sends the bonus ship on its clock, and flies it across.
+    void moveBonusShip(double dt);
+    // An attacker felled now: the chain grows, or starts again.
+    void addChainLink();
     void dropBomb();
     // Wears the block under `p` and its neighbours. Returns whether one was hit.
     bool wearShelterAt(const QPointF& p, int hardHit);
     void attackersCrushShelters();
     void loseLife();
     void end(Ending why);
-    void record(EventKind kind, QPointF at, int row = -1, int points = 0);
+    void record(EventKind kind, QPointF at, int row = -1, int points = 0, int chain = 0);
 
     std::mt19937 m_rng { dealSeed() };
 
@@ -206,5 +242,11 @@ private:
     std::array<Shelter, kShelters> m_shelters {};
 
     double m_pauseLeft = 0.0;
+    int m_chain = 0;
+    double m_chainLeft = 0.0;
+    BonusShip m_bonusShip;
+    // Seconds of play since the bonus ship last flew; kept across waves.
+    double m_bonusShipClock = 0.0;
+    int m_bonusShipSide = 1;
     std::vector<Event> m_events;
 };

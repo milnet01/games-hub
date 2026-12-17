@@ -6584,6 +6584,56 @@ void bestScoreFollowsTheTable()
 }
 
 // ---- holdLineBannerStaysOffThePause (GHUB-0320, runners-holdline-08) ----
+// GHUB-0433: a hit holds the picture for a moment, longer for a heavier
+// attacker, and each species sounds its own; with effects Off nothing holds.
+void holdLineHitsLandWithWeight()
+{
+    const effects::Level was = effects::level();
+    const auto felled = [](int row, effects::Level level, double* hold, QString* sound) {
+        effects::setLevel(level);
+        HoldLineView game;
+        game.resize(600, 700);
+        HoldLineField& f = game.fieldForTest();
+        // Shelters laid below the cannon, out of the shots' way; then every
+        // attacker under `row` in the middle column is shot first.
+        for (int s = 0; s < HoldLineField::kShelters; ++s)
+            f.layThinShelterForTest(s, HoldLineField::kGroundY + 10.0);
+        const int middle = HoldLineField::kColumns / 2;
+        for (int r = HoldLineField::kRows - 1; r >= row; --r) {
+            game.tickForTest();
+            f.setCannonXForTest(f.attackers()[std::size_t(r * HoldLineField::kColumns + middle)].centre.x());
+            f.clearBombsForTest();
+            f.fire();
+            for (int i = 0; i < 120 && f.shotInFlight(); ++i)
+                f.advance(1.0 / 120.0);
+            if (r == row) {
+                game.tickForTest();
+                *hold = game.hitStopLeft();
+                *sound = Sound::instance().lastRequested();
+            } else {
+                for (int i = 0; i < 10; ++i)
+                    game.tickForTest(); // past the hold
+            }
+        }
+    };
+    double podHold = 0.0;
+    double wispHold = 0.0;
+    double offHold = 1.0;
+    QString podSound;
+    QString wispSound;
+    QString offSound;
+    felled(HoldLineField::kRows - 1, effects::Level::Full, &podHold, &podSound);
+    felled(0, effects::Level::Full, &wispHold, &wispSound);
+    felled(HoldLineField::kRows - 1, effects::Level::Off, &offHold, &offSound);
+    effects::setLevel(was);
+    std::printf("      hold the line hit-stop: pod %.3f s (%s), wisp %.3f s (%s), Off %.3f s\n", podHold,
+                qPrintable(podSound), wispHold, qPrintable(wispSound), offHold);
+    check(podHold > wispHold && wispHold > 0.0, "hold the line: a hit holds the picture, longer for an armoured pod");
+    check(podSound == QLatin1String(Sound::kHitHeavy) && wispSound == QLatin1String(Sound::kHitLight),
+          "hold the line: a pod sounds heavy and a jellyfish light");
+    check(offHold == 0.0, "hold the line: with effects Off a hit holds nothing");
+}
+
 void holdLineBannerStaysOffThePause()
 {
     HoldLineView game;
@@ -9808,7 +9858,8 @@ int main(int argc, char* argv[])
             QStringLiteral("zap"), QStringLiteral("pop"), QStringLiteral("march"),
             QStringLiteral("jump"), QStringLiteral("coin"), QStringLiteral("thud"),
             QStringLiteral("coin_2"), QStringLiteral("coin_3"), QStringLiteral("coin_4"),
-            QStringLiteral("coin_5") };
+            QStringLiteral("coin_5"), QStringLiteral("hit_light"), QStringLiteral("hit_heavy"),
+            QStringLiteral("ship_call"), QStringLiteral("ship_hit") };
 
         QStringList missing;
         for (const QString& name : effects) {
@@ -13541,6 +13592,7 @@ int main(int argc, char* argv[])
     laneHazeLetGoOutOfSight();
     bestScoreFollowsTheTable();
     holdLineBannerStaysOffThePause();
+    holdLineHitsLandWithWeight();
     chessSlideRepaintsOnlyWhatMoves();
     runnersLetGoOfTheirArt();
     pitScenerySitsStill();

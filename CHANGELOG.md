@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Hold the Line: hits you can feel, a bonus ship, and chains** (GHUB-0433)
+  Each kind of attacker now bursts with its own sound, light for the
+  jellyfish and a heavy clank for the armoured pod, and the picture holds
+  for a split second as a hit lands (less with Effects on Gentle, none with
+  Off). Fell attackers quickly one after another for a chain: each kill
+  scores its points times the chain, up to five times, shown at the bottom
+  left with a bar for the time left. Now and then a gold shell drifts across
+  above the wave; it drops nothing, and shooting it scores a bonus.
+
 - **Pinball: nudge the table, with a tilt warning** (GHUB-0430)
   The Up arrow shoves the table: the ball lifts and moves towards the
   middle, and the cabinet shakes (as far as the Effects setting allows). A

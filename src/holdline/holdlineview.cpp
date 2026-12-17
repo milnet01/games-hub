@@ -6,8 +6,10 @@
 #include "sound.h"
 
 #include <QFocusEvent>
+#include <QFontMetricsF>
 #include <QKeyEvent>
 #include <QLinearGradient>
+#include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
@@ -61,6 +63,42 @@ constexpr QColor kShelterColour { 0x52, 0xf0, 0x9a };
 constexpr QColor kOutline { 0x0a, 0x0c, 0x1c };
 constexpr QColor kPanelEdge { 0x6a, 0xd8, 0xff };
 constexpr QColor kGold { 0xff, 0xd5, 0x4a };
+// The bonus ship's shell and its halo: warm gold banded in violet, colours
+// no attacker wears, so it reads as something else at a glance.
+constexpr QColor kShipShell { 0xff, 0xe2, 0xa8 };
+constexpr QColor kShipBand { 0x9a, 0x5c, 0xff };
+
+// How long a hit holds the picture, at full effects (GHUB-0433): longer for
+// a heavier thing, as a heavier blow lands harder.
+double hitStopFor(int row)
+{
+    switch (speciesOf(row)) {
+    case Species::Wisp:
+        return 0.035;
+    case Species::Manta:
+        return 0.05;
+    case Species::Pod:
+        break;
+    }
+    return 0.07;
+}
+constexpr double kShipHitStop = 0.09;
+constexpr double kCannonHitStop = 0.14;
+
+// Each species' sound as it bursts: the jellyfish light and glassy, the
+// manta the plain pop, the armoured pod a heavy clank.
+QString hitSound(int row)
+{
+    switch (speciesOf(row)) {
+    case Species::Wisp:
+        return QString::fromLatin1(Sound::kHitLight);
+    case Species::Manta:
+        return QString::fromLatin1(Sound::kPop);
+    case Species::Pod:
+        break;
+    }
+    return QString::fromLatin1(Sound::kHitHeavy);
+}
 
 double unit(std::mt19937& rng)
 {
@@ -121,7 +159,7 @@ void HoldLineView::newGame()
     m_particles.clear();
     m_rings.clear();
     m_popups.clear();
-    m_shake = m_flash = m_muzzle = 0.0;
+    m_shake = m_flash = m_muzzle = m_hitStop = 0.0;
     m_bannerAge = 10.0;
     m_banner.clear();
     m_leftHeld = m_rightHeld = m_fireHeld = false;
@@ -169,7 +207,7 @@ void HoldLineView::runClock()
 bool HoldLineView::effectsSettled() const
 {
     return m_particles.empty() && m_rings.empty() && m_popups.empty() && m_shake == 0.0
-        && m_flash == 0.0 && m_muzzle == 0.0;
+        && m_flash == 0.0 && m_muzzle == 0.0 && m_hitStop == 0.0;
 }
 
 QList<int> HoldLineView::highScores()
@@ -214,7 +252,7 @@ bool HoldLineView::advanceForShot(int turns)
     m_particles.clear();
     m_rings.clear();
     m_popups.clear();
-    m_shake = m_flash = m_muzzle = 0.0;
+    m_shake = m_flash = m_muzzle = m_hitStop = 0.0;
     if (m_field.over()) {
         m_shooting = true;
         gameOver();
@@ -228,6 +266,12 @@ bool HoldLineView::advanceForShot(int turns)
 void HoldLineView::tick()
 {
     const double dt = kFrameMs / 1000.0;
+    // A hit holds the picture for a few frames, and the field waits too.
+    if (m_hitStop > 0.0) {
+        m_hitStop = std::max(0.0, m_hitStop - dt);
+        update();
+        return;
+    }
     m_time += dt;
 
     if (!m_field.over()) {
@@ -275,12 +319,19 @@ void HoldLineView::readEvents()
             m_muzzle = 1.0;
             break;
         case Field::EventKind::AttackerHit: {
-            Sound::instance().play(Sound::kPop);
+            // A chain's chime climbs with each link, under the burst's own sound.
+            if (e.chain > 1)
+                Sound::instance().play(RunnerChrome::coinSound(e.chain));
+            Sound::instance().play(hitSound(e.row));
+            m_hitStop = std::max(m_hitStop, effects::motion(hitStopFor(e.row)));
             const QColor c = speciesColour(e.row);
             burst(e.at, c, 26, 120.0);
             burst(e.at, QColor(255, 255, 255), 8, 60.0);
             m_rings.push_back({ e.at, 0.0, 0.45, 30.0, c });
-            m_popups.push_back({ e.at, QStringLiteral("+%1").arg(e.points), 0.0, c });
+            m_popups.push_back({ e.at,
+                                 e.chain > 1 ? tr("+%1 ×%2").arg(e.points).arg(e.chain)
+                                             : QStringLiteral("+%1").arg(e.points),
+                                 0.0, c });
             break;
         }
         case Field::EventKind::CannonHit:
@@ -290,6 +341,7 @@ void HoldLineView::readEvents()
             m_rings.push_back({ e.at, 0.0, 0.7, 70.0, QColor(0xff, 0x90, 0x40) });
             m_shake = 1.0;
             m_flash = 1.0;
+            m_hitStop = effects::motion(kCannonHitStop);
             break;
         case Field::EventKind::ShelterHit:
             burst(e.at, kShelterColour, 7, 50.0);
@@ -318,6 +370,19 @@ void HoldLineView::readEvents()
                 m_flash = 1.0;
             }
             gameOver();
+            break;
+        case Field::EventKind::BonusShipArrived:
+            Sound::instance().play(Sound::kShipCall);
+            break;
+        case Field::EventKind::BonusShipHit:
+            Sound::instance().play(Sound::kShipHit);
+            m_hitStop = std::max(m_hitStop, effects::motion(kShipHitStop));
+            burst(e.at, kShipShell, 30, 140.0);
+            burst(e.at, kShipBand, 18, 90.0);
+            m_rings.push_back({ e.at, 0.0, 0.6, 48.0, kShipBand });
+            m_popups.push_back({ e.at + QPointF(0, 22), QStringLiteral("+%1").arg(e.points), 0.0, kGold });
+            break;
+        case Field::EventKind::BonusShipLeft:
             break;
         }
     }
@@ -565,6 +630,7 @@ void HoldLineView::paintEvent(QPaintEvent*)
     for (const Field::Attacker& a : m_field.attackers())
         if (a.alive)
             paintAttacker(p, a);
+    paintBonusShip(p);
     paintShotsAndBombs(p);
     if (m_field.cannonShown())
         paintCannon(p, m_field.cannonX(), true);
@@ -803,6 +869,85 @@ void HoldLineView::paintAttacker(QPainter& p, const Field::Attacker& a) const
     p.restore();
 }
 
+// The bonus ship: a coiled shell, gold banded in violet, drifting across
+// with its hood and eye to the front and its tentacles trailing under it.
+// The game's own creature, in the same sea-life family as the wave.
+void HoldLineView::paintBonusShip(QPainter& p) const
+{
+    const Field::BonusShip& ship = m_field.bonusShip();
+    if (!ship.live)
+        return;
+    const double breathe = 0.5 + 0.5 * std::sin(m_time * 4.0);
+    p.save();
+    p.translate(ship.x, Field::kBonusShipY + std::sin(m_time * 3.2) * 1.5);
+    p.scale(ship.direction, 1.0); // faces the way it flies
+
+    QRadialGradient halo(QPointF(0, 0), 34);
+    QColor glow = kShipBand;
+    glow.setAlpha(int(70 + 50 * breathe));
+    halo.setColorAt(0.0, glow);
+    glow.setAlpha(0);
+    halo.setColorAt(1.0, glow);
+    p.setPen(Qt::NoPen);
+    p.setBrush(halo);
+    p.drawEllipse(QPointF(0, 0), 34, 24);
+
+    p.setPen(QPen(kShipBand.lighter(140), 1.8, Qt::SolidLine, Qt::RoundCap));
+    p.setBrush(Qt::NoBrush);
+    for (int i = 0; i < 4; ++i) {
+        const double y = 1.0 + i * 1.8;
+        const double sway = std::sin(m_time * 6.0 + i) * 1.6;
+        QPainterPath tentacle;
+        tentacle.moveTo(8, y);
+        tentacle.cubicTo(13, y + 3 + sway, 9, y + 6, 13 + i, y + 9 + sway);
+        p.drawPath(tentacle);
+    }
+
+    const QPen outline(kOutline, outlineWidth(), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    const QPointF coil(-3, -1);
+    QRadialGradient shell(coil + QPointF(-4, -5), 20);
+    shell.setColorAt(0.0, kShipShell.lighter(115));
+    shell.setColorAt(0.6, kShipShell);
+    shell.setColorAt(1.0, kShipShell.darker(170));
+    p.setPen(outline);
+    p.setBrush(shell);
+    p.drawEllipse(coil, 13, 10.5);
+
+    // Violet bands across the shell, and the coil at its heart.
+    p.setPen(QPen(kShipBand, 1.7, Qt::SolidLine, Qt::RoundCap));
+    for (int i = 0; i < 5; ++i) {
+        const double a = (0.55 + 0.32 * i) * std::numbers::pi;
+        p.drawLine(coil + QPointF(std::cos(a) * 5.0, std::sin(a) * 4.2),
+                   coil + QPointF(std::cos(a) * 12.0, std::sin(a) * 9.6));
+    }
+    QPainterPath spiral;
+    spiral.moveTo(coil);
+    for (double turn = 0.2; turn < 5.6; turn += 0.2) {
+        const double r = 0.6 + turn * 1.05;
+        spiral.lineTo(coil + QPointF(std::cos(turn) * r, std::sin(turn) * r * 0.85));
+    }
+    p.setPen(QPen(kShipBand.darker(130), 1.3, Qt::SolidLine, Qt::RoundCap));
+    p.drawPath(spiral);
+
+    // The hood to the front, and its eye.
+    QPainterPath hood;
+    hood.moveTo(7, -8);
+    hood.quadTo(17, -5, 15, 3);
+    hood.quadTo(11, 7, 7, 4);
+    hood.closeSubpath();
+    p.setPen(outline);
+    p.setBrush(kShipBand);
+    p.drawPath(hood);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0xff, 0xf6, 0xd8));
+    p.drawEllipse(QPointF(11.5, -2), 2.8, 2.6);
+    p.setBrush(kOutline);
+    p.drawEllipse(QPointF(12.3, -1.8), 1.3, 1.4);
+    p.setBrush(QColor(255, 255, 255, int(150 + 100 * breathe)));
+    p.drawEllipse(QPointF(-7, -5), 1.6, 1.2);
+    p.restore();
+}
+
 void HoldLineView::paintCannon(QPainter& p, double x, bool live) const
 {
     p.save();
@@ -995,6 +1140,24 @@ void HoldLineView::paintHud(QPainter& p) const
     const QRectF waveBox(strip.left(), strip.top(), x - strip.left() - 4 * s, strip.height());
     shadowed(waveBox, Qt::AlignRight | Qt::AlignVCenter, tr("Wave %1").arg(m_field.wave()),
              QColor(0x9c, 0xf6, 0xff));
+
+    // A running chain, under the ground at the left, with the time left to
+    // add a link as a bar that drains.
+    if (m_field.chain() > 1) {
+        const QRectF band(f.left() + 12 * s, f.top() + (Field::kGroundY + 2) * s, 260 * s,
+                          (Field::kHeight - Field::kGroundY - 3) * s);
+        p.setFont(fieldFont(15));
+        const QString text = tr("Chain ×%1").arg(m_field.chain());
+        shadowed(band, Qt::AlignLeft | Qt::AlignVCenter, text, kGold);
+        const double textWidth = QFontMetricsF(p.font()).horizontalAdvance(text);
+        const QRectF track(band.left() + textWidth + 10 * s, band.center().y() - 3 * s, 90 * s, 6 * s);
+        const double left = std::clamp(m_field.chainLeft() / Field::kChainSeconds, 0.0, 1.0);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(255, 255, 255, 50));
+        p.drawRoundedRect(track, 3 * s, 3 * s);
+        p.setBrush(kGold);
+        p.drawRoundedRect(QRectF(track.left(), track.top(), track.width() * left, track.height()), 3 * s, 3 * s);
+    }
 }
 
 void HoldLineView::paintPanel(QPainter& p, const QRectF& r) const
@@ -1211,6 +1374,8 @@ QString HoldLineView::rulesText() const
         "<li>It starts slowly and moves faster as fewer attackers are left.</li>"
         "<li>You have one shot in the air at a time. Fire again once it hits or leaves.</li>"
         "<li>Attackers drop bombs. Your shot can knock a bomb out of the air.</li>"
+        "<li>Now and then a gold shell banded in violet drifts across above the wave. "
+        "It drops nothing. Shoot it for bonus points.</li>"
         "<li>Four shelters stand in front of you. Bombs and your own shots wear them away, "
         "and the damage lasts the whole game.</li>"
         "<li>A bomb that hits the cannon costs one of your three cannons.</li>"
@@ -1225,6 +1390,10 @@ QString HoldLineView::rulesText() const
         "<li>Glowing jellyfish, on the top row: %1 points.</li>"
         "<li>Winged mantas, on the next two rows: %2 points.</li>"
         "<li>Armoured pods, on the bottom two rows: %3 points.</li>"
+        "<li>A chain: fell another attacker within %5 seconds of the last and it scores "
+        "its points times the chain, up to %6 times. A running chain shows at the bottom left, "
+        "with a bar for the time left.</li>"
+        "<li>The gold shell: %7 points in the first wave, more in later waves.</li>"
         "<li>Your %4 best scores are kept, and shown when a game ends.</li>"
         "</ul>"
 
@@ -1241,5 +1410,8 @@ QString HoldLineView::rulesText() const
         .arg(Field::kRowPoints[0])
         .arg(Field::kRowPoints[1])
         .arg(Field::kRowPoints[3])
-        .arg(kTableSize);
+        .arg(kTableSize)
+        .arg(QLocale().toString(Field::kChainSeconds))
+        .arg(Field::kMaxChain)
+        .arg(HoldLineField().bonusShipPoints());
 }
