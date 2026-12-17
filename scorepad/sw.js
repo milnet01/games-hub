@@ -7,13 +7,15 @@
  *
  * Bump CACHE when any file below changes, or the old copy is served forever.
  */
-const CACHE = "canasta-scorebook-v9";
+const CACHE = "canasta-scorebook-v10";
 const OURS = "canasta-scorebook-";   // every CACHE this file has ever named starts so
 const SHELL = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./firebase-config.js",
+  "./firebase-app.js",
+  "./firebase-database.js",
   "./icon-192.png",
   "./icon-512.png"
 ];
@@ -33,8 +35,8 @@ self.addEventListener("activate", (e) => {
   );
 });
 
-/* The ONLY things worth caching: this app's own files, and the pinned Firebase
- * SDK that index.html loads from gstatic. Everything else goes straight to the
+/* The ONLY things worth caching: this app's own files, the Firebase library
+ * included, which ships beside the page. Everything else goes straight to the
  * network and is never stored.
  *
  * That list is deliberately a whitelist rather than a "cache anything that
@@ -44,12 +46,8 @@ self.addEventListener("activate", (e) => {
  * 200. Cached, and then served cache-first for ever, they replay one stale
  * answer at the live database and syncing never recovers: there is no
  * invalidation short of clearing the site's data on that phone. */
-const SDK_PREFIX = "https://www.gstatic.com/firebasejs/";
-
 function worthCaching(url) {
-  if (url.origin === self.location.origin)
-    return true;
-  return url.href.startsWith(SDK_PREFIX);
+  return url.origin === self.location.origin;
 }
 
 /* Cache first, network second, for the shell. The shell is static and versioned

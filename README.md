@@ -68,29 +68,31 @@ A few things worth knowing before you download:
 
 ## The games
 
+Games marked *(next release)* are in the source and not in the current download yet.
+
 | Game | What it is |
 |------|------------|
 | **Chess** | The full game against the computer — castling, en passant, promotion and every draw rule, at three strengths. |
 | **Reversi** | The classic disc-flipping board game, against the computer, with three difficulty levels. |
 | **Draughts** | Checkers against the computer — compulsory captures, multi-jumps and kings. |
-| **Noughts and Crosses** | Three in a row on a 3 by 3 grid, against the computer (Easy, or Hard, which never loses) or another person at the same screen. |
+| **Noughts and Crosses** *(next release)* | Three in a row on a 3 by 3 grid, against the computer (Easy, or Hard, which never loses) or another person at the same screen. |
 | **Minesweeper** | Beginner, Intermediate and Expert fields. |
 | **Solitaire** | Klondike, draw one or draw three. |
 | **Spider** | Spider solitaire in one, two or four suits. |
 | **FreeCell** | Four free cells, everything face up, almost always solvable. |
 | **Pyramid** | Clear the pyramid by taking pairs that add to 13. |
 | **Sudoku** | Generated puzzles at three difficulties, with pencil marks. |
-| **Twisty Cube** | Turn the layers until every face is one colour: cubes from 2×2 to 5×5, a pyramid and a twelve-sided puzzle. Each colour carries a mark of its own. |
-| **Mahjong Solitaire** | Clear a heap of 144 tiles by taking free pairs that match. Every heap can be cleared. |
+| **Twisty Cube** *(next release)* | Turn the layers until every face is one colour: cubes from 2×2 to 5×5, a pyramid and a twelve-sided puzzle. Each colour carries a mark of its own. |
+| **Mahjong Solitaire** *(next release)* | Clear a heap of 144 tiles by taking free pairs that match. Every heap can be cleared. |
 | **Hearts** | Four-handed Hearts against three computer players, to 100. |
 | **Canasta** | Partnership Canasta, two against two, with melds, wild cards, red threes and a freezing discard pile. Classic rules, plus a house set you can edit. |
-| **Mahjong** | The four-player table game against three computer players, by Hong Kong, Chinese Official or Japanese Riichi rules. Every scoring feature of a win is written out in words, and the rules screen says what each one is. |
+| **Mahjong** *(next release)* | The four-player table game against three computer players, by Hong Kong, Chinese Official or Japanese Riichi rules. Every scoring feature of a win is written out in words, and the rules screen says what each one is. |
 | **Snake** | Eat, grow, and don't run into anything. |
 | **2048** | Slide the tiles, merge the numbers. |
 | **Pinball** | One table, three balls, two flippers. |
-| **Hold the Line** | Shoot down a marching wave of attackers from a cannon behind wearing shelters, before they land. |
-| **Ruin Runner** | Run through jungle ruins, jumping and ducking, for as long as you can. |
-| **Ruin Runner Lanes** | The same run seen from behind: change lane, jump and slide along three lanes into the ruins. |
+| **Hold the Line** *(next release)* | Shoot down a marching wave of attackers from a cannon behind wearing shelters, before they land. |
+| **Ruin Runner** *(next release)* | Run through jungle ruins, jumping and ducking, for as long as you can. |
+| **Ruin Runner Lanes** *(next release)* | The same run seen from behind: change lane, jump and slide along three lanes into the ruins. |
 
 Pick a game from the grid; **← All Games** (or `Esc`) goes back. Each game puts
 its own buttons — New Game, Undo, difficulty — on the toolbar beside it, and
@@ -344,6 +346,29 @@ row arrives, a sign under each lane says what is in it: an arrow up to jump,
 down to slide, a red cross to go round. Three hearts, `P` pauses, and the best
 scores are Ruin Runner's.
 
+## Where your saves and scores live
+
+Best scores, settings and the saved games that let a game pick up where you
+left off are all kept in one per-user settings store, under the name
+`GamesHub` / `Games`:
+
+- **Linux:** the file `~/.config/GamesHub/Games.conf` (or under
+  `$XDG_CONFIG_HOME` if you set that).
+- **Windows:** the registry key `HKEY_CURRENT_USER\Software\GamesHub\Games`.
+
+Nothing is kept anywhere else, and nothing is sent anywhere. Deleting that file
+or key resets every score, setting and saved game at once.
+
+## Uninstalling
+
+- **Linux AppImage or Windows zip:** delete the file or the unzipped folder.
+- **Linux, installed with `cmake --install`:** from the build folder you
+  installed from, run `xargs rm < install_manifest.txt`. That removes the
+  program, its menu entry and its icon.
+
+Your saves and scores stay behind when you uninstall, so a reinstall finds
+them. To remove those too, delete the file or registry key above.
+
 ## For developers
 
 **If you just want to play, you can stop here.** The rest of this file is
@@ -378,6 +403,25 @@ all. Klondike's name is **Solitaire**. A name of several words needs quotes:
 ./build/gameshub --game pinball
 ./build/gameshub --game "Hold the Line"
 ```
+
+### Building on Windows
+
+CI builds the Windows download with MSVC, so that is the supported route:
+Visual Studio 2022 Build Tools (the C++ workload), CMake, Ninja, and Qt
+`msvc2022_64` at the version `QT_VERSION` in `.github/workflows/ci.yml` names.
+`scripts/install-qt.py` installs that Qt and `scripts/setup-msvc.ps1` sets up
+the compiler environment; both are what the workflow runs. In a shell with the
+compiler environment loaded and Qt on `CMAKE_PREFIX_PATH`, the commands are
+the same as on Linux, without the install prefix:
+
+```
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+build\gameshub.exe
+```
+
+`scripts/wintest-ci.sh` runs this on a spare Windows machine over SSH; it is a
+maintainer's tool and needs that machine.
 
 ### Installing
 

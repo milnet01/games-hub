@@ -218,7 +218,7 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
 // same person in the Players record, in games already filed too.
 {
   const rec = ["EXACT_CUT_BONUS", "teamOfSeat", "handPoints", "totalsOfGame", "sideOf", "sideName",
-               "winnerOfGame", "cleanName", "nameOf", "theRecord"];
+               "gameUnfinished", "winnerOfGame", "cleanName", "nameOf", "theRecord"];
   const p = page(rec);
   p.S.history = [aGame(100), aGame(200)];
   p.S.history[0].players = ["A ", " b", "C", "D"];
@@ -330,6 +330,65 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   attempt(() => o.wireDashboard());
   attempt(() => rows[1].onclick());
   check(o.S.hands.length === 1 && o.S.firstDealer === 3, "and loads, leaving the first dealer as it was");
+}
+
+// ---- GHUB-0330: a game filed before anyone reached the target is shown as
+// unfinished and is nobody's win. A filed game without a target keeps the old
+// reading: the side ahead.
+{
+  const rec = ["EXACT_CUT_BONUS", "teamOfSeat", "handPoints", "totalsOfGame", "sideOf", "sideName",
+               "gameUnfinished", "winnerOfGame", "cleanName", "nameOf", "theRecord"];
+  const p = page(rec);
+  const early = aGame(100); early.hands[0].b = 50;                    // 100 against 50, target 5000
+  const done = aGame(5200);                                          // 5200 against 10
+  const old = aGame(100); delete old.target;                         // filed before targets were kept
+  p.S.history = [early, done, old];
+  check(attempt(() => p.winnerOfGame(early)) === null, "a game filed before the target is nobody's win");
+  check(attempt(() => p.gameUnfinished(early)) === true, "and it is marked unfinished");
+  check(attempt(() => p.winnerOfGame(done)) === 0 && attempt(() => p.gameUnfinished(done)) === false,
+        "a game that reached its target is won by the side ahead");
+  check(attempt(() => p.winnerOfGame(old)) === 0 && attempt(() => p.gameUnfinished(old)) === false,
+        "a filed game with no target keeps the side ahead as its winner");
+  const r = attempt(() => p.theRecord());
+  check(r.table?.find?.((e) => e.name === "A")?.won === 2, "the Players record counts wins only from games that were won");
+}
+
+// ---- GHUB-0331: the watcher is not told four initials are one person, and
+// Share gives up with a message when the phone is offline.
+{
+  const sent = [];
+  const timers = [];
+  const names = ["saveLocal", "save", "pushBook", "startSharing", "shareRoom", "newCode",
+                 "SHARE_WAIT_MS", "cleanName", "nameOf", "myId"];
+  const fbStub = { ref: () => ({}), set: (r, v) => { sent.push(v); return Promise.resolve(); },
+                   get: () => new Promise(() => {}) };            // an offline phone: never answers
+  const p = page(names, { shareTry: 0, CODE_LETTERS: "BCDF", db: {}, fb: fbStub, connect: async () => true, listen() {},
+                          setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; } });
+  p.S.players = ["A", "B", "C", "D"]; p.room = { code: "BCDF", scorer: true };
+  attempt(() => p.pushBook());
+  timers.shift()?.f();
+  check(sent.length === 1 && sent[0].scorerName === "", "the shared book names no scorer it cannot know");
+
+  timers.length = 0;
+  p.room = null;
+  attempt(() => { p.startSharing(); });
+  await null;
+  const giveUp = timers.find((t) => t.ms >= 8000 && t.ms <= 12000);
+  check(!!giveUp, "Share sets a wait of about ten seconds");
+  giveUp?.f();
+  check(p.sync === "offline" && p.room === null, "and then gives up, saying the phone is offline");
+}
+
+// ---- GHUB-0272: the Firebase library ships with the score book.
+{
+  const sw = read("../scorepad/sw.js"), html = read("../scorepad/index.html");
+  const app = (() => { try { return read("../scorepad/firebase-app.js"); } catch (e) { return ""; } })();
+  const dbm = (() => { try { return read("../scorepad/firebase-database.js"); } catch (e) { return ""; } })();
+  check(app.includes("12.18.0") && /registerVersion|_registerComponent/.test(app), "firebase-app.js is the bundled library");
+  check(/createReference|getDatabase/.test(dbm) && /onValue/.test(dbm), "firebase-database.js is the bundled library");
+  check(!/gstatic/.test(html + sw + dbm), "nothing in the page, its service worker or the database module loads the library from a remote address");
+  check(sw.includes('"./firebase-app.js"') && sw.includes('"./firebase-database.js"'),
+        "the service worker's shell list holds both files");
 }
 
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");

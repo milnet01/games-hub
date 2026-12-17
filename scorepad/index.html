@@ -195,11 +195,15 @@ let scale = 1;
    show it. Everything below degrades to nothing: with no databaseURL, or no
    signal, or the SDK unreachable, the book still works on this phone alone —
    sharing is reported as unavailable rather than breaking the evening. */
-const SDK = "https://www.gstatic.com/firebasejs/12.18.0/";
+const SDK = "./";   // the library ships beside this page: firebase-app.js, firebase-database.js
+// Share gives up after this long with no answer.
+const SHARE_WAIT_MS = 10000;
+// Which Share attempt is current; a stale one stops quietly.
+let shareTry = 0;
 const CODE_LETTERS = "BCDFGHJKMNPQRSTVWXYZ";  // no vowels, and nothing that reads as 0/1
 let room = null;        // { code, scorer }
 let fb = null, db = null, unlisten = null;
-let sync = "off";       // off | unavailable | connecting | live | error
+let sync = "off";       // off | unavailable | connecting | live | error | offline
 let gotBook = false;    // has the scorer's book actually arrived yet
 let scorerHere = "";    // who the shared book says is keeping score
 let heardAt = 0;        // when this phone last heard from the table (its own clock)
@@ -320,7 +324,7 @@ function sanitise(book) {
   b.history = asList(b.history).map((g) => ({
     finishedAt: Number(g.finishedAt || 0),
     players: [0, 1, 2, 3].map((i) => String((g.players && g.players[i]) || "?")),
-    target: Number(g.target || DEFAULT_TARGET),
+    target: Number(g.target) > 0 ? Number(g.target) : 0,   // 0: none was kept
     firstDealer: Number.isFinite(Number(g.firstDealer)) && g.firstDealer !== null && g.firstDealer !== undefined && g.firstDealer !== ""
       ? Number(g.firstDealer) % 4 : undefined,   // an older filed game has none
     hands: cleanHands(g.hands)
@@ -376,15 +380,26 @@ function pushBook() {
   pushTimer = setTimeout(() => {
     fb.set(fb.ref(db, "rooms/" + room.code), {
       book: S, scorerId: myId(),
-      scorerName: nameOf(0) === "?" ? "" : S.players.join(""),
+      scorerName: "",   // the app never learns which seat the scorer holds; watchers read "Someone else"
       updatedAt: Date.now()
     }).then(() => { sync = "live"; }).catch(() => { sync = "error"; render(); });
   }, 250);
 }
 
 async function startSharing() {
+  const mine = ++shareTry;
   sync = "connecting"; render();       // paint the indicator before we go away to connect
-  if (!(await connect())) { render(); return; }
+  // An offline phone may never answer; give up after a while rather than
+  // leave the connecting panel, which has no button, for good.
+  const timer = setTimeout(() => {
+    if (mine !== shareTry || room) return;
+    shareTry++;                        // whatever the attempt does later is ignored
+    sync = "offline"; render();
+  }, SHARE_WAIT_MS);
+  try { await shareRoom(mine); } finally { clearTimeout(timer); }
+}
+async function shareRoom(mine) {
+  if (!(await connect()) || mine !== shareTry) { if (mine === shareTry) render(); return; }
 
   // Nothing ever deletes a room, so the code space only fills up. Look before
   // claiming a code, and try another if it is taken, so a new share never
@@ -394,13 +409,16 @@ async function startSharing() {
     const candidate = newCode();
     try {
       const snap = await fb.get(fb.ref(db, "rooms/" + candidate));
+      if (mine !== shareTry) return;
       if (!snap.exists()) code = candidate;
     } catch (e) {
       // Cannot read to check: claim the code unchecked, since refusing would
       // leave nobody able to share.
+      if (mine !== shareTry) return;
       code = candidate;
     }
   }
+  if (mine !== shareTry) return;
   if (!code) { sync = "error"; render(); return; }
 
   room = { code, scorer: true };
@@ -543,8 +561,16 @@ function totalsOfGame(g) {
 }
 const sideOf = (g, t) => [cleanName(g.players[t]), cleanName(g.players[t + 2])];
 const sideName = (g, t) => sideOf(g, t).join(" + ");
+// A game is unfinished when it was filed before either side reached the target
+// it was played to. A game filed with no target (none was kept once) is taken
+// as finished, so it keeps the side ahead as its winner.
+function gameUnfinished(g) {
+  const t = totalsOfGame(g);
+  return Number(g.target) > 0 && Math.max(t[0], t[1]) < Number(g.target);
+}
 function winnerOfGame(g) {
   const t = totalsOfGame(g);
+  if (gameUnfinished(g)) return null;
   if (t[0] === t[1]) return null;
   return t[0] > t[1] ? 0 : 1;
 }
@@ -761,7 +787,7 @@ function dashboardView() {
       w === side ? " &check;" : ""}<div class="run">${esc(sideName(g, side))}</div></td>`;
     return `<tr tabindex="0" data-game="${S.history.length - 1 - i}">
       <td>${esc(niceDate(g.finishedAt)) || ("#" + n)}
-          <div class="run">${g.hands.length} hands</div></td>
+          <div class="run">${g.hands.length} hands${gameUnfinished(g) ? " &middot; unfinished" : ""}</div></td>
       ${cell(0)}${cell(1)}
     </tr>`;
   }).join("");
@@ -820,7 +846,8 @@ function sharePanel() {
   const state = {
     off: "", unavailable: "Sharing is not set up on this copy.",
     connecting: "Connecting&hellip;", live: "In step with the table.",
-    error: "Cannot reach the shared book right now — this phone is keeping its own."
+    error: "Cannot reach the shared book right now — this phone is keeping its own.",
+    offline: "No signal, so sharing could not start. This phone is keeping its own book. Try again when it is back online."
   }[sync] || "";
 
   if (sync === "unavailable")
@@ -837,7 +864,7 @@ function sharePanel() {
     // `state` carries the error text: show it, so a failed connection is not a
     // button that appears to do nothing.
     return `<div class="panel stack"><h2>The table</h2>
-      ${sync === "error" ? `<p class="note" role="status">${state}</p>` : ""}
+      ${sync === "error" || sync === "offline" ? `<p class="note" role="status">${state}</p>` : ""}
       <p class="note">Put the same book on everyone's phone. One person keeps score;
          the rest follow along.</p>
       <div class="actions">
@@ -935,7 +962,7 @@ function wireDashboard() {
       fileCurrentGame();
       S.hands = g.hands.slice();
       S.players = g.players.slice();
-      S.target = g.target;
+      if (Number(g.target) > 0) S.target = g.target;   // an older game kept none
       if (typeof g.firstDealer === "number") S.firstDealer = g.firstDealer;   // older games have none
       S.history = S.history.filter((x) => x !== g);
       view = "game";

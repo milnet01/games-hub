@@ -71,6 +71,12 @@ back**. Putting a book back puts the one on screen aside in its place, so no
 book is ever dropped. A scorer replaced by another phone puts its own book
 aside the same way, and **Take over scoring** asks before it acts.
 
+A shared room expires about 30 days after the scorer's phone last wrote to it:
+the rules below stop it being read after that, and a scorer who draws the same
+code again simply starts a new room. The Firebase library the page needs ships
+in this folder (`firebase-app.js`, `firebase-database.js`), so sharing loads
+nothing from another site.
+
 Sharing is optional at every level. With no `databaseURL` configured, no
 signal, or the SDK unreachable, the book still works on one phone and says so.
 
@@ -90,7 +96,7 @@ signal, or the SDK unreachable, the book still works on one phone and says so.
   "rules": {
     "rooms": {
       "$code": {
-        ".read": "$code.length == 4",
+        ".read": "$code.length == 4 && (!data.exists() || now - data.child('updatedAt').val() < 2592000000)",
         ".write": "$code.length == 4 && newData.hasChildren(['book'])",
         "scorerId": { ".validate": "newData.isString() && newData.val().length <= 64" },
         "scorerName": { ".validate": "newData.isString() && newData.val().length <= 16" },

@@ -124,5 +124,21 @@ check(!roomWrite("ABCD", push("a book that is text")), "a book that is not an ob
 check(!roomWrite("ABCD", push({ ...book, hands: [7] })), "a hand that is not an object is refused");
 check(!roomWrite("ABCD", push({ ...book, history: ["x"] })), "a past game that is not an object is refused");
 
+// GHUB-0273: a room that has not been written for about thirty days cannot be
+// read; a room that does not exist yet can be (the scorer looks before it claims a code).
+{
+  const readRule = String(rules.rooms.$code[".read"]);
+  const day = 86400000, now = 1800000000000;
+  const canRead = (stored, code = "ABCD") => {
+    const data = snapshot(stored);
+    return Boolean(new Function("data", "now", "$code", `return (${readRule});`)(data, now, key(code)));
+  };
+  check(canRead({ updatedAt: now - 2 * day, book: {} }), "a room written two days ago can be read");
+  check(canRead({ updatedAt: now - 29 * day, book: {} }), "a room written 29 days ago can still be read");
+  check(!canRead({ updatedAt: now - 31 * day, book: {} }), "a room not written for 31 days has expired and cannot be read");
+  check(canRead(undefined), "a room that does not exist yet can be read, so a new share can look first");
+  check(!canRead({ updatedAt: now, book: {} }, "ABC"), "a code that is not four letters is still refused");
+}
+
 console.log(failed ? `${failed} FAILED` : "All scorepad rules checks passed.");
 process.exit(failed ? 1 : 0);

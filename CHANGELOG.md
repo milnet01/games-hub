@@ -204,6 +204,27 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Score book: a game filed before anyone reached the target is unfinished** (GHUB-0330)
+  Past games used to give the win to whoever was ahead, even when the
+  game was put away early. Such a game now reads "unfinished" and counts
+  as nobody's win. Games filed with no target on record keep their old
+  reading.
+
+- **Score book: sharing gives up after about ten seconds with no signal** (GHUB-0331)
+  Share used to sit on "Connecting" with nothing to press. It now stops
+  and says the phone is offline. Phones following a table also read
+  "Someone else is keeping score" in place of all four initials run
+  together.
+
+- **Score book: shared tables expire after about 30 days** (GHUB-0273)
+  A table that has not been written to for about 30 days can no longer be
+  read. The score book's README carries the updated database rules to
+  paste into the console.
+
+- **Score book: the sharing library is bundled** (GHUB-0272)
+  It is bundled locally with the score book instead of loaded from a
+  remote address, so sharing works offline once the book is installed.
+
 - **Canasta: Rules in force describes the Classic freezing card correctly** (GHUB-0398)
   With the House option off, the card that freezes the pile lies across
   the middle of it, as a cross. The list said it lay square with the

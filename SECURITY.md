@@ -56,7 +56,7 @@ claims below as the whole repository's will get the score book wrong.
 ## The score book
 
 `scorepad/` is a phone score book for a real table, and it does not share the
-claims above. It loads the Firebase SDK from `gstatic.com`, and sharing a game
+claims above. It bundles the Firebase library, and sharing a game
 opens a subscription to a hosted Realtime Database and writes the players'
 initials, every hand's scores and a per-device id to it. A room is named by a
 four-letter code with no password, so anyone who guesses one can read that
