@@ -18,6 +18,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QRadialGradient>
+#include <QSignalBlocker>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
@@ -139,6 +140,42 @@ void LaneView::buildActions()
         setFocus();
     });
     m_actions.append(m_pause);
+
+    // A lower top speed, kept in the settings and shared by both runners.
+    m_relaxed = new QAction(tr("Relaxed pace"), this);
+    m_relaxed->setCheckable(true);
+    m_relaxed->setToolTip(tr("A lower top speed, with best scores of its own"));
+    followStoredPace();
+    connect(m_relaxed, &QAction::toggled, this, &LaneView::choosePace);
+    m_actions.append(m_relaxed);
+}
+
+void LaneView::followStoredPace()
+{
+    const bool stored = RunnerView::relaxedPace();
+    if (m_relaxed->isChecked() != stored) {
+        const QSignalBlocker quiet(m_relaxed);
+        m_relaxed->setChecked(stored);
+    }
+    m_course.setRelaxed(stored);
+}
+
+void LaneView::choosePace(bool relaxed)
+{
+    RunnerView::setRelaxedPace(relaxed);
+    m_course.setRelaxed(relaxed);
+    if (m_course.phase() == Course::Phase::Ready && !m_heldForShot)
+        m_table = RunnerView::highScores(relaxed);
+    // A run keeps the pace it began with, so the banner says when this one
+    // takes effect.
+    if (m_course.relaxed() == relaxed)
+        m_banner = relaxed ? tr("Relaxed pace") : tr("Full pace");
+    else
+        m_banner = relaxed ? tr("Relaxed pace from the next run") : tr("Full pace from the next run");
+    m_bannerAge = 0.0;
+    refresh();
+    update();
+    setFocus();
 }
 
 void LaneView::newGame()
@@ -148,7 +185,7 @@ void LaneView::newGame()
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
     if (!m_heldForShot)
-        m_table = RunnerView::highScores();
+        m_table = RunnerView::highScores(m_course.relaxed());
     m_recorded = false;
     m_rank = -1;
     m_particles.clear();
@@ -198,8 +235,9 @@ void LaneView::activate()
     m_active = true;
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
+    followStoredPace();
     if (!m_course.over() && !m_heldForShot)
-        m_table = RunnerView::highScores();
+        m_table = RunnerView::highScores(m_course.relaxed());
     setFocus();
     runClock();
     refresh();
@@ -243,7 +281,7 @@ void LaneView::gameOver()
         return;
     m_recorded = true;
     // A --shot run stores nothing (GHUB-0287).
-    m_rank = RunnerView::recordScore(m_course.score(), !m_heldForShot, &m_table);
+    m_rank = RunnerView::recordScore(m_course.score(), !m_heldForShot, &m_table, m_course.relaxed());
 }
 
 bool LaneView::advanceForShot(int turns)
@@ -1598,7 +1636,7 @@ void LaneView::paintHud(QPainter& p) const
              .hearts = m_course.hearts(),
              .maxHearts = Course::kHearts,
              .score = tr("Score %1").arg(m_course.score()),
-             .best = tr("Best %1").arg(best),
+             .best = (m_course.relaxed() ? tr("Relaxed best %1") : tr("Best %1")).arg(best),
              .under = ready ? QString() : tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()),
              .big = canvasFont(17),
              .small = canvasFont(13, false),
@@ -1631,7 +1669,8 @@ QRectF LaneView::readyPanelRect() const
 {
     // Higher than the others, so the runner waiting below stays in view, but
     // never over the score plate: the taller legible card would reach it.
-    QRectF r = panelRect(172, 126.0);
+    // A line taller when it names the Relaxed pace.
+    QRectF r = panelRect(m_course.relaxed() ? 194 : 172, 126.0);
     const double s = scale();
     const QRectF strip = hudStripRect();
     const double plateBottom = strip.bottom() + 2 * s;
@@ -1679,7 +1718,8 @@ void LaneView::paintOverlay(QPainter& p) const
     };
 
     if (m_course.over()) {
-        const QRectF panel = panelAt(110 + 22 * double(std::max<qsizetype>(1, m_table.size())));
+        const bool relaxed = m_course.relaxed();
+        const QRectF panel = panelAt(110 + 22 * double(std::max<qsizetype>(1, m_table.size())) + (relaxed ? 22 : 0));
         paintPanel(p, panel);
         double y = panel.top() + 10 * s;
         const double rowH = (legible ? 26 : 22) * s;
@@ -1691,6 +1731,11 @@ void LaneView::paintOverlay(QPainter& p) const
                          : tr("Score %1").arg(m_course.score()),
              17, kInk);
         y += rowH * 1.1;
+        if (relaxed) {
+            line(QRectF(panel.left(), y, panel.width(), rowH), tr("Best scores at the relaxed pace"), 14, kGold,
+                 false);
+            y += rowH;
+        }
         y = paintScoreRows(p, panel, y, rowH, s, m_table, m_rank, kInk, kGold, canvasFont(16, false),
                            canvasFont(16, true));
         y += rowH * 0.2;
@@ -1711,7 +1756,7 @@ void LaneView::paintOverlay(QPainter& p) const
         // Higher than the others, so the runner waiting below stays in view.
         const QRectF panel = readyPanelRect();
         paintPanel(p, panel);
-        const double rowH = panel.height() / 8.0;
+        const double rowH = panel.height() / (m_course.relaxed() ? 9.0 : 8.0);
         double y = panel.top() + rowH * 0.35;
         line(QRectF(panel.left(), y, panel.width(), rowH * 1.4), tr("Ruin Runner Lanes"), 28, kGold);
         y += rowH * 1.5;
@@ -1719,7 +1764,12 @@ void LaneView::paintOverlay(QPainter& p) const
         y += rowH;
         line(QRectF(panel.left(), y, panel.width(), rowH), tr("Space or Up jumps.  Down slides."), 15, kInk,
              false);
-        y += rowH * 1.2;
+        y += rowH;
+        if (m_course.relaxed()) {
+            line(QRectF(panel.left(), y, panel.width(), rowH), tr("Relaxed pace: a lower top speed"), 15, kGold);
+            y += rowH;
+        }
+        y += rowH * 0.2;
         // What the signs under the lanes mean.
         const double r = rowH * 0.62;
         const std::array<Sign, 3> legend { Sign::Jump, Sign::Slide, Sign::GoRound };
@@ -1900,6 +1950,10 @@ QString LaneView::rulesText() const
         "<li>A left click on the left or right third of the play changes lane; in the "
         "middle it jumps. Holding the right mouse button slides.</li>"
         "<li>P, or the Pause button: pause, and press again to carry on.</li>"
+        "<li>The Relaxed pace button: a lower top speed, for more time to read the path. "
+        "Its best scores are kept apart from the full pace's. Pressed before a run it "
+        "takes effect at once; during a run, from the next one. It is remembered, and "
+        "both Ruin Runners share it.</li>"
         "<li>When a run ends, Space or a click starts the next.</li>"
         "<li>New Game button, or Ctrl+N: start again.</li>"
         "<li>If you leave for another game, this one pauses until you come back.</li>"

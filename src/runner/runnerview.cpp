@@ -15,6 +15,7 @@
 #include <QPainterPath>
 #include <QRadialGradient>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
@@ -41,7 +42,12 @@ constexpr double kStrideUnits = 16.0;
 // A function for the reason scores.h's own keys are: nothing is built at
 // static-initialisation time. The leaf starts "best_" so Scores::clear(),
 // which matches by that shape, forgets the table with every other record.
-QString tableKey() { return QStringLiteral("runner/best_scores"); } // untranslated: settings key
+QString tableKey(bool relaxed = false)
+{
+    return relaxed ? QStringLiteral("runner/best_relaxed")  // untranslated: settings key
+                   : QStringLiteral("runner/best_scores");  // untranslated: settings key
+}
+QString relaxedKey() { return QStringLiteral("runner/relaxed_pace"); } // untranslated: settings key
 
 using namespace RunnerChrome;
 
@@ -108,6 +114,42 @@ void RunnerView::buildActions()
         setFocus();
     });
     m_actions.append(m_pause);
+
+    // A lower top speed, kept in the settings and shared by both runners.
+    m_relaxed = new QAction(tr("Relaxed pace"), this);
+    m_relaxed->setCheckable(true);
+    m_relaxed->setToolTip(tr("A lower top speed, with best scores of its own"));
+    followStoredPace();
+    connect(m_relaxed, &QAction::toggled, this, &RunnerView::choosePace);
+    m_actions.append(m_relaxed);
+}
+
+void RunnerView::followStoredPace()
+{
+    const bool stored = relaxedPace();
+    if (m_relaxed->isChecked() != stored) {
+        const QSignalBlocker quiet(m_relaxed);
+        m_relaxed->setChecked(stored);
+    }
+    m_course.setRelaxed(stored);
+}
+
+void RunnerView::choosePace(bool relaxed)
+{
+    setRelaxedPace(relaxed);
+    m_course.setRelaxed(relaxed);
+    if (m_course.phase() == Course::Phase::Ready && !m_heldForShot)
+        m_table = highScores(relaxed);
+    // A run keeps the pace it began with, so the banner says when this one
+    // takes effect.
+    if (m_course.relaxed() == relaxed)
+        m_banner = relaxed ? tr("Relaxed pace") : tr("Full pace");
+    else
+        m_banner = relaxed ? tr("Relaxed pace from the next run") : tr("Full pace from the next run");
+    m_bannerAge = 0.0;
+    refresh();
+    update();
+    setFocus();
 }
 
 void RunnerView::newGame()
@@ -117,7 +159,7 @@ void RunnerView::newGame()
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
     if (!m_heldForShot)
-        m_table = highScores();
+        m_table = highScores(m_course.relaxed());
     m_recorded = false;
     m_rank = -1;
     m_particles.clear();
@@ -146,8 +188,9 @@ void RunnerView::activate()
     m_active = true;
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
+    followStoredPace();
     if (!m_course.over() && !m_heldForShot)
-        m_table = highScores();
+        m_table = highScores(m_course.relaxed());
     setFocus();
     runClock();
     refresh();
@@ -198,14 +241,24 @@ long long RunnerView::pitSceneryKey(double obstacleX, double distance)
     return std::llround(obstacleX + distance);
 }
 
-QList<int> RunnerView::highScores()
+QList<int> RunnerView::highScores(bool relaxed)
 {
-    return RunnerChrome::highScores(tableKey());
+    return RunnerChrome::highScores(tableKey(relaxed));
 }
 
-int RunnerView::recordScore(int score, bool store, QList<int>* result)
+int RunnerView::recordScore(int score, bool store, QList<int>* result, bool relaxed)
 {
-    return RunnerChrome::recordScore(tableKey(), score, store, result);
+    return RunnerChrome::recordScore(tableKey(relaxed), score, store, result);
+}
+
+bool RunnerView::relaxedPace()
+{
+    return QSettings().value(relaxedKey(), false).toBool();
+}
+
+void RunnerView::setRelaxedPace(bool relaxed)
+{
+    QSettings().setValue(relaxedKey(), relaxed);
 }
 
 void RunnerView::gameOver()
@@ -214,7 +267,7 @@ void RunnerView::gameOver()
         return;
     m_recorded = true;
     // A --shot run stores nothing (GHUB-0287).
-    m_rank = recordScore(m_course.score(), !m_heldForShot, &m_table);
+    m_rank = recordScore(m_course.score(), !m_heldForShot, &m_table, m_course.relaxed());
 }
 
 bool RunnerView::advanceForShot(int turns)
@@ -1090,7 +1143,7 @@ void RunnerView::paintHud(QPainter& p) const
                                        .hearts = m_course.hearts(),
                                        .maxHearts = Course::kHearts,
                                        .score = tr("Score %1").arg(m_course.score()),
-                                       .best = tr("Best %1").arg(best),
+                                       .best = (m_course.relaxed() ? tr("Relaxed best %1") : tr("Best %1")).arg(best),
                                        .under = tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()),
                                        .big = courseFont(17),
                                        .small = courseFont(13, false),
@@ -1131,7 +1184,8 @@ QRectF RunnerView::panelRect(double heightUnits) const
 
 QRectF RunnerView::readyPanelRect() const
 {
-    return panelRect(150);
+    // A line taller when it names the Relaxed pace.
+    return panelRect(m_course.relaxed() ? 172 : 150);
 }
 
 void RunnerView::paintPanel(QPainter& p, const QRectF& r) const
@@ -1162,7 +1216,8 @@ void RunnerView::paintOverlay(QPainter& p) const
     const auto panelAt = [&](double heightUnits) { return panelRect(heightUnits); };
 
     if (m_course.over()) {
-        const QRectF panel = panelAt(110 + 22 * double(std::max<qsizetype>(1, m_table.size())));
+        const bool relaxed = m_course.relaxed();
+        const QRectF panel = panelAt(110 + 22 * double(std::max<qsizetype>(1, m_table.size())) + (relaxed ? 22 : 0));
         paintPanel(p, panel);
         double y = panel.top() + 10 * s;
         const double rowH = (legible ? 26 : 22) * s;
@@ -1174,6 +1229,11 @@ void RunnerView::paintOverlay(QPainter& p) const
                          : tr("Score %1").arg(m_course.score()),
              17, kInk);
         y += rowH * 1.1;
+        if (relaxed) {
+            line(QRectF(panel.left(), y, panel.width(), rowH), tr("Best scores at the relaxed pace"), 14, kGold,
+                 false);
+            y += rowH;
+        }
         y = paintScoreRows(p, panel, y, rowH, s, m_table, m_rank, kInk, kGold, courseFont(16, false),
                            courseFont(16, true));
         y += rowH * 0.2;
@@ -1193,7 +1253,7 @@ void RunnerView::paintOverlay(QPainter& p) const
     if (m_course.phase() == Course::Phase::Ready) {
         const QRectF panel = readyPanelRect();
         paintPanel(p, panel);
-        const double rowH = panel.height() / 6.0;
+        const double rowH = panel.height() / (m_course.relaxed() ? 7.0 : 6.0);
         double y = panel.top() + rowH * 0.3;
         line(QRectF(panel.left(), y, panel.width(), rowH * 1.4), tr("Ruin Runner"), 28, kGold);
         y += rowH * 1.5;
@@ -1202,6 +1262,10 @@ void RunnerView::paintOverlay(QPainter& p) const
         y += rowH;
         line(QRectF(panel.left(), y, panel.width(), rowH), tr("Three hearts.  P pauses."), 15, kInk, false);
         y += rowH;
+        if (m_course.relaxed()) {
+            line(QRectF(panel.left(), y, panel.width(), rowH), tr("Relaxed pace: a lower top speed"), 15, kGold);
+            y += rowH;
+        }
         line(QRectF(panel.left(), y, panel.width(), rowH), tr("Press Space to start"), 17, kGold);
     }
 }
@@ -1348,6 +1412,10 @@ QString RunnerView::rulesText() const
         "<li>Down or S: duck, for as long as you hold it. In the air it drops you faster.</li>"
         "<li>A left click jumps. Holding the right mouse button ducks.</li>"
         "<li>P, or the Pause button: pause, and press again to carry on.</li>"
+        "<li>The Relaxed pace button: a lower top speed, for more time to read the path. "
+        "Its best scores are kept apart from the full pace's. Pressed before a run it "
+        "takes effect at once; during a run, from the next one. It is remembered, and "
+        "both Ruin Runners share it.</li>"
         "<li>When a run ends, Space or a click starts the next.</li>"
         "<li>New Game button, or Ctrl+N: start again.</li>"
         "<li>If you leave for another game, this one pauses until you come back.</li>"

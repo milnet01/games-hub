@@ -27,6 +27,7 @@ constexpr double kPitBehind = 60.0;
 void RunnerCourse::newGame()
 {
     m_phase = Phase::Ready;
+    m_relaxed = m_relaxedNext;
     m_stepCarry = 0.0;
     m_hearts = kHearts;
     m_hits = 0;
@@ -93,6 +94,13 @@ bool RunnerCourse::jump()
 void RunnerCourse::setDuck(bool held)
 {
     m_duck = held && m_phase != Phase::Over;
+}
+
+void RunnerCourse::setRelaxed(bool relaxed)
+{
+    m_relaxedNext = relaxed;
+    if (m_phase == Phase::Ready)
+        m_relaxed = relaxed;
 }
 
 void RunnerCourse::advance(double seconds)
@@ -168,7 +176,7 @@ void RunnerCourse::step(double dt)
         return;
 
     m_runSeconds += dt;
-    m_speed = std::min(kMaxSpeed, m_speed + kSpeedGain * dt);
+    m_speed = std::min(maxSpeed(), m_speed + kSpeedGain * dt);
     const double dx = m_speed * dt;
     for (Obstacle& o : m_obstacles)
         o.x -= dx;
@@ -396,7 +404,7 @@ void RunnerCourse::spawnAhead()
         // The pace when the runner reaches it, which is a little more than
         // now; the spacing has to suit that pace, not this one.
         const double ahead = std::max(0.0, m_nextX - kRunnerX);
-        const double v = std::min(kMaxSpeed, m_speed + kSpeedGain * ahead / m_speed);
+        const double v = std::min(maxSpeed(), m_speed + kSpeedGain * ahead / m_speed);
 
         Obstacle o;
         o.kind = pickKind();

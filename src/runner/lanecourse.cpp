@@ -20,6 +20,7 @@ constexpr double kBehind = 4.0;
 void LaneCourse::newGame()
 {
     m_phase = Phase::Ready;
+    m_relaxed = m_relaxedNext;
     m_stepCarry = 0.0;
     m_hearts = kHearts;
     m_hits = 0;
@@ -105,6 +106,13 @@ bool LaneCourse::jump()
 void LaneCourse::setSlide(bool held)
 {
     m_slide = held && m_phase != Phase::Over;
+}
+
+void LaneCourse::setRelaxed(bool relaxed)
+{
+    m_relaxedNext = relaxed;
+    if (m_phase == Phase::Ready)
+        m_relaxed = relaxed;
 }
 
 void LaneCourse::advance(double seconds)
@@ -193,7 +201,7 @@ void LaneCourse::step(double dt)
         return;
 
     m_runSeconds += dt;
-    m_speed = std::min(kMaxSpeed, m_speed + kSpeedGain * dt);
+    m_speed = std::min(maxSpeed(), m_speed + kSpeedGain * dt);
     const double dz = m_speed * dt;
     for (Obstacle& o : m_obstacles)
         o.z -= dz;
@@ -456,7 +464,7 @@ void LaneCourse::spawnAhead()
     while (m_nextZ < kSightDepth) {
         // The pace when the runner reaches this row, which is a little more
         // than now; the spacing has to suit that pace, not this one.
-        const double v = std::min(kMaxSpeed, m_speed + kSpeedGain * std::max(0.0, m_nextZ) / m_speed);
+        const double v = std::min(maxSpeed(), m_speed + kSpeedGain * std::max(0.0, m_nextZ) / m_speed);
         const double z = m_nextZ;
         const int row = ++m_rows;
 

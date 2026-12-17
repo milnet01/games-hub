@@ -1297,7 +1297,11 @@ key handling and status line, because they differ.
 Three hearts end a run; a hit leaves a moment of safety. A pit that has cost
 a heart is bridged, and the runner climbs out onto it. There is no save. The
 five best scores are a list under `runner/best_scores`, whose leaf starts
-`best_` so `Scores::clear()` forgets it too. `runUnattendedForTest()` lets
+`best_` so `Scores::clear()` forgets it too. Runs at the Relaxed pace
+(GHUB-0424), a lower cap the course takes from `setRelaxed()`, keep their
+own list under `runner/best_relaxed`; the choice is `runner/relaxed_pace`,
+shared by both runners. A run keeps the pace it began with, so a choice made
+mid-run waits for the next, and no score lands in the other pace's list. `runUnattendedForTest()` lets
 the UI test reach the end of a run, since the pilot never would.
 
 **Pick-ups are laid where taking one is already safe** (`runperks.*`,

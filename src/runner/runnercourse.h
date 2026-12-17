@@ -50,6 +50,9 @@ public:
     static constexpr double kStartSpeed = 170.0;
     static constexpr double kMaxSpeed = 340.0;
     static constexpr double kSpeedGain = 1.4;       // per second of running
+    // The Relaxed pace (GHUB-0424) rises the same way to this lower cap, three
+    // quarters of the full one, for more time to read the path.
+    static constexpr double kRelaxedMaxSpeed = 255.0;
 
     static constexpr int kHearts = 3;
     // After a hit nothing can hurt the runner for this long.
@@ -166,6 +169,14 @@ public:
     // Held: ducks on the ground, falls faster in the air.
     void setDuck(bool held);
 
+    // Chooses the Relaxed pace or the full one. A run keeps the pace it began
+    // with, so its score belongs in that pace's table: the choice reaches a
+    // Ready run at once, and a running or ended one at the next newGame().
+    void setRelaxed(bool relaxed);
+    bool relaxed() const { return m_relaxed; }
+    // This run's top pace.
+    double maxSpeed() const { return m_relaxed ? kRelaxedMaxSpeed : kMaxSpeed; }
+
     // Moves the run on by `seconds`, in small fixed steps so a slow frame
     // plays the same as two quick ones.
     void advance(double seconds);
@@ -250,6 +261,9 @@ private:
     std::mt19937 m_pickRng { dealSeed() };
 
     Phase m_phase = Phase::Ready;
+    // This run's pace, and the one chosen for the next.
+    bool m_relaxed = false;
+    bool m_relaxedNext = false;
     int m_hearts = kHearts;
     int m_hits = 0;
     // Time given to advance() that is not yet a whole step.

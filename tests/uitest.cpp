@@ -6185,6 +6185,73 @@ void laneRunnerSteersAndSharesTheTable()
     QSettings().remove(QStringLiteral("runner/best_scores"));
 }
 
+// ---- runnersKeepARelaxedPace (GHUB-0424) ----
+// The Relaxed pace is a button in both runners, kept across a restart and
+// shared by the two, and its scores go in a table of their own.
+QAction* relaxedPaceAction(GameView& view)
+{
+    for (QAction* a : view.gameActions())
+        if (a->text() == QStringLiteral("Relaxed pace"))
+            return a;
+    return nullptr;
+}
+
+void runnersKeepARelaxedPace()
+{
+    const QStringList keys { QStringLiteral("runner/best_scores"), QStringLiteral("runner/best_relaxed"),
+                             QStringLiteral("runner/relaxed_pace") };
+    for (const QString& key : keys)
+        QSettings().remove(key);
+    {
+        RunnerView game;
+        game.resize(900, 560);
+        game.show();
+        game.activate();
+        QAction* relaxed = relaxedPaceAction(game);
+        check(relaxed != nullptr && relaxed->isCheckable() && !relaxed->isChecked(),
+              "relaxed pace: ruin runner has a Relaxed pace button, off at first");
+        if (relaxed == nullptr)
+            return;
+        relaxed->setChecked(true);
+        check(game.course().relaxed(), "relaxed pace: pressed before a run, it makes that run relaxed");
+        game.runUnattendedForTest(300.0);
+        check(game.course().over() && game.course().score() > 0, "relaxed pace: a relaxed run comes to an end");
+        check(RunnerView::highScores(true).contains(game.course().score()) && RunnerView::highScores().isEmpty(),
+              "relaxed pace: its score goes in a table of its own, never the full-pace one");
+        QPixmap shot(game.size());
+        game.render(&shot);
+        game.deactivate();
+    }
+    {
+        // As after a restart.
+        RunnerView again;
+        LaneView lanes;
+        QAction* side = relaxedPaceAction(again);
+        QAction* lane = relaxedPaceAction(lanes);
+        check(side != nullptr && side->isChecked() && again.course().relaxed(),
+              "relaxed pace: the choice is kept for the next time the game opens");
+        check(lane != nullptr && lane->isChecked() && lanes.course().relaxed(),
+              "relaxed pace: and Ruin Runner Lanes follows it");
+        if (lane != nullptr) {
+            lanes.resize(900, 560);
+            lanes.show();
+            lanes.activate();
+            pressKey(&lanes, Qt::Key_Space);
+            lane->setChecked(false);
+            check(lanes.course().relaxed(), "relaxed pace: turned off mid-run, the run keeps its pace");
+            lanes.runUnattendedForTest(300.0);
+            check(RunnerView::highScores(true).contains(lanes.course().score()),
+                  "relaxed pace: so its score still goes in the relaxed table");
+            pressKey(&lanes, Qt::Key_Space);
+            check(!lanes.course().relaxed() && !QSettings().value(keys[2]).toBool(),
+                  "relaxed pace: and the next run is at the full pace, which is kept");
+            lanes.deactivate();
+        }
+    }
+    for (const QString& key : keys)
+        QSettings().remove(key);
+}
+
 // ---- bestScoreFollowsTheTable (GHUB-0320, runners-holdline-06) ----
 void bestScoreFollowsTheTable()
 {
@@ -13175,6 +13242,7 @@ int main(int argc, char* argv[])
     holdLinePausesAndKeepsItsTable();
     runnerPausesAndKeepsItsTable();
     laneRunnerSteersAndSharesTheTable();
+    runnersKeepARelaxedPace();
     laneStartCardClearsTheScorePlate();
     runnerStartCardClearsTheScorePlate();
     laneHazeLetGoOutOfSight();

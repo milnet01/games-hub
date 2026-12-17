@@ -82,6 +82,11 @@ private:
     void runClock();
     void refresh();
     void gameOver();
+    // The player pressed the Relaxed pace button: keeps the choice and says
+    // when it takes effect.
+    void choosePace(bool relaxed);
+    // Takes up the stored choice, which the other runner may have changed.
+    void followStoredPace();
     void readEvents();
     void releaseKeys();
     void burst(QPointF at, const QColor& colour, int count, double speed, double lift);
@@ -138,6 +143,8 @@ private:
 
     QList<QAction*> m_actions;
     QAction* m_pause = nullptr;
+    // The Relaxed pace (GHUB-0424), checked when chosen.
+    QAction* m_relaxed = nullptr;
     // The run moves on by wall time, one frame at a time (GHUB-0258,
     // GHUB-0261).
     FramePacer* m_pacer = nullptr;

@@ -12288,6 +12288,75 @@ void laneNearMissesAreHonest()
     check(fellBack, "lane runner: a hit puts the multiplier back to one");
 }
 
+// ----------------------------------------------------------------------------
+// Ruin Runner: the Relaxed pace (GHUB-0424)
+// ----------------------------------------------------------------------------
+
+// Both runners: the Relaxed pace rises to a lower cap, a run keeps the pace it
+// started with, and the perfect runner is still never hit at it.
+void runnersRelaxedPace()
+{
+    section("Ruin Runner: the Relaxed pace");
+
+    check(RunnerCourse::kRelaxedMaxSpeed < RunnerCourse::kMaxSpeed
+              && RunnerCourse::kRelaxedMaxSpeed > RunnerCourse::kStartSpeed
+              && LaneCourse::kRelaxedMaxSpeed < LaneCourse::kMaxSpeed
+              && LaneCourse::kRelaxedMaxSpeed > LaneCourse::kStartSpeed,
+          "relaxed pace: its cap lies between the starting pace and the full one, in both runners");
+
+    bool sideClean = true;
+    bool sideCapped = true;
+    bool laneClean = true;
+    bool laneCapped = true;
+    for (unsigned seed = 1; seed <= 3; ++seed) {
+        const SeedPin pin(seed);
+        RunnerCourse side;
+        side.setRelaxed(true);
+        side.start();
+        for (int f = 0; f < 240 * 60 && !side.over(); ++f) {
+            runnerFrame(side, side.pilot());
+            side.takeEvents();
+        }
+        sideClean = sideClean && side.hits() == 0 && !side.over();
+        sideCapped = sideCapped && side.relaxed() && side.speed() == RunnerCourse::kRelaxedMaxSpeed;
+
+        LaneCourse lanes;
+        lanes.setRelaxed(true);
+        lanes.start();
+        for (int f = 0; f < 240 * 60 && !lanes.over(); ++f) {
+            laneFrame(lanes, lanes.pilot());
+            lanes.takeEvents();
+        }
+        laneClean = laneClean && lanes.hits() == 0 && !lanes.over();
+        laneCapped = laneCapped && lanes.relaxed() && lanes.speed() == LaneCourse::kRelaxedMaxSpeed;
+    }
+    check(sideCapped, "relaxed pace: ruin runner's pace rises to the relaxed cap and stops there");
+    check(sideClean, "relaxed pace: and a perfect runner is never hit at it, on any seed");
+    check(laneCapped, "relaxed pace: lane runner's pace rises to the relaxed cap and stops there");
+    check(laneClean, "relaxed pace: and a perfect lane runner is never hit at it, on any seed");
+
+    // The choice reaches a Ready run at once, and a running one only at the
+    // next run, so a score always belongs to the pace it was run at.
+    RunnerCourse side;
+    side.setRelaxed(true);
+    const bool readyTakesIt = side.relaxed();
+    side.start();
+    side.setRelaxed(false);
+    const bool runKeepsIt = side.relaxed();
+    side.newGame();
+    check(readyTakesIt && runKeepsIt && !side.relaxed(),
+          "relaxed pace: ruin runner takes the choice before a run, and mid-run only from the next");
+    LaneCourse lanes;
+    lanes.setRelaxed(true);
+    const bool laneReady = lanes.relaxed();
+    lanes.start();
+    lanes.setRelaxed(false);
+    const bool laneKeeps = lanes.relaxed();
+    lanes.newGame();
+    check(laneReady && laneKeeps && !lanes.relaxed(),
+          "relaxed pace: lane runner takes the choice before a run, and mid-run only from the next");
+}
+
 // ---------------------------------------------------------------------------
 // Twisty Cube (GHUB-0253)
 // ---------------------------------------------------------------------------
@@ -12867,6 +12936,7 @@ int main()
     lanePickupsWork();
     lanePickupsAreLaidSafely();
     laneNearMissesAreHonest();
+    runnersRelaxedPace();
 
     pyramidDealsAWholePack();
     pyramidRefusesACoveredCard();

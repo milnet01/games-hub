@@ -12,6 +12,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Ruin Runner and Ruin Runner Lanes: a Relaxed pace** (GHUB-0424)
+  A new Relaxed pace button lowers the top speed to three quarters, for
+  more time to read the path. Its best scores are kept in a list of their
+  own, so they never compete with full-pace runs, and "Relaxed best" shows
+  at the top right. Pressed before a run it takes effect at once; during a
+  run, from the next one. The choice is remembered, and both Ruin Runners
+  share it.
+
 - **Ruin Runner and Ruin Runner Lanes: a livelier run** (GHUB-0422)
   The picture holds for a moment when the runner is knocked, so the knock
   is felt. Near top speed, light streaks rush past. The landing squash and

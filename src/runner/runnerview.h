@@ -52,15 +52,21 @@ public:
     void tickForTest(double seconds) { tick(seconds); }
 
     // The saved table, best first, at most kTableSize long. The view from
-    // behind (LaneView) shares it.
-    static QList<int> highScores();
+    // behind (LaneView) shares it. Runs at the Relaxed pace (GHUB-0424) keep
+    // a table of their own, so they never compete with full-pace runs.
+    static QList<int> highScores(bool relaxed = false);
     // The number a pit's scenery (rock edges, roots) is drawn from: a world
     // position, so it stays put while the pit scrolls (GHUB-0320).
     static long long pitSceneryKey(double obstacleX, double distance);
     // Enters a finished run's score in the table. Returns where it landed,
     // or -1 when it did not make the table.
     // `store` false (a --shot run) fills `table` and the rank but writes nothing.
-    static int recordScore(int score, bool store = true, QList<int>* table = nullptr);
+    // `relaxed` picks the Relaxed pace's table.
+    static int recordScore(int score, bool store = true, QList<int>* table = nullptr, bool relaxed = false);
+    // Whether the player chose the Relaxed pace, kept in the settings and
+    // shared by both runners.
+    static bool relaxedPace();
+    static void setRelaxedPace(bool relaxed);
     static constexpr int kTableSize = RunnerChrome::kTableSize;
     // Hands memory the program has freed back to the system, where the C
     // library would otherwise keep it. Both runners call it on leaving.
@@ -91,6 +97,11 @@ private:
     void runClock();
     void refresh();
     void gameOver();
+    // The player pressed the Relaxed pace button: keeps the choice and says
+    // when it takes effect.
+    void choosePace(bool relaxed);
+    // Takes up the stored choice, which the other runner may have changed.
+    void followStoredPace();
     void readEvents();
     void releaseKeys();
     void burst(QPointF at, const QColor& colour, int count, double speed, double lift);
@@ -128,6 +139,8 @@ private:
 
     QList<QAction*> m_actions;
     QAction* m_pause = nullptr;
+    // The Relaxed pace (GHUB-0424), checked when chosen.
+    QAction* m_relaxed = nullptr;
     // The run moves on by wall time, one frame at a time (GHUB-0258,
     // GHUB-0261).
     FramePacer* m_pacer = nullptr;
