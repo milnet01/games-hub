@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=451 -->
+<!-- ants-roadmap-id-high-water: GHUB=452 -->
 
 # Games Hub — Roadmap
 
@@ -12437,25 +12437,36 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0435] **Snake: smooth gliding movement, a burst on each meal, and a speed choice.**
+- ✅ [GHUB-0435] **Snake: smooth gliding movement, a burst on each meal, and a speed choice.**
   Movement style mattered most to players in one small study.
   Speed is a persisted option.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 2764eda. Head glides between cells; 18-spark
+  burst on eating; Slow/Medium/Fast start speed persisted. Follow-up
+  8180fa6: repeat bumper hits in Pinball share one rising popup (+200),
+  which removed a smudge.
   **Layman:** The snake glides instead of jumping square to square, each meal pops, and you choose how fast it starts.
   Kind: enhancement.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0436] **Snake: wrap-around, obstacle and bonus-food modes.**
+- ✅ [GHUB-0436] **Snake: wrap-around, obstacle and bonus-food modes.**
   Each mode keeps its own best score.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in acce2ba. Walls (old best key), Wrap, Blocks and
+  Bonus modes, each its own best; blocks never on the start lane, every
+  open square reachable, no dead ends.
   **Layman:** New ways to play: go through one wall and come out of the other, dodge blocks, or chase food that soon disappears.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0437] **2048: sliding tiles, a pop on each merge, a burst at milestones, and more grid sizes.**
+- ✅ [GHUB-0437] **2048: sliding tiles, a pop on each merge, a burst at milestones, and more grid sizes.**
   Measure first which animations exist. Each tile value carries a
   mark as well as a colour. Sizes keep their own best scores.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 5994bb9. Measured: no animation before. Tiles
+  slide, merges swell, a new biggest tile from 128 bursts; 3x3 to 6x6
+  each with its own best; a die on each tile counts its doublings; 4x4
+  saves keep the old format.
   **Layman:** Tiles slide and pop as they join, big tiles celebrate, and you can play on smaller or larger grids or keep going past 2048.
   Kind: enhancement.
   Source: user-request-2026-12-17.
@@ -12571,6 +12582,15 @@ against "can this be read slowly?" before "does it look neat?".
   **Layman:** When balls lock, the words on the table say Ball 1 then Ball 0, and three lines of big words cover the bumpers while balls are moving.
   Kind: fix.
   Source: main-session shot review 2026-12-17.
+
+- 📋 [GHUB-0452] **Hold the Line checks added by GHUB-0433 and 0434 fail intermittently.**
+  Seen 2026-12-17: "hold the line: after its hits the weak side swaps"
+  and two hit checks failed in some runs and passed in others with no
+  code change. Likely tied to wall-clock time or frame timing; make
+  them step the field deterministically.
+  **Layman:** Some new automatic checks for Hold the Line sometimes fail for no real reason.
+  Kind: fix.
+  Source: GHUB-0435..0437 build run 2026-12-17.
 
 ## 1.4.0 — Getting it to other people
 
