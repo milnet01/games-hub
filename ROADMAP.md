@@ -12273,11 +12273,14 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0421] **Runners: three goals a run, and a summary at the end.**
+- ✅ [GHUB-0421] **Runners: three goals a run, and a summary at the end.**
   Both runners. Goals are picked fresh each run and progress is kept
   between runs (settings persist). The end panel lists goals met and
   the distance short of the best score.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 8fc174f. Three goals on the start card; goals
+  met counted across runs (runner/goals_met) raise later targets; end
+  panel shows distance short of the best and each goal's progress.
   **Layman:** Each run gives three small goals, like collect 50 coins; the end of the run shows which you met and how close you came to your best.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12292,26 +12295,35 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: enhancement.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0423] **Runners: obstacle patterns in learnable rhythms, with a rest after each hard one.**
+- ✅ [GHUB-0423] **Runners: obstacle patterns in learnable rhythms, with a rest after each hard one.**
   Both runners. Hand-built chunks, each with easy-to-hard versions,
   chosen by rhythm first and obstacles second (Smith et al., FDG 2009).
   pilot() remains the proof of fairness.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 0500bf2. Patterns climb easy to hard; a rest
+  with coins after each hard one; no gap shorter than before; pilot()
+  clean at both paces. Seeded courses now lay out differently.
   **Layman:** Obstacles come in patterns you can learn, with a breather after each hard stretch.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0424] **Runners: a Relaxed pace.**
+- ✅ [GHUB-0424] **Runners: a Relaxed pace.**
   Both runners. A persisted option capping the top pace; its scores go
   in their own list so they never compete with full-pace runs.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in e535f61. Relaxed pace = three quarters of full
+  top speed; own best list (runner/best_relaxed); shared by both runners
+  (runner/relaxed_pace).
   **Layman:** A slower top speed for anyone who wants more time to read the path.
   Kind: accessibility.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0425] **Runners: rare gems on a risky line, collected as a set per season.**
+- ✅ [GHUB-0425] **Runners: rare gems on a risky line, collected as a set per season.**
   Both runners. Gems keep a colour no scenery or coin uses.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 22fb67b. Teal gems in three shapes, taken only
+  by a late jump and counted only if the obstacle is then cleared; a set
+  per season (runner/gems_found). The runner's scarf shares the teal.
   **Layman:** A few gems sit on harder paths; find one of each in every season.
   Kind: feature.
   Source: user-request-2026-12-17.
