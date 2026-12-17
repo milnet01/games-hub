@@ -233,6 +233,7 @@ struct TableRules {
     int fullGameRounds = 4; // winds a Full game plays
     int mostKongs = 0;      // kongs declared in the deal, all seats together; 0 is no limit
     int riichiStake = 0;    // 0: no riichi
+    int riichiLeastWall = 0; // live-wall tiles left that a riichi needs (GHUB-0405)
     bool doraIndicators = false;
     bool furiten = false;
     bool severalWinners = false;   // every seat claiming Win on a tile wins

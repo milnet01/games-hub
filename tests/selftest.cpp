@@ -4631,8 +4631,10 @@ void riichiNeedsAYaku()
               "riichi: a complete hand with three dora and no yaku is offered no Win (INV-6)");
     }
     {
+        // Four live tiles, the least a riichi may leave (GHUB-0405).
         std::array<std::vector<Face>, 4> hands { { junk(), plus(south, { Dr(3) }), plus(junk(), { C(6) }), junk() } };
-        mahjong::Hand h = mahjong::Hand::arranged(jr(), hands, riichiWall({ Dr(3), Dr(3) }, B(3)), 1, 0, 1);
+        mahjong::Hand h
+            = mahjong::Hand::arranged(jr(), hands, riichiWall({ Dr(3), Dr(3), Dr(3), Dr(3) }, B(3)), 1, 0, 1);
         h.play({ 1, Action::Riichi, Dr(3), 0 });
         passAll(h);
         h.play({ 2, Action::Discard, C(6), 0 });
@@ -4846,6 +4848,22 @@ void riichiDeclaring()
               "riichi: with the live wall empty, none (INV-10)");
     }
     {
+        // GHUB-0405: riichi needs at least four tiles left in the live wall.
+        // East draws one of the given tiles, so three or four stay behind.
+        const auto offeredWithLeft = [&ready](int left) {
+            std::array<std::vector<Face>, 4> hands { { ready, junk(), junk(), plus(junk(), { Dr(2) }) } };
+            std::vector<Face> wall { W(4) };
+            wall.insert(wall.end(), std::size_t(left), Dr(3));
+            mahjong::Hand h = mahjong::Hand::arranged(jr(), hands, riichiWall(wall, B(3)), 3, 0, 1);
+            h.play({ 3, Action::Discard, Dr(2), 0 });
+            passAll(h);
+            return h.toMove() == 0 && h.wallLeft() == left && offers(h, 0, Action::Riichi);
+        };
+        check(!offeredWithLeft(1) && !offeredWithLeft(3),
+              "riichi: with one or three tiles left in the live wall, none (GHUB-0405)");
+        check(offeredWithLeft(4), "riichi: with four left, it is offered (GHUB-0405)");
+    }
+    {
         // South wins on the declaring throw, a North wind, with the same chow
         // in all three suits.
         const std::vector<Face> south = tiles({ { C(2), 1 }, { C(3), 1 }, { C(4), 1 }, { B(2), 1 }, { B(3), 1 },
@@ -5051,7 +5069,8 @@ void riichiDrawnHand()
 
     // East declares riichi and the hand is drawn: the stick stays on the table.
     std::array<std::vector<Face>, 4> hands { { plus(ready, { Dr(3) }), junk(), junk(), junk() } };
-    mahjong::Hand h = mahjong::Hand::arranged(jr(), hands, riichiWall({ Dr(3), Dr(3), Dr(3) }, B(3)), 0, 0, 1);
+    mahjong::Hand h
+        = mahjong::Hand::arranged(jr(), hands, riichiWall({ Dr(3), Dr(3), Dr(3), Dr(3) }, B(3)), 0, 0, 1);
     h.play({ 0, Action::Riichi, Dr(3), 0 });
     playUntil(h, -1);
     check(h.result().drawn && h.result().sticksAfter == 1000 && h.result().payments[0] == 2000,

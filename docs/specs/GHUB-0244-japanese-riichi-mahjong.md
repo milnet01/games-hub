@@ -122,6 +122,7 @@ struct TableRules {
     int fullGameRounds = 4;     // winds a Full game plays
     int mostKongs = 0;          // kongs declared in the deal, all seats together; 0 is no limit
     int riichiStake = 0;        // 0: no riichi
+    int riichiLeastWall = 0;    // live-wall tiles left that a riichi needs
     bool doraIndicators = false;
     bool furiten = false;
     bool severalWinners = false;     // every seat claiming Win on a tile wins
@@ -273,8 +274,8 @@ no last draw. The last discard may be claimed only for a win, as now.
 
 **Riichi** (book § 3.3.10). A new `Action::Riichi` is one move: declare and
 throw `tile`. It is offered for each tile whose throw leaves the hand ready,
-when no set has been claimed (a concealed kong is allowed), and at least one
-tile remains in the live wall. A seat's total does not limit it (§ 3).
+when no set has been claimed (a concealed kong is allowed), and at least four
+tiles remain in the live wall (`riichiLeastWall`). A seat's total does not limit it (§ 3).
 
 - **The stake.** 1,000 points (`riichiStake`) move from the seat to the
   table's sticks once nobody wins on the tile thrown. A win on that tile

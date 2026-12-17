@@ -26,7 +26,8 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   The tiles have no flowers, and fourteen stay back as a dead wall that
   shows the dora: bonus tiles that add to a win. A hand needs at least one
   named pattern, a yaku, to win. Call "riichi" when one tile from winning
-  with nothing claimed: you stake 1,000 points and must throw every tile
+  with nothing claimed and at least four tiles left in the wall: you stake
+  1,000 points and must throw every tile
   you draw unless it wins. You cannot win on a thrown tile you have
   already thrown or let pass. Wins pay from han and minipoints, several
   players may win on one tile, and a drawn hand pays the players who were

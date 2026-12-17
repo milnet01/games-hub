@@ -551,8 +551,8 @@ QString MahjongTableView::riichiScoringText() const
 
            "<h3>Riichi</h3>"
            "<p>You are <b>ready</b> when one more tile would complete your hand. Ready, with no set "
-           "claimed, you may declare <b>riichi</b> as you throw a tile, while a tile is left in the wall "
-           "to draw. Declaring costs %2 points, put on the table as a <b>riichi stick</b> once nobody "
+           "claimed, you may declare <b>riichi</b> as you throw a tile, while at least %3 tiles are left "
+           "in the wall to draw. Declaring costs %2 points, put on the table as a <b>riichi stick</b> once nobody "
            "wins on the tile you threw. That tile lies sideways among your thrown tiles, and your plate "
            "says riichi.</p>"
            "<p>From then on you throw every tile you draw unless it wins, and claim nothing but a win; a "
@@ -569,7 +569,8 @@ QString MahjongTableView::riichiScoringText() const
            "or after riichi to the end of the hand. The table says so above your buttons while it "
            "holds.</p>")
             .arg(table.deadWall)
-            .arg(RiichiRules::kRiichiStake);
+            .arg(RiichiRules::kRiichiStake)
+            .arg(table.riichiLeastWall);
 
     const QString yaku =
         tr("<h3>Yaku and han</h3>"

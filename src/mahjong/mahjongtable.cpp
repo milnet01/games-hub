@@ -339,7 +339,8 @@ std::vector<Move> Hand::turnMoves(int seat) const
             moves.push_back({ st, Action::Discard, t, 0 });
         last = t;
     }
-    if (m_table.riichiStake > 0 && nothingClaimed(s.melds) && wallLeft() >= 1) {
+    if (m_table.riichiStake > 0 && nothingClaimed(s.melds)
+        && wallLeft() >= std::max(1, m_table.riichiLeastWall)) {
         last = 0;
         for (Face t : s.concealed) {
             if (t != last && !waitingTiles(*m_rules, without(s.concealed, t, 1), s.melds).empty())

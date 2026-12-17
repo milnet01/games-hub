@@ -477,6 +477,7 @@ TableRules RiichiRules::table() const
     t.fullGameRounds = 2;
     t.mostKongs = 4;
     t.riichiStake = kRiichiStake;
+    t.riichiLeastWall = 4;
     t.doraIndicators = true;
     t.furiten = true;
     t.severalWinners = true;
