@@ -8820,6 +8820,7 @@ type. The review reports stay on the reviewing machine.
   kept off this public repository.
   2026-12-07: owner accepted the recommendation. Remedy: bundle the
   Firebase library with the score book instead of loading it remotely.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
@@ -8831,6 +8832,7 @@ type. The review reports stay on the reviewing machine.
   kept off this public repository.
   2026-12-07: owner accepted the recommendation. Rule: shared rooms
   expire after about 30 days.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
@@ -9326,6 +9328,7 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. Remedy:
   recordHigh/recordLow check the store and return false; the hub shows
   its settings banner.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** If the settings cannot be saved, a new best score is still celebrated though it will be forgotten.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9566,6 +9569,7 @@ type. The review reports stay on the reviewing machine.
   continueAfterHand, assert Undo action disabled. Red before the fix.
   2026-12-07: owner accepted the recommendation. Rule: Undo stops at the
   hand boundary. Verify the cited lines first.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** Undo point survives into the next hand, so Ctrl+Z after a computer goes out un-scores the finished hand.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9672,6 +9676,7 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. In scope: Medium trims
   its opening meld like Hard (verify first). The freeze-budget
   carry-over finding is left as is.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** Two possible changes to how the Canasta computer plays; yours to decide.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9804,6 +9809,7 @@ type. The review reports stay on the reviewing machine.
   this finding the owner's to decide.
   2026-12-07: owner accepted the recommendation. In scope: a snake that
   fills the board ends the game as a win.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** A rare end to a perfect Snake game that may need a rule decision.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9873,6 +9879,7 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. In scope: an old save
   that no longer loads is refused with a message, and the save version
   is bumped, never lost silently.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** A scoring or claim-rule change can make an older in-progress Mahjong save fail to load, losing the game.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -9925,6 +9932,7 @@ type. The review reports stay on the reviewing machine.
   the Riichi wall minimum the owner's rule.
   2026-12-07: owner accepted the recommendation. Rule: Riichi needs at
   least 4 wall tiles left.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** Whether Riichi may be declared with almost no tiles left is a rule for you to decide.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10042,6 +10050,7 @@ type. The review reports stay on the reviewing machine.
   degrees; fails today for autumn and dry.
   2026-12-07: owner accepted the recommendation. Rule: seasonal grading
   applies only to scenery above path level. Verify first.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** Autumn and dry-season grading recolour path-level grass to the colours of roots and coins.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10092,6 +10101,7 @@ type. The review reports stay on the reviewing machine.
   2026-12-07: owner accepted the recommendation. In scope: Lanes signs
   painted sharp at 4K; the 80 m obstacle finding gets its comment
   corrected only. The double leaf layer is left as is (unproven).
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** Three small Lanes details where the intended look or pacing is yours to say.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10241,6 +10251,7 @@ type. The review reports stay on the reviewing machine.
   the chosen rule.
   2026-12-07: owner accepted the recommendation. Rule: a game filed
   before anyone reached the target is shown as unfinished, not a win.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** A game filed before anyone reached the target is counted as a win for whoever was ahead.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -10256,6 +10267,7 @@ type. The review reports stay on the reviewing machine.
   way out when the phone is offline — scorepad/index.html:349
   2026-12-07: owner accepted the recommendation. In scope: both
   findings; sharing gives up after about 10 seconds offline.
+  2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   **Layman:** 2 possible small bugs from the December review.
   Kind: fix.
   Source: full-review-2026-12-04.
@@ -11979,6 +11991,10 @@ type. The review reports stay on the reviewing machine.
   Check with seeded --shot before and after, as GHUB-0254 did.
   Owner, 2026-12-10: defer until after the push. Then show seeded
   before-and-after shots so the owner picks which look wins.
+  2026-12-17: owner picked Lanes' dark rounded labels for the score
+  strip and message boxes in Ruin Runner and Lanes; Hold the Line shares
+  the code but keeps its neon colours. Before shots: seed 7, 1920x1080,
+  turns 0 and 300.
   **Layman:** The three arcade games still draw some on-screen parts with their own slightly different copies.
   Kind: refactor.
   Source: full-review-2026-12-04.
@@ -12125,6 +12141,10 @@ type. The review reports stay on the reviewing machine.
   2026-12-16: docs-17 (README says sign in before gh attestation verify,
   measured with an empty GH_CONFIG_DIR) and docs-19 fixed in b7b04d9.
   docs-02 and docs-16 remain the owner's; item stays open for them.
+  2026-12-17: owner decided. docs-02: the README labels each game not
+  yet released "next release" until it ships. docs-16: the README gains
+  a short Windows build section, an uninstall section, and where saves
+  and scores live.
   **Layman:** 4 possible document fixes from the December review.
   Kind: doc-fix.
   Source: full-review-2026-12-04.
