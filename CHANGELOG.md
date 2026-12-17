@@ -12,6 +12,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Snake: a gliding snake, a burst on each apple, and a choice of speed** (GHUB-0435)
+  The snake now slides smoothly from square to square instead of jumping,
+  with a rounded body that narrows to its tail. Each apple bursts into
+  sparks with a ring and its points rising from it. Slow, Medium and Fast
+  choose how fast a new game sets off, and the choice is kept.
+
 - **Hold the Line: formations, the Brood Mother, and pick-ups** (GHUB-0434)
   Each wave now comes in its own shape: the wall, the arrowhead, the lattice
   and twin flocks, named on the banner as the wave starts. Every fifth wave

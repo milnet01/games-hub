@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 void SnakeBoard::newGame()
@@ -65,14 +66,8 @@ SnakeBoard::Step SnakeBoard::step()
         m_turns.pop_front();
     }
     const QPoint next = m_snake.front() + m_direction;
-
-    // The tail square is about to be vacated, so running into it is legal —
-    // except when the snake just ate, and the tail stays put.
     const bool eating = next == m_food;
-    const auto tailEnd = eating ? m_snake.end() : std::prev(m_snake.end());
-    const bool hitSelf = std::find(m_snake.begin(), tailEnd, next) != tailEnd;
-
-    if (!inBounds(next) || hitSelf) {
+    if (kills(next)) {
         m_dead = true;
         return Step::Died;
     }
@@ -92,6 +87,36 @@ SnakeBoard::Step SnakeBoard::step()
     }
     placeFood();
     return Step::Ate;
+}
+
+bool SnakeBoard::kills(QPoint next) const
+{
+    if (!inBounds(next))
+        return true;
+    const auto tailEnd = next == m_food ? m_snake.end() : std::prev(m_snake.end());
+    return std::find(m_snake.begin(), tailEnd, next) != tailEnd;
+}
+
+QPoint SnakeBoard::pilot() const
+{
+    // Of the three ways that are not straight back, the one that survives and
+    // ends nearest the food. A deadly way costs more than any distance.
+    constexpr int kDeadly = 1000;
+    const QPoint heading = pending();
+    QPoint best = heading;
+    int bestCost = std::numeric_limits<int>::max();
+    for (const QPoint d : { QPoint(1, 0), QPoint(0, 1), QPoint(-1, 0), QPoint(0, -1) }) {
+        if (d + heading == QPoint(0, 0) && m_snake.size() > 1)
+            continue;
+        const QPoint next = head() + d;
+        const int cost = (kills(next) ? kDeadly : 0) + std::abs(m_food.x() - next.x())
+            + std::abs(m_food.y() - next.y());
+        if (cost < bestCost) {
+            bestCost = cost;
+            best = d;
+        }
+    }
+    return best;
 }
 
 void SnakeBoard::placeFood()

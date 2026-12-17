@@ -2594,6 +2594,21 @@ void snakeDiesAtTheWall()
           "snake: on the step that leaves the grid, and not before");
 }
 
+// GHUB-0435. The pilot steers the shots and the view's tests to the food, so
+// it has to get there: ten apples from a fresh board, without a crash.
+void snakePilotReachesFood()
+{
+    SnakeBoard board;
+    int eaten = 0;
+    for (int steps = 0; steps < 2000 && eaten < 10 && !board.over(); ++steps) {
+        board.turn(board.pilot());
+        if (board.step() == SnakeBoard::Step::Ate)
+            ++eaten;
+    }
+    std::printf("      snake: the pilot ate %d apples\n", eaten);
+    check(eaten == 10 && !board.dead(), "snake: the pilot eats ten apples without crashing");
+}
+
 void snakeFillingTheBoardWins()
 {
     // GHUB-0402. Follow one fixed tour of every square, so the snake eats each
@@ -14435,6 +14450,7 @@ int main()
     snakeDiesAtTheWall();
     snakePlaysByItsOwnRules();
     snakeFillingTheBoardWins();
+    snakePilotReachesFood();
 
     twenty48MergesOnce();
     twenty48ReachesItsTarget();

@@ -717,6 +717,8 @@ void frameCost4K()
     { FreeCellView v; feltRow("freecell", v); }
     { PyramidView v; feltRow("pyramid", v); }
     { HeartsView v; feltRow("hearts", v); }
+    { SnakeView v; row("snake", v); }
+    { Twenty48View v; row("2048", v); }
     {
         ChessProbe v;
         row("chess", v);
@@ -5596,6 +5598,63 @@ void pinballLeavingDropsThePlunger()
 // moving ball leaves a trail, and between games the lamps play a light show.
 // The Effects setting reaches each: Off throws no sparks and draws no trail,
 // but the points -- news rather than decoration -- still show.
+// GHUB-0435: the snake glides between squares while the rules still step a
+// whole square, an apple bursts as it is eaten, and the speed a new game
+// sets off at is a choice kept across a restart.
+void snakeGlidesBurstsAndKeepsItsSpeed()
+{
+    {
+        SnakeView v;
+        v.resize(720, 560);
+        const QPoint head = v.boardForTest().head();
+        v.stepForTest();
+        const QPointF half = v.segmentShownAt(0, 0.5);
+        std::printf("      snake: head %d,%d stepped to %d,%d, drawn half-way at %.2f,%.2f\n", head.x(), head.y(),
+                    v.boardForTest().head().x(), v.boardForTest().head().y(), half.x(), half.y());
+        check(v.boardForTest().head() == head + QPoint(1, 0) && half == QPointF(head) + QPointF(0.5, 0.0),
+              "snake: half-way through a step the head is drawn half-way between squares");
+    }
+    {
+        const effects::Level was = effects::level();
+        effects::setLevel(effects::Level::Full);
+        SnakeView v;
+        v.resize(720, 560);
+        SnakeBoard& board = v.boardForTest();
+        for (int i = 0; i < 200 && board.score() == 0 && !board.over(); ++i) {
+            board.turn(board.pilot());
+            v.stepForTest();
+        }
+        std::printf("      snake: score %d, %d sparks after the first apple\n", board.score(), v.sparksShown());
+        check(board.score() > 0 && v.sparksShown() > 0, "snake: eating an apple throws a burst of sparks");
+        effects::setLevel(was);
+    }
+    {
+        const QString key = QStringLiteral("snake/start_speed");
+        const QVariant was = QSettings().value(key);
+        using Speed = SnakeView::StartSpeed;
+        {
+            SnakeView v;
+            QAction* fast = nullptr;
+            for (QAction* a : v.gameActions())
+                if (a->objectName() == QLatin1String("snake/speed/fast"))
+                    fast = a;
+            check(fast != nullptr, "snake: offers a Fast start");
+            if (fast)
+                fast->trigger();
+        }
+        SnakeView again;
+        std::printf("      snake: a fresh view starts at %d ms (Fast is %d, Medium %d)\n", again.stepIntervalMs(),
+                    SnakeView::startIntervalMs(Speed::Fast), SnakeView::startIntervalMs(Speed::Medium));
+        check(again.startSpeed() == Speed::Fast && again.stepIntervalMs() == SnakeView::startIntervalMs(Speed::Fast)
+                  && SnakeView::startIntervalMs(Speed::Fast) < SnakeView::startIntervalMs(Speed::Medium),
+              "snake: the start speed chosen is kept, and the next game sets off at it");
+        if (was.isValid())
+            QSettings().setValue(key, was);
+        else
+            QSettings().remove(key);
+    }
+}
+
 // GHUB-0451 follow-up: a bumper hit again while its points still rise adds
 // to them. Two words stacked there drew the newer one's dark outline over
 // the older one's letters, leaving a black smudge above the newer points.
@@ -8853,7 +8912,7 @@ int main(int argc, char* argv[])
             QAction* pause = nullptr;
             QAction* fresh = nullptr;
             for (QAction* a : snake.gameActions()) {
-                if (a->isCheckable())
+                if (a->shortcut() == QKeySequence(Qt::Key_Space))
                     pause = a;
                 else if (a->shortcut() == QKeySequence(QKeySequence::New))
                     fresh = a;
@@ -13680,6 +13739,7 @@ int main(int argc, char* argv[])
     pinballLeavingDropsThePlunger();
     pinballEffectsOnTheTable();
     pinballRepeatHitsShareOnePopup();
+    snakeGlidesBurstsAndKeepsItsSpeed();
     pinballCalloutsOnTheTable();
     pinballMultiballOnTheTable();
     pinballNudgeOnTheTable();

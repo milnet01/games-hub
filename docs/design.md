@@ -1204,6 +1204,13 @@ measures.
 
 Core: `snakeboard.*`. View: `snakeview.*`. Both in `src/snake/`.
 
+**The rules step a whole square; only the drawing glides** (GHUB-0435). After
+each step the view keeps where every segment stood, and draws each one that
+far through the step time, so the picture trails the rules by under a square.
+The board and its chequer are drawn once per size into a pixmap, since the
+glide repaints every frame. `SnakeBoard::pilot()` steers `--turns` and the
+tests that need the snake to reach its food.
+
 ### 2048
 
 Core: `twenty48board.*`. View: `twenty48view.*`. Both in `src/twenty48/`.

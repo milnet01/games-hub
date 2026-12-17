@@ -55,6 +55,11 @@ public:
     // is won, and the food is left where it was.
     bool boardFull() const { return int(m_snake.size()) >= kWidth * kHeight; }
 
+    // The way a careful player would turn next: towards the food, and never
+    // into a wall or the body while another way is open. Drives the shots
+    // and the tests that need the snake to reach its food.
+    QPoint pilot() const;
+
     static bool inBounds(QPoint p)
     {
         return p.x() >= 0 && p.y() >= 0 && p.x() < kWidth && p.y() < kHeight;
@@ -64,6 +69,10 @@ public:
 private:
     // Picks from the free squares only, so the food never lands under the snake.
     void placeFood();
+    // Whether moving the head onto `next` ends the game. The tail square is
+    // about to be vacated, so it is safe -- unless `next` is the food, when
+    // the snake grows and the tail stays put.
+    bool kills(QPoint next) const;
 
     std::deque<QPoint> m_snake;
     QPoint m_direction { 1, 0 };
