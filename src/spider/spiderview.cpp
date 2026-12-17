@@ -63,6 +63,13 @@ void SpiderView::buildActions()
     connect(hint, &QAction::triggered, this, &SpiderView::showHint);
     m_actions.append(hint);
 
+    // GHUB-0440: the statistics, large on the table.
+    auto* stats = new QAction(tr("Statistics"), this);
+    stats->setToolTip(tr("Games played and won, wins in a row and the best time"));
+    connect(stats, &QAction::triggered, this, &SpiderView::showStatistics);
+    m_actions.append(stats);
+    m_celebration.onNewDeal = [this] { newGame(); };
+
     auto* deal = new QAction(tr("Deal Row"), this);
     connect(deal, &QAction::triggered, this, [this] { dealRow(); });
     m_actions.append(deal);
@@ -164,6 +171,10 @@ QString SpiderView::rulesText() const
         "the same.</li>"
         "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
         "table. Hints are counted beside the score and cost nothing.</li>"
+        "<li>Statistics shows, large on the table, the games you have played and won, your "
+        "win rate, your wins in a row and your best time. A game counts once you move a "
+        "card; starting a new deal before winning ends your run of wins. When you win, the "
+        "cards fall across the table; any key or click skips to your statistics.</li>"
         "<li>Undo takes back your last move or deal. Ctrl+Z does the same. You can "
         "undo many moves in a row.</li>"
         "<li>Deal Row deals a new row from the stock, as a click on the stock "
@@ -185,6 +196,9 @@ void SpiderView::dealTable(int suits)
     // it came from, and after a deal that is a fresh table it never left.
     settleForChange();
     m_resumed = false;
+    m_celebration.stop();
+    m_record.newDeal();
+    m_record.setVariant(QStringLiteral("_%1_suit").arg(suits)); // untranslated: settings key
     m_hintsUsed = 0;
     m_table.deal(suits);
     Sound::instance().play(Sound::kShuffle);
@@ -203,6 +217,7 @@ void SpiderView::dealTable(int suits)
 
 void SpiderView::activate()
 {
+    m_record.resume();
     refresh();
 }
 
@@ -210,6 +225,7 @@ void SpiderView::undo()
 {
     if (!m_table.canUndo())
         return;
+    m_celebration.stop();
     settleForChange();
     m_table.undo();
     clampCursor();
@@ -304,6 +320,10 @@ bool SpiderView::restoreState(const QByteArray& blob)
             a->setChecked(true);
     }
     m_resumed = true;
+    m_celebration.stop();
+    m_record.newDeal();
+    m_record.setVariant(QStringLiteral("_%1_suit").arg(m_table.suits())); // untranslated: settings key
+    m_record.restored();
     m_hintsUsed = 0;
     update();
     refresh();
@@ -457,21 +477,24 @@ void SpiderView::checkWin()
     const bool newBest = Scores::instance().recordLow(Scores::spiderBestMoves(m_table.suits()), m_table.moves());
     refresh();
 
-    announceEndLater(
-        200, tr("Solved"), tr("All eight runs complete!"),
-        [this, newBest] {
-            return newBest ? tr("Moves: %1 — a new best!").arg(m_table.moves())
-                           : tr("Moves: %1.   Best: %2.")
-                                 .arg(m_table.moves())
-                                 .arg(Scores::instance().best(
-                                     Scores::spiderBestMoves(m_table.suits())));
-        },
-        tr("New Deal"), [this] { newGame(); });
+    // GHUB-0440: the cards fall, and the statistics follow on the table.
+    const QString note = newBest ? tr("Moves: %1 — a new best!").arg(m_table.moves())
+                                 : tr("Moves: %1.   Best: %2.")
+                                       .arg(m_table.moves())
+                                       .arg(Scores::instance().best(Scores::spiderBestMoves(m_table.suits())));
+    const SolitaireRecord::Win win = m_record.won();
+    // The last card home lands at once: the cards leave from where it lands.
+    cardflight::landFlights(m_flights, m_flightTimer);
+    m_celebration.start(celebrationPiles(),
+                        WinCelebration::winPanel(tr("All eight runs complete!"), note, win, m_record.stats()));
 }
 
 void SpiderView::refresh()
 {
     m_hint.clear(); // the table changed under it
+    // The first move of a deal counts it as played (GHUB-0440).
+    if (!m_won && m_table.undoDepth() > (holdingARun() ? 1u : 0u))
+        m_record.moved();
     // The one-suit name is its own string: with no translation loaded, a %n
     // form prints its English source as written for every count.
     QString line = tr("%1   Runs %2/8   Stock %3   Moves %4")
@@ -583,6 +606,32 @@ void SpiderView::paintEvent(QPaintEvent*)
         m_hint.paintSentence(p, hintArea(), HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
     else
         paintStatusCaption(p, QRectF(rect()));
+    // GHUB-0440: the falling cards and the statistics, over everything.
+    m_celebration.paint(p);
+}
+
+std::vector<WinCelebration::Pile> SpiderView::celebrationPiles() const
+{
+    // Spider puts its finished runs away, so the cards rise from the tops of
+    // the first eight columns, a run each, king first.
+    static constexpr Suit kOrder[] = { Suit::Spades, Suit::Hearts, Suit::Clubs, Suit::Diamonds };
+    std::vector<WinCelebration::Pile> piles;
+    for (int run = 0; run < SpiderTable::kRunsToWin; ++run) {
+        WinCelebration::Pile pile;
+        pile.rect = columnOrigin(run % kColumns);
+        const Suit suit = kOrder[std::size_t(run % std::max(1, m_table.suits()))];
+        for (int rank = kAce; rank <= kKing; ++rank)
+            pile.cards.push_back(Card { suit, rank, true });
+        piles.push_back(pile);
+    }
+    return piles;
+}
+
+void SpiderView::showStatistics()
+{
+    if (m_celebration.falling())
+        return;
+    m_celebration.showPanel(WinCelebration::statsPanel(tr("Spider statistics"), m_record.stats()));
 }
 
 void SpiderView::mousePressEvent(QMouseEvent* event)
@@ -1091,6 +1140,8 @@ void SpiderView::settleForChange()
 
 void SpiderView::deactivate()
 {
+    m_record.suspend();
+    m_celebration.skip();
     settleForChange();
 }
 
@@ -1111,6 +1162,7 @@ void SpiderView::resizeEvent(QResizeEvent* event)
         update();
     }
     m_hint.clear(); // the rings were placed for the old layout
+    m_celebration.dropPiles();
     GameView::resizeEvent(event);
 }
 

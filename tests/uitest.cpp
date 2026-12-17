@@ -20,6 +20,8 @@
 #include "cards/cardart.h"
 #include "cards/cardcodec.h"
 #include "cards/cardflight.h"
+#include "cards/solitairerecord.h"
+#include "cards/wincelebration.h"
 #include "chess/chessart.h"
 #include "chess/chessboard.h"
 #include "chess/chessview.h"
@@ -1545,6 +1547,195 @@ void aHintRingsTheCardThenTheTarget(const QString& name)
         newDeal->trigger();
     check(!hint.showing() && view.hintsUsed() == 0 && !status.contains(QLatin1String("Hints")),
           qPrintable(name + QStringLiteral(" hint: a new deal clears it and starts the count again")));
+    view.deactivate();
+}
+
+// GHUB-0440: a solitaire's statistics count a deal once it is played, keep a
+// run of wins and the best time, survive a restart, and go with the scores.
+void solitaireRecordKeepsStatistics()
+{
+    QSettings().remove(QStringLiteral("test_stats"));
+    qint64 now = 0;
+    const auto clock = [&now] { return now; };
+    SolitaireRecord r(QStringLiteral("test_stats"), clock);
+    r.newDeal();
+    check(r.stats().played == 0, "solitaire stats: a deal nobody moves in is not played");
+    r.moved();
+    r.moved();
+    now += 65'000;
+    const SolitaireRecord::Win first = r.won();
+    SolitaireRecord::Stats s = r.stats();
+    check(s.played == 1 && s.won == 1 && s.streak == 1 && s.bestStreak == 1 && s.winPercent() == 100,
+          "solitaire stats: a won deal is played once and won once");
+    check(first.bestTime && s.bestSeconds == 65, "solitaire stats: the first win's time is the best time");
+
+    r.newDeal();
+    r.moved();
+    now += 10'000;
+    const SolitaireRecord::Win second = r.won();
+    check(r.stats().streak == 2 && r.stats().bestStreak == 2 && second.bestStreak && second.bestTime
+              && r.stats().bestSeconds == 10,
+          "solitaire stats: two wins in a row, and the faster time kept");
+    r.newDeal();
+    r.moved();
+    r.newDeal();
+    s = r.stats();
+    check(s.played == 3 && s.won == 2 && s.streak == 0 && s.bestStreak == 2 && s.winPercent() == 67,
+          "solitaire stats: a deal given up breaks the run and lowers the rate");
+
+    // Left open when the app closed: the next first move breaks the run.
+    r.moved();
+    now += 20'000;
+    r.won();
+    r.newDeal();
+    r.moved();
+    SolitaireRecord later(QStringLiteral("test_stats"), clock);
+    check(later.stats().streak == 1 && later.stats().played == 5,
+          "solitaire stats: the figures survive a restart");
+    later.moved();
+    check(later.stats().streak == 0 && later.stats().played == 6,
+          "solitaire stats: a deal left open and never finished breaks the run");
+
+    // A saved game taken up wins, but its time is not known.
+    SolitaireRecord resumed(QStringLiteral("test_stats"), clock);
+    resumed.restored();
+    now += 500;
+    const SolitaireRecord::Win untimed = resumed.won();
+    check(!untimed.bestTime && untimed.seconds < 0 && resumed.stats().bestSeconds == 10,
+          "solitaire stats: a resumed game cannot set a best time");
+
+    Scores::instance().clear();
+    s = SolitaireRecord(QStringLiteral("test_stats")).stats();
+    check(s.played == 0 && s.won == 0 && s.streak == 0 && s.bestStreak == 0 && s.bestSeconds == -1,
+          "solitaire stats: clearing the scores clears the statistics");
+    QSettings().remove(QStringLiteral("test_stats"));
+}
+
+// GHUB-0440: on a win the cards leave their piles and fall, a key skips to
+// the statistics panel, and the panel deals again. Effects Off shows the
+// panel at once.
+void winCelebrationFallsAndSkips()
+{
+    QWidget host;
+    host.resize(1390, 1130);
+    WinCelebration c(&host);
+    int deals = 0;
+    c.onNewDeal = [&deals] { ++deals; };
+    const auto piles = [] {
+        std::vector<WinCelebration::Pile> out;
+        for (int i = 0; i < 4; ++i) {
+            WinCelebration::Pile p;
+            p.rect = QRectF(600 + i * 180, 20, 160, 224);
+            for (int rank = kAce; rank <= kKing; ++rank)
+                p.cards.push_back(Card { Suit(i), rank, true });
+            out.push_back(p);
+        }
+        return out;
+    };
+    const WinCelebration::Panel panel = WinCelebration::winPanel(QStringLiteral("Won"), QStringLiteral("Score 1"),
+                                                                 {}, SolitaireRecord::Stats { 3, 2, 1, 2, 125 });
+    const effects::Level was = effects::level();
+    effects::setLevel(effects::Level::Full);
+
+    c.start(piles(), panel);
+    c.advanceForTest(500.0);
+    check(c.falling() && c.cardsFalling() > 0 && c.cardsLaunched() > 1 && !c.panelShowing(),
+          "win celebration: the cards leave their piles one by one and fall");
+    pressKey(&host, Qt::Key_A);
+    check(!c.falling() && c.panelShowing(), "win celebration: a key skips the fall to the panel");
+    check(c.panelRect().width() >= host.width() * 0.4 && c.panelRect().height() >= host.height() * 0.4,
+          "win celebration: the statistics panel is painted large");
+    pressKey(&host, Qt::Key_Return);
+    check(deals == 1 && !c.active(), "win celebration: Enter on the panel deals again");
+
+    c.start(piles(), panel);
+    int ms = 0;
+    while (c.falling() && ms < 30'000) {
+        c.advanceForTest(WinCelebration::kTickMs);
+        ms += int(WinCelebration::kTickMs);
+    }
+    std::printf("      win celebration: every card down in %d ms\n", ms);
+    check(!c.falling() && c.panelShowing() && c.cardsLaunched() == 52,
+          "win celebration: left alone, every card falls and the panel follows");
+    pressKey(&host, Qt::Key_Escape);
+    check(!c.active() && deals == 1, "win celebration: Esc puts the panel away without dealing");
+
+    effects::setLevel(effects::Level::Off);
+    c.start(piles(), panel);
+    check(!c.falling() && c.panelShowing(), "win celebration: with effects off the panel shows at once");
+    c.stop();
+    effects::setLevel(was);
+}
+
+// GHUB-0440: winning Klondike sends the cards falling from the foundations,
+// counts the win, and shows the statistics panel when skipped.
+void klondikeWinCascades()
+{
+    std::vector<Card> nearlyHome[4];
+    for (int f = 0; f < 4; ++f)
+        for (int rank = kAce; rank <= (f == 3 ? kQueen : kKing); ++rank)
+            nearlyHome[f].push_back(Card { Suit(f), rank, true });
+    const Card lastKing { Suit(3), kKing, true };
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    out << quint32(1) << qint32(1) << qint32(0);
+    cardcodec::writePile(out, {});
+    cardcodec::writePile(out, {});
+    for (const auto& pile : nearlyHome)
+        cardcodec::writePile(out, pile);
+    cardcodec::writePile(out, { lastKing });
+    for (int col = 1; col < 7; ++col)
+        cardcodec::writePile(out, {});
+
+    const effects::Level was = effects::level();
+    effects::setLevel(effects::Level::Full);
+    KlondikeView view;
+    view.resize(1390, 1130);
+    view.show();
+    view.activate();
+    drain();
+    check(view.restoreState(blob), "klondike win: a table one card from home loads");
+    const int won = view.recordForTest().stats().won;
+    pressKey(&view, Qt::Key_Down);
+    const QRectF r = view.cursorRect();
+    doubleClickAt(&view, QPointF(r.center().x(), r.top() + 4));
+    WinCelebration& c = view.celebrationForTest();
+    check(c.falling() && c.cardsToLaunch() == 52 && view.recordForTest().stats().won == won + 1,
+          "klondike win: the last king home sends every card falling, and the win is counted");
+    c.advanceForTest(700.0);
+    check(c.cardsFalling() > 0, "klondike win: cards are in the air");
+    pressKey(&view, Qt::Key_Space);
+    check(c.panelShowing() && c.panel().offersDeal, "klondike win: a key skips to the panel, which offers a deal");
+    pressKey(&view, Qt::Key_Escape);
+    view.deactivate();
+    effects::setLevel(was);
+}
+
+// GHUB-0440: Klondike counts a deal once a card moves, and its Statistics
+// button opens the panel on the table.
+void klondikeShowsItsStatistics()
+{
+    KlondikeView view;
+    view.resize(1390, 1130);
+    view.show();
+    view.activate();
+    drain();
+    const int before = view.recordForTest().stats().played;
+    pressKey(&view, Qt::Key_Return); // the cursor starts on the stock: a card turns
+    check(view.recordForTest().stats().played == before + 1, "klondike stats: the first move counts the deal as played");
+    QAction* stats = nullptr;
+    for (QAction* a : view.gameActions())
+        if (a->text() == QLatin1String("Statistics"))
+            stats = a;
+    check(stats != nullptr, "klondike stats: a Statistics button");
+    if (stats != nullptr)
+        stats->trigger();
+    const WinCelebration& c = view.celebrationForTest();
+    check(c.panelShowing() && !c.panel().rows.isEmpty() && c.panel().rows.front().first == QLatin1String("Games played"),
+          "klondike stats: it shows the panel on the table");
+    pressKey(&view, Qt::Key_Escape);
+    check(!c.panelShowing(), "klondike stats: Esc puts it away");
     view.deactivate();
 }
 
@@ -13926,6 +14117,10 @@ int main(int argc, char* argv[])
     aHintRingsTheCardThenTheTarget<SpiderView>(QStringLiteral("spider"));
     aHintRingsTheCardThenTheTarget<FreeCellView>(QStringLiteral("freecell"));
     aHintRingsTheCardThenTheTarget<PyramidView>(QStringLiteral("pyramid"));
+    solitaireRecordKeepsStatistics();
+    winCelebrationFallsAndSkips();
+    klondikeShowsItsStatistics();
+    klondikeWinCascades();
     winnableDealsOnlyIsKept<KlondikeView>(QStringLiteral("klondike"));
     winnableDealsOnlyIsKept<FreeCellView>(QStringLiteral("freecell"));
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));

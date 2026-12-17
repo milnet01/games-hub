@@ -233,6 +233,8 @@ set(GAME_VIEW_SOURCES
     src/cards/cardart.cpp
     src/cards/cardflight.cpp
     src/cards/hintglow.cpp
+    src/cards/solitairerecord.cpp
+    src/cards/wincelebration.cpp
     src/chess/chessart.cpp
     src/chess/chessview.cpp
     src/klondike/klondikeview.cpp

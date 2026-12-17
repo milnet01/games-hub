@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Solitaire, Spider, FreeCell and Pyramid: a win that celebrates, and statistics** (GHUB-0440)
+  Winning sends the finished cards falling from their piles, one by one,
+  bouncing across the table; any key or click skips it. Then a large panel
+  on the table shows your games played and won, win rate, wins in a row,
+  most wins in a row and best time, and Enter or a click deals again. The
+  new Statistics button shows the same panel at any time. A game counts
+  once you move a card. The figures are kept, and clearing the scores
+  clears them too. The Effects setting sets how many cards fall; Off
+  shows the panel at once.
 - **Solitaire and FreeCell: Winnable Deals Only** (GHUB-0439)
   Turn it on and every new deal is one the computer has already found a
   way to win, so no game is lost before the first card moves. The status

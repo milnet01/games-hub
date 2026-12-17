@@ -65,6 +65,13 @@ void PyramidView::buildActions()
     hint->setToolTip(tr("Show a good move and why (H)"));
     connect(hint, &QAction::triggered, this, &PyramidView::showHint);
     m_actions.append(hint);
+
+    // GHUB-0440: the statistics, large on the table.
+    auto* stats = new QAction(tr("Statistics"), this);
+    stats->setToolTip(tr("Games played and won, wins in a row and the best time"));
+    connect(stats, &QAction::triggered, this, &PyramidView::showStatistics);
+    m_actions.append(stats);
+    m_celebration.onNewDeal = [this] { newGame(); };
 }
 
 // GHUB-0016. The rules as PyramidTable enforces them and the controls as the
@@ -133,6 +140,10 @@ QString PyramidView::rulesText() const
         "<li>New Deal starts a fresh game. Ctrl+N does the same.</li>"
         "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
         "table. Hints are counted beside the score and cost nothing.</li>"
+        "<li>Statistics shows, large on the table, the games you have played and won, your "
+        "win rate, your wins in a row and your best time. A game counts once you move a "
+        "card; starting a new deal before winning ends your run of wins. When you win, the "
+        "cards fall across the table; any key or click skips to your statistics.</li>"
         "<li>Undo takes back your last move. Ctrl+Z does the same. You can undo many "
         "moves in a row.</li>"
         "</ul>");
@@ -147,6 +158,8 @@ void PyramidView::newGame()
 void PyramidView::dealTable()
 {
     m_resumed = false;
+    m_celebration.stop();
+    m_record.newDeal();
     m_hintsUsed = 0;
     clearFlights();
     m_table.deal();
@@ -163,11 +176,14 @@ void PyramidView::dealTable()
 
 void PyramidView::activate()
 {
+    m_record.resume();
     refresh();
 }
 
 void PyramidView::deactivate()
 {
+    m_record.suspend();
+    m_celebration.skip();
     clearFlights();
 }
 
@@ -182,6 +198,7 @@ void PyramidView::undo()
 {
     if (!m_table.canUndo())
         return;
+    m_celebration.stop();
     m_table.undo();
     // The cards a take sent flying are back on the table.
     clearFlights();
@@ -279,6 +296,9 @@ bool PyramidView::restoreState(const QByteArray& blob)
     m_won = false;
     m_announced = false;
     m_resumed = true;
+    m_celebration.stop();
+    m_record.newDeal();
+    m_record.restored();
     m_hintsUsed = 0;
     clearSelection();
     m_cursorRow = cursorRow;
@@ -552,17 +572,21 @@ void PyramidView::checkEnd()
     if (m_announced)
         return;
     m_announced = true;
-    announceEndLater(
-        200, tr("Cleared"), tr("The pyramid is gone!"),
-        [this, newBest] {
-            return newBest ? tr("A new best.") : tr("Pairs taken: %1.").arg(m_table.pairs());
-        },
-        tr("New Deal"), [this] { newGame(); });
+    // GHUB-0440: the cards fall, and the statistics follow on the table.
+    const QString note = newBest ? tr("A new best.") : tr("Pairs taken: %1.").arg(m_table.pairs());
+    const SolitaireRecord::Win win = m_record.won();
+    // The last card home lands at once: the cards leave from where it lands.
+    clearFlights();
+    m_celebration.start(celebrationPiles(),
+                        WinCelebration::winPanel(tr("The pyramid is gone!"), note, win, m_record.stats()));
 }
 
 void PyramidView::refresh(const QString& message)
 {
     m_hint.clear(); // the table changed under it
+    // The first move of a deal counts it as played (GHUB-0440).
+    if (!m_won && m_table.canUndo())
+        m_record.moved();
     int left = 0;
     for (const Slot& s : m_table.pyramid())
         if (!s.removed)
@@ -660,6 +684,24 @@ void PyramidView::paintEvent(QPaintEvent*)
         m_hint.paintSentence(p, hintArea(), HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
     else
         paintStatusCaption(p, QRectF(rect()));
+    // GHUB-0440: the falling cards and the statistics, over everything.
+    m_celebration.paint(p);
+}
+
+std::vector<WinCelebration::Pile> PyramidView::celebrationPiles() const
+{
+    // The pyramid is gone, so the pack rises from where its peak stood.
+    WinCelebration::Pile pile;
+    pile.rect = pyramidRect(0, 0);
+    pile.cards = makeDeck();
+    return { pile };
+}
+
+void PyramidView::showStatistics()
+{
+    if (m_celebration.falling())
+        return;
+    m_celebration.showPanel(WinCelebration::statsPanel(tr("Pyramid statistics"), m_record.stats()));
 }
 
 void PyramidView::mousePressEvent(QMouseEvent* event)
@@ -872,6 +914,7 @@ void PyramidView::resizeEvent(QResizeEvent* event)
         update();
     }
     m_hint.clear(); // the rings were placed for the old layout
+    m_celebration.dropPiles();
     GameView::resizeEvent(event);
 }
 

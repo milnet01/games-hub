@@ -744,6 +744,16 @@ column while the stock still has rows, and FreeCell's parks only a lone card,
 because the next hint undid either one. `solitaireHintsAreLegalMoves` follows
 hints to the end of many deals of each game and fails on a loop.
 
+**A solitaire's win and its statistics are two shared view helpers**
+(GHUB-0440). `cards/solitairerecord.*` keeps the figures in the game's own
+settings group, under `stats_` and `best_` leaves so `Scores::clear()` takes
+them; a deal counts from its first move, a deal given up breaks the run, and a
+game resumed from a save cannot set a best time. `cards/wincelebration.*`
+throws the finished cards and paints the panel; it takes the owner's keys and
+clicks through an event filter, so a view only starts it, paints it last, and
+asks `shownOn()` how many foundation cards are still there. Each frame updates
+only the falling cards' bounds, and each face is drawn once into a pixmap.
+
 **Winnable Deals Only deals, searches and keeps or deals again**
 (GHUB-0439). `klondikesolver.*` and `freecellsolver.*` are depth-first
 searches with a node budget that leave out rarely needed moves, so only

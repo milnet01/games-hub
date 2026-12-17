@@ -71,6 +71,13 @@ void KlondikeView::buildActions()
     connect(hint, &QAction::triggered, this, &KlondikeView::showHint);
     m_actions.append(hint);
 
+    // GHUB-0440: the statistics, large on the table.
+    auto* stats = new QAction(tr("Statistics"), this);
+    stats->setToolTip(tr("Games played and won, wins in a row and the best time"));
+    connect(stats, &QAction::triggered, this, &KlondikeView::showStatistics);
+    m_actions.append(stats);
+    m_celebration.onNewDeal = [this] { newGame(); };
+
     auto* sep = new QAction(this);
     sep->setSeparator(true);
     m_actions.append(sep);
@@ -187,6 +194,10 @@ QString KlondikeView::rulesText() const
         "The choice is kept, and the status line says Winnable deal when it holds.</li>"
         "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
         "table. Hints are counted beside the score and cost nothing.</li>"
+        "<li>Statistics shows, large on the table, the games you have played and won, your "
+        "win rate, your wins in a row and your best time. A game counts once you move a "
+        "card; starting a new deal before winning ends your run of wins. When you win, the "
+        "cards fall across the table; any key or click skips to your statistics.</li>"
         "<li>Undo takes back your last move. Ctrl+Z does the same. You can undo many "
         "moves in a row.</li>"
         "<li>Draw 1 and Draw 3 choose how many cards each turn of the stock shows. "
@@ -206,6 +217,8 @@ void KlondikeView::dealTable()
     // it came from, and after a deal that is a fresh table it never left.
     settleForChange();
     m_resumed = false;
+    m_celebration.stop();
+    m_record.newDeal();
     // Proved winnable, or an ordinary deal when that is not asked for or no
     // proof came within the search's bound.
     m_dealProven = false;
@@ -228,6 +241,7 @@ void KlondikeView::dealTable()
 
 void KlondikeView::activate()
 {
+    m_record.resume();
     refresh();
 }
 
@@ -235,6 +249,7 @@ void KlondikeView::undo()
 {
     if (!m_table.canUndo())
         return;
+    m_celebration.stop();
     settleForChange();
     m_table.undo();
     clampCursor();
@@ -336,6 +351,9 @@ bool KlondikeView::restoreState(const QByteArray& blob)
     m_keyHolding = false;
     m_won = false;
     m_resumed = true;
+    m_celebration.stop();
+    m_record.newDeal();
+    m_record.restored();
     m_hintsUsed = 0;
     m_dealProven = false; // a saved deal carries no proof
     m_cursorCol = cursorCol;
@@ -532,20 +550,24 @@ void KlondikeView::checkWin()
     Sound::instance().play(Sound::kWin);
     const bool newBest = Scores::instance().recordHigh(Scores::klondikeBestScore(), m_table.score());
     refresh();
-    announceEndLater(
-        200, tr("Solved"), tr("You cleared the table!"),
-        [this, newBest] {
-            return newBest ? tr("Score: %1 — a new best!").arg(m_table.score())
-                           : tr("Score: %1.   Best: %2.")
-                                 .arg(m_table.score())
-                                 .arg(Scores::instance().best(Scores::klondikeBestScore()));
-        },
-        tr("New Deal"), [this] { newGame(); });
+    // GHUB-0440: the cards fall, and the statistics follow on the table.
+    const QString note = newBest ? tr("Score: %1 — a new best!").arg(m_table.score())
+                                 : tr("Score: %1.   Best: %2.")
+                                       .arg(m_table.score())
+                                       .arg(Scores::instance().best(Scores::klondikeBestScore()));
+    const SolitaireRecord::Win win = m_record.won();
+    // The last card home lands at once: the cards leave from where it lands.
+    cardflight::landFlights(m_flights, m_flightTimer);
+    m_celebration.start(celebrationPiles(),
+                        WinCelebration::winPanel(tr("You cleared the table!"), note, win, m_record.stats()));
 }
 
 void KlondikeView::refresh()
 {
     m_hint.clear(); // the table changed under it
+    // The first move of a deal counts it as played (GHUB-0440).
+    if (!m_won && m_table.undoDepth() > (holdingARun() ? 1u : 0u))
+        m_record.moved();
     int done = 0;
     for (const auto& f : m_table.foundations())
         done += int(f.size());
@@ -608,6 +630,7 @@ void KlondikeView::paintEvent(QPaintEvent*)
         std::size_t shown = pile.size();
         if (shown > 0 && cardflight::suppressAt(m_flights, m_flightConsumed, f, pile.back()))
             --shown;
+        shown = m_celebration.shownOn(f, shown); // GHUB-0440: its cards falling away
         if (shown == 0)
             CardArt::paintSlot(p, r, rankLabel(kAce));
         else
@@ -677,6 +700,23 @@ void KlondikeView::paintEvent(QPaintEvent*)
         m_hint.paintSentence(p, hintArea(), HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
     else
         paintStatusCaption(p, QRectF(rect()));
+    // GHUB-0440: the falling cards and the statistics, over everything.
+    m_celebration.paint(p);
+}
+
+std::vector<WinCelebration::Pile> KlondikeView::celebrationPiles() const
+{
+    std::vector<WinCelebration::Pile> piles;
+    for (int i = 0; i < int(m_table.foundations().size()); ++i)
+        piles.push_back({ pileOrigin(PileKind::Foundation, i), m_table.foundations()[std::size_t(i)] });
+    return piles;
+}
+
+void KlondikeView::showStatistics()
+{
+    if (m_celebration.falling())
+        return;
+    m_celebration.showPanel(WinCelebration::statsPanel(tr("Solitaire statistics"), m_record.stats()));
 }
 
 // ---------------------------------------------------------------------------
@@ -1191,6 +1231,8 @@ void KlondikeView::settleForChange()
 
 void KlondikeView::deactivate()
 {
+    m_record.suspend();
+    m_celebration.skip();
     settleForChange();
 }
 
@@ -1211,6 +1253,7 @@ void KlondikeView::resizeEvent(QResizeEvent* event)
         update();
     }
     m_hint.clear(); // the rings were placed for the old layout
+    m_celebration.dropPiles();
     GameView::resizeEvent(event);
 }
 

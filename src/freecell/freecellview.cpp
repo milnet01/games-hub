@@ -58,6 +58,13 @@ void FreeCellView::buildActions()
     connect(hint, &QAction::triggered, this, &FreeCellView::showHint);
     m_actions.append(hint);
 
+    // GHUB-0440: the statistics, large on the table.
+    auto* stats = new QAction(tr("Statistics"), this);
+    stats->setToolTip(tr("Games played and won, wins in a row and the best time"));
+    connect(stats, &QAction::triggered, this, &FreeCellView::showStatistics);
+    m_actions.append(stats);
+    m_celebration.onNewDeal = [this] { newGame(); };
+
     // GHUB-0439: kept between sessions, and like the other deal choices it
     // starts a new deal, so the table on show is always the kind chosen.
     m_winnableOnly = QSettings().value(winnableKey(), false).toBool();
@@ -144,6 +151,10 @@ QString FreeCellView::rulesText() const
         "The choice is kept, and the status line says Winnable deal when it holds.</li>"
         "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
         "table. Hints are counted beside the score and cost nothing.</li>"
+        "<li>Statistics shows, large on the table, the games you have played and won, your "
+        "win rate, your wins in a row and your best time. A game counts once you move a "
+        "card; starting a new deal before winning ends your run of wins. When you win, the "
+        "cards fall across the table; any key or click skips to your statistics.</li>"
         "<li>Undo takes back your last move. Ctrl+Z does the same. You can undo many "
         "moves in a row.</li>"
         "</ul>");
@@ -161,6 +172,8 @@ void FreeCellView::dealTable()
     // it came from, and after a deal that is a fresh table it never left.
     settleForChange();
     m_resumed = false;
+    m_celebration.stop();
+    m_record.newDeal();
     m_hintsUsed = 0;
     // Proved winnable, or an ordinary deal when that is not asked for or no
     // proof came within the search's bound.
@@ -182,6 +195,7 @@ void FreeCellView::dealTable()
 
 void FreeCellView::activate()
 {
+    m_record.resume();
     refresh();
 }
 
@@ -189,6 +203,7 @@ void FreeCellView::undo()
 {
     if (!m_table.canUndo())
         return;
+    m_celebration.stop();
     // A held run goes back first, which also drops the snapshot its lift
     // banked -- otherwise Undo would undo the lift and leave the run in hand.
     settleForChange();
@@ -290,6 +305,9 @@ bool FreeCellView::restoreState(const QByteArray& blob)
     clampCursor();
     m_won = false;
     m_resumed = true;
+    m_celebration.stop();
+    m_record.newDeal();
+    m_record.restored();
     m_hintsUsed = 0;
     m_dealProven = false; // a saved deal carries no proof
     m_undoAction->setEnabled(false);
@@ -407,21 +425,25 @@ void FreeCellView::checkWin()
         QStringLiteral("freecell/best_moves"), m_table.moves()); // untranslated: settings key
     refresh();
 
-    announceEndLater(
-        200, tr("Solved"), tr("Every card home!"),
-        [this, newBest] {
-            return newBest ? tr("Moves: %1 — a new best!").arg(m_table.moves())
-                           : tr("Moves: %1.   Best: %2.")
-                                 .arg(m_table.moves())
-                                 .arg(Scores::instance().best(
-                                     QStringLiteral("freecell/best_moves"))); // untranslated: settings key
-        },
-        tr("New Deal"), [this] { newGame(); });
+    // GHUB-0440: the cards fall, and the statistics follow on the table.
+    const QString note = newBest ? tr("Moves: %1 — a new best!").arg(m_table.moves())
+                                 : tr("Moves: %1.   Best: %2.")
+                                       .arg(m_table.moves())
+                                       .arg(Scores::instance().best(
+                                           QStringLiteral("freecell/best_moves"))); // untranslated: settings key
+    const SolitaireRecord::Win win = m_record.won();
+    // The last card home lands at once: the cards leave from where it lands.
+    cardflight::landFlights(m_flights, m_flightTimer);
+    m_celebration.start(celebrationPiles(),
+                        WinCelebration::winPanel(tr("Every card home!"), note, win, m_record.stats()));
 }
 
 void FreeCellView::refresh(const QString& message)
 {
     m_hint.clear(); // the table changed under it
+    // The first move of a deal counts it as played (GHUB-0440).
+    if (!m_won && m_table.undoDepth() > (holdingARun() ? 1u : 0u))
+        m_record.moved();
     int done = 0;
     for (const auto& f : m_table.foundations())
         done += int(f.size());
@@ -479,6 +501,7 @@ void FreeCellView::paintEvent(QPaintEvent*)
         std::size_t shown = pile.size();
         if (shown > 0 && cardflight::suppressAt(m_flights, m_flightConsumed, i, pile.back()))
             --shown;
+        shown = m_celebration.shownOn(i, shown); // GHUB-0440: its cards falling away
         if (shown == 0)
             CardArt::paintSlot(p, r, rankLabel(kAce));
         else
@@ -550,6 +573,23 @@ void FreeCellView::paintEvent(QPaintEvent*)
         m_hint.paintSentence(p, hintArea(), HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
     else
         paintStatusCaption(p, QRectF(rect()));
+    // GHUB-0440: the falling cards and the statistics, over everything.
+    m_celebration.paint(p);
+}
+
+std::vector<WinCelebration::Pile> FreeCellView::celebrationPiles() const
+{
+    std::vector<WinCelebration::Pile> piles;
+    for (int i = 0; i < int(m_table.foundations().size()); ++i)
+        piles.push_back({ pileOrigin(PileKind::Foundation, i), m_table.foundations()[std::size_t(i)] });
+    return piles;
+}
+
+void FreeCellView::showStatistics()
+{
+    if (m_celebration.falling())
+        return;
+    m_celebration.showPanel(WinCelebration::statsPanel(tr("FreeCell statistics"), m_record.stats()));
 }
 
 // ---------------------------------------------------------------------------
@@ -849,6 +889,8 @@ void FreeCellView::settleForChange()
 
 void FreeCellView::deactivate()
 {
+    m_record.suspend();
+    m_celebration.skip();
     // The hub may resize this page while it is away.
     settleForChange();
 }
@@ -1062,6 +1104,7 @@ void FreeCellView::resizeEvent(QResizeEvent* event)
         update();
     }
     m_hint.clear(); // the rings were placed for the old layout
+    m_celebration.dropPiles();
     GameView::resizeEvent(event);
 }
 

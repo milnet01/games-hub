@@ -138,8 +138,9 @@ void Scores::clear()
     const QStringList keys = s.allKeys();
     for (const QString& key : keys) {
         const QString leaf = key.section(QLatin1Char('/'), -1);
-        if (leaf.startsWith(QLatin1String("best_"))  // untranslated: settings key
-            || leaf == QLatin1String("wins"))        // untranslated: settings key
+        if (leaf.startsWith(QLatin1String("best_"))   // untranslated: settings key
+            || leaf.startsWith(QLatin1String("stats_")) // untranslated: settings key; SolitaireRecord
+            || leaf == QLatin1String("wins"))         // untranslated: settings key
             s.remove(key);
     }
     s.sync();

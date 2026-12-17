@@ -3,6 +3,8 @@
 #include "cards/card.h"
 #include "cards/cardflight.h"
 #include "cards/hintglow.h"
+#include "cards/solitairerecord.h"
+#include "cards/wincelebration.h"
 #include "freecell/freecelltable.h"
 #include "gameview.h"
 
@@ -26,6 +28,8 @@ public:
     HintGlow& hintForTest() { return m_hint; }
     // Whether paintEvent draws the keyboard cursor: not while a hint ring is lit.
     bool keyCursorPainted() const { return keyboardCursorShown() && !m_hint.ringsLit(); }
+    WinCelebration& celebrationForTest() { return m_celebration; }
+    SolitaireRecord& recordForTest() { return m_record; }
     // The felt the hint's sentence may cover: below the deepest column.
     QRectF hintArea() const;
     int hintsUsed() const { return m_hintsUsed; }
@@ -215,6 +219,12 @@ private:
     // GHUB-0438: rings the card to move, then where it goes, and says why.
     void showHint();
     HintGlow m_hint { this };
+
+    // GHUB-0440: the statistics, and the cards falling on a win.
+    SolitaireRecord m_record { QStringLiteral("freecell") }; // untranslated: settings group
+    WinCelebration m_celebration { this };
+    void showStatistics();
+    std::vector<WinCelebration::Pile> celebrationPiles() const;
     // GHUB-0439: deal only what the solver proves winnable, and whether the
     // deal on the table was proved.
     bool m_winnableOnly = false;
