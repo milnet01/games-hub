@@ -5678,6 +5678,41 @@ void pinballCalloutsOnTheTable()
           "pinball: the end-of-ball bonus is called out on the table");
 }
 
+// GHUB-0429: the lock and multiball are called out on the table, and every
+// ball in play is drawn with its own trail.
+void pinballMultiballOnTheTable()
+{
+    PinballView view;
+    view.resize(1390, 1130);
+    PinballTable& t = view.tableForTest();
+    t.launch();
+    for (int frame = 0; frame < 60 * 11; ++frame) { // past the ball saver
+        t.placeBall({ 200, 200 }, { 0, 0 });
+        view.tickForTest();
+    }
+    t.placeBall(PinballTable::kSaucer + QPointF(0, -6), { 0, 60 });
+    view.tickForTest();
+    const QStringList locked = view.calloutsShown();
+    t.launch();
+    t.placeBall(PinballTable::kSaucer + QPointF(0, -6), { 0, 60 });
+    view.tickForTest();
+    const QStringList started = view.calloutsShown();
+    int most = 0;
+    for (int frame = 0; frame < 90; ++frame) {
+        for (size_t i = 0; i < t.balls().size(); ++i)
+            if (!t.balls()[i].inLane && t.balls()[i].at.y() < 400.0)
+                t.placeBall(i, { 120.0 + 70.0 * double(i), 330.0 + 20.0 * double(i) }, { 40, 300 });
+        view.tickForTest();
+        most = std::max(most, int(t.balls().size()));
+    }
+    std::printf("      pinball multiball: %d balls at once, trail %d\n", most, view.trailLength());
+    check(locked.contains(QStringLiteral("BALL 1 LOCKED")) && started.contains(QStringLiteral("BALL 2 LOCKED"))
+              && started.contains(QStringLiteral("MULTIBALL!")),
+          "pinball: a lock and multiball are called out on the table");
+    check(most == 3 && t.multiball() && view.trailLength() > 0,
+          "pinball: in multiball three balls roll, each with its trail");
+}
+
 // GHUB-0409 (puzzles-arcade-41): the one clock the timed puzzles share, on a
 // time source the test moves itself, so nothing here waits on a real second.
 void gameClockCounts()
@@ -13529,6 +13564,7 @@ int main(int argc, char* argv[])
     pinballLeavingDropsThePlunger();
     pinballEffectsOnTheTable();
     pinballCalloutsOnTheTable();
+    pinballMultiballOnTheTable();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();
     chessRestoresALongGame();

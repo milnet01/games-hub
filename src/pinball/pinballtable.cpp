@@ -64,6 +64,14 @@ constexpr double kSpinPerSpeed = 0.06;
 constexpr double kSpinnerDrag = 6.0;
 constexpr double kSpinnerDamping = 0.8;
 
+// The saucer: how long it holds a ball before kicking it out, the pause
+// between two balls it kicks out, and the kick, down and left into the play
+// field. Multiball's third ball goes up the lane at this plunger charge.
+constexpr double kSaucerHold = 0.8;
+constexpr double kSaucerGap = 0.6;
+constexpr QPointF kSaucerKick { -260.0, 140.0 };
+constexpr double kMultiballLaunch = 1.0;
+
 // The kickback: how low in the outlane it fires, and the kick it gives.
 constexpr double kKickbackY = 640.0;
 constexpr QPointF kKickbackVelocity { 60.0, -1050.0 };
@@ -213,9 +221,39 @@ void PinballTable::buildTable()
 
 void PinballTable::placeBall(QPointF at, QPointF velocity)
 {
-    m_ball = at;
-    m_velocity = velocity;
-    m_inLane = false;
+    if (m_balls.empty())
+        m_balls.push_back(Ball());
+    m_balls.front() = { at, velocity, false };
+}
+
+void PinballTable::placeBall(size_t index, QPointF at, QPointF velocity)
+{
+    if (index < m_balls.size())
+        m_balls[index] = { at, velocity, false };
+}
+
+bool PinballTable::ballInLane() const
+{
+    return std::any_of(m_balls.begin(), m_balls.end(), [](const Ball& b) { return b.inLane; });
+}
+
+bool PinballTable::ballInPlayfield() const
+{
+    return std::any_of(m_balls.begin(), m_balls.end(),
+                       [](const Ball& b) { return !b.inLane && b.at.x() < kLaneX; });
+}
+
+bool PinballTable::ballRolling() const
+{
+    return std::any_of(m_balls.begin(), m_balls.end(), [](const Ball& b) { return !b.inLane; });
+}
+
+PinballTable::Ball* PinballTable::laneBall()
+{
+    for (Ball& b : m_balls)
+        if (b.inLane)
+            return &b;
+    return nullptr;
 }
 
 void PinballTable::newGame()
@@ -236,6 +274,10 @@ void PinballTable::newGame()
     m_missionCount = 0;
     m_finaleLeft = 0.0;
     m_round = 1;
+    m_locked = 0;
+    m_multiball = false;
+    m_saucerQueue = 0;
+    m_saucerClock = 0.0;
     newBall();
 }
 
@@ -249,13 +291,18 @@ void PinballTable::newBall()
     m_bonus = 0;
 }
 
-// Parks the ball on the plunger. A short launch and a saved ball come back
-// through here too, so neither re-arms the saver.
+// One ball, parked on the plunger. A saved ball comes back through here
+// too, so it does not re-arm the saver.
 void PinballTable::resetBall()
 {
-    m_ball = QPointF(kLaneCentre, kBallPark);
-    m_velocity = QPointF(0, 0);
-    m_inLane = true;
+    m_balls.assign(1, Ball());
+    parkBall(m_balls.front());
+}
+
+// Parks a ball on the plunger: a new one, or a short launch rolled back.
+void PinballTable::parkBall(Ball& b)
+{
+    b = { QPointF(kLaneCentre, kBallPark), QPointF(0, 0), true };
     m_plunger = 0.0;
     m_skillLive = false;
 }
@@ -399,7 +446,7 @@ void PinballTable::endFinale()
 void PinballTable::setFlipper(bool left, bool pressed)
 {
     Flipper& f = left ? m_left : m_right;
-    if (pressed && !f.pressed && !m_inLane && !m_gameOver)
+    if (pressed && !f.pressed && ballRolling() && !m_gameOver)
         shiftLanes(left);
     f.pressed = pressed;
 }
@@ -423,16 +470,17 @@ double PinballTable::bankSweep() const
 
 void PinballTable::chargePlunger(double seconds)
 {
-    if (m_inLane)
+    if (ballInLane())
         m_plunger = std::min(1.0, m_plunger + seconds * kPlungerRate);
 }
 
 void PinballTable::launch()
 {
-    if (!m_inLane || m_gameOver)
+    Ball* b = laneBall();
+    if (!b || m_gameOver)
         return;
-    m_velocity = QPointF(0, -launchSpeedFor(m_plunger));
-    m_inLane = false;
+    b->velocity = QPointF(0, -launchSpeedFor(m_plunger));
+    b->inLane = false;
     m_plunger = 0.0;
     m_skillLive = true;
 }
@@ -449,13 +497,13 @@ void PinballTable::advance(double seconds)
         return;
 
     // The skill shot moves along the lanes while the ball waits.
-    if (m_inLane) {
+    if (ballInLane()) {
         m_skillClock += seconds;
         m_skillLane = int(m_skillClock / kSkillLaneSeconds) % kTopLanes;
     }
     if (m_saveCounting)
         m_saveLeft = std::max(0.0, m_saveLeft - seconds);
-    if (finaleRunning() && !m_inLane) {
+    if (finaleRunning() && ballRolling()) {
         m_finaleLeft = std::max(0.0, m_finaleLeft - seconds);
         if (m_finaleLeft <= 0.0)
             endFinale();
@@ -496,6 +544,7 @@ void PinballTable::advance(double seconds)
     for (DropTarget& t : m_targets)
         t.flash = std::max(0.0, t.flash - seconds * 2.0);
     advanceDropBank(seconds);
+    advanceSaucer(seconds);
 
     // The spinner coasts down; every half turn it scores.
     if (m_spinner.rate > 0.0) {
@@ -512,60 +561,170 @@ void PinballTable::advance(double seconds)
 
 void PinballTable::stepPhysics(double dt)
 {
-    if (m_inLane)
-        return; // held by the plunger; nothing to simulate yet
+    // Each ball in turn; one that drains or drops into the saucer leaves the
+    // table once every ball has moved, so none is skipped.
+    int drained = 0;
+    int caught = 0;
+    for (size_t i = 0; i < m_balls.size();) {
+        const Fate fate = stepBall(m_balls[i], dt);
+        if (fate == Fate::Rolling) {
+            ++i;
+            continue;
+        }
+        m_balls.erase(m_balls.begin() + std::ptrdiff_t(i));
+        (fate == Fate::Drained ? drained : caught) += 1;
+    }
+    collideBalls();
+    for (int i = 0; i < caught; ++i)
+        catchInSaucer();
+    if (drained == 0)
+        return;
+    // A ball still out, or one on its way out of the saucer, plays on.
+    const int left = int(m_balls.size()) + m_saucerQueue;
+    if (m_multiball && left <= 1) {
+        m_multiball = false;
+        award(Event::Kind::MultiballEnd, QPointF(kDomeCentreX, 400), 0);
+    }
+    if (left == 0)
+        loseBall();
+}
 
-    m_velocity.setY(m_velocity.y() + kGravity * dt);
+PinballTable::Fate PinballTable::stepBall(Ball& b, double dt)
+{
+    if (b.inLane)
+        return Fate::Rolling; // held by the plunger; nothing to simulate yet
 
-    const double speed = lengthOf(m_velocity);
+    b.velocity.setY(b.velocity.y() + kGravity * dt);
+
+    const double speed = lengthOf(b.velocity);
     if (speed > kMaxSpeed)
-        m_velocity *= kMaxSpeed / speed;
+        b.velocity *= kMaxSpeed / speed;
 
-    const QPointF from = m_ball;
-    m_ball += m_velocity * dt;
+    const QPointF from = b.at;
+    b.at += b.velocity * dt;
 
     for (Wall& w : m_walls)
-        collideWall(w);
-    for (Bumper& b : m_bumpers)
-        collideBumper(b);
+        collideWall(b, w);
+    for (Bumper& bumper : m_bumpers)
+        collideBumper(b, bumper);
     for (DropTarget& t : m_targets)
-        collideDropTarget(t);
-    collideFlipper(m_left, dt);
-    collideFlipper(m_right, dt);
-    checkRollovers(from);
-    checkSpinner(from);
-    checkKickback();
+        collideDropTarget(b, t);
+    collideFlipper(b, m_left, dt);
+    collideFlipper(b, m_right, dt);
+    checkRollovers(b, from);
+    checkSpinner(b, from);
+    checkKickback(b);
 
-    if (ballInPlayfield()) {
+    if (b.at.x() < kLaneX) {
         // The saver's clock starts when the ball reaches the play field, so a
         // slow launch does not spend it.
         if (m_saveLeft > 0.0)
             m_saveCounting = true;
         // Below the lanes and still no skill shot: the launch missed it.
-        if (m_ball.y() > kSkillMissY)
+        if (b.at.y() > kSkillMissY)
             m_skillLive = false;
     }
 
     // A launch that did not make it round the dome slides back down the lane.
     // That is a fumbled shot, not a lost ball: re-park it for another go.
-    if (m_ball.x() > kLaneX && m_ball.y() > 600 && m_velocity.y() > 0) {
-        resetBall();
-        return;
+    if (b.at.x() > kLaneX && b.at.y() > 600 && b.velocity.y() > 0) {
+        parkBall(b);
+        return Fate::Rolling;
     }
 
-    if (m_ball.y() - m_ballRadius > kDrainY)
-        loseBall();
+    if (lengthOf(b.at - kSaucer) < kSaucerCatch && lengthOf(b.velocity) < kSaucerMaxSpeed)
+        return Fate::Caught;
+    if (b.at.y() - m_ballRadius > kDrainY)
+        return Fate::Drained;
+    return Fate::Rolling;
+}
+
+// Two balls meeting bounce off each other as equal weights: each is pushed
+// out half the overlap and they swap their speeds along the line between them.
+void PinballTable::collideBalls()
+{
+    constexpr double kBallBounce = 0.9;
+    for (size_t i = 0; i < m_balls.size(); ++i) {
+        for (size_t j = i + 1; j < m_balls.size(); ++j) {
+            Ball& a = m_balls[i];
+            Ball& b = m_balls[j];
+            if (a.inLane || b.inLane)
+                continue;
+            const QPointF delta = b.at - a.at;
+            const double distance = lengthOf(delta);
+            if (distance >= 2.0 * m_ballRadius || distance < 1e-6)
+                continue;
+            const QPointF normal = delta / distance;
+            const double overlap = 2.0 * m_ballRadius - distance;
+            a.at -= normal * (overlap / 2.0);
+            b.at += normal * (overlap / 2.0);
+            const double closing = dot(a.velocity - b.velocity, normal);
+            if (closing <= 0.0)
+                continue;
+            const QPointF exchange = normal * (closing * (1.0 + kBallBounce) / 2.0);
+            a.velocity -= exchange;
+            b.velocity += exchange;
+        }
+    }
+}
+
+// A ball has dropped into the saucer. Outside multiball it is locked: the
+// first lock serves a new ball to the plunger, the last starts multiball,
+// kicking every locked ball out and launching one more. In multiball the
+// saucer scores the jackpot and kicks the ball straight back out.
+void PinballTable::catchInSaucer()
+{
+    if (m_saucerQueue == 0)
+        m_saucerClock = kSaucerHold;
+    if (m_multiball) {
+        award(Event::Kind::Jackpot, kSaucer, kJackpotPoints);
+        ++m_saucerQueue;
+        return;
+    }
+    ++m_locked;
+    award(Event::Kind::Lock, kSaucer, kLockPoints);
+    if (m_locked < kLocksForMultiball) {
+        if (!laneBall()) {
+            m_balls.push_back(Ball());
+            parkBall(m_balls.back());
+        }
+        return;
+    }
+    m_saucerQueue += m_locked;
+    m_locked = 0;
+    m_multiball = true;
+    award(Event::Kind::MultiballStart, kSaucer, 0);
+    if (!laneBall()) {
+        m_balls.push_back(Ball());
+        parkBall(m_balls.back());
+    }
+    m_plunger = kMultiballLaunch;
+    launch();
+}
+
+// Kicks the saucer's balls out one at a time, down and to the left into the
+// play field.
+void PinballTable::advanceSaucer(double seconds)
+{
+    if (m_saucerQueue == 0)
+        return;
+    m_saucerClock -= seconds;
+    if (m_saucerClock > 0.0)
+        return;
+    m_balls.push_back({ kSaucer + QPointF(-4, 6), kSaucerKick, false });
+    --m_saucerQueue;
+    m_saucerClock = kSaucerGap;
 }
 
 // A rollover counts the ball's centre crossing its line, either way, within
 // the lane's width.
-void PinballTable::checkRollovers(QPointF from)
+void PinballTable::checkRollovers(const Ball& b, QPointF from)
 {
     for (int i = 0; i < int(m_rollovers.size()); ++i) {
         Rollover& r = m_rollovers[size_t(i)];
         const double before = from.y() - r.at.y();
-        const double after = m_ball.y() - r.at.y();
-        if ((before < 0.0) == (after < 0.0) || std::abs(m_ball.x() - r.at.x()) > kRolloverHalfWidth)
+        const double after = b.at.y() - r.at.y();
+        if ((before < 0.0) == (after < 0.0) || std::abs(b.at.x() - r.at.x()) > kRolloverHalfWidth)
             continue;
         r.flash = 1.0;
         r.lit = true;
@@ -586,23 +745,23 @@ void PinballTable::checkRollovers(QPointF from)
 
 // The spinner turns when the ball's centre crosses its wire, faster the
 // faster the ball; it never stops the ball.
-void PinballTable::checkSpinner(QPointF from)
+void PinballTable::checkSpinner(const Ball& b, QPointF from)
 {
     const double y = m_spinner.a.y();
-    if ((from.y() < y) == (m_ball.y() < y) || m_ball.x() < m_spinner.a.x() || m_ball.x() > m_spinner.b.x())
+    if ((from.y() < y) == (b.at.y() < y) || b.at.x() < m_spinner.a.x() || b.at.x() > m_spinner.b.x())
         return;
-    m_spinner.rate = std::max(m_spinner.rate, std::abs(m_velocity.y()) * kSpinPerSpeed);
+    m_spinner.rate = std::max(m_spinner.rate, std::abs(b.velocity.y()) * kSpinPerSpeed);
 }
 
-void PinballTable::collideDropTarget(DropTarget& t)
+void PinballTable::collideDropTarget(Ball& b, DropTarget& t)
 {
     if (t.down)
         return;
-    const QPointF closest = closestOnSegment(t.a, t.b, m_ball);
+    const QPointF closest = closestOnSegment(t.a, t.b, b.at);
     QPointF normal;
-    if (!touch(closest, m_ballRadius + kDropTargetRadius, normal))
+    if (!touch(b, closest, m_ballRadius + kDropTargetRadius, normal))
         return;
-    bounce(normal, 1.0 + kDropTargetBounce);
+    bounce(b, normal, 1.0 + kDropTargetBounce);
     t.down = true;
     t.flash = 1.0;
     award(Event::Kind::DropTarget, closest, kDropTargetPoints);
@@ -629,8 +788,10 @@ void PinballTable::advanceDropBank(double seconds)
     for (int i = 0; i < n; ++i) {
         DropTarget& t = m_targets[size_t(i)];
         if (t.down && sweep >= (i + 0.5) / n) {
-            const QPointF c = closestOnSegment(t.a, t.b, m_ball);
-            if (lengthOf(m_ball - c) > m_ballRadius + kDropTargetRadius + 2.0) {
+            const bool clear = std::all_of(m_balls.begin(), m_balls.end(), [this, &t](const Ball& b) {
+                return lengthOf(b.at - closestOnSegment(t.a, t.b, b.at)) > m_ballRadius + kDropTargetRadius + 2.0;
+            });
+            if (clear) {
                 t.down = false;
                 t.flash = 1.0;
             }
@@ -643,13 +804,13 @@ void PinballTable::advanceDropBank(double seconds)
 
 // A ball at the foot of the left outlane, with the kickback lit, is fired back
 // up the outlane and into play; the kickback then waits for the drop bank.
-void PinballTable::checkKickback()
+void PinballTable::checkKickback(Ball& b)
 {
-    if (!m_kickbackLit || m_ball.x() > kOutlaneX - 4.0 || m_ball.y() < kKickbackY || m_velocity.y() < 0.0)
+    if (!m_kickbackLit || b.at.x() > kOutlaneX - 4.0 || b.at.y() < kKickbackY || b.velocity.y() < 0.0)
         return;
-    m_velocity = kKickbackVelocity;
+    b.velocity = kKickbackVelocity;
     m_kickbackLit = false;
-    award(Event::Kind::Kickback, m_ball, 0);
+    award(Event::Kind::Kickback, b.at, 0);
 }
 
 void PinballTable::loseBall()
@@ -687,9 +848,9 @@ void PinballTable::loseBall()
 // closest point on the obstacle? If so, push it out to exactly `reach` and
 // hand back the contact normal. A ball dead on the point has no direction, so
 // it is sent straight up.
-bool PinballTable::touch(QPointF closest, double reach, QPointF& normal)
+bool PinballTable::touch(Ball& b, QPointF closest, double reach, QPointF& normal)
 {
-    QPointF delta = m_ball - closest;
+    QPointF delta = b.at - closest;
     double distance = lengthOf(delta);
     if (distance >= reach)
         return false;
@@ -698,7 +859,7 @@ bool PinballTable::touch(QPointF closest, double reach, QPointF& normal)
         distance = 1.0;
     }
     normal = delta / distance;
-    m_ball = closest + normal * reach;
+    b.at = closest + normal * reach;
     return true;
 }
 
@@ -706,31 +867,31 @@ bool PinballTable::touch(QPointF closest, double reach, QPointF& normal)
 // restitution, so a wall's 0.62 is 1.62 here, a bumper's 1.5 is the whole
 // figure, a flipper's 1.55 likewise. `surface` is the obstacle's own velocity
 // at the contact (a swinging flipper), so the bounce is relative to it.
-void PinballTable::bounce(QPointF normal, double removed, QPointF surface)
+void PinballTable::bounce(Ball& b, QPointF normal, double removed, QPointF surface)
 {
-    const double along = dot(m_velocity - surface, normal);
+    const double along = dot(b.velocity - surface, normal);
     if (along < 0)
-        m_velocity -= normal * removed * along;
+        b.velocity -= normal * removed * along;
 }
 
-void PinballTable::collideWall(Wall& w)
+void PinballTable::collideWall(Ball& b, Wall& w)
 {
-    const QPointF closest = closestOnSegment(w.a, w.b, m_ball);
+    const QPointF closest = closestOnSegment(w.a, w.b, b.at);
 
     // A one-way gate ignores a ball travelling upward through it.
-    if (w.oneWayUp && m_velocity.y() < 0)
+    if (w.oneWayUp && b.velocity.y() < 0)
         return;
 
     QPointF normal;
-    if (!touch(closest, m_ballRadius + w.radius, normal))
+    if (!touch(b, closest, m_ballRadius + w.radius, normal))
         return;
-    bounce(normal, 1.0 + w.bounce);
+    bounce(b, normal, 1.0 + w.bounce);
 
     // A ball come to rest dead on top of a post's tip would balance there for
     // ever, as no real ball can; it rolls off, towards the play field.
     const bool tip = closest == w.a || closest == w.b;
-    if (tip && normal.y() < -0.999 && std::abs(m_velocity.x()) < kBalanceNudge)
-        m_velocity.setX(normal.x() < 0.0 ? -kBalanceNudge : kBalanceNudge);
+    if (tip && normal.y() < -0.999 && std::abs(b.velocity.x()) < kBalanceNudge)
+        b.velocity.setX(normal.x() < 0.0 ? -kBalanceNudge : kBalanceNudge);
 
     // The kick fires on the wall's own face only. Firing from the back too
     // traps a ball behind a slingshot: there the sling's outward normal and
@@ -738,32 +899,33 @@ void PinballTable::collideWall(Wall& w)
     // replaces exactly what the two restitutions take, so the bounce settles
     // into a limit cycle instead of dying away (GHUB-0173).
     if (w.kick > 0.0 && dot(normal, w.kickFace) > 0.0) {
-        m_velocity += normal * w.kick;
+        b.velocity += normal * w.kick;
         w.flash = 1.0;
         award(Event::Kind::Sling, closest, w.score);
         ++m_slingHits;
     }
 }
 
-void PinballTable::collideBumper(Bumper& b)
+void PinballTable::collideBumper(Ball& b, Bumper& bumper)
 {
     QPointF normal;
-    if (!touch(b.centre, m_ballRadius + b.radius, normal))
+    if (!touch(b, bumper.centre, m_ballRadius + bumper.radius, normal))
         return;
-    bounce(normal, 1.5);
-    m_velocity += normal * b.kick;
+    bounce(b, normal, 1.5);
+    b.velocity += normal * bumper.kick;
 
-    b.flash = 1.0;
-    award(Event::Kind::Bumper, b.centre + normal * b.radius, b.score, int(&b - m_bumpers.data()));
+    bumper.flash = 1.0;
+    award(Event::Kind::Bumper, bumper.centre + normal * bumper.radius, bumper.score,
+          int(&bumper - m_bumpers.data()));
     ++m_bumperHits;
 }
 
-void PinballTable::collideFlipper(Flipper& f, double dt)
+void PinballTable::collideFlipper(Ball& b, Flipper& f, double dt)
 {
     const QPointF tip = flipperTip(f);
-    const QPointF closest = closestOnSegment(f.pivot, tip, m_ball);
+    const QPointF closest = closestOnSegment(f.pivot, tip, b.at);
     QPointF normal;
-    if (!touch(closest, m_ballRadius + 7.0, normal))
+    if (!touch(b, closest, m_ballRadius + 7.0, normal))
         return;
 
     // Surface velocity at the contact point: this is what actually launches the
@@ -772,8 +934,8 @@ void PinballTable::collideFlipper(Flipper& f, double dt)
     const QPointF arm = closest - f.pivot;
     const double sign = f.facingRight ? 1.0 : -1.0;
     const QPointF surface(-arm.y() * angularSpeed * sign, arm.x() * angularSpeed * sign);
-    const double impact = -dot(m_velocity - surface, normal);
-    bounce(normal, 1.55, surface);
+    const double impact = -dot(b.velocity - surface, normal);
+    bounce(b, normal, 1.55, surface);
 
     // A still blade is rubber the ball lands on, not glass it skates along.
     // Without this a fast ball from the inlane slid up a held flipper and off
@@ -782,8 +944,8 @@ void PinballTable::collideFlipper(Flipper& f, double dt)
     const double swing = std::abs(angularSpeed);
     if (swing <= 0.5 && impact > kLandingSpeed) {
         const QPointF along(-normal.y(), normal.x());
-        const double slide = dot(m_velocity - surface, along);
-        m_velocity -= along * slide * (1.0 - kRollingShare);
+        const double slide = dot(b.velocity - surface, along);
+        b.velocity -= along * slide * (1.0 - kRollingShare);
     }
 
     // The assist on top of the bounce. The blade's rate is fixed, so this is
@@ -791,5 +953,5 @@ void PinballTable::collideFlipper(Flipper& f, double dt)
     // rate: it guards a rate someone raises later. Do not inflate angularSpeed
     // or the surface term above to get more kick (GHUB-0165).
     if (swing > 0.5)
-        m_velocity += normal * std::min(swing * 26.0, 520.0);
+        b.velocity += normal * std::min(swing * 26.0, 520.0);
 }

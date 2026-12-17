@@ -126,7 +126,8 @@ void PinballView::newGame()
     m_callouts.clear();
     m_sparks.clear();
     m_hitPoints.clear();
-    m_trail.clear();
+    m_trails.clear();
+    m_ballTurns.clear();
     m_lastScore = 0;
     m_celebrate = 0.0;
     m_announced = false;
@@ -252,19 +253,26 @@ void PinballView::handleEvents()
             break;
         case Kind::MissionComplete:
         case Kind::FinaleStart:
+        case Kind::MultiballStart:
+        case Kind::Jackpot:
             hit = Theme::kGold;
             sparks = 30;
+            break;
+        case Kind::Lock:
+            hit = kLaneLit;
+            sparks = 16;
             break;
         case Kind::BallSaved:
         case Kind::Spinner:
         case Kind::FinaleEnd:
         case Kind::Bonus:
+        case Kind::MultiballEnd:
             break;
         }
         if (sparks > 0)
             burst(e.at, hit, sparks);
         if (sparks > 0 && e.points > 0 && e.kind != Kind::SkillShot && e.kind != Kind::LanesComplete
-            && e.kind != Kind::MissionComplete)
+            && e.kind != Kind::MissionComplete && e.kind != Kind::Jackpot && e.kind != Kind::Lock)
             m_hitPoints.push_back({ tr("+%1").arg(e.points), e.at, hit.lighter(115) });
 
         switch (e.kind) {
@@ -316,6 +324,23 @@ void PinballView::handleEvents()
             Sound::instance().play(Sound::kCoin);
             callout(tr("FINALE OVER"), 260, kLaneLit, kCalloutSeconds);
             callout(tr("ROUND %1").arg(m_table.round()), 260, kLaneLit, kCalloutSeconds);
+            break;
+        case Kind::Lock:
+            Sound::instance().play(Sound::kThud);
+            // The lock that starts multiball has already released the rest.
+            callout(tr("BALL %1 LOCKED").arg(m_table.multiball() ? PinballTable::kLocksForMultiball : m_table.locked()),
+                    260, kLaneLit, kCalloutSeconds);
+            break;
+        case Kind::MultiballStart:
+            Sound::instance().play(Sound::kWin);
+            callout(tr("MULTIBALL!"), 260, Theme::kGold, kCalloutSeconds);
+            callout(tr("SHOOT THE LOCK FOR THE JACKPOT"), 260, Theme::kGold, kCalloutSeconds);
+            break;
+        case Kind::Jackpot:
+            Sound::instance().play(Sound::kWin);
+            callout(tr("JACKPOT %1").arg(QLocale().toString(e.points)), 260, Theme::kGold, kCalloutSeconds);
+            break;
+        case Kind::MultiballEnd:
             break;
         case Kind::Bonus:
             Sound::instance().play(Sound::kCoin);
@@ -854,36 +879,62 @@ void PinballView::advanceEffects(double seconds)
         h.age += seconds;
     std::erase_if(m_hitPoints, [](const HitPoints& h) { return h.age >= kHitPointsSeconds; });
 
-    // The trail follows a ball in play only, and is as long as the setting allows.
+    // A trail follows each ball in play, as long as the setting allows. When
+    // a ball comes or goes the trails start afresh, as the balls' order moves.
+    const std::vector<PinballTable::Ball>& balls = m_table.balls();
+    if (m_trails.size() != balls.size()) {
+        m_trails.assign(balls.size(), {});
+        m_ballTurns.assign(balls.size(), 0.0);
+    }
     const int length = int(std::lround(kTrailFrames * effects::motion(1.0)));
-    if (m_table.ballInLane() || m_table.gameOver() || length == 0)
-        m_trail.clear();
-    else
-        m_trail.push_front(m_table.ball());
-    while (int(m_trail.size()) > length)
-        m_trail.pop_back();
+    for (size_t i = 0; i < balls.size(); ++i) {
+        std::deque<QPointF>& trail = m_trails[i];
+        if (balls[i].inLane || m_table.gameOver() || length == 0)
+            trail.clear();
+        else
+            trail.push_front(balls[i].at);
+        while (int(trail.size()) > length)
+            trail.pop_back();
 
-    // A rolling ball turns by its distance over its radius; the glint shows
-    // it, turning the way the ball is heading across the table.
-    const QPointF v = m_table.velocity();
-    const double roll = std::hypot(v.x(), v.y()) / m_table.ballRadius();
-    m_ballTurn = std::fmod(m_ballTurn + (v.x() >= 0.0 ? roll : -roll) * seconds * 0.25, 2.0 * std::numbers::pi);
+        // A rolling ball turns by its distance over its radius; the glint
+        // shows it, turning the way the ball is heading across the table.
+        const QPointF v = balls[i].velocity;
+        const double roll = std::hypot(v.x(), v.y()) / m_table.ballRadius();
+        m_ballTurns[i] = std::fmod(m_ballTurns[i] + (v.x() >= 0.0 ? roll : -roll) * seconds * 0.25,
+                                   2.0 * std::numbers::pi);
+    }
 }
 
-void PinballView::paintBall(QPainter& p) const
+int PinballView::trailLength() const
+{
+    size_t longest = 0;
+    for (const std::deque<QPointF>& trail : m_trails)
+        longest = std::max(longest, trail.size());
+    return int(longest);
+}
+
+void PinballView::paintBalls(QPainter& p) const
+{
+    const std::vector<PinballTable::Ball>& balls = m_table.balls();
+    for (size_t i = 0; i < balls.size(); ++i)
+        paintBall(p, balls[i].at, i < m_trails.size() ? m_trails[i] : std::deque<QPointF>(),
+                  i < m_ballTurns.size() ? m_ballTurns[i] : 0.0);
+}
+
+void PinballView::paintBall(QPainter& p, QPointF at, const std::deque<QPointF>& trail, double turn) const
 {
     const double s = scale();
     const double br = m_table.ballRadius() * s;
 
     // The trail: fading, shrinking ghosts of where the ball has just been.
-    for (size_t i = 1; i < m_trail.size(); ++i) {
-        const double fade = 1.0 - double(i) / double(m_trail.size() + 1);
+    for (size_t i = 1; i < trail.size(); ++i) {
+        const double fade = 1.0 - double(i) / double(trail.size() + 1);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(0xb8, 0xd8, 0xff, int(90 * fade)));
-        p.drawEllipse(toScreen(m_trail[i]), br * (0.45 + 0.5 * fade), br * (0.45 + 0.5 * fade));
+        p.drawEllipse(toScreen(trail[i]), br * (0.45 + 0.5 * fade), br * (0.45 + 0.5 * fade));
     }
 
-    const QPointF ball = toScreen(m_table.ball());
+    const QPointF ball = toScreen(at);
     Theme::paintContactShadow(p, ball, br);
     QRadialGradient shine(ball - QPointF(br * 0.38, br * 0.42), br * 1.9);
     shine.setColorAt(0.0, QColor(0xff, 0xff, 0xff));
@@ -895,7 +946,7 @@ void PinballView::paintBall(QPainter& p) const
 
     // The spin: a soft glint and a faint seam that go round as the ball rolls.
     if (effects::motion(1.0) > 0.0) {
-        const QPointF round(std::cos(m_ballTurn), std::sin(m_ballTurn));
+        const QPointF round(std::cos(turn), std::sin(turn));
         p.setBrush(QColor(255, 255, 255, 120));
         p.drawEllipse(ball + round * (br * 0.5), br * 0.16, br * 0.16);
         p.setBrush(QColor(0x40, 0x48, 0x58, 70));
@@ -1010,6 +1061,79 @@ void PinballView::paintMission(QPainter& p) const
                                   : tr("BONUS %1").arg(QLocale().toString(m_table.bonus()));
         paintTableText(p, bonus, { PinballTable::kDomeCentreX, kBonusLineY }, 12, Theme::kGold, 0.8);
     }
+}
+
+// The saucer: a hole with a steel rim. Above it, what a ball dropped in it
+// does now -- LOCK, how many are locked, or JACKPOT in multiball. A locked
+// ball sits in it, sunk a little.
+void PinballView::paintSaucer(QPainter& p) const
+{
+    const double s = scale();
+    const QPointF c = toScreen(PinballTable::kSaucer);
+    const double r = 15.0 * s;
+    const double pulse = 0.5 + 0.5 * std::sin(m_animSeconds * 5.0);
+    const bool jackpot = m_table.multiball();
+    const QColor lamp = jackpot ? Theme::kGold : kLaneLit;
+
+    // The glow, hole and rim are drawn once into a cached picture; the glow
+    // pulses by the opacity it is laid down at. Painted afresh, the two
+    // gradients cost about a millisecond a frame at 4K.
+    const double ratio = devicePixelRatioF();
+    const double reach = r * 2.4;
+    const QString key = QStringLiteral("pinball-saucer|%1|%2|%3") // untranslated: a cache key
+                            .arg(int(r * 100))
+                            .arg(lamp.rgba())
+                            .arg(ratio);
+    QPixmap saucer;
+    if (!QPixmapCache::find(key, &saucer)) {
+        saucer = QPixmap(QSizeF(reach * 2 * ratio, reach * 2 * ratio).toSize());
+        saucer.setDevicePixelRatio(ratio);
+        saucer.fill(Qt::transparent);
+        QPainter g(&saucer);
+        g.setRenderHint(QPainter::Antialiasing, true);
+        const QPointF mid(reach, reach);
+        QRadialGradient glow(mid, reach);
+        QColor halo = lamp;
+        halo.setAlphaF(0.4f);
+        glow.setColorAt(0.0, halo);
+        halo.setAlpha(0);
+        glow.setColorAt(1.0, halo);
+        g.setPen(Qt::NoPen);
+        g.setBrush(glow);
+        g.drawEllipse(mid, reach, reach);
+        g.end();
+        QPixmapCache::insert(key, saucer);
+    }
+    p.save();
+    p.setOpacity(p.opacity() * (0.45 + 0.55 * pulse));
+    p.drawPixmap(c - QPointF(reach, reach), saucer);
+    p.restore();
+
+    QRadialGradient hole(c + QPointF(0, r * 0.25), r);
+    hole.setColorAt(0.0, QColor(0x02, 0x03, 0x08));
+    hole.setColorAt(0.8, QColor(0x0c, 0x10, 0x1e));
+    hole.setColorAt(1.0, QColor(0x2a, 0x32, 0x4c));
+    p.setBrush(hole);
+    p.setPen(QPen(QColor(0xc8, 0xd2, 0xe2), std::max(1.2, 2.4 * s)));
+    p.drawEllipse(c, r, r);
+
+    if (m_table.locked() > 0 || m_table.inSaucer() > 0) {
+        const double br = m_table.ballRadius() * s * 0.9;
+        QRadialGradient shine(c - QPointF(br * 0.38, br * 0.42), br * 1.9);
+        shine.setColorAt(0.0, QColor(0xe8, 0xec, 0xf2));
+        shine.setColorAt(0.45, QColor(0xa6, 0xae, 0xb8));
+        shine.setColorAt(1.0, QColor(0x40, 0x48, 0x54));
+        p.setPen(Qt::NoPen);
+        p.setBrush(shine);
+        p.drawEllipse(c + QPointF(0, 1.5 * s), br, br);
+    }
+
+    QString label = tr("LOCK");
+    if (jackpot)
+        label = tr("JACKPOT");
+    else if (m_table.locked() > 0)
+        label = tr("%1 LOCKED").arg(m_table.locked());
+    paintTableText(p, label, PinballTable::kSaucer - QPointF(0, 28), 12, lamp, 0.7 + 0.3 * pulse);
 }
 
 void PinballView::paintGuide(QPainter& p) const
@@ -1179,6 +1303,7 @@ void PinballView::paintEvent(QPaintEvent*)
 
     paintMission(p);
     paintGuide(p);
+    paintSaucer(p);
     paintDropBank(p);
     paintSpinner(p);
     paintFlipper(p, m_table.leftFlipper());
@@ -1186,7 +1311,7 @@ void PinballView::paintEvent(QPaintEvent*)
 
     paintPlungerMeter(p);
 
-    paintBall(p);
+    paintBalls(p);
     paintHits(p);
     paintCallouts(p);
 
@@ -1360,6 +1485,12 @@ QString PinballView::rulesText() const
         "<li>Ball save: when a new ball reaches the table, a green glow with a shrinking "
         "bar shows over the drain for ten seconds. A ball lost while it shows comes "
         "back to the launch lane. It saves one ball each time.</li>"
+        "<li>The lock is the round hole on the upper right, with LOCK above it. A slow ball "
+        "that drops in is locked, for 2,500 points, and a new ball waits in the launch lane. "
+        "Lock a second ball and multiball begins: both locked balls come out and a third is "
+        "launched, so three balls are in play. While it lasts, the hole scores a 10,000 "
+        "jackpot and throws the ball back out. The ball is over only when the last ball on "
+        "the table is lost.</li>"
         "<li>The three round bumpers in the middle score 100 points each time "
         "the ball hits them, and throw it away again.</li>"
         "<li>The two slanted kickers just above the flippers, called slingshots, "

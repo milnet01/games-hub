@@ -41,7 +41,8 @@ public:
     PinballTable& tableForTest() { return m_table; }
     int sparksShown() const { return int(m_sparks.size()); }
     int hitPointsShown() const { return int(m_hitPoints.size()); }
-    int trailLength() const { return int(m_trail.size()); }
+    // The longest ball trail showing.
+    int trailLength() const;
     // The words being called out on the table now, oldest first (GHUB-0428).
     QStringList calloutsShown() const;
 
@@ -102,8 +103,11 @@ private:
     // ball waits, and the game over with the best score.
     void paintGuide(QPainter& p) const;
     QString missionName(int mission) const;
-    // The ball with its trail and the glint that turns as it rolls.
-    void paintBall(QPainter& p) const;
+    // Every ball with its trail and the glint that turns as it rolls.
+    void paintBalls(QPainter& p) const;
+    void paintBall(QPainter& p, QPointF at, const std::deque<QPointF>& trail, double turn) const;
+    // The lock's saucer, with any ball held in it (GHUB-0429).
+    void paintSaucer(QPainter& p) const;
     // Sparks and the points scored, at the place each hit happened.
     void paintHits(QPainter& p) const;
     // Throws a burst of sparks at `at` (table units).
@@ -169,10 +173,10 @@ private:
         double age = 0.0;
     };
     std::vector<HitPoints> m_hitPoints;
-    // Where the ball has been, newest first, for its trail.
-    std::deque<QPointF> m_trail;
-    // How far the ball has turned as it rolls, in radians.
-    double m_ballTurn = 0.0;
+    // Where each ball has been, newest first, for its trail, and how far it
+    // has turned as it rolls, in radians; one each per ball in play.
+    std::vector<std::deque<QPointF>> m_trails;
+    std::vector<double> m_ballTurns;
     std::mt19937 m_fxRandom;
     double m_animSeconds = 0.0;
     // When the spinner last clicked, so a fast spin is a run of clicks

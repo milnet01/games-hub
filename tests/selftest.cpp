@@ -2273,6 +2273,117 @@ void pinballEndOfBallBonus()
           "pinball: the last ball's bonus is counted before the game ends");
 }
 
+// GHUB-0429: the lock and multiball. A slow ball dropping into the saucer is
+// locked and a new ball is served; the second lock kicks both locked balls
+// out and launches a third. The ball ends only when the last of them drains.
+namespace {
+void dropInSaucer(PinballTable& t)
+{
+    t.placeBall(PinballTable::kSaucer + QPointF(0, -6), { 0, 60 });
+    t.advance(1.0 / 60.0);
+}
+
+// Plays `frames` with every ball high on the table held still, side by side,
+// so none drains but one sent to the drain.
+void holdBalls(PinballTable& t, int frames)
+{
+    for (int frame = 0; frame < frames; ++frame) {
+        for (size_t i = 0; i < t.balls().size(); ++i)
+            if (t.balls()[i].at.y() < 650.0 && !t.balls()[i].inLane)
+                t.placeBall(i, { 130.0 + 45.0 * double(i), 200.0 }, { 0, 0 });
+        t.advance(1.0 / 60.0);
+    }
+}
+
+// Sends the first ball still in play to the drain.
+void drainOne(PinballTable& t)
+{
+    t.placeBall(0, { 200, 700 }, { 0, 400 });
+    holdBalls(t, 12);
+}
+} // namespace
+
+void pinballLockAndMultiball()
+{
+    PinballTable t = pinballInPlay();
+    check(t.locked() == 0 && !t.multiball(), "pinball: a game starts with no ball locked");
+    dropInSaucer(t);
+    std::vector<PinEvent> events = t.takeEvents();
+    check(pinballCount(events, PinEvent::Kind::Lock) == 1 && t.locked() == 1 && t.balls().size() == 1
+              && t.ballInLane() && t.ballsLeft() == 3,
+          "pinball: a slow ball dropping into the saucer is locked, and a new ball waits on the plunger");
+
+    PinballTable skim = pinballInPlay();
+    skim.placeBall(PinballTable::kSaucer - QPointF(30, 0), { 1400, 0 });
+    for (int frame = 0; frame < 3; ++frame)
+        skim.advance(1.0 / 120.0);
+    check(skim.locked() == 0, "pinball: a fast ball skims over the saucer");
+
+    // The lock is kept when the ball after it is lost.
+    PinballTable kept = pinballInPlay();
+    dropInSaucer(kept);
+    kept.launch();
+    kept.placeBall({ 200, 700 }, { 0, 400 });
+    kept.advance(0.2);
+    check(kept.ballsLeft() == 2 && kept.locked() == 1, "pinball: a locked ball stays locked when the next ball is lost");
+
+    t.launch();
+    dropInSaucer(t);
+    events = t.takeEvents();
+    check(pinballCount(events, PinEvent::Kind::MultiballStart) == 1 && t.multiball() && t.locked() == 0,
+          "pinball: the second lock starts multiball");
+    holdBalls(t, 120);
+    check(t.balls().size() == 3 && t.inSaucer() == 0 && t.ballsLeft() == 3,
+          "pinball: in multiball three balls are in play");
+
+    const int before = t.score();
+    t.takeEvents();
+    t.placeBall(0, PinballTable::kSaucer + QPointF(0, -6), { 0, 60 });
+    t.advance(1.0 / 60.0);
+    events = t.takeEvents();
+    check(pinballCount(events, PinEvent::Kind::Jackpot) == 1 && t.score() - before >= PinballTable::kJackpotPoints,
+          "pinball: in multiball the saucer scores the jackpot");
+    holdBalls(t, 90);
+    check(t.balls().size() == 3, "pinball: and kicks the ball back out");
+
+    drainOne(t);
+    check(t.balls().size() == 2 && t.multiball() && t.ballsLeft() == 3 && !t.takeBallLost(),
+          "pinball: a ball draining in multiball is no ball lost while others play");
+    t.takeEvents();
+    drainOne(t);
+    events = t.takeEvents();
+    check(t.balls().size() == 1 && !t.multiball() && pinballCount(events, PinEvent::Kind::MultiballEnd) == 1
+              && t.ballsLeft() == 3,
+          "pinball: multiball ends when one ball is left");
+    drainOne(t);
+    check(t.ballsLeft() == 2 && t.takeBallLost() && t.ballInLane(),
+          "pinball: the ball ends only when the last ball drains");
+}
+
+// GHUB-0429: the lock can be reached. Shots from both flippers' reach, as in
+// pinballToysKeepTheBallUp: how many drop into the saucer within two seconds.
+void pinballLockReachable()
+{
+    int shots = 0, locks = 0;
+    for (int side = 0; side < 2; ++side) {
+        for (int ix = 0; ix < 12; ++ix) {
+            for (int ia = 0; ia < 30; ++ia) {
+                PinballTable t = pinballInPlay();
+                const double heading = -1.45 + ia * 0.035 + (side == 0 ? 0.0 : -0.4);
+                const QPointF from = side == 0 ? QPointF(120.0 + ix * 6, 600.0 - ix * 4)
+                                               : QPointF(280.0 - ix * 6, 600.0 - ix * 4);
+                t.placeBall(from, { std::cos(heading) * 1300.0, std::sin(heading) * 1300.0 });
+                ++shots;
+                for (int frame = 0; frame < 120 && t.locked() == 0; ++frame)
+                    t.advance(1.0 / 60.0);
+                locks += t.locked() > 0 ? 1 : 0;
+            }
+        }
+    }
+    std::printf("      pinball: %d of %d shots from the flippers dropped into the lock\n", locks, shots);
+    check(locks > 0, "pinball: shots from the flippers reach the lock");
+}
+
 // GHUB-0427: no new toy feeds the drain. Shots from the left flipper's reach
 // at the drop bank, and at the bumpers for comparison: how many come back down
 // and drain within a second and a fifth of the hit, with nobody flipping.
@@ -13927,6 +14038,8 @@ int main()
     pinballKickback();
     pinballMissions();
     pinballEndOfBallBonus();
+    pinballLockAndMultiball();
+    pinballLockReachable();
     pinballToysKeepTheBallUp();
 
     section("Cards");

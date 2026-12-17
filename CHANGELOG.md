@@ -12,6 +12,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Pinball: a lock and multiball** (GHUB-0429)
+  A round hole on the upper right, marked LOCK, holds a slow ball: that
+  ball is locked and a new one waits in the launch lane. Lock a second and
+  multiball begins: both locked balls come out and a third is launched.
+  While it lasts the hole is the jackpot, worth 10,000, and throws the ball
+  back out. The ball is over only when the last ball on the table is lost.
+  Balls bounce off one another.
+
 - **Pinball: missions, a finale and an end-of-ball bonus** (GHUB-0428)
   Four missions are offered one at a time, written on the table below the
   bumpers with how far each has got: light all three lanes, knock down the

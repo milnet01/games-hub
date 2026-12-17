@@ -77,6 +77,14 @@ public:
         double rate = 0.0;  // radians a second
     };
 
+    // A ball on the table: in play, or parked on the plunger in the launch
+    // lane. A locked ball is not one of these; it is counted by locked().
+    struct Ball {
+        QPointF at;
+        QPointF velocity;
+        bool inLane = false;
+    };
+
     // Something that happened on the table: what, where, and what it scored.
     // The view drains these each frame and shows them on the table itself --
     // a callout, a spark, a sound -- so the table stays free of any drawing
@@ -97,6 +105,10 @@ public:
             FinaleStart,     // every mission done: the finale begins
             FinaleEnd,       // the finale ran out; the missions start again
             Bonus,           // the end-of-ball bonus, counted as the ball is lost
+            Lock,            // a ball locked in the saucer; locked() says how many
+            MultiballStart,  // the last lock: every ball comes out to play
+            MultiballEnd,    // down to one ball again
+            Jackpot,         // the saucer hit while multiball runs
         };
         Kind kind = Kind::Bumper;
         QPointF at;
@@ -141,6 +153,19 @@ public:
     static constexpr int kBonusPerBumper = 50;
     static constexpr int kBonusPerMission = 2000;
 
+    // The lock: a saucer, a shallow hole in the upper right that holds a
+    // slow ball. Each ball it takes is locked and a new one is served to the
+    // plunger; the second lock starts multiball, kicking both locked balls
+    // out and launching a third. In multiball the saucer is the jackpot.
+    static constexpr QPointF kSaucer { 306.0, 236.0 };
+    // How near the saucer's middle a ball's centre must come to drop in, and
+    // the fastest ball it holds; a faster one skims over.
+    static constexpr double kSaucerCatch = 12.0;
+    static constexpr double kSaucerMaxSpeed = 1000.0;
+    static constexpr int kLocksForMultiball = 2;
+    static constexpr int kLockPoints = 2500;
+    static constexpr int kJackpotPoints = 10000;
+
     struct Flipper {
         QPointF pivot;
         double length = 74.0;
@@ -159,10 +184,13 @@ public:
     void advance(double seconds);
 
     void setFlipper(bool left, bool pressed);
-    // Places the ball outright, in play. The same idea as Canasta's
+    // Places the first ball outright, in play. The same idea as Canasta's
     // newGameFromStock: a check builds the exact position it wants to reason
     // about rather than hunting for a launch that happens to produce it.
     void placeBall(QPointF at, QPointF velocity);
+    // Places ball `index` of balls() outright, in play, for a check that
+    // moves one ball of several.
+    void placeBall(size_t index, QPointF at, QPointF velocity);
     void chargePlunger(double seconds);
     // The launch speed a plunger charge (0 to 1) gives. The soft half of the
     // stroke covers the top lanes evenly, so it can aim the skill shot; the
@@ -174,11 +202,24 @@ public:
     // Fires the plunger. Does nothing unless the ball is waiting in the lane.
     void launch();
 
-    QPointF ball() const { return m_ball; }
-    QPointF velocity() const { return m_velocity; }
+    // Every ball on the table. One, except in multiball and the moment a
+    // lock serves a new ball; never empty while the game runs.
+    const std::vector<Ball>& balls() const { return m_balls; }
+    // The first ball: the only one, outside multiball.
+    QPointF ball() const { return m_balls.empty() ? QPointF() : m_balls.front().at; }
+    QPointF velocity() const { return m_balls.empty() ? QPointF() : m_balls.front().velocity; }
     double ballRadius() const { return m_ballRadius; }
-    bool ballInLane() const { return m_inLane; }
-    bool ballInPlayfield() const { return !m_inLane && m_ball.x() < kLaneX; }
+    // A ball waits on the plunger.
+    bool ballInLane() const;
+    // A ball is out in the play field.
+    bool ballInPlayfield() const;
+    // A ball has left the plunger: in the play field or on its way up.
+    bool ballRolling() const;
+    // Balls held in the lock, waiting for multiball.
+    int locked() const { return m_locked; }
+    bool multiball() const { return m_multiball; }
+    // Balls about to be kicked out of the saucer.
+    int inSaucer() const { return m_saucerQueue; }
     double plunger() const { return m_plunger; }
 
     int score() const { return m_score; }
@@ -197,7 +238,7 @@ public:
     const std::vector<Rollover>& rollovers() const { return m_rollovers; }
     // The top lane worth a skill shot, or -1 once the launch has missed it.
     // It moves along the lanes while the ball waits in the launch lane.
-    int skillLane() const { return m_skillLive || m_inLane ? m_skillLane : -1; }
+    int skillLane() const { return m_skillLive || ballInLane() ? m_skillLane : -1; }
     // Seconds of ball saver left. Full while the ball waits, counting down
     // once it reaches the play field; 0 once it is spent or has run out.
     double ballSaveLeft() const { return m_saveLeft; }
@@ -242,12 +283,22 @@ public:
 private:
     void buildTable();
     void resetBall();
+    void parkBall(Ball& b);
+    // What became of a ball over one physics slice.
+    enum class Fate { Rolling, Drained, Caught };
     void stepPhysics(double dt);
-    bool touch(QPointF closest, double reach, QPointF& normal);
-    void bounce(QPointF normal, double removed, QPointF surface = QPointF());
-    void collideWall(Wall& w);
-    void collideBumper(Bumper& b);
-    void collideFlipper(Flipper& f, double dt);
+    Fate stepBall(Ball& b, double dt);
+    void collideBalls();
+    bool touch(Ball& b, QPointF closest, double reach, QPointF& normal);
+    void bounce(Ball& b, QPointF normal, double removed, QPointF surface = QPointF());
+    void collideWall(Ball& b, Wall& w);
+    void collideBumper(Ball& b, Bumper& bumper);
+    void collideFlipper(Ball& b, Flipper& f, double dt);
+    // A ball dropped into the saucer: locked, or a jackpot in multiball.
+    void catchInSaucer();
+    void advanceSaucer(double seconds);
+    // The ball the plunger holds, or null.
+    Ball* laneBall();
     void loseBall();
     void newBall();
     // Scores the points and reports the event. A bumper hit names which
@@ -257,11 +308,11 @@ private:
     void progressMission(Event::Kind kind, QPointF at, int bumper);
     void completeMission(QPointF at);
     void endFinale();
-    void checkRollovers(QPointF from);
-    void checkSpinner(QPointF from);
-    void collideDropTarget(DropTarget& t);
+    void checkRollovers(const Ball& b, QPointF from);
+    void checkSpinner(const Ball& b, QPointF from);
+    void collideDropTarget(Ball& b, DropTarget& t);
     void advanceDropBank(double seconds);
-    void checkKickback();
+    void checkKickback(Ball& b);
     // Moves the lit top lanes one place along: the flippers' lane change.
     void shiftLanes(bool left);
 
@@ -286,11 +337,14 @@ private:
     Flipper m_left;
     Flipper m_right;
 
-    QPointF m_ball;
-    QPointF m_velocity;
+    std::vector<Ball> m_balls;
     double m_ballRadius = 11.0;
+    int m_locked = 0;
+    bool m_multiball = false;
+    // Balls waiting in the saucer to be kicked out, and the time to the next.
+    int m_saucerQueue = 0;
+    double m_saucerClock = 0.0;
 
-    bool m_inLane = true;
     double m_plunger = 0.0;
     int m_ballsLeft = 3;
     int m_score = 0;

@@ -1265,6 +1265,16 @@ progress below the bumpers, how to launch while the ball waits, the best score
 at game over. A callout starts below any other still showing near its
 height, so a burst of news never prints over itself.
 
+**The table holds a list of balls** (GHUB-0429). Each slice moves every ball
+through the same collisions, then balls meet each other as equal weights; a
+ball that drains or drops into the saucer leaves the list once all have
+moved. The ball ends only when the list is empty and nothing waits in the
+saucer, so `loseBall()` -- the saver, the bonus, the count of balls -- runs
+once, for the last. A locked ball is a count, not a list entry, and the view
+draws it in the saucer. The saucer holds only a ball slower than
+`kSaucerMaxSpeed`, and `pinballLockReachable()` measures how many shots from
+the flippers' reach drop in, so moving it shows up as a number.
+
 **The view's effects pass through `effects.*`** (GHUB-0431): sparks through
 `particles()`, the trail, the spin glint and the points' rise through
 `motion()`, the light show's swing through `flash()`. The points themselves
