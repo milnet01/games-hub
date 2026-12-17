@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=450 -->
+<!-- ants-roadmap-id-high-water: GHUB=451 -->
 
 # Games Hub — Roadmap
 
@@ -12353,28 +12353,39 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0428] **Pinball: missions, an end-of-ball bonus, and callouts on the table.**
+- ✅ [GHUB-0428] **Pinball: missions, an end-of-ball bonus, and callouts on the table.**
   Missions are easy to understand though not easy to finish (Lockhart
   2014); finishing them all opens a final mode that loops back rather
   than ending the game. Callouts are painted on the table, large and
   slow.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 2e89298. Four missions one at a time, then a 30
+  s finale (+1,000 a hit), then round two worth more. Lit-lanes
+  multiplier now multiplies the end-of-ball bonus only. Launch help,
+  best score and game over painted on the table.
   **Layman:** Clear goals such as light the three lanes, with big words on the table saying what to do next, and a bonus counted after each ball.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0429] **Pinball: multiball.**
+- ✅ [GHUB-0429] **Pinball: multiball.**
   The ball ends only when the last ball drains. Needs a list of balls
   in the table core.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in ae63d3d. LOCK hole upper right; two locks start
+  three-ball multiball; the lock pays a 10,000 jackpot during it; a ball
+  is lost only when the last drains. ~15% of test shots from the
+  flippers reach the lock.
   **Layman:** Lock two balls, then play three at once.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0430] **Pinball: nudge, with a tilt warning.**
+- ✅ [GHUB-0430] **Pinball: nudge, with a tilt warning.**
   A cooldown between nudges; a tilt costs the ball's bonus and
   flippers, never the game.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 3910f16. Up arrow nudges; half-second cooldown;
+  WARNING then TILT, which kills flippers, bonus, saver and kickback for
+  that ball only.
   **Layman:** A key gives the table a small shove to rescue a ball; too many in a row gives a warning, then a tilt.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12541,6 +12552,15 @@ against "can this be read slowly?" before "does it look neat?".
   **Layman:** One automatic check sometimes fails for no real reason, which hides real failures.
   Kind: fix.
   Source: GHUB-0418 build run 2026-12-17.
+
+- 📋 [GHUB-0451] **Pinball: lock callouts count wrongly and stack over the play.**
+  Seen in shots/GHUB-0429/multiball-owner-crop.png: "BALL 1 LOCKED"
+  then "BALL 0 LOCKED", stacked with "MULTIBALL!" and the jackpot line
+  across the bumpers. A "+2500" popup overlaps the JACKPOT label. Callouts
+  must count up, show at most what can be read, and never hide a ball.
+  **Layman:** When balls lock, the words on the table say Ball 1 then Ball 0, and three lines of big words cover the bumpers while balls are moving.
+  Kind: fix.
+  Source: main-session shot review 2026-12-17.
 
 ## 1.4.0 — Getting it to other people
 
