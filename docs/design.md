@@ -1251,6 +1251,20 @@ drain shows up as a number. A ball balanced dead on a post's tip is given a
 small sideways push: the outlane post made that rest possible, and a
 perfectly balanced ball otherwise stays there for good.
 
+**Missions, the finale and the end-of-ball bonus live in the core**
+(GHUB-0428). One mission is on offer at a time, in the order of `Mission`,
+and each is finished by an event the table already reports, so
+`progressMission()` reads what `award()` sends. All four open a finale on a
+clock; it ends on the clock or with the ball, and the missions start again,
+each worth more by the round. **The lit-lanes multiplier multiplies the
+end-of-ball bonus, not every point**: the genre's custom, it turns the
+multiplier into a sum counted on the table as the ball ends, and the points
+shown at a hit stay the points it scored. **What the player needs to read is
+painted on the table**, never only in the status bar: the mission and its
+progress below the bumpers, how to launch while the ball waits, the best score
+at game over. A callout starts below any other still showing near its
+height, so a burst of news never prints over itself.
+
 **The view's effects pass through `effects.*`** (GHUB-0431): sparks through
 `particles()`, the trail, the spin glint and the points' rise through
 `motion()`, the light show's swing through `flash()`. The points themselves

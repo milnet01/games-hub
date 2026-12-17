@@ -1,6 +1,7 @@
 #include "pinballtable.h"
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <numbers>
 
@@ -231,6 +232,10 @@ void PinballTable::newGame()
     for (Rollover& r : m_rollovers)
         r.lit = false;
     m_spinner.rate = 0.0;
+    m_mission = 0;
+    m_missionCount = 0;
+    m_finaleLeft = 0.0;
+    m_round = 1;
     newBall();
 }
 
@@ -241,6 +246,7 @@ void PinballTable::newBall()
     m_saveLeft = kBallSaveSeconds;
     m_saveCounting = false;
     m_multiplier = 1;
+    m_bonus = 0;
 }
 
 // Parks the ball on the plunger. A short launch and a saved ball come back
@@ -268,14 +274,126 @@ double PinballTable::skillCharge(int lane)
     return kSkillCharge[std::clamp(lane, 0, kTopLanes - 1)];
 }
 
-void PinballTable::award(Event::Kind kind, QPointF at, int points)
+void PinballTable::award(Event::Kind kind, QPointF at, int points, int bumper)
 {
-    points *= m_multiplier;
+    using Kind = Event::Kind;
+    const bool hit = kind == Kind::Bumper || kind == Kind::Sling || kind == Kind::DropTarget
+                     || kind == Kind::Rollover;
+    if (finaleRunning() && hit)
+        points += kFinaleHitPoints;
+    switch (kind) {
+    case Kind::Rollover:
+        m_bonus += kBonusPerLane;
+        break;
+    case Kind::DropTarget:
+        m_bonus += kBonusPerTarget;
+        break;
+    case Kind::Bumper:
+        m_bonus += kBonusPerBumper;
+        break;
+    case Kind::MissionComplete:
+        m_bonus += kBonusPerMission;
+        break;
+    default:
+        break;
+    }
     m_score += points;
+    report({ kind, at, points });
+    progressMission(kind, at, bumper);
+}
+
+void PinballTable::report(const Event& e)
+{
     // A check that never drains the list must not grow it without end.
     if (m_events.size() >= kMaxEvents)
         m_events.erase(m_events.begin());
-    m_events.push_back({ kind, at, points });
+    m_events.push_back(e);
+}
+
+int PinballTable::missionProgress() const
+{
+    if (finaleRunning())
+        return 0;
+    switch (Mission(m_mission)) {
+    case Mission::Lanes:
+        return int(std::count_if(m_rollovers.begin(), m_rollovers.end(), [](const Rollover& r) { return r.lit; }));
+    case Mission::Bank:
+        return int(std::count_if(m_targets.begin(), m_targets.end(), [](const DropTarget& t) { return t.down; }));
+    case Mission::Spinner:
+        return m_missionCount;
+    case Mission::Bumpers:
+        return std::popcount(unsigned(m_missionCount));
+    }
+    return 0;
+}
+
+int PinballTable::missionGoal() const
+{
+    if (finaleRunning())
+        return 0;
+    switch (Mission(m_mission)) {
+    case Mission::Lanes:
+        return int(m_rollovers.size());
+    case Mission::Bank:
+        return int(m_targets.size());
+    case Mission::Spinner:
+        return kSpinnerMissionHalves;
+    case Mission::Bumpers:
+        return int(m_bumpers.size());
+    }
+    return 0;
+}
+
+// Moves the mission on offer along when what just happened finishes it.
+void PinballTable::progressMission(Event::Kind kind, QPointF at, int bumper)
+{
+    using Kind = Event::Kind;
+    if (finaleRunning())
+        return;
+    bool done = false;
+    switch (Mission(m_mission)) {
+    case Mission::Lanes:
+        done = kind == Kind::LanesComplete;
+        break;
+    case Mission::Bank:
+        done = kind == Kind::DropBank;
+        break;
+    case Mission::Spinner:
+        if (kind == Kind::Spinner)
+            done = ++m_missionCount >= kSpinnerMissionHalves;
+        break;
+    case Mission::Bumpers:
+        if (kind == Kind::Bumper && bumper >= 0) {
+            m_missionCount |= 1 << bumper;
+            done = missionProgress() == missionGoal();
+        }
+        break;
+    }
+    if (done)
+        completeMission(at);
+}
+
+// Scores the mission and offers the next; the last one opens the finale.
+void PinballTable::completeMission(QPointF at)
+{
+    m_missionCount = 0;
+    ++m_mission;
+    award(Event::Kind::MissionComplete, at, kMissionPoints * m_round);
+    if (finaleRunning()) {
+        m_finaleLeft = kFinaleSeconds;
+        award(Event::Kind::FinaleStart, at, 0);
+    }
+}
+
+// The finale is over, run out or lost with the ball: the missions start
+// again from the first, worth more this lap.
+void PinballTable::endFinale()
+{
+    m_finaleLeft = 0.0;
+    m_mission = 0;
+    m_missionCount = 0;
+    ++m_round;
+    award(Event::Kind::FinaleEnd, QPointF(kDomeCentreX, 300), 0);
 }
 
 void PinballTable::setFlipper(bool left, bool pressed)
@@ -337,6 +455,11 @@ void PinballTable::advance(double seconds)
     }
     if (m_saveCounting)
         m_saveLeft = std::max(0.0, m_saveLeft - seconds);
+    if (finaleRunning() && !m_inLane) {
+        m_finaleLeft = std::max(0.0, m_finaleLeft - seconds);
+        if (m_finaleLeft <= 0.0)
+            endFinale();
+    }
 
     double remaining = seconds;
     while (remaining > 0.0 && !m_gameOver) {
@@ -540,6 +663,16 @@ void PinballTable::loseBall()
         resetBall();
         return;
     }
+    // The ball is over: its bonus is counted, times the multiplier, and a
+    // finale still running ends with it.
+    if (m_bonus > 0) {
+        const int total = m_bonus * m_multiplier;
+        m_score += total;
+        report({ Event::Kind::Bonus, QPointF(kDomeCentreX, 440), total, m_multiplier });
+        m_bonus = 0;
+    }
+    if (finaleRunning())
+        endFinale();
     --m_ballsLeft;
     m_ballLost = true;
     if (m_ballsLeft <= 0) {
@@ -621,7 +754,7 @@ void PinballTable::collideBumper(Bumper& b)
     m_velocity += normal * b.kick;
 
     b.flash = 1.0;
-    award(Event::Kind::Bumper, b.centre + normal * b.radius, b.score);
+    award(Event::Kind::Bumper, b.centre + normal * b.radius, b.score, int(&b - m_bumpers.data()));
     ++m_bumperHits;
 }
 

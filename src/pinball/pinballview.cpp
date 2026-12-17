@@ -8,10 +8,13 @@
 #include "theme.h"
 
 #include <QKeyEvent>
+#include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QLinearGradient>
 #include <QPainterPath>
+#include <QPixmap>
+#include <QPixmapCache>
 #include <QPushButton>
 #include <QRadialGradient>
 #include <QTimer>
@@ -41,8 +44,19 @@ constexpr QColor kSaverGlow { 0x4d, 0xe0, 0xc0 };
 constexpr QColor kKickbackGlow { 0xff, 0x7a, 0x59 };
 constexpr QColor kLaneLit { 0x4f, 0xc3, 0xf7 };
 constexpr QColor kTargetFace { 0xff, 0x9f, 0x43 };
-// How long a callout stays on the table, fading over the last part.
+// How long a callout stays on the table, fading over the last part; the
+// bonus stays longer, being sums to read.
 constexpr double kCalloutSeconds = 2.8;
+constexpr double kBonusCalloutSeconds = 4.5;
+// Callouts' own heights on the table, and the room each takes when one is
+// stacked below another.
+constexpr double kCalloutHeight = 30.0;
+constexpr double kCalloutSpacing = 36.0;
+// Where the mission panel sits: between the slingshots, below the bumpers.
+constexpr double kMissionLampsY = 500.0;
+constexpr double kMissionNameY = 524.0;
+constexpr double kMissionProgressY = 546.0;
+constexpr double kBonusLineY = 568.0;
 // The plunger meter runs up the empty launch lane above the parked ball.
 constexpr double kMeterTop = 488.0;
 constexpr double kMeterBottom = 640.0;
@@ -179,7 +193,7 @@ void PinballView::tick()
     handleEvents();
     for (Callout& c : m_callouts)
         c.age += frame;
-    std::erase_if(m_callouts, [](const Callout& c) { return c.age >= kCalloutSeconds; });
+    std::erase_if(m_callouts, [](const Callout& c) { return c.age >= c.life; });
 
     m_animSeconds += frame;
     if (m_table.score() != m_lastScore) {
@@ -236,13 +250,21 @@ void PinballView::handleEvents()
             hit = Theme::kGold;
             sparks = 20;
             break;
+        case Kind::MissionComplete:
+        case Kind::FinaleStart:
+            hit = Theme::kGold;
+            sparks = 30;
+            break;
         case Kind::BallSaved:
         case Kind::Spinner:
+        case Kind::FinaleEnd:
+        case Kind::Bonus:
             break;
         }
         if (sparks > 0)
             burst(e.at, hit, sparks);
-        if (sparks > 0 && e.points > 0 && e.kind != Kind::SkillShot && e.kind != Kind::LanesComplete)
+        if (sparks > 0 && e.points > 0 && e.kind != Kind::SkillShot && e.kind != Kind::LanesComplete
+            && e.kind != Kind::MissionComplete)
             m_hitPoints.push_back({ tr("+%1").arg(e.points), e.at, hit.lighter(115) });
 
         switch (e.kind) {
@@ -251,24 +273,22 @@ void PinballView::handleEvents()
             break;
         case Kind::SkillShot:
             Sound::instance().play(Sound::kWin);
-            m_callouts.push_back({ tr("SKILL SHOT %1").arg(e.points), { PinballTable::kDomeCentreX, 230 },
-                                   Theme::kGold });
+            callout(tr("SKILL SHOT %1").arg(QLocale().toString(e.points)), 230, Theme::kGold, kCalloutSeconds);
             break;
         case Kind::BallSaved:
             Sound::instance().play(Sound::kCoin);
-            m_callouts.push_back({ tr("BALL SAVED"), { PinballTable::kDomeCentreX, 470 }, kSaverGlow });
+            callout(tr("BALL SAVED"), 470, kSaverGlow, kCalloutSeconds);
             break;
         case Kind::LanesComplete:
             Sound::instance().play(Sound::kWin);
-            m_callouts.push_back({ tr("MULTIPLIER %1×").arg(m_table.multiplier()),
-                                   { PinballTable::kDomeCentreX, 230 }, Theme::kGold });
+            callout(tr("BONUS %1×").arg(m_table.multiplier()), 230, Theme::kGold, kCalloutSeconds);
             break;
         case Kind::DropTarget:
             Sound::instance().play(Sound::kThud);
             break;
         case Kind::DropBank:
             Sound::instance().play(Sound::kWin);
-            m_callouts.push_back({ tr("KICKBACK LIT"), { PinballTable::kDomeCentreX, 430 }, kKickbackGlow });
+            callout(tr("KICKBACK LIT"), 430, kKickbackGlow, kCalloutSeconds);
             break;
         case Kind::Spinner:
             if (m_animSeconds - m_lastSpinClick > 0.06) {
@@ -278,7 +298,31 @@ void PinballView::handleEvents()
             break;
         case Kind::Kickback:
             Sound::instance().play(Sound::kLaunch);
-            m_callouts.push_back({ tr("KICKBACK"), { PinballTable::kDomeCentreX, 470 }, kKickbackGlow });
+            callout(tr("KICKBACK"), 470, kKickbackGlow, kCalloutSeconds);
+            break;
+        case Kind::MissionComplete:
+            Sound::instance().play(Sound::kWin);
+            callout(tr("MISSION COMPLETE"), 260, Theme::kGold, kCalloutSeconds);
+            callout(tr("+%1").arg(QLocale().toString(e.points)), 260, Theme::kGold, kCalloutSeconds);
+            if (!m_table.finaleRunning())
+                callout(tr("NEXT: %1").arg(missionName(m_table.mission())), 260, kLaneLit, kCalloutSeconds);
+            break;
+        case Kind::FinaleStart:
+            callout(tr("FINALE!"), 260, Theme::kGold, kCalloutSeconds);
+            callout(tr("EVERY HIT +%1").arg(QLocale().toString(PinballTable::kFinaleHitPoints)), 260,
+                    Theme::kGold, kCalloutSeconds);
+            break;
+        case Kind::FinaleEnd:
+            Sound::instance().play(Sound::kCoin);
+            callout(tr("FINALE OVER"), 260, kLaneLit, kCalloutSeconds);
+            callout(tr("ROUND %1").arg(m_table.round()), 260, kLaneLit, kCalloutSeconds);
+            break;
+        case Kind::Bonus:
+            Sound::instance().play(Sound::kCoin);
+            callout(e.times > 1 ? tr("BONUS %1 × %2").arg(QLocale().toString(e.points / e.times)).arg(e.times)
+                                : tr("BONUS"),
+                    400, Theme::kGold, kBonusCalloutSeconds);
+            callout(QLocale().toString(e.points), 400, Theme::kGold, kBonusCalloutSeconds);
             break;
         case Kind::Bumper:
         case Kind::Sling:
@@ -884,9 +928,107 @@ void PinballView::paintCallouts(QPainter& p) const
 {
     for (const Callout& c : m_callouts) {
         const double fadeIn = std::min(1.0, c.age / 0.2);
-        const double fadeOut = std::clamp((kCalloutSeconds - c.age) / 1.0, 0.0, 1.0);
-        const double rise = effects::motion(14.0) * c.age / kCalloutSeconds;
-        paintTableText(p, c.text, c.at - QPointF(0, rise), 30, c.colour, std::min(fadeIn, fadeOut));
+        const double fadeOut = std::clamp((c.life - c.age) / 1.0, 0.0, 1.0);
+        const double rise = effects::motion(14.0) * c.age / c.life;
+        paintTableText(p, c.text, c.at - QPointF(0, rise), kCalloutHeight, c.colour, std::min(fadeIn, fadeOut));
+    }
+}
+
+void PinballView::callout(const QString& text, double y, const QColor& colour, double life)
+{
+    // Below the lowest callout still showing near this height.
+    double at = y;
+    for (const Callout& c : m_callouts)
+        if (c.age < c.life - 1.0 && c.at.y() > at - kCalloutSpacing && c.at.y() < at + kCalloutSpacing)
+            at = c.at.y() + kCalloutSpacing;
+    m_callouts.push_back({ text, { PinballTable::kDomeCentreX, at }, colour, 0.0, life });
+}
+
+QStringList PinballView::calloutsShown() const
+{
+    QStringList shown;
+    for (const Callout& c : m_callouts)
+        shown << c.text;
+    return shown;
+}
+
+QString PinballView::missionName(int mission) const
+{
+    switch (PinballTable::Mission(mission)) {
+    case PinballTable::Mission::Lanes:
+        return tr("LIGHT ALL 3 LANES");
+    case PinballTable::Mission::Bank:
+        return tr("KNOCK DOWN THE 3 TARGETS");
+    case PinballTable::Mission::Spinner:
+        return tr("SPIN THE SPINNER %1 TIMES").arg(PinballTable::kSpinnerMissionHalves);
+    case PinballTable::Mission::Bumpers:
+        return tr("HIT ALL 3 BUMPERS");
+    }
+    return QString();
+}
+
+// The mission panel: a lamp for each mission, gold once done and the one on
+// offer pulsing; the mission in words and how far it has got; and the bonus
+// so far. In the finale, its clock instead.
+void PinballView::paintMission(QPainter& p) const
+{
+    if (m_table.gameOver())
+        return;
+    const double pulse = 0.5 + 0.5 * std::sin(m_animSeconds * 5.0);
+    const bool finale = m_table.finaleRunning();
+    for (int m = 0; m < PinballTable::kMissions; ++m) {
+        const QPointF at(PinballTable::kDomeCentreX + (m - 1.5) * 30.0, kMissionLampsY);
+        double level = 0.12;
+        QColor colour = kLaneLit;
+        if (finale) {
+            level = showStep(m_animSeconds, m, PinballTable::kMissions) ? 1.0 : 0.45;
+            colour = Theme::kGold;
+        } else if (m < m_table.mission()) {
+            level = 0.9;
+            colour = Theme::kGold;
+        } else if (m == m_table.mission()) {
+            level = 0.45 + 0.5 * pulse;
+        }
+        paintInsert(p, at, 8.0, colour, level);
+    }
+
+    const QColor words(0xe6, 0xed, 0xf6);
+    if (finale) {
+        paintTableText(p, tr("FINALE: EVERY HIT +%1").arg(QLocale().toString(PinballTable::kFinaleHitPoints)),
+                       { PinballTable::kDomeCentreX, kMissionNameY }, 15, Theme::kGold, 0.75 + 0.25 * pulse);
+        paintTableText(p, tr("%1 SECONDS").arg(int(std::ceil(m_table.finaleLeft()))),
+                       { PinballTable::kDomeCentreX, kMissionProgressY }, 14, Theme::kGold, 0.9);
+    } else {
+        paintTableText(p, missionName(m_table.mission()), { PinballTable::kDomeCentreX, kMissionNameY }, 15,
+                       words, 0.9);
+        paintTableText(p, tr("%1 OF %2").arg(m_table.missionProgress()).arg(m_table.missionGoal()),
+                       { PinballTable::kDomeCentreX, kMissionProgressY }, 14, kLaneLit, 0.9);
+    }
+    if (m_table.bonus() > 0 && !m_table.ballInLane()) {
+        const QString bonus = m_table.multiplier() > 1
+                                  ? tr("BONUS %1 × %2").arg(QLocale().toString(m_table.bonus())).arg(m_table.multiplier())
+                                  : tr("BONUS %1").arg(QLocale().toString(m_table.bonus()));
+        paintTableText(p, bonus, { PinballTable::kDomeCentreX, kBonusLineY }, 12, Theme::kGold, 0.8);
+    }
+}
+
+void PinballView::paintGuide(QPainter& p) const
+{
+    const int best = std::max(Scores::instance().best(Scores::pinballBestScore()), m_table.score());
+    const QColor words(0xe6, 0xed, 0xf6);
+    if (m_table.gameOver()) {
+        paintTableText(p, tr("GAME OVER"), { PinballTable::kDomeCentreX, 480 }, 34, Theme::kGold, 1.0);
+        paintTableText(p, tr("BEST %1").arg(QLocale().toString(best)), { PinballTable::kDomeCentreX, 522 }, 18,
+                       words, 1.0);
+        paintTableText(p, tr("NEW GAME TO PLAY AGAIN"), { PinballTable::kDomeCentreX, 552 }, 13, kLaneLit, 0.9);
+        return;
+    }
+    if (m_table.ballInLane()) {
+        paintTableText(p, tr("HOLD SPACE, LET GO TO LAUNCH"), { PinballTable::kDomeCentreX, 592 }, 12, kLaneLit,
+                       0.9);
+        if (best > 0)
+            paintTableText(p, tr("BEST %1").arg(QLocale().toString(best)), { PinballTable::kDomeCentreX, 612 }, 12,
+                           words, 0.8);
     }
 }
 
@@ -907,21 +1049,45 @@ void PinballView::paintTableText(QPainter& p, const QString& text, QPointF centr
         f.setPixelSize(pixels);
     }
     const QPointF c = toScreen(centre);
-    const QRectF box(c.x() - room, c.y() - pixels, room * 2, pixels * 2);
 
     // The outline is the text drawn dark around itself: glyphs come from the
     // font cache, where a stroked outline path cost a few milliseconds a
-    // frame at 4K.
+    // frame at 4K. The nine passes are drawn once into a picture kept in
+    // Qt's pixmap cache, since the same words stay on the table frame after
+    // frame (the mission panel, a callout).
+    const double ratio = devicePixelRatioF();
+    const QString key = QStringLiteral("pinball-text|%1|%2|%3|%4|%5") // untranslated: a cache key
+                            .arg(text)
+                            .arg(pixels)
+                            .arg(colour.rgba())
+                            .arg(ratio)
+                            .arg(f.family());
+    QPixmap words;
+    if (!QPixmapCache::find(key, &words)) {
+        const double o = std::max(1.5, pixels * 0.07);
+        const QFontMetricsF metrics(f);
+        const QSizeF size(metrics.horizontalAdvance(text) + 2 * o + 4, metrics.height() + 2 * o + 4);
+        words = QPixmap((size * ratio).toSize());
+        words.setDevicePixelRatio(ratio);
+        words.fill(Qt::transparent);
+        QPainter g(&words);
+        g.setRenderHint(QPainter::Antialiasing, true);
+        g.setRenderHint(QPainter::TextAntialiasing, true);
+        g.setFont(f);
+        const QRectF box(QPointF(0, 0), size);
+        g.setPen(QColor(0x08, 0x0a, 0x12, 230));
+        for (const QPointF d : { QPointF(-o, 0), QPointF(o, 0), QPointF(0, -o), QPointF(0, o),
+                                 QPointF(-o, -o), QPointF(o, o), QPointF(-o, o), QPointF(o, -o) })
+            g.drawText(box.translated(d), Qt::AlignCenter, text);
+        g.setPen(colour);
+        g.drawText(box, Qt::AlignCenter, text);
+        g.end();
+        QPixmapCache::insert(key, words);
+    }
+    const QSizeF shown = words.deviceIndependentSize();
     p.save();
     p.setOpacity(p.opacity() * std::clamp(opacity, 0.0, 1.0));
-    p.setFont(f);
-    p.setPen(QColor(0x08, 0x0a, 0x12, 230));
-    const double o = std::max(1.5, pixels * 0.07);
-    for (const QPointF d : { QPointF(-o, 0), QPointF(o, 0), QPointF(0, -o), QPointF(0, o),
-                             QPointF(-o, -o), QPointF(o, o), QPointF(-o, o), QPointF(o, -o) })
-        p.drawText(box.translated(d), Qt::AlignCenter, text);
-    p.setPen(colour);
-    p.drawText(box, Qt::AlignCenter, text);
+    p.drawPixmap(QPointF(c.x() - shown.width() / 2.0, c.y() - shown.height() / 2.0), words);
     p.restore();
 }
 
@@ -1011,6 +1177,8 @@ void PinballView::paintEvent(QPaintEvent*)
         p.drawEllipse(c - QPointF(r * 0.26, r * 0.30), r * 0.30, r * 0.24);
     }
 
+    paintMission(p);
+    paintGuide(p);
     paintDropBank(p);
     paintSpinner(p);
     paintFlipper(p, m_table.leftFlipper());
@@ -1166,9 +1334,19 @@ QString PinballView::rulesText() const
         "lane's mark is gold. Pull the plunger to that mark and let go: the ball drops "
         "into that lane and scores 5,000 points.</li>"
         "<li>Each top lane scores 100 points when the ball rolls over it, and its arrow "
-        "lights blue. Light all three to raise the multiplier: the round lamps under the "
-        "lanes, 2× to 5×. Every point for the rest of that ball is multiplied by it, and the "
+        "lights blue. Light all three to raise the bonus multiplier: the round lamps under the "
+        "lanes, 2× to 5×. The end-of-ball bonus is multiplied by it, and the "
         "next ball starts again at 1×.</li>"
+        "<li>Missions: one at a time, written on the table below the bumpers with how far "
+        "it has got, and a lamp for each above the words. In order: light all three lanes, "
+        "knock down the three drop targets, spin the spinner 30 times, and hit all three "
+        "bumpers. Each scores 5,000 points. They carry on from ball to ball.</li>"
+        "<li>With all four done, the finale begins: for 30 seconds of play every lane, bumper, "
+        "slingshot and drop target scores 1,000 more. When it ends, or the ball is lost, the "
+        "missions start again, and each round they are worth more.</li>"
+        "<li>Bonus: each lane adds 100 to the bonus, each drop target 100, each bumper hit 50 "
+        "and each mission 2,000. When the ball is lost, the bonus times the multiplier is "
+        "added to your score, and shown in large figures on the table.</li>"
         "<li>Pressing a flipper moves the lit arrows one lane along, left or right, "
         "so you can move the gap to where the ball is going.</li>"
         "<li>The three orange drop targets on the right fall when hit, for 250 points each. "

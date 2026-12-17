@@ -67,6 +67,7 @@
 #include <QMouseEvent>
 #include <QSettings>
 #include <QLabel>
+#include <QLocale>
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
@@ -5640,6 +5641,41 @@ void pinballEffectsOnTheTable()
           "pinball: between games the table keeps its lamps going in a light show");
     view.deactivate();
     check(activeTimers(&view) == 0, "pinball: and the show stops when the hub leaves the table");
+}
+
+// GHUB-0428: news is called out on the table, large, where the player is
+// looking: a finished mission with the one that comes next, and the bonus as
+// the ball is lost.
+void pinballCalloutsOnTheTable()
+{
+    PinballView view;
+    view.resize(640, 900);
+    PinballTable& t = view.tableForTest();
+    t.launch();
+    for (int frame = 0; frame < 60 * 11; ++frame) { // past the ball saver
+        t.placeBall({ 200, 200 }, { 0, 0 });
+        view.tickForTest();
+    }
+    for (const PinballTable::Rollover& r : std::vector<PinballTable::Rollover>(t.rollovers())) {
+        t.placeBall(r.at - QPointF(0, 4), { 0, 300 });
+        view.tickForTest();
+    }
+    QStringList said = view.calloutsShown();
+    std::printf("      pinball callouts: %s\n", qPrintable(said.join(QStringLiteral(" | "))));
+    const auto starting = [&said](const QString& start) {
+        return std::any_of(said.begin(), said.end(), [&start](const QString& s) { return s.startsWith(start); });
+    };
+    check(said.contains(QStringLiteral("MISSION COMPLETE")) && starting(QStringLiteral("NEXT: ")),
+          "pinball: a finished mission is called out on the table, with the next one");
+
+    const int counted = t.bonus() * t.multiplier();
+    t.placeBall({ 200, 700 }, { 0, 400 });
+    for (int frame = 0; frame < 15; ++frame)
+        view.tickForTest();
+    said = view.calloutsShown();
+    std::printf("      pinball callouts: %s\n", qPrintable(said.join(QStringLiteral(" | "))));
+    check(counted > 0 && said.contains(QLocale().toString(counted)),
+          "pinball: the end-of-ball bonus is called out on the table");
 }
 
 // GHUB-0409 (puzzles-arcade-41): the one clock the timed puzzles share, on a
@@ -13492,6 +13528,7 @@ int main(int argc, char* argv[])
     minesweeperV1RestoreKeepsTheCursorOnTheField();
     pinballLeavingDropsThePlunger();
     pinballEffectsOnTheTable();
+    pinballCalloutsOnTheTable();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();
     chessRestoresALongGame();

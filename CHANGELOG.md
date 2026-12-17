@@ -12,6 +12,17 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Pinball: missions, a finale and an end-of-ball bonus** (GHUB-0428)
+  Four missions are offered one at a time, written on the table below the
+  bumpers with how far each has got: light all three lanes, knock down the
+  three drop targets, spin the spinner 30 times, and hit all three bumpers.
+  Each scores 5,000. With all four done, a 30-second finale begins, in which
+  every lane, bumper, slingshot and drop target scores 1,000 more; then the
+  missions start again, worth more each round. Lanes, targets, bumpers and
+  missions also build a bonus, counted in large figures on the table as each
+  ball is lost. How to launch, the best score and the game over are written
+  on the table too.
+
 - **Pinball: a livelier table** (GHUB-0431)
   The ball leaves a short fading trail, and a glint on it turns as it
   rolls. Every hit throws sparks, and the points it scored rise large from
@@ -24,8 +35,8 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 - **Pinball: lanes to light, drop targets, a spinner and a kickback** (GHUB-0427)
   Each top lane lights as the ball rolls over it, and pressing a flipper
   moves the lit lanes along. Light all three and the multiplier lamps under
-  them go up a step, to 5× at most: every point for the rest of that ball
-  is multiplied. Three orange drop targets on the right fall when hit; all
+  them go up a step, to 5× at most, and the end-of-ball bonus is
+  multiplied by it. Three orange drop targets on the right fall when hit; all
   three down lights the kickback, and a moment later a light runs along
   them and stands them up again. A spinner across the upper left turns as
   the ball passes through. A new outlane runs down the far left edge: a

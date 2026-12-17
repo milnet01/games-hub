@@ -42,6 +42,8 @@ public:
     int sparksShown() const { return int(m_sparks.size()); }
     int hitPointsShown() const { return int(m_hitPoints.size()); }
     int trailLength() const { return int(m_trail.size()); }
+    // The words being called out on the table now, oldest first (GHUB-0428).
+    QStringList calloutsShown() const;
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -90,6 +92,16 @@ private:
     // The ball saver's countdown glow over the drain.
     void paintBallSaver(QPainter& p) const;
     void paintCallouts(QPainter& p) const;
+    // Calls out words on the table at height `y`, below any callout still
+    // showing there, so two at once never print over each other.
+    void callout(const QString& text, double y, const QColor& colour, double life);
+    // The mission on offer, its progress, a lamp per mission and the bonus,
+    // painted on the table below the bumpers (GHUB-0428).
+    void paintMission(QPainter& p) const;
+    // What the status bar used to say, on the table: how to launch while the
+    // ball waits, and the game over with the best score.
+    void paintGuide(QPainter& p) const;
+    QString missionName(int mission) const;
     // The ball with its trail and the glint that turns as it rolls.
     void paintBall(QPainter& p) const;
     // Sparks and the points scored, at the place each hit happened.
@@ -136,6 +148,7 @@ private:
         QPointF at;      // table units
         QColor colour;
         double age = 0.0;
+        double life = 0.0; // seconds on the table, fading over the last one
     };
     std::vector<Callout> m_callouts;
 

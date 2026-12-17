@@ -1989,8 +1989,8 @@ void pinballTopLanes()
 
     const int before = t.score();
     rollThrough(t, 1);
-    check(t.score() - before == 2 * PinballTable::kRolloverPoints,
-          "pinball: with the multiplier at 2, a lane scores double");
+    check(t.score() - before == PinballTable::kRolloverPoints,
+          "pinball: with the multiplier at 2, a lane still scores its own points");
 
     for (int i = 0; i < 20; ++i)
         for (int lane = 0; lane < PinballTable::kTopLanes; ++lane)
@@ -2103,6 +2103,174 @@ void pinballKickback()
         relit.advance(1.0 / 60.0);
     }
     check(relit.kickbackLit(), "pinball: completing the drop bank lights the kickback again");
+}
+
+// GHUB-0428: the missions. One is offered at a time, in order; each is done
+// by something the table already counts; all four open a finale in which
+// every hit scores more; the finale ends on its clock or with the ball, and
+// the missions start again worth more.
+namespace {
+void hitBumper(PinballTable& t, int which)
+{
+    const QPointF centre = t.bumpers()[size_t(which)].centre;
+    t.placeBall(centre - QPointF(0, 40), { 0, 300 });
+    t.advance(1.0 / 60.0);
+}
+
+void dropBank(PinballTable& t)
+{
+    for (size_t i = 0; i < t.dropTargets().size(); ++i) {
+        const PinballTable::DropTarget& d = t.dropTargets()[i];
+        t.placeBall((d.a + d.b) / 2.0 - QPointF(22, 0), { 500, 0 });
+        t.advance(1.0 / 60.0);
+    }
+}
+
+// Fast passes through the spinner, each left to spin down, until the
+// spinner mission is done; answers how many passes it took.
+int spinUntilDone(PinballTable& t)
+{
+    int passes = 0;
+    while (t.mission() == int(PinballTable::Mission::Spinner) && passes < 20) {
+        const PinballTable::Spinner& s = t.spinner();
+        t.placeBall((s.a + s.b) / 2.0 + QPointF(0, 4), { 0, -1200 });
+        t.advance(1.0 / 60.0);
+        for (int frame = 0; frame < 240; ++frame) {
+            t.placeBall({ 200, 200 }, { 0, 0 });
+            t.advance(1.0 / 60.0);
+        }
+        ++passes;
+    }
+    return passes;
+}
+
+void finishMissions(PinballTable& t)
+{
+    for (int lane = 0; lane < PinballTable::kTopLanes; ++lane)
+        rollThrough(t, lane);
+    dropBank(t);
+    spinUntilDone(t);
+    for (int b = 0; b < int(t.bumpers().size()); ++b)
+        hitBumper(t, b);
+}
+} // namespace
+
+void pinballMissions()
+{
+    using Mission = PinballTable::Mission;
+    PinballTable t = pinballInPlay();
+    check(t.mission() == int(Mission::Lanes) && t.missionGoal() == PinballTable::kTopLanes
+              && t.missionProgress() == 0,
+          "pinball: a game opens on its first mission, lighting the three lanes");
+    rollThrough(t, 0);
+    check(t.missionProgress() == 1, "pinball: a lit lane counts towards the lanes mission");
+    t.takeEvents();
+    const int before = t.score();
+    rollThrough(t, 1);
+    rollThrough(t, 2);
+    std::vector<PinEvent> events = t.takeEvents();
+    check(pinballCount(events, PinEvent::Kind::MissionComplete) == 1 && t.mission() == int(Mission::Bank)
+              && t.score() - before >= PinballTable::kMissionPoints,
+          "pinball: lighting all three lanes finishes the mission and offers the next");
+
+    dropBank(t);
+    check(t.mission() == int(Mission::Spinner), "pinball: clearing the drop bank finishes the second mission");
+
+    const int passes = spinUntilDone(t);
+    std::printf("      pinball: the spinner mission took %d fast passes\n", passes);
+    check(passes >= 2 && t.mission() == int(Mission::Bumpers),
+          "pinball: the spinner mission takes more than one pass, then is done");
+
+    hitBumper(t, 0);
+    hitBumper(t, 0);
+    check(t.missionProgress() == 1, "pinball: one bumper hit twice counts once towards hitting each bumper");
+    t.takeEvents();
+    hitBumper(t, 1);
+    hitBumper(t, 2);
+    events = t.takeEvents();
+    check(t.finaleRunning() && pinballCount(events, PinEvent::Kind::FinaleStart) == 1
+              && t.finaleLeft() == PinballTable::kFinaleSeconds,
+          "pinball: hitting every bumper finishes the last mission and opens the finale");
+
+    const int beforeLane = t.score();
+    rollThrough(t, 0);
+    check(t.score() - beforeLane == PinballTable::kRolloverPoints + PinballTable::kFinaleHitPoints,
+          "pinball: in the finale a lane scores 1,000 more");
+
+    t.takeEvents();
+    for (int frame = 0; frame < 60 * 31; ++frame) {
+        t.placeBall({ 200, 200 }, { 0, 0 });
+        t.advance(1.0 / 60.0);
+    }
+    events = t.takeEvents();
+    check(!t.finaleRunning() && t.mission() == int(Mission::Lanes) && t.round() == 2
+              && pinballCount(events, PinEvent::Kind::FinaleEnd) == 1,
+          "pinball: the finale runs out and the missions start again");
+    for (int lane = 0; lane < PinballTable::kTopLanes; ++lane)
+        rollThrough(t, lane);
+    int missionPoints = 0;
+    for (const PinEvent& e : t.takeEvents())
+        if (e.kind == PinEvent::Kind::MissionComplete)
+            missionPoints = e.points;
+    check(missionPoints == 2 * PinballTable::kMissionPoints, "pinball: the second lap's missions are worth double");
+
+    PinballTable drained = pinballInPlay();
+    finishMissions(drained);
+    drained.placeBall({ 200, 700 }, { 0, 400 });
+    drained.advance(0.2);
+    check(drained.finaleRunning() == false && drained.round() == 2 && drained.mission() == int(Mission::Lanes),
+          "pinball: losing the ball ends the finale, never the missions' progress");
+}
+
+// GHUB-0428: the end-of-ball bonus. Lanes, drop targets, bumpers and missions
+// add to it; the lit-lanes multiplier multiplies it, not every point; it is
+// counted as the ball is lost and starts again at nothing.
+void pinballEndOfBallBonus()
+{
+    PinballTable t = pinballInPlay();
+    for (int lane = 0; lane < PinballTable::kTopLanes; ++lane)
+        rollThrough(t, lane);
+    check(t.multiplier() == 2
+              && t.bonus() == PinballTable::kTopLanes * PinballTable::kBonusPerLane + PinballTable::kBonusPerMission,
+          "pinball: lanes and a mission add to the bonus, and the lit lanes raise its multiplier");
+    hitBumper(t, 0);
+    const int bonus = t.bonus();
+    check(bonus == PinballTable::kTopLanes * PinballTable::kBonusPerLane + PinballTable::kBonusPerMission
+                       + PinballTable::kBonusPerBumper,
+          "pinball: a bumper adds to the bonus");
+
+    t.takeEvents();
+    const int before = t.score();
+    t.placeBall({ 200, 700 }, { 0, 400 });
+    t.advance(0.2);
+    int counted = 0;
+    int times = 0;
+    for (const PinEvent& e : t.takeEvents())
+        if (e.kind == PinEvent::Kind::Bonus) {
+            counted = e.points;
+            times = e.times;
+        }
+    check(counted == 2 * bonus && times == 2 && t.score() - before == counted,
+          "pinball: the bonus is counted as the ball is lost, times the multiplier");
+    check(t.bonus() == 0 && t.multiplier() == 1, "pinball: the next ball starts with no bonus, at 1x");
+
+    // The last ball's bonus counts too.
+    PinballTable last = pinballInPlay();
+    for (int ball = 0; ball < 2; ++ball) {
+        last.placeBall({ 200, 700 }, { 0, 400 });
+        last.advance(0.2);
+        last.launch();
+        for (int frame = 0; frame < 60 * 11; ++frame) {
+            last.placeBall({ 200, 200 }, { 0, 0 });
+            last.advance(1.0 / 60.0);
+        }
+    }
+    rollThrough(last, 0);
+    const int lastBefore = last.score();
+    last.placeBall({ 200, 700 }, { 0, 400 });
+    last.advance(0.2);
+    check(last.gameOver() && last.score() - lastBefore == PinballTable::kBonusPerLane,
+          "pinball: the last ball's bonus is counted before the game ends");
 }
 
 // GHUB-0427: no new toy feeds the drain. Shots from the left flipper's reach
@@ -13757,6 +13925,8 @@ int main()
     pinballDropBank();
     pinballSpinner();
     pinballKickback();
+    pinballMissions();
+    pinballEndOfBallBonus();
     pinballToysKeepTheBallUp();
 
     section("Cards");

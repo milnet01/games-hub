@@ -93,10 +93,17 @@ public:
             DropBank,      // the last target of the bank went down
             Spinner,       // one half turn of the spinner
             Kickback,
+            MissionComplete, // the mission on offer is done; mission() is the next
+            FinaleStart,     // every mission done: the finale begins
+            FinaleEnd,       // the finale ran out; the missions start again
+            Bonus,           // the end-of-ball bonus, counted as the ball is lost
         };
         Kind kind = Kind::Bumper;
         QPointF at;
         int points = 0;
+        // For a Bonus, the multiplier it was counted at: points is the bonus
+        // times this.
+        int times = 1;
     };
 
     static constexpr int kTopLanes = 3;
@@ -115,6 +122,24 @@ public:
     // takes to travel along it, raising each target as it passes.
     static constexpr double kBankPause = 1.0;
     static constexpr double kBankSweepSeconds = 0.9;
+
+    // The missions, offered one at a time in this order. Each is plain to
+    // read and takes some doing (Lockhart 2014); all four done opens the
+    // finale, and when the finale ends they start again from the first.
+    enum class Mission { Lanes, Bank, Spinner, Bumpers };
+    static constexpr int kMissions = 4;
+    // A mission scores this times the round, so a second lap is worth more.
+    static constexpr int kMissionPoints = 5000;
+    static constexpr int kSpinnerMissionHalves = 30;
+    static constexpr double kFinaleSeconds = 30.0;
+    // In the finale every lane, bumper, slingshot and drop target scores this
+    // on top of its own points.
+    static constexpr int kFinaleHitPoints = 1000;
+    // What each thing adds to the end-of-ball bonus, before the multiplier.
+    static constexpr int kBonusPerLane = 100;
+    static constexpr int kBonusPerTarget = 100;
+    static constexpr int kBonusPerBumper = 50;
+    static constexpr int kBonusPerMission = 2000;
 
     struct Flipper {
         QPointF pivot;
@@ -177,9 +202,24 @@ public:
     // once it reaches the play field; 0 once it is spent or has run out.
     double ballSaveLeft() const { return m_saveLeft; }
 
-    // What every point scored this ball is multiplied by: 1, and one more
-    // each time all the top lanes are lit.
+    // What the end-of-ball bonus is multiplied by: 1, and one more each time
+    // all the top lanes are lit, reset with each ball. It multiplies the
+    // bonus only, the genre's custom, so every hit scores its own points.
     int multiplier() const { return m_multiplier; }
+    // The end-of-ball bonus gathered so far this ball, before the multiplier.
+    int bonus() const { return m_bonus; }
+
+    // The mission on offer, as an index into Mission, or kMissions while the
+    // finale runs. Progress carries from ball to ball; a new game resets it.
+    int mission() const { return m_mission; }
+    bool finaleRunning() const { return m_mission == kMissions; }
+    // How far the mission on offer has got, and what finishes it.
+    int missionProgress() const;
+    int missionGoal() const;
+    // Seconds of finale left, counting while a ball is in play.
+    double finaleLeft() const { return m_finaleLeft; }
+    // Which lap of the missions this is, from 1.
+    int round() const { return m_round; }
     const std::vector<DropTarget>& dropTargets() const { return m_targets; }
     // How far the drop bank's reset sweep has travelled, 0 to 1, or -1 when
     // no reset is under way.
@@ -210,7 +250,13 @@ private:
     void collideFlipper(Flipper& f, double dt);
     void loseBall();
     void newBall();
-    void award(Event::Kind kind, QPointF at, int points);
+    // Scores the points and reports the event. A bumper hit names which
+    // bumper, for the mission that wants each of them.
+    void award(Event::Kind kind, QPointF at, int points, int bumper = -1);
+    void report(const Event& e);
+    void progressMission(Event::Kind kind, QPointF at, int bumper);
+    void completeMission(QPointF at);
+    void endFinale();
     void checkRollovers(QPointF from);
     void checkSpinner(QPointF from);
     void collideDropTarget(DropTarget& t);
@@ -225,6 +271,13 @@ private:
     std::vector<DropTarget> m_targets;
     Spinner m_spinner;
     int m_multiplier = 1;
+    int m_bonus = 0;
+    int m_mission = 0;
+    // The spinner's half turns, or a bit per bumper hit, for the mission
+    // that counts them.
+    int m_missionCount = 0;
+    double m_finaleLeft = 0.0;
+    int m_round = 1;
     bool m_kickbackLit = true;
     // Counts up once the whole bank is down: the pause, then the sweep.
     // Negative while the bank is standing.
