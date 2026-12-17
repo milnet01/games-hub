@@ -3,8 +3,11 @@
 #include "gameview.h"
 #include "pinballtable.h"
 
+#include <QColor>
 #include <QPointF>
 
+#include <deque>
+#include <random>
 #include <vector>
 
 class QPainter;
@@ -32,6 +35,13 @@ public:
     void deactivate() override;
     // Read-only, so a check can see which flippers are up (GHUB-0232).
     const PinballTable& table() const { return m_table; }
+    // For the UI test: one frame on, the table to set a hit up on, and what
+    // the effects are showing (GHUB-0431).
+    void tickForTest() { tick(); }
+    PinballTable& tableForTest() { return m_table; }
+    int sparksShown() const { return int(m_sparks.size()); }
+    int hitPointsShown() const { return int(m_hitPoints.size()); }
+    int trailLength() const { return int(m_trail.size()); }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -80,6 +90,14 @@ private:
     // The ball saver's countdown glow over the drain.
     void paintBallSaver(QPainter& p) const;
     void paintCallouts(QPainter& p) const;
+    // The ball with its trail and the glint that turns as it rolls.
+    void paintBall(QPainter& p) const;
+    // Sparks and the points scored, at the place each hit happened.
+    void paintHits(QPainter& p) const;
+    // Throws a burst of sparks at `at` (table units).
+    void burst(QPointF at, const QColor& colour, int count);
+    // Moves the sparks, points, trail and the ball's turn on by `seconds`.
+    void advanceEffects(double seconds);
     // Words painted on the table, outlined so they read over anything, at
     // `centre` in table units and `height` table units tall.
     void paintTableText(QPainter& p, const QString& text, QPointF centre, double height,
@@ -120,6 +138,29 @@ private:
         double age = 0.0;
     };
     std::vector<Callout> m_callouts;
+
+    // A spark from a hit: flies out, slows and fades.
+    struct Spark {
+        QPointF at;       // table units
+        QPointF velocity; // table units a second
+        QColor colour;
+        double age = 0.0;
+        double life = 0.5;
+    };
+    std::vector<Spark> m_sparks;
+    // The points a hit scored, shown where it happened, large and slow to fade.
+    struct HitPoints {
+        QString text;
+        QPointF at;
+        QColor colour;
+        double age = 0.0;
+    };
+    std::vector<HitPoints> m_hitPoints;
+    // Where the ball has been, newest first, for its trail.
+    std::deque<QPointF> m_trail;
+    // How far the ball has turned as it rolls, in radians.
+    double m_ballTurn = 0.0;
+    std::mt19937 m_fxRandom;
     double m_animSeconds = 0.0;
     // When the spinner last clicked, so a fast spin is a run of clicks
     // rather than one smeared noise.

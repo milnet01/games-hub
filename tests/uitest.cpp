@@ -5591,6 +5591,57 @@ void pinballLeavingDropsThePlunger()
           "pinball: coming back to the table leaves the plunger uncharged");
 }
 
+// GHUB-0431: a hit throws sparks and shows its points where it happened, a
+// moving ball leaves a trail, and between games the lamps play a light show.
+// The Effects setting reaches each: Off throws no sparks and draws no trail,
+// but the points -- news rather than decoration -- still show.
+void pinballEffectsOnTheTable()
+{
+    const effects::Level was = effects::level();
+    for (const effects::Level level : { effects::Level::Full, effects::Level::Off }) {
+        effects::setLevel(level);
+        PinballView view;
+        view.resize(640, 900);
+        view.tableForTest().placeBall({ 105, 292 }, { 300, 0 }); // into the left bumper
+        view.tickForTest();
+        const int sparks = view.sparksShown();
+        const int points = view.hitPointsShown();
+        view.tableForTest().placeBall({ 200, 200 }, { 0, 600 });
+        for (int i = 0; i < 6; ++i)
+            view.tickForTest();
+        const int trail = view.trailLength();
+        std::printf("      pinball effects %s: %d sparks, %d points shown, trail %d\n",
+                    level == effects::Level::Full ? "Full" : "Off", sparks, points, trail);
+        if (level == effects::Level::Full)
+            check(sparks > 0 && points > 0 && trail > 0,
+                  "pinball: a hit throws sparks and shows its points, and the ball leaves a trail");
+        else
+            check(sparks == 0 && points > 0 && trail == 0,
+                  "pinball: with effects Off, no sparks or trail, but the points still show");
+    }
+    effects::setLevel(was);
+
+    PinballView view;
+    view.resize(640, 900);
+    for (int i = 0; i < 20 && !view.table().gameOver(); ++i) {
+        view.tableForTest().placeBall({ 200, 700 }, { 0, 400 });
+        for (int frame = 0; frame < 15; ++frame)
+            view.tickForTest();
+    }
+    for (int frame = 0; frame < 200; ++frame) // past every hit's sparks and words
+        view.tickForTest();
+    QImage before(view.size(), QImage::Format_ARGB32_Premultiplied);
+    view.render(&before);
+    for (int frame = 0; frame < 12; ++frame)
+        view.tickForTest();
+    QImage after(view.size(), QImage::Format_ARGB32_Premultiplied);
+    view.render(&after);
+    check(view.table().gameOver() && activeTimers(&view) > 0 && before != after,
+          "pinball: between games the table keeps its lamps going in a light show");
+    view.deactivate();
+    check(activeTimers(&view) == 0, "pinball: and the show stops when the hub leaves the table");
+}
+
 // GHUB-0409 (puzzles-arcade-41): the one clock the timed puzzles share, on a
 // time source the test moves itself, so nothing here waits on a real second.
 void gameClockCounts()
@@ -13440,6 +13491,7 @@ int main(int argc, char* argv[])
     gameClockRestoreAndCap();
     minesweeperV1RestoreKeepsTheCursorOnTheField();
     pinballLeavingDropsThePlunger();
+    pinballEffectsOnTheTable();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();
     chessRestoresALongGame();

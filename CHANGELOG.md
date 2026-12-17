@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Pinball: a livelier table** (GHUB-0431)
+  The ball leaves a short fading trail, and a glint on it turns as it
+  rolls. Every hit throws sparks, and the points it scored rise large from
+  the spot and fade slowly. Lamps glow brightest at their centre, like
+  bulbs under plastic. While the table waits for a new game, its lamps run
+  a light show of rings spreading from the middle. The Effects setting
+  reaches all of it: Gentle halves the sparks and trail, and Off drops
+  them, but the points still show.
+
 - **Pinball: lanes to light, drop targets, a spinner and a kickback** (GHUB-0427)
   Each top lane lights as the ball rolls over it, and pressing a flipper
   moves the lit lanes along. Light all three and the multiplier lamps under

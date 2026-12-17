@@ -1251,6 +1251,12 @@ drain shows up as a number. A ball balanced dead on a post's tip is given a
 small sideways push: the outlane post made that rest possible, and a
 perfectly balanced ball otherwise stays there for good.
 
+**The view's effects pass through `effects.*`** (GHUB-0431): sparks through
+`particles()`, the trail, the spin glint and the points' rise through
+`motion()`, the light show's swing through `flash()`. The points themselves
+show at every level, being the news of the hit. The clock keeps running after
+the last ball for the light show; `deactivate()` still stops it.
+
 **A still flipper takes 2/7 of a landing ball's slide along it** (GHUB-0432).
 That is the friction that turns sliding into spin (Gustafsson 2016), and it is
 what lets a held flipper catch a ball from the inlane; frictionless, the ball

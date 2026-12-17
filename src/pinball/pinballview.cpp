@@ -1,5 +1,6 @@
 #include "pinballview.h"
 
+#include "dealseed.h"
 #include "effects.h"
 #include "legibility.h"
 #include "scores.h"
@@ -45,10 +46,38 @@ constexpr double kCalloutSeconds = 2.8;
 // The plunger meter runs up the empty launch lane above the parked ball.
 constexpr double kMeterTop = 488.0;
 constexpr double kMeterBottom = 640.0;
+// The ball's trail at full Effects, in frames.
+constexpr int kTrailFrames = 10;
+// How long a hit's points stay, fading over the last part.
+constexpr double kHitPointsSeconds = 1.8;
+
+// A lamp's face: brightest at its centre and falling to its own colour at the
+// rim, as a bulb under a plastic insert looks (Adams 2005).
+QRadialGradient lampFace(QPointF centre, double radius, const QColor& colour, double level)
+{
+    const float hue = colour.hueF();
+    const float saturation = colour.saturationF();
+    const QColor core = QColor::fromHsvF(hue, float(saturation * (1.0 - level * 0.8)),
+                                         float(std::min(1.0, 0.46 + level * 0.9)));
+    const QColor rim = QColor::fromHsvF(hue, float(saturation * (1.0 - level * 0.25)),
+                                        float(std::min(1.0, 0.30 + level * 0.75)));
+    QRadialGradient face(centre, radius);
+    face.setColorAt(0.0, core);
+    face.setColorAt(0.6, rim);
+    face.setColorAt(1.0, rim.darker(120));
+    return face;
+}
+
+// In the light show, a chase along `count` lamps: true for the one lit now.
+bool showStep(double seconds, int index, int count)
+{
+    return int(seconds * 5.0) % count == index;
+}
 }
 
 PinballView::PinballView(QWidget* parent)
     : GameView(parent)
+    , m_fxRandom(dealSeed())
 {
     setMinimumSize(PinballView::minimumSizeHint());
     setFocusPolicy(Qt::StrongFocus);
@@ -81,6 +110,9 @@ void PinballView::newGame()
 {
     m_table.newGame();
     m_callouts.clear();
+    m_sparks.clear();
+    m_hitPoints.clear();
+    m_trail.clear();
     m_lastScore = 0;
     m_celebrate = 0.0;
     m_announced = false;
@@ -96,8 +128,7 @@ void PinballView::newGame()
 void PinballView::activate()
 {
     setFocus();
-    if (!m_table.gameOver())
-        m_timer->start();
+    m_timer->start();
     refresh();
 }
 
@@ -162,10 +193,12 @@ void PinballView::tick()
         refresh();
     }
 
-    if (m_table.gameOver()) {
-        m_timer->stop();
+    advanceEffects(frame);
+
+    // The clock keeps running after the last ball, for the light show the
+    // table plays while it waits for the next game; deactivate() stops it.
+    if (m_table.gameOver())
         announceGameOver();
-    }
 
     refresh();
     update();
@@ -175,6 +208,43 @@ void PinballView::handleEvents()
 {
     using Kind = PinballTable::Event::Kind;
     for (const PinballTable::Event& e : m_table.takeEvents()) {
+        // Sparks and the points, where the hit happened. The spinner's run of
+        // small scores would bury everything else, so it shows none.
+        QColor hit;
+        int sparks = 0;
+        switch (e.kind) {
+        case Kind::Bumper:
+            hit = QColor(0xff, 0xe0, 0x8a);
+            sparks = 12;
+            break;
+        case Kind::Sling:
+        case Kind::DropTarget:
+            hit = kTargetFace;
+            sparks = 9;
+            break;
+        case Kind::Rollover:
+            hit = kLaneLit;
+            sparks = 6;
+            break;
+        case Kind::Kickback:
+            hit = kKickbackGlow;
+            sparks = 16;
+            break;
+        case Kind::SkillShot:
+        case Kind::LanesComplete:
+        case Kind::DropBank:
+            hit = Theme::kGold;
+            sparks = 20;
+            break;
+        case Kind::BallSaved:
+        case Kind::Spinner:
+            break;
+        }
+        if (sparks > 0)
+            burst(e.at, hit, sparks);
+        if (sparks > 0 && e.points > 0 && e.kind != Kind::SkillShot && e.kind != Kind::LanesComplete)
+            m_hitPoints.push_back({ tr("+%1").arg(e.points), e.at, hit.lighter(115) });
+
         switch (e.kind) {
         case Kind::Rollover:
             Sound::instance().play(Sound::kPop);
@@ -396,8 +466,18 @@ void PinballView::paintLamps(QPainter& p) const
 
     for (const Lamp& lamp : m_lamps) {
         // Idle chase, plus a full-brightness flash whenever the score moves.
+        QColor colour = lamp.colour;
         const double chase = 0.5 + 0.5 * std::sin(m_animSeconds * 3.4 - lamp.group * 0.7);
-        const double level = std::clamp(0.22 + chase * 0.38 + effects::flash(m_celebrate) * 0.75, 0.0, 1.0);
+        double level = std::clamp(0.22 + chase * 0.38 + effects::flash(m_celebrate) * 0.75, 0.0, 1.0);
+        if (m_table.gameOver()) {
+            // The light show between games: rings of light running out from
+            // the middle of the table, the colours turning slowly.
+            const double out = std::hypot(lamp.at.x() - PinballTable::kDomeCentreX, lamp.at.y() - 360.0);
+            const double wave = 0.5 + 0.5 * std::sin(m_animSeconds * 4.0 - out * 0.04);
+            level = 0.12 + effects::flash(0.88) * wave * wave;
+            colour = QColor::fromHsvF(std::fmod(colour.hueF() + m_animSeconds * 0.07 + out * 0.0015, 1.0),
+                                      colour.saturationF(), colour.valueF());
+        }
 
         const QPointF c = toScreen(lamp.at);
         const double r = lamp.radius * s;
@@ -406,7 +486,7 @@ void PinballView::paintLamps(QPainter& p) const
         // rather than a coloured dot.
         if (level > 0.35) {
             QRadialGradient halo(c, r * 3.4);
-            QColor glow = lamp.colour;
+            QColor glow = colour;
             glow.setAlphaF(float(std::min(0.55, (level - 0.35) * 0.9)));
             halo.setColorAt(0.0, glow);
             glow.setAlpha(0);
@@ -416,12 +496,8 @@ void PinballView::paintLamps(QPainter& p) const
             p.drawEllipse(c, r * 3.4, r * 3.4);
         }
 
-        QColor lit = lamp.colour;
-        lit = QColor::fromHsvF(lit.hueF(), float(lit.saturationF() * (1.0 - level * 0.45)),
-                               float(std::min(1.0, 0.30 + level * 0.85)));
-
         p.setPen(QPen(QColor(0, 0, 0, 110), std::max(0.8, s)));
-        p.setBrush(lit);
+        p.setBrush(lampFace(c, r, colour, level));
         p.drawEllipse(c, r, r);
         p.setPen(Qt::NoPen);
         p.setBrush(QColor(255, 255, 255, int(60 + level * 130)));
@@ -453,6 +529,8 @@ void PinballView::paintTopLanes(QPainter& p) const
 
         QColor colour = kLaneLit;
         double level = r.lit ? 0.85 + 0.15 * pulse : 0.18 + 0.82 * r.flash;
+        if (m_table.gameOver())
+            level = showStep(m_animSeconds, i, int(lanes.size())) ? 1.0 : 0.18;
         if (i == skill) {
             colour = Theme::kGold;
             level = std::max(level, 0.55 + 0.45 * pulse);
@@ -476,10 +554,8 @@ void PinballView::paintTopLanes(QPainter& p) const
         arrow.lineTo(tip + QPointF(-w, -h));
         arrow.lineTo(tip + QPointF(w, -h));
         arrow.closeSubpath();
-        const QColor lit = QColor::fromHsvF(colour.hueF(), float(colour.saturationF() * (1.0 - level * 0.35)),
-                                            float(std::min(1.0, 0.28 + level * 0.8)));
         p.setPen(QPen(QColor(0, 0, 0, 120), std::max(0.8, s)));
-        p.setBrush(lit);
+        p.setBrush(lampFace(tip - QPointF(0, h * 0.62), h * 0.8, colour, level));
         p.drawPath(arrow);
 
         // The rollover button: a flat silver oval set in the board.
@@ -591,10 +667,8 @@ void PinballView::paintInsert(QPainter& p, QPointF at, double radius, const QCol
         p.setBrush(halo);
         p.drawEllipse(c, r * 2.6, r * 2.6);
     }
-    const QColor lit = QColor::fromHsvF(colour.hueF(), float(colour.saturationF() * (1.0 - level * 0.35)),
-                                        float(std::min(1.0, 0.26 + level * 0.8)));
     p.setPen(QPen(QColor(0, 0, 0, 120), std::max(0.8, s)));
-    p.setBrush(lit);
+    p.setBrush(lampFace(c, r, colour, level));
     p.drawEllipse(c, r, r);
 }
 
@@ -604,7 +678,8 @@ void PinballView::paintMultiplier(QPainter& p) const
     const int now = m_table.multiplier();
     for (int m = 2; m <= PinballTable::kMaxMultiplier; ++m) {
         const QPointF at(PinballTable::kDomeCentreX + (m - 3.5) * 36.0, 196.0);
-        const bool lit = m <= now;
+        const bool lit = m_table.gameOver() ? showStep(m_animSeconds, m - 2, PinballTable::kMaxMultiplier - 1)
+                                            : m <= now;
         paintInsert(p, at, 13.0, Theme::kGold, lit ? 1.0 : 0.12);
         paintTableText(p, tr("%1×").arg(m), at, 12, lit ? QColor(0x2a, 0x1c, 0x00) : QColor(0x9a, 0x8a, 0x60),
                        1.0);
@@ -709,6 +784,100 @@ void PinballView::paintKickback(QPainter& p) const
     p.setBrush(QColor::fromHsvF(kKickbackGlow.hueF(), float(kKickbackGlow.saturationF() * (1.0 - level * 0.3)),
                                 float(std::min(1.0, 0.26 + level * 0.8))));
     p.drawPath(arrow);
+}
+
+void PinballView::burst(QPointF at, const QColor& colour, int count)
+{
+    std::uniform_real_distribution<double> turn(0.0, 2.0 * std::numbers::pi);
+    std::uniform_real_distribution<double> speed(90.0, 260.0);
+    std::uniform_real_distribution<double> life(0.35, 0.7);
+    for (int i = 0, thrown = effects::particles(count); i < thrown; ++i) {
+        const double a = turn(m_fxRandom);
+        const double v = speed(m_fxRandom);
+        m_sparks.push_back({ at, QPointF(std::cos(a) * v, std::sin(a) * v), colour, 0.0, life(m_fxRandom) });
+    }
+}
+
+void PinballView::advanceEffects(double seconds)
+{
+    for (Spark& s : m_sparks) {
+        s.age += seconds;
+        s.at += s.velocity * seconds;
+        s.velocity *= std::max(0.0, 1.0 - seconds * 3.0);
+    }
+    std::erase_if(m_sparks, [](const Spark& s) { return s.age >= s.life; });
+    for (HitPoints& h : m_hitPoints)
+        h.age += seconds;
+    std::erase_if(m_hitPoints, [](const HitPoints& h) { return h.age >= kHitPointsSeconds; });
+
+    // The trail follows a ball in play only, and is as long as the setting allows.
+    const int length = int(std::lround(kTrailFrames * effects::motion(1.0)));
+    if (m_table.ballInLane() || m_table.gameOver() || length == 0)
+        m_trail.clear();
+    else
+        m_trail.push_front(m_table.ball());
+    while (int(m_trail.size()) > length)
+        m_trail.pop_back();
+
+    // A rolling ball turns by its distance over its radius; the glint shows
+    // it, turning the way the ball is heading across the table.
+    const QPointF v = m_table.velocity();
+    const double roll = std::hypot(v.x(), v.y()) / m_table.ballRadius();
+    m_ballTurn = std::fmod(m_ballTurn + (v.x() >= 0.0 ? roll : -roll) * seconds * 0.25, 2.0 * std::numbers::pi);
+}
+
+void PinballView::paintBall(QPainter& p) const
+{
+    const double s = scale();
+    const double br = m_table.ballRadius() * s;
+
+    // The trail: fading, shrinking ghosts of where the ball has just been.
+    for (size_t i = 1; i < m_trail.size(); ++i) {
+        const double fade = 1.0 - double(i) / double(m_trail.size() + 1);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0xb8, 0xd8, 0xff, int(90 * fade)));
+        p.drawEllipse(toScreen(m_trail[i]), br * (0.45 + 0.5 * fade), br * (0.45 + 0.5 * fade));
+    }
+
+    const QPointF ball = toScreen(m_table.ball());
+    Theme::paintContactShadow(p, ball, br);
+    QRadialGradient shine(ball - QPointF(br * 0.38, br * 0.42), br * 1.9);
+    shine.setColorAt(0.0, QColor(0xff, 0xff, 0xff));
+    shine.setColorAt(0.45, QColor(0xc6, 0xce, 0xd8));
+    shine.setColorAt(1.0, QColor(0x58, 0x62, 0x70));
+    p.setPen(Qt::NoPen);
+    p.setBrush(shine);
+    p.drawEllipse(ball, br, br);
+
+    // The spin: a soft glint and a faint seam that go round as the ball rolls.
+    if (effects::motion(1.0) > 0.0) {
+        const QPointF round(std::cos(m_ballTurn), std::sin(m_ballTurn));
+        p.setBrush(QColor(255, 255, 255, 120));
+        p.drawEllipse(ball + round * (br * 0.5), br * 0.16, br * 0.16);
+        p.setBrush(QColor(0x40, 0x48, 0x58, 70));
+        p.drawEllipse(ball - round * (br * 0.5), br * 0.2, br * 0.2);
+    }
+    p.setBrush(QColor(255, 255, 255, 190));
+    p.drawEllipse(ball - QPointF(br * 0.34, br * 0.40), br * 0.26, br * 0.20);
+}
+
+void PinballView::paintHits(QPainter& p) const
+{
+    const double s = scale();
+    for (const Spark& sp : m_sparks) {
+        const double fade = 1.0 - sp.age / sp.life;
+        QColor c = sp.colour;
+        c.setAlphaF(float(fade));
+        const QPointF at = toScreen(sp.at);
+        const QPointF tail = toScreen(sp.at - sp.velocity * 0.03);
+        p.setPen(QPen(c, std::max(1.5, 2.4 * s), Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(tail, at);
+    }
+    for (const HitPoints& h : m_hitPoints) {
+        const double fadeOut = std::clamp((kHitPointsSeconds - h.age) / 0.9, 0.0, 1.0);
+        const double rise = effects::motion(22.0) * h.age / kHitPointsSeconds;
+        paintTableText(p, h.text, h.at - QPointF(0, 16 + rise), 18, h.colour, fadeOut);
+    }
 }
 
 void PinballView::paintCallouts(QPainter& p) const
@@ -849,19 +1018,8 @@ void PinballView::paintEvent(QPaintEvent*)
 
     paintPlungerMeter(p);
 
-    const QPointF ball = toScreen(m_table.ball());
-    const double br = m_table.ballRadius() * s;
-    Theme::paintContactShadow(p, ball, br);
-    QRadialGradient shine(ball - QPointF(br * 0.38, br * 0.42), br * 1.9);
-    shine.setColorAt(0.0, QColor(0xff, 0xff, 0xff));
-    shine.setColorAt(0.45, QColor(0xc6, 0xce, 0xd8));
-    shine.setColorAt(1.0, QColor(0x58, 0x62, 0x70));
-    p.setPen(Qt::NoPen);
-    p.setBrush(shine);
-    p.drawEllipse(ball, br, br);
-    p.setBrush(QColor(255, 255, 255, 190));
-    p.drawEllipse(ball - QPointF(br * 0.34, br * 0.40), br * 0.26, br * 0.20);
-
+    paintBall(p);
+    paintHits(p);
     paintCallouts(p);
 
     p.restore();
