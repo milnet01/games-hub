@@ -321,6 +321,14 @@ QRectF PyramidView::pyramidRect(int row, int index) const
     return { left, kMargin + row * stepY, w, h };
 }
 
+QRectF PyramidView::hintArea() const
+{
+    // Below the pyramid's foot and left of the stock: the one stretch of felt
+    // no card ever reaches.
+    const double top = pyramidRect(kRows - 1, 0).bottom() + kMargin * 0.5;
+    return { 0.0, top, std::max(0.0, stockRect().left() - cardWidth() * 0.15), std::max(0.0, height() - top) };
+}
+
 QRectF PyramidView::stockRect() const
 {
     const double w = cardWidth();
@@ -642,14 +650,14 @@ void PyramidView::paintEvent(QPaintEvent*)
     }
 
     // Only once the keys are in use (GHUB-0219).
-    if (keyboardCursorShown())
+    if (keyCursorPainted())
         Theme::paintCardCursor(p, stopRect(m_cursorRow, m_cursorIndex),
                                Legibility::instance().enabled());
 
     // GHUB-0438: the hint's rings, and its reason where the caption goes.
     m_hint.paintRings(p, Legibility::instance().enabled());
     if (m_hint.showing())
-        m_hint.paintSentence(p, QRectF(rect()), captionFont(QRectF(rect())));
+        m_hint.paintSentence(p, hintArea(), HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
     else
         paintStatusCaption(p, QRectF(rect()));
 }
@@ -817,6 +825,8 @@ void PyramidView::pressAtCursor()
 
 void PyramidView::keyPressEvent(QKeyEvent* event)
 {
+    if (event->key() != Qt::Key_H)
+        m_hint.endRings();
     switch (event->key()) {
     case Qt::Key_Left:
         stepCursor(-1, 0);

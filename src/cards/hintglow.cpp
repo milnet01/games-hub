@@ -100,6 +100,15 @@ void HintGlow::clear()
     m_owner->update();
 }
 
+void HintGlow::endRings()
+{
+    if (!ringsLit())
+        return;
+    m_elapsedMs = kCardMs + kTargetMs + kBothMs;
+    m_timer->stop();
+    m_owner->update();
+}
+
 HintGlow::Step HintGlow::step() const
 {
     if (!showing() || m_card.isEmpty())
@@ -115,9 +124,15 @@ HintGlow::Step HintGlow::step() const
 
 void HintGlow::advance(double ms)
 {
+    const bool wasLit = ringsLit();
     m_elapsedMs += ms;
     if (step() == Step::Off)
         m_timer->stop();
+    // The keyboard cursor is hidden while a ring is lit, and may sit anywhere.
+    if (wasLit && !ringsLit()) {
+        m_owner->update();
+        return;
+    }
     // Only the rings change from tick to tick; a whole-surface repaint at 4K
     // costs a card game tens of milliseconds a frame.
     m_owner->update(ringArea().toAlignedRect());
@@ -166,8 +181,35 @@ void HintGlow::paintRings(QPainter& p, bool legible) const
     p.restore();
 }
 
-void HintGlow::paintSentence(QPainter& p, const QRectF& surface, const QFont& f) const
+QFont HintGlow::sentenceFont(const QFont& base, const QRectF& surface, bool legible)
 {
-    if (showing())
-        Theme::paintCaption(p, surface, m_sentence, f, Qt::AlignBottom);
+    QFont f = base;
+    f.setBold(true);
+    // The caption's own font stops at 20 points, which at the owner's window
+    // is no larger than a card's corner index. A share of the surface, held
+    // between a floor a small window can still fit and a ceiling at 4K that
+    // keeps the sentence to two lines.
+    const double px = std::clamp(std::min(surface.width() * 0.03, surface.height() * 0.042), 16.0, 72.0);
+    f.setPixelSize(int(std::lround(px * (legible ? 1.25 : 1.0))));
+    return f;
+}
+
+void HintGlow::paintSentence(QPainter& p, const QRectF& area, const QFont& f) const
+{
+    m_plate = {};
+    m_platePixelSize = 0;
+    if (!showing())
+        return;
+    QFont fitted = f;
+    QRectF plate = Theme::captionRect(area, m_sentence, fitted);
+    if (fitted.pixelSize() > 0) {
+        const int floor = int(f.pixelSize() * 0.75);
+        while (!area.contains(plate) && fitted.pixelSize() - 2 >= floor) {
+            fitted.setPixelSize(fitted.pixelSize() - 2);
+            plate = Theme::captionRect(area, m_sentence, fitted);
+        }
+    }
+    m_plate = plate;
+    m_platePixelSize = fitted.pixelSize();
+    Theme::paintCaption(p, area, m_sentence, fitted, Qt::AlignBottom);
 }

@@ -24,6 +24,10 @@ class FreeCellView : public GameView
 public:
     // GHUB-0438: the hint on show, and how many this deal has asked for.
     HintGlow& hintForTest() { return m_hint; }
+    // Whether paintEvent draws the keyboard cursor: not while a hint ring is lit.
+    bool keyCursorPainted() const { return keyboardCursorShown() && !m_hint.ringsLit(); }
+    // The felt the hint's sentence may cover: below the deepest column.
+    QRectF hintArea() const;
     int hintsUsed() const { return m_hintsUsed; }
     bool dealProven() const { return m_dealProven; }
     explicit FreeCellView(QWidget* parent = nullptr);

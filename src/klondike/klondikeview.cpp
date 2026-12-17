@@ -667,14 +667,14 @@ void KlondikeView::paintEvent(QPaintEvent*)
                                    m_drag[std::size_t(i)]);
         }
         // Only once the keys are in use (GHUB-0219).
-        if (keyboardCursorShown())
+        if (keyCursorPainted())
             Theme::paintCardCursor(p, cursorRect(), Legibility::instance().enabled());
     }
 
     // GHUB-0438: the hint's rings, and its reason where the caption goes.
     m_hint.paintRings(p, Legibility::instance().enabled());
     if (m_hint.showing())
-        m_hint.paintSentence(p, QRectF(rect()), captionFont(QRectF(rect())));
+        m_hint.paintSentence(p, hintArea(), HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
     else
         paintStatusCaption(p, QRectF(rect()));
 }
@@ -1107,6 +1107,8 @@ void KlondikeView::keyPressEvent(QKeyEvent* event)
         GameView::keyPressEvent(event);
         return;
     }
+    if (event->key() != Qt::Key_H)
+        m_hint.endRings();
 
     switch (event->key()) {
     case Qt::Key_Left:
@@ -1215,6 +1217,19 @@ void KlondikeView::resizeEvent(QResizeEvent* event)
 // ---------------------------------------------------------------------------
 // Hint (GHUB-0438)
 // ---------------------------------------------------------------------------
+
+QRectF KlondikeView::hintArea() const
+{
+    // A column that reaches the foot leaves no room, and then the sentence
+    // shrinks a little and overlaps it: HintGlow::paintSentence().
+    double foot = pileOrigin(PileKind::Tableau, 0).bottom();
+    for (int c = 0; c < kColumns; ++c) {
+        const int n = int(m_table.tableau()[std::size_t(c)].size());
+        if (n > 0)
+            foot = std::max(foot, cardRect(PileKind::Tableau, c, n - 1).bottom());
+    }
+    return { 0.0, foot, double(width()), std::max(0.0, height() - foot) };
+}
 
 void KlondikeView::showHint()
 {

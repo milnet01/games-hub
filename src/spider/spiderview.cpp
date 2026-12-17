@@ -387,6 +387,12 @@ double SpiderView::roomForColumns() const
     return height() - kMargin - captionBand(QRectF(rect()));
 }
 
+QRectF SpiderView::hintArea() const
+{
+    // Left of the stock, whose stack spreads a little past its top card.
+    return { 0.0, 0.0, std::max(0.0, stockRect().left() - cardWidth() * 0.1), double(height()) };
+}
+
 QRectF SpiderView::stockRect() const
 {
     const double w = cardWidth();
@@ -567,14 +573,14 @@ void SpiderView::paintEvent(QPaintEvent*)
                                    m_drag[std::size_t(i)]);
         }
         // Only once the keys are in use (GHUB-0219).
-        if (keyboardCursorShown())
+        if (keyCursorPainted())
             Theme::paintCardCursor(p, cursorRect(), Legibility::instance().enabled());
     }
 
     // GHUB-0438: the hint's rings, and its reason where the caption goes.
     m_hint.paintRings(p, Legibility::instance().enabled());
     if (m_hint.showing())
-        m_hint.paintSentence(p, QRectF(rect()), captionFont(QRectF(rect())));
+        m_hint.paintSentence(p, hintArea(), HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
     else
         paintStatusCaption(p, QRectF(rect()));
 }
@@ -886,6 +892,8 @@ void SpiderView::keyPressEvent(QKeyEvent* event)
         GameView::keyPressEvent(event);
         return;
     }
+    if (event->key() != Qt::Key_H)
+        m_hint.endRings();
 
     switch (event->key()) {
     case Qt::Key_Left:

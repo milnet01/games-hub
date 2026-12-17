@@ -393,6 +393,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Solitaire, Spider, FreeCell and Pyramid: a hint's reason is easy to read** (GHUB-0453)
+  The sentence saying why a hint helps is now set at about half again the
+  height of a card's corner index, and larger under large play. It sits on
+  free felt below the cards, and never over the stock or Pyramid's waste.
+  While the hint's ring shows, the gold keyboard ring is hidden, so only
+  one ring is on the table; an arrow key puts the hint's ring out.
+
 - **Pinball: the words on the table no longer cover the bumpers or the balls** (GHUB-0451)
   Callouts such as MULTIBALL! now show at most two lines at a time, in a
   band below the bumpers, and every ball is drawn over them. The lock

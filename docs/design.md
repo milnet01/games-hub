@@ -734,7 +734,11 @@ Each table's `hint()` picks a move by a fixed order of preference and names
 why with a `HintWhy` (`cards/hint.h`), so the self-test can check the
 reason, not just the move. `cards/hintglow.*` words the reason and draws it:
 a ring round the card, then round where it goes, then both, and the sentence
-on the caption plate. The rings sit outside the card and never resize it. A
+on a caption plate. The plate's font is `HintGlow::sentenceFont`, a share of the
+surface rather than the status caption's 20-point ceiling, and each view's
+`hintArea()` is the felt below its cards and clear of its stock, where the font
+steps down to fit (GHUB-0453). The keyboard cursor is hidden while a ring is
+lit. The rings sit outside the card and never resize it. A
 hint must never send the player round in a circle: Spider's never empties a
 column while the stock still has rows, and FreeCell's parks only a lone card,
 because the next hint undid either one. `solitaireHintsAreLegalMoves` follows

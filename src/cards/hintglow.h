@@ -37,6 +37,12 @@ public:
     void clear();
 
     bool showing() const { return !m_sentence.isEmpty(); }
+    // While a ring is lit the keyboard cursor is not drawn, so the player sees
+    // one ring and not two (GHUB-0453).
+    bool ringsLit() const { return step() != Step::Off; }
+    // Puts the rings out at once and keeps the sentence: a key that moves the
+    // keyboard cursor brings the cursor back.
+    void endRings();
     const QString& sentence() const { return m_sentence; }
 
     enum class Step { Off, Card, Target, Both };
@@ -45,7 +51,18 @@ public:
     void advanceForTest(double ms) { advance(ms); }
 
     void paintRings(QPainter& p, bool legible) const;
-    void paintSentence(QPainter& p, const QRectF& surface, const QFont& f) const;
+    // The sentence on a plate at the foot of `area`, the felt the game keeps
+    // free of piles. When the plate at `f`'s size would not fit inside the
+    // area, the font steps down, never below three quarters of it.
+    void paintSentence(QPainter& p, const QRectF& area, const QFont& f) const;
+    // Where the last paintSentence() put its plate, and the pixel size it
+    // set the words at, for a test.
+    QRectF plate() const { return m_plate; }
+    int platePixelSize() const { return m_platePixelSize; }
+    // The sentence's font: `base` made bold and sized from the surface, the way
+    // the runners size their words, and a quarter larger under large play.
+    // Sized in pixels, so a test can compare it with a card's width.
+    static QFont sentenceFont(const QFont& base, const QRectF& surface, bool legible);
 
     static constexpr double kCardMs = 1000.0;
     static constexpr double kTargetMs = 1000.0;
@@ -61,4 +78,6 @@ private:
     QRectF m_target;
     QString m_sentence;
     double m_elapsedMs = 0.0;
+    mutable QRectF m_plate;
+    mutable int m_platePixelSize = 0;
 };

@@ -1502,9 +1502,21 @@ void aHintRingsTheCardThenTheTarget(const QString& name)
           qPrintable(name + QStringLiteral(" hint: a Hint button names its key")));
     const double before = view.smallestCardWidth();
 
+    pressKey(&view, Qt::Key_Right); // the keys in use, so the cursor is drawn
     pressKey(&view, Qt::Key_H);
     HintGlow& hint = view.hintForTest();
     const bool cardFirst = hint.step() == HintGlow::Step::Card;
+    // GHUB-0453: one ring, not the hint's and the keyboard cursor's.
+    check(!view.keyCursorPainted(), qPrintable(name + QStringLiteral(" hint: the keyboard cursor hides while a ring is lit")));
+    // GHUB-0453: the reason reads larger than a corner index, whose rank is
+    // about 0.14 of a card's width, at the owner's window.
+    const QFont words = HintGlow::sentenceFont(view.font(), QRectF(view.rect()), false);
+    const double wordsPx = words.pixelSize() > 0 ? words.pixelSize() : words.pointSizeF() * 4.0 / 3.0;
+    std::printf("      %s hint: words %.1f px, card %.1f px wide\n", qPrintable(name), wordsPx, before);
+    check(wordsPx >= 0.21 * before,
+          qPrintable(name + QStringLiteral(" hint: the reason is set at half again a corner index's height")));
+    const QFont large = HintGlow::sentenceFont(view.font(), QRectF(view.rect()), true);
+    check(large.pixelSize() > words.pixelSize(), qPrintable(name + QStringLiteral(" hint: large play makes the reason larger")));
     hint.advanceForTest(HintGlow::kCardMs + 1.0);
     const HintGlow::Step second = hint.step();
     QPixmap shot(view.size());
@@ -1518,6 +1530,17 @@ void aHintRingsTheCardThenTheTarget(const QString& name)
     check(status.contains(QLatin1String("Hints 1")) && view.hintsUsed() == 1,
           qPrintable(name + QStringLiteral(" hint: it is counted beside the score")));
     check(view.smallestCardWidth() == before, qPrintable(name + QStringLiteral(" hint: no card changes size for it")));
+    // The stock, and Pyramid's waste, lie outside hintArea().
+    check(!hint.plate().isEmpty() && view.hintArea().contains(hint.plate()),
+          qPrintable(name + QStringLiteral(" hint: the reason sits on free felt")));
+    std::printf("      %s hint: painted at %d px\n", qPrintable(name), hint.platePixelSize());
+    check(hint.platePixelSize() >= 0.2 * before,
+          qPrintable(name + QStringLiteral(" hint: the reason as painted is still larger than a corner index")));
+    check(view.keyCursorPainted(), qPrintable(name + QStringLiteral(" hint: the cursor is back once the rings go")));
+    pressKey(&view, Qt::Key_H);
+    pressKey(&view, Qt::Key_Left);
+    check(!hint.ringsLit() && hint.showing() && view.keyCursorPainted(),
+          qPrintable(name + QStringLiteral(" hint: an arrow key puts the rings out and keeps the reason")));
     if (newDeal != nullptr)
         newDeal->trigger();
     check(!hint.showing() && view.hintsUsed() == 0 && !status.contains(QLatin1String("Hints")),
