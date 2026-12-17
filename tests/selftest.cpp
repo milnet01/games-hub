@@ -12316,6 +12316,7 @@ void holdLineBonusShipCrosses()
     shot.setCannonXForTest(HoldLineField::kCannonMinX + 10.0); // clear of the wave and the shelters
     // Far enough back that it is overhead when the shot reaches its height.
     shot.sendBonusShipForTest(shot.cannonX() - 50.0, 1);
+    shot.holdBombsForTest(); // no attacker's bomb meets the shot on its way up (GHUB-0452)
     shot.fire();
     const int before = shot.score();
     bool hit = false;
@@ -12341,10 +12342,11 @@ void holdLineBonusShipCrosses()
 }
 
 // GHUB-0434 helpers: the events of one shot fired from `x`, flown until it
-// lands, with no bomb in the air to end it early.
+// lands, with no bomb in the air or dropped later to end it early (GHUB-0452).
 std::vector<HoldLineField::Event> holdLineShootFrom(HoldLineField& field, double x)
 {
     field.clearBombsForTest();
+    field.holdBombsForTest();
     field.setCannonXForTest(x);
     field.fire();
     std::vector<HoldLineField::Event> seen;
@@ -12438,10 +12440,10 @@ void holdLineBossWaveKeepsTheBombCap()
 // slower, and each runs out after its time.
 void holdLinePickupsHelp()
 {
+    const SeedPin pin(1); // before the field, which takes its seed when it is built
     HoldLineField field;
     for (int s = 0; s < HoldLineField::kShelters; ++s)
         field.layThinShelterForTest(s, HoldLineField::kGroundY + 10.0);
-    const SeedPin pin(1);
     int dropped = 0;
     int felled = 0;
     for (int shot = 0; shot < 100 && felled < HoldLineField::kDropEvery; ++shot) {

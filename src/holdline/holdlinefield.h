@@ -6,6 +6,7 @@
 #include <QRectF>
 
 #include <array>
+#include <limits>
 #include <random>
 #include <vector>
 
@@ -244,6 +245,10 @@ public:
     void layBombForTest(QPointF centre, double speed) { m_bombs.push_back({ centre, speed }); }
     void sendBonusShipForTest(double x, int direction) { m_bonusShip = { true, x, direction }; }
     void clearBombsForTest() { m_bombs.clear(); }
+    // No bomb drops again until the next wave starts. Which attacker drops
+    // one, and on which side of the big attacker, comes from the seed, so a
+    // shot flown with bombs still falling met one only in some runs.
+    void holdBombsForTest() { m_bombClock = -std::numeric_limits<double>::infinity(); }
     // Starts wave `wave`, in play, with this game's shelters and score.
     void startWaveForTest(int wave)
     {
