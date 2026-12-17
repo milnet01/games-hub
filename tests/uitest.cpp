@@ -1462,6 +1462,14 @@ void refusedBestScoreIsNotKept()
         HubWindow hub;
         hub.show();
         hub.openGameNamed(QStringLiteral("Snake")); // offers no save, so the tick writes nothing of its own
+        // The refusal is one flag, taken by whichever hub ticks first, so a
+        // second hub with a game open took it in about half the runs and this
+        // one never showed its banner (GHUB-0450). main() runs this check
+        // before its long-lived hub is built.
+        int hubs = 0;
+        for (QWidget* w : QApplication::topLevelWidgets())
+            hubs += qobject_cast<HubWindow*>(w) != nullptr ? 1 : 0;
+        check(hubs == 1, "refused best: no other hub is open to take the refusal first");
         pump(1400);                                  // the window size is written while it still can be
         auto* banner = hub.findChild<QLabel*>(QStringLiteral("settingsTroubleNotice"));
         check(banner != nullptr && !banner->isVisible(), "refused best: no banner to begin with");
@@ -11407,6 +11415,10 @@ int main(int argc, char* argv[])
         }
     }
 
+    // Before the hub below is built: it stays open to the end of main(), and
+    // would take the refusal this check waits for (GHUB-0450).
+    refusedBestScoreIsNotKept();
+
     // ---- The hub opens each game and comes back ----
     HubWindow hub;
     hub.resize(900, 700);
@@ -13799,7 +13811,6 @@ int main(int argc, char* argv[])
     openingAGameDoesNotRewriteItsSave();
     aRefusedMahjongSaveSaysSo();
     settingsWarningStaysOnThePlaySurface();
-    refusedBestScoreIsNotKept();
     smallHubFixes();
 
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));
