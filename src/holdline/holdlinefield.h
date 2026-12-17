@@ -94,6 +94,40 @@ public:
     static constexpr double kBonusShipSpeed = 70.0;
     static constexpr double kBonusShipEvery = 18.0;
 
+    // Formations (GHUB-0434): each wave of four has its own shape, and every
+    // fifth wave is a big attacker over an escort of pods.
+    static constexpr int kBossEvery = 5;
+    enum class Formation { Block, Arrowhead, Lattice, TwinFlocks, Escort };
+    static Formation formationOf(int wave);
+    // Whether the wave starts with an attacker at this row and column.
+    static bool inFormation(int wave, int row, int column);
+
+    // The big attacker (GHUB-0434). It sweeps sideways above its escort and
+    // never descends. Only its weak side takes a hit -- the other is armour
+    // that turns a shot aside -- and the weak side swaps after
+    // kBossHitsPerSide hits, so it is a small puzzle rather than a sponge.
+    static constexpr double kBossHalfWidth = 44.0;
+    static constexpr double kBossHalfHeight = 24.0;
+    static constexpr double kBossSpeed = 36.0;
+    static constexpr int kBossHitsPerSide = 3;
+    static constexpr int kBossHitPoints = 25;
+    static constexpr int kBossPoints = 500;
+
+    // Pick-ups (GHUB-0434): every kDropEvery-th attacker felled, and every
+    // big attacker, drops one, in turn a shield, a wider shot and slower
+    // bombs. Caught by the cannon, each lasts kPowerSeconds of play; the
+    // shield ends sooner if it stops a bomb.
+    enum class Power { Shield, WideShot, SlowBombs };
+    static constexpr int kPowers = 3;
+    static constexpr int kDropEvery = 12;
+    static constexpr double kPickupFallSpeed = 70.0;
+    static constexpr double kPickupHalfSize = 10.0;
+    static constexpr double kPowerSeconds = 15.0;
+    // The wider shot hits this much further to each side.
+    static constexpr double kWideReach = 9.0;
+    // Slower bombs fall at this share of their speed.
+    static constexpr double kSlowBombs = 0.55;
+
     // Where play stands. Ready waits for the first shot or move, so nothing
     // happens before the player is looking.
     enum class Phase { Ready, Playing, Respawning, WaveCleared, Over };
@@ -102,13 +136,15 @@ public:
 
     enum class EventKind { Fired, AttackerHit, CannonHit, ShelterHit, BombBurst, Marched,
                            WaveCleared, WaveStarted, GameOver, BonusShipArrived, BonusShipHit,
-                           BonusShipLeft };
+                           BonusShipLeft, BossHit, BossDeflected, BossDown, PickupDropped,
+                           PickupCaught, PickupLost, ShieldSpent, PowerEnded };
     struct Event {
         EventKind kind = EventKind::Fired;
         QPointF at;
         int row = -1;     // the attacker's row, for AttackerHit
         int points = 0;   // what it scored, for AttackerHit, BonusShipHit and WaveCleared
         int chain = 0;    // the chain's links with this kill, for AttackerHit
+        Power power = Power::Shield; // for the Pickup and PowerEnded events
     };
 
     struct Attacker {
@@ -119,6 +155,19 @@ public:
     struct Bomb {
         QPointF centre;
         double speed = 0.0;
+    };
+    struct Boss {
+        bool live = false;
+        QPointF centre;
+        int health = 0;
+        int maxHealth = 0;
+        int weakSide = -1;     // -1 its left half takes hits, +1 its right
+        int hitsOnSide = 0;    // hits on the weak side since it last swapped
+        int direction = 1;
+    };
+    struct Pickup {
+        QPointF centre;
+        Power power = Power::Shield;
     };
     struct BonusShip {
         bool live = false;
@@ -173,6 +222,10 @@ public:
     int chain() const { return m_chain; }
     double chainLeft() const { return m_chainLeft; }
     const BonusShip& bonusShip() const { return m_bonusShip; }
+    const Boss& boss() const { return m_boss; }
+    const std::vector<Pickup>& pickups() const { return m_pickups; }
+    // Seconds of play left on a caught power; 0 when it is off.
+    double powerLeft(Power power) const { return m_powerLeft[std::size_t(power)]; }
     // What the bonus ship is worth in the wave now.
     int bonusShipPoints() const;
 
@@ -191,11 +244,32 @@ public:
     void layBombForTest(QPointF centre, double speed) { m_bombs.push_back({ centre, speed }); }
     void sendBonusShipForTest(double x, int direction) { m_bonusShip = { true, x, direction }; }
     void clearBombsForTest() { m_bombs.clear(); }
+    // Starts wave `wave`, in play, with this game's shelters and score.
+    void startWaveForTest(int wave)
+    {
+        m_wave = wave;
+        startWave();
+        m_phase = Phase::Playing;
+    }
+    void layPickupForTest(QPointF centre, Power power) { m_pickups.push_back({ centre, power }); }
+    void clearAttackersForTest()
+    {
+        for (Attacker& a : m_attackers)
+            a.alive = false;
+    }
+    // Holds the big attacker still at `x`.
+    void placeBossForTest(double x)
+    {
+        m_boss.centre.setX(x);
+        m_boss.direction = 0;
+    }
 
     static QRectF attackerBox(const Attacker& a);
     static QRectF blockRect(const Shelter& s, int row, int column);
     QRectF cannonBox() const;
     static QRectF bonusShipBox(const BonusShip& ship);
+    static QRectF bossBox(const Boss& boss);
+    static QRectF pickupBox(const Pickup& pickup);
 
 private:
     void startWave();
@@ -207,13 +281,23 @@ private:
     void moveBonusShip(double dt);
     // An attacker felled now: the chain grows, or starts again.
     void addChainLink();
+    // A shot's tip at `tip` against the big attacker. Returns whether it met it.
+    bool shootBoss(const QPointF& tip, double reach);
+    // Clears the wave if nothing of it is left.
+    void clearWaveIfDone();
+    void dropPickup(QPointF at);
+    void movePickups(double dt);
+    void runPowers(double dt);
+    void moveBoss(double dt);
+    double shotReach() const;
     void dropBomb();
     // Wears the block under `p` and its neighbours. Returns whether one was hit.
     bool wearShelterAt(const QPointF& p, int hardHit);
     void attackersCrushShelters();
     void loseLife();
     void end(Ending why);
-    void record(EventKind kind, QPointF at, int row = -1, int points = 0, int chain = 0);
+    void record(EventKind kind, QPointF at, int row = -1, int points = 0, int chain = 0,
+                Power power = Power::Shield);
 
     std::mt19937 m_rng { dealSeed() };
 
@@ -244,6 +328,13 @@ private:
     double m_pauseLeft = 0.0;
     int m_chain = 0;
     double m_chainLeft = 0.0;
+    // How many attackers the wave started with, for its march's quickening.
+    int m_waveStrength = kRows * kColumns;
+    Boss m_boss;
+    std::vector<Pickup> m_pickups;
+    std::array<double, kPowers> m_powerLeft {};
+    int m_felled = 0;     // attackers felled this game, for the drops
+    int m_nextPower = 0;  // which power the next drop carries
     BonusShip m_bonusShip;
     // Seconds of play since the bonus ship last flew; kept across waves.
     double m_bonusShipClock = 0.0;

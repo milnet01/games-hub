@@ -89,6 +89,15 @@ private:
     void paintCannon(QPainter& p, double x, bool live) const;
     void paintShotsAndBombs(QPainter& p) const;
     void paintBonusShip(QPainter& p) const;
+    // The big attacker of every fifth wave, with its health as pips beneath.
+    void paintBoss(QPainter& p) const;
+    // A pick-up's capsule at `centre`, `size` field units across: the
+    // power's colour, a white rim and its own symbol.
+    void paintPowerCapsule(QPainter& p, QPointF centre, double size, HoldLineField::Power power) const;
+    // Falling pick-ups, and the shield round the cannon.
+    void paintPickups(QPainter& p) const;
+    QString powerName(HoldLineField::Power power) const;
+    QString formationName(HoldLineField::Formation formation) const;
     void paintEffects(QPainter& p) const;
     void paintHud(QPainter& p) const;
     void paintOverlay(QPainter& p) const;
@@ -151,6 +160,8 @@ private:
     // A hit holds the picture this many seconds more; the field waits too,
     // so the hold costs the player no time.
     double m_hitStop = 0.0;
+    // The big attacker's flash as a hit lands on it, fading from 1.
+    double m_bossFlash = 0.0;
     // Seconds since a wave was cleared or started, for its banner.
     double m_bannerAge = 10.0;
     QString m_banner;

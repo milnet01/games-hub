@@ -12127,6 +12127,174 @@ void holdLineBonusShipCrosses()
     check(left && !flown.bonusShip().live, "hold the line: a bonus ship left alone flies off the far side");
 }
 
+// GHUB-0434 helpers: the events of one shot fired from `x`, flown until it
+// lands, with no bomb in the air to end it early.
+std::vector<HoldLineField::Event> holdLineShootFrom(HoldLineField& field, double x)
+{
+    field.clearBombsForTest();
+    field.setCannonXForTest(x);
+    field.fire();
+    std::vector<HoldLineField::Event> seen;
+    for (int i = 0; i < 240 && field.shotInFlight(); ++i) {
+        field.advance(1.0 / 120.0);
+        for (const HoldLineField::Event& e : field.takeEvents())
+            seen.push_back(e);
+    }
+    return seen;
+}
+
+bool holdLineSaw(const std::vector<HoldLineField::Event>& events, HoldLineField::EventKind kind)
+{
+    return std::any_of(events.begin(), events.end(), [kind](const HoldLineField::Event& e) { return e.kind == kind; });
+}
+
+// GHUB-0434: waves one to four each start in their own formation, and every
+// fifth brings the big attacker over an escort.
+void holdLineWavesHaveTheirOwnFormations()
+{
+    std::vector<std::vector<bool>> shapes;
+    bool plain = true;
+    for (int wave = 1; wave < HoldLineField::kBossEvery; ++wave) {
+        HoldLineField field;
+        field.startWaveForTest(wave);
+        std::vector<bool> shape;
+        for (const HoldLineField::Attacker& a : field.attackers())
+            shape.push_back(a.alive);
+        shapes.push_back(shape);
+        plain = plain && field.attackersLeft() > 0 && !field.boss().live;
+    }
+    bool distinct = true;
+    for (size_t i = 0; i < shapes.size(); ++i)
+        for (size_t j = i + 1; j < shapes.size(); ++j)
+            distinct = distinct && shapes[i] != shapes[j];
+    check(plain && distinct, "hold the line: waves one to four each start in their own formation");
+    HoldLineField boss;
+    boss.startWaveForTest(HoldLineField::kBossEvery);
+    check(boss.boss().live && boss.boss().health > 0 && boss.attackersLeft() > 0,
+          "hold the line: every fifth wave brings the big attacker, with an escort");
+    check(HoldLineField::formationOf(1) == HoldLineField::formationOf(1 + HoldLineField::kBossEvery),
+          "hold the line: after the big attacker the formations come round again");
+}
+
+// GHUB-0434: only the big attacker's weak side takes a hit, and it swaps
+// sides; felling it clears the wave and drops a pick-up.
+void holdLineBossHasAWeakSide()
+{
+    HoldLineField field;
+    field.startWaveForTest(HoldLineField::kBossEvery);
+    field.clearAttackersForTest();
+    for (int s = 0; s < HoldLineField::kShelters; ++s)
+        field.layThinShelterForTest(s, HoldLineField::kGroundY + 10.0);
+    field.placeBossForTest(240.0);
+    const int weak = field.boss().weakSide;
+    const int health = field.boss().health;
+    std::vector<HoldLineField::Event> seen = holdLineShootFrom(field, 240.0 - 20.0 * weak);
+    check(holdLineSaw(seen, HoldLineField::EventKind::BossDeflected) && field.boss().health == health,
+          "hold the line: a shot on the big attacker's armoured side is turned aside");
+    seen = holdLineShootFrom(field, 240.0 + 20.0 * weak);
+    check(holdLineSaw(seen, HoldLineField::EventKind::BossHit) && field.boss().health == health - 1,
+          "hold the line: its weak side takes the hit");
+    for (int i = 1; i < HoldLineField::kBossHitsPerSide; ++i)
+        holdLineShootFrom(field, 240.0 + 20.0 * weak);
+    check(field.boss().weakSide == -weak, "hold the line: after its hits the weak side swaps");
+    bool down = false;
+    for (int i = 0; i < 100 && field.boss().live; ++i)
+        down = holdLineSaw(holdLineShootFrom(field, 240.0 + 20.0 * field.boss().weakSide),
+                           HoldLineField::EventKind::BossDown);
+    check(down && field.phase() == HoldLineField::Phase::WaveCleared && !field.pickups().empty(),
+          "hold the line: felling the big attacker clears its wave and drops a pick-up");
+}
+
+// GHUB-0434: the big attacker's wave keeps every bomb pattern survivable: it
+// never has more bombs in the air than any other wave may.
+void holdLineBossWaveKeepsTheBombCap()
+{
+    HoldLineField field;
+    field.startWaveForTest(HoldLineField::kBossEvery);
+    int most = 0;
+    for (int i = 0; i < 60 * 40 && !field.over(); ++i) {
+        field.advance(1.0 / 60.0);
+        most = std::max(most, int(field.bombs().size()));
+    }
+    check(most > 0 && most <= HoldLineField::kMaxBombs,
+          "hold the line: the big attacker's wave drops no more bombs at once than any other");
+}
+
+// GHUB-0434: every kDropEvery-th attacker felled drops a pick-up; a caught
+// shield stops one bomb, a wider shot reaches further, slower bombs fall
+// slower, and each runs out after its time.
+void holdLinePickupsHelp()
+{
+    HoldLineField field;
+    for (int s = 0; s < HoldLineField::kShelters; ++s)
+        field.layThinShelterForTest(s, HoldLineField::kGroundY + 10.0);
+    const SeedPin pin(1);
+    int dropped = 0;
+    int felled = 0;
+    for (int shot = 0; shot < 100 && felled < HoldLineField::kDropEvery; ++shot) {
+        const HoldLineField::Attacker* aim = nullptr;
+        for (const HoldLineField::Attacker& a : field.attackers())
+            if (a.alive && (aim == nullptr || a.centre.y() > aim->centre.y() + 1.0
+                            || (std::abs(a.centre.y() - aim->centre.y()) <= 1.0
+                                && std::abs(a.centre.x() - 240.0) < std::abs(aim->centre.x() - 240.0))))
+                aim = &a;
+        for (const HoldLineField::Event& e : holdLineShootFrom(field, aim->centre.x())) {
+            dropped += e.kind == HoldLineField::EventKind::PickupDropped ? 1 : 0;
+            felled += e.kind == HoldLineField::EventKind::AttackerHit ? 1 : 0;
+        }
+    }
+    check(felled == HoldLineField::kDropEvery && dropped == 1,
+          "hold the line: the twelfth attacker felled drops a pick-up");
+
+    HoldLineField shield;
+    shield.fire();
+    shield.layPickupForTest(QPointF(shield.cannonX(), HoldLineField::kCannonY), HoldLineField::Power::Shield);
+    shield.advance(1.0 / 60.0);
+    check(shield.powerLeft(HoldLineField::Power::Shield) > HoldLineField::kPowerSeconds - 0.1,
+          "hold the line: the cannon catches a pick-up, and its power runs for its time");
+    shield.clearBombsForTest();
+    shield.layBombForTest(QPointF(shield.cannonX(), HoldLineField::kCannonY - 30.0), 200.0);
+    bool spent = false;
+    for (int i = 0; i < 60 && !spent; ++i) {
+        shield.advance(1.0 / 60.0);
+        spent = holdLineSaw(shield.takeEvents(), HoldLineField::EventKind::ShieldSpent);
+    }
+    check(spent && shield.lives() == HoldLineField::kLives && shield.powerLeft(HoldLineField::Power::Shield) == 0.0,
+          "hold the line: a shield stops one bomb, and is spent");
+
+    HoldLineField wide;
+    for (int s = 0; s < HoldLineField::kShelters; ++s)
+        wide.layThinShelterForTest(s, HoldLineField::kGroundY + 10.0);
+    const double between = wide.attackers()[4].centre.x() + 20.0; // between two columns
+    check(!holdLineSaw(holdLineShootFrom(wide, between), HoldLineField::EventKind::AttackerHit),
+          "hold the line: a plain shot between two columns passes them by");
+    wide.layPickupForTest(QPointF(wide.cannonX(), HoldLineField::kCannonY), HoldLineField::Power::WideShot);
+    // Fired just after a march step, so the wave stands still while it flies.
+    for (int i = 0; i < 240 && !holdLineSaw(wide.takeEvents(), HoldLineField::EventKind::Marched); ++i)
+        wide.advance(1.0 / 120.0);
+    check(holdLineSaw(holdLineShootFrom(wide, wide.attackers()[4].centre.x() + 20.0),
+                      HoldLineField::EventKind::AttackerHit),
+          "hold the line: the wider shot hits from there");
+
+    HoldLineField slow;
+    slow.fire();
+    slow.layPickupForTest(QPointF(slow.cannonX(), HoldLineField::kCannonY), HoldLineField::Power::SlowBombs);
+    slow.advance(1.0 / 60.0);
+    slow.clearBombsForTest();
+    slow.setCannonXForTest(HoldLineField::kCannonMaxX);
+    slow.layBombForTest(QPointF(40.0, 200.0), 200.0);
+    slow.advance(0.5);
+    const double fell = slow.bombs().empty() ? 0.0 : slow.bombs().front().centre.y() - 200.0;
+    check(std::abs(fell - 200.0 * HoldLineField::kSlowBombs * 0.5) < 2.0, "hold the line: slower bombs fall slower");
+    bool ended = false;
+    for (int i = 0; i < 60 * int(HoldLineField::kPowerSeconds + 1) && !ended && !slow.over(); ++i) {
+        slow.clearBombsForTest();
+        slow.advance(1.0 / 60.0);
+        ended = holdLineSaw(slow.takeEvents(), HoldLineField::EventKind::PowerEnded);
+    }
+    check(ended && slow.powerLeft(HoldLineField::Power::SlowBombs) == 0.0, "hold the line: a power runs out after its time");
+}
+
 void holdLineEndsWhenUndefended()
 {
     const SeedPin pin(1); // GHUB-0341, tests-05: a FAIL here replays
@@ -12150,6 +12318,15 @@ void holdLineEndsWhenUndefended()
     check(!field.fire() && field.score() == score, "hold the line: a finished game takes no more shots");
     check(lostOne || field.ending() == HoldLineField::Ending::Landed,
           "hold the line: it ended by a cannon lost or by the wave landing");
+}
+
+int holdLineFormationSize(int wave)
+{
+    int size = 0;
+    for (int r = 0; r < HoldLineField::kRows; ++r)
+        for (int c = 0; c < HoldLineField::kColumns; ++c)
+            size += HoldLineField::inFormation(wave, r, c) ? 1 : 0;
+    return size;
 }
 
 void holdLineClearsAWave()
@@ -12188,12 +12365,12 @@ void holdLineClearsAWave()
             lowerNext = field.wave() == 2
                         && field.attackers().front().centre.y()
                                == HoldLineField::kFirstRowY + HoldLineField::kWaveLowering
-                        && field.attackersLeft() == HoldLineField::kRows * HoldLineField::kColumns;
+                        && field.attackersLeft() == holdLineFormationSize(2);
         }
     }
     check(cleared, "hold the line: a wave can be cleared");
     check(bonusRight, "hold the line: clearing wave one pays its bonus");
-    check(lowerNext, "hold the line: and the next wave arrives whole, one step lower");
+    check(lowerNext, "hold the line: and the next wave arrives whole in its formation, one step lower");
 }
 
 // ----------------------------------------------------------------------------
@@ -14327,6 +14504,10 @@ int main()
     holdLineShotsScoreAndWear();
     holdLineChainRewardsQuickKills();
     holdLineBonusShipCrosses();
+    holdLineWavesHaveTheirOwnFormations();
+    holdLineBossHasAWeakSide();
+    holdLineBossWaveKeepsTheBombCap();
+    holdLinePickupsHelp();
     holdLineEndsWhenUndefended();
     holdLineClearsAWave();
 

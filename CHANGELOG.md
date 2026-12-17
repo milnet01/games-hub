@@ -12,6 +12,17 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Hold the Line: formations, the Brood Mother, and pick-ups** (GHUB-0434)
+  Each wave now comes in its own shape: the wall, the arrowhead, the lattice
+  and twin flocks, named on the banner as the wave starts. Every fifth wave
+  brings the Brood Mother, a large attacker over an escort of pods: only her
+  glowing side can be hurt, her armour turns shots aside, and the glow moves
+  to her other side after three hits. Gold marks under her count the hits
+  still needed. One attacker in twelve, and the Brood Mother, drops a
+  pick-up to catch with the cannon: a shield that stops one bomb, a wider
+  shot, or slower bombs. Each lasts 15 seconds, shown at the bottom right
+  with a bar that drains.
+
 - **Hold the Line: hits you can feel, a bonus ship, and chains** (GHUB-0433)
   Each kind of attacker now bursts with its own sound, light for the
   jellyfish and a heavy clank for the armoured pod, and the picture holds

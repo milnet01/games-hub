@@ -1342,6 +1342,20 @@ ship, a coiled shell banded in violet, crosses above the wave on a clock of
 play time, not chance, and drops nothing, so no bomb pattern is any denser
 for it.
 
+**Waves and pick-ups are rules, in the core** (GHUB-0434). Four formations
+take turns (`formationOf()`, `inFormation()`), and a wave marches faster as
+it thins against its own starting strength, so a smaller shape is no slower.
+Every fifth wave is the Brood Mother over an escort of pods: drawn from all
+three species, she sweeps sideways and never descends, and only her glowing
+half takes a hit, the side swapping after a few. She is one more bomb source
+under the same cap and clock, so her wave is no denser with bombs than any
+other; `holdLineBossWaveKeepsTheBombCap()` measures it. Every twelfth
+attacker felled, and the Brood Mother, drops a pick-up in a fixed turn
+(shield, wider shot, slower bombs), not by chance. Each power runs on play
+time only and shows at the bottom right as its capsule and a draining bar;
+its effect is drawn on the play too (the bubble, the side beams, a ring on
+each bomb).
+
 `advanceForShot` treats a turn as one second flown by a simple pilot, and
 clears every effect before it returns. A run it ends is not stored in the
 table: the panel shows its rank, the settings are untouched (GHUB-0287).

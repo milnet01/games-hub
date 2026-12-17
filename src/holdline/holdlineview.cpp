@@ -83,6 +83,27 @@ double hitStopFor(int row)
     return 0.07;
 }
 constexpr double kShipHitStop = 0.09;
+constexpr double kBossDownStop = 0.18;
+
+// The Brood Mother's colours (GHUB-0434): a violet body between the three
+// species she leads, the pods' orange armour, and a white-gold core.
+constexpr QColor kBossBody { 0xa8, 0x3c, 0xd0 };
+constexpr QColor kBossArmour { 0xe8, 0x8a, 0x2a };
+constexpr QColor kBossCore { 0xff, 0xf2, 0xb0 };
+
+// Each power's own colour, on its capsule, its timer and its effect.
+QColor powerColour(HoldLineField::Power power)
+{
+    switch (power) {
+    case HoldLineField::Power::Shield:
+        return { 0x4d, 0xa8, 0xff };
+    case HoldLineField::Power::WideShot:
+        return { 0x9a, 0xff, 0x4a };
+    case HoldLineField::Power::SlowBombs:
+        break;
+    }
+    return { 0xc8, 0xb8, 0xff };
+}
 constexpr double kCannonHitStop = 0.14;
 
 // Each species' sound as it bursts: the jellyfish light and glassy, the
@@ -159,7 +180,7 @@ void HoldLineView::newGame()
     m_particles.clear();
     m_rings.clear();
     m_popups.clear();
-    m_shake = m_flash = m_muzzle = m_hitStop = 0.0;
+    m_shake = m_flash = m_muzzle = m_hitStop = m_bossFlash = 0.0;
     m_bannerAge = 10.0;
     m_banner.clear();
     m_leftHeld = m_rightHeld = m_fireHeld = false;
@@ -207,7 +228,7 @@ void HoldLineView::runClock()
 bool HoldLineView::effectsSettled() const
 {
     return m_particles.empty() && m_rings.empty() && m_popups.empty() && m_shake == 0.0
-        && m_flash == 0.0 && m_muzzle == 0.0 && m_hitStop == 0.0;
+        && m_flash == 0.0 && m_muzzle == 0.0 && m_hitStop == 0.0 && m_bossFlash == 0.0;
 }
 
 QList<int> HoldLineView::highScores()
@@ -252,7 +273,7 @@ bool HoldLineView::advanceForShot(int turns)
     m_particles.clear();
     m_rings.clear();
     m_popups.clear();
-    m_shake = m_flash = m_muzzle = m_hitStop = 0.0;
+    m_shake = m_flash = m_muzzle = m_hitStop = m_bossFlash = 0.0;
     if (m_field.over()) {
         m_shooting = true;
         gameOver();
@@ -302,6 +323,7 @@ void HoldLineView::tick()
     m_shake = std::max(0.0, m_shake - dt * 2.0);
     m_flash = std::max(0.0, m_flash - dt * 3.0);
     m_muzzle = std::max(0.0, m_muzzle - dt * 9.0);
+    m_bossFlash = std::max(0.0, m_bossFlash - dt * 5.0);
     m_bannerAge += dt;
 
     refresh();
@@ -359,7 +381,7 @@ void HoldLineView::readEvents()
             m_bannerAge = 0.0;
             break;
         case Field::EventKind::WaveStarted:
-            m_banner = tr("Wave %1").arg(m_field.wave());
+            m_banner = tr("Wave %1: %2").arg(m_field.wave()).arg(formationName(Field::formationOf(m_field.wave())));
             m_bannerAge = 0.0;
             break;
         case Field::EventKind::GameOver:
@@ -383,6 +405,47 @@ void HoldLineView::readEvents()
             m_popups.push_back({ e.at + QPointF(0, 22), QStringLiteral("+%1").arg(e.points), 0.0, kGold });
             break;
         case Field::EventKind::BonusShipLeft:
+            break;
+        case Field::EventKind::BossHit:
+            Sound::instance().play(Sound::kHitHeavy);
+            m_hitStop = std::max(m_hitStop, effects::motion(hitStopFor(Field::kRows - 1)));
+            m_bossFlash = 1.0;
+            burst(e.at, kBossCore, 14, 90.0);
+            m_popups.push_back({ e.at, QStringLiteral("+%1").arg(e.points), 0.0, kBossCore });
+            break;
+        case Field::EventKind::BossDeflected:
+            // Armour: a dull knock and a few grey sparks, and no points.
+            Sound::instance().play(Sound::kThud);
+            burst(e.at, QColor(0xc8, 0xc8, 0xd0), 6, 60.0);
+            break;
+        case Field::EventKind::BossDown:
+            Sound::instance().play(Sound::kHitHeavy);
+            Sound::instance().play(Sound::kWin);
+            m_hitStop = std::max(m_hitStop, effects::motion(kBossDownStop));
+            m_shake = std::max(m_shake, 0.6);
+            burst(e.at, kBossBody, 50, 180.0);
+            burst(e.at, kBossArmour, 30, 140.0);
+            burst(e.at, kBossCore, 24, 100.0);
+            m_rings.push_back({ e.at, 0.0, 0.8, 90.0, kBossCore });
+            m_popups.push_back({ e.at, QStringLiteral("+%1").arg(e.points), 0.0, kGold });
+            break;
+        case Field::EventKind::PickupDropped:
+            Sound::instance().play(Sound::kPop);
+            break;
+        case Field::EventKind::PickupCaught:
+            Sound::instance().play(Sound::kCoin);
+            burst(e.at, powerColour(e.power), 16, 80.0);
+            m_popups.push_back({ e.at - QPointF(0, 24), powerName(e.power), 0.0, powerColour(e.power) });
+            break;
+        case Field::EventKind::PickupLost:
+            burst(e.at, powerColour(e.power), 6, 40.0);
+            break;
+        case Field::EventKind::ShieldSpent:
+            Sound::instance().play(Sound::kThud);
+            burst(e.at, powerColour(Field::Power::Shield), 22, 110.0);
+            m_rings.push_back({ e.at, 0.0, 0.4, 34.0, powerColour(Field::Power::Shield) });
+            break;
+        case Field::EventKind::PowerEnded:
             break;
         }
     }
@@ -630,10 +693,12 @@ void HoldLineView::paintEvent(QPaintEvent*)
     for (const Field::Attacker& a : m_field.attackers())
         if (a.alive)
             paintAttacker(p, a);
+    paintBoss(p);
     paintBonusShip(p);
     paintShotsAndBombs(p);
     if (m_field.cannonShown())
         paintCannon(p, m_field.cannonX(), true);
+    paintPickups(p);
     paintEffects(p);
     p.restore();
     p.restore();
@@ -948,6 +1013,268 @@ void HoldLineView::paintBonusShip(QPainter& p) const
     p.restore();
 }
 
+// The Brood Mother: a violet dome led by all three species -- the mantas'
+// fins at her sides, the jellyfish's tendrils beneath, the pods' orange
+// armour over one half. The other half's plates are gone, and her core
+// glows through: that is the side a shot can hurt.
+void HoldLineView::paintBoss(QPainter& p) const
+{
+    const Field::Boss& boss = m_field.boss();
+    if (!boss.live)
+        return;
+    const bool pose = m_field.marchCount() % 2 == 1;
+    const double breathe = 0.5 + 0.5 * std::sin(m_time * 2.6);
+    const double w = Field::kBossHalfWidth;
+    const double h = Field::kBossHalfHeight;
+    const QPen outline(kOutline, outlineWidth() * 1.3, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+
+    p.save();
+    p.translate(boss.centre);
+
+    QRadialGradient halo(QPointF(0, 0), w * 1.5);
+    QColor glow = kBossBody;
+    glow.setAlpha(int(70 + 40 * breathe));
+    halo.setColorAt(0.0, glow);
+    glow.setAlpha(0);
+    halo.setColorAt(1.0, glow);
+    p.setPen(Qt::NoPen);
+    p.setBrush(halo);
+    p.drawEllipse(QPointF(0, 0), w * 1.5, h * 1.6);
+
+    // Tendrils beneath, in the jellyfish's pink.
+    const QColor tendril = speciesColour(0);
+    p.setPen(QPen(tendril, 2.4, Qt::SolidLine, Qt::RoundCap));
+    p.setBrush(Qt::NoBrush);
+    for (int i = 0; i < 6; ++i) {
+        const double x = -25.0 + i * 10.0;
+        const double sway = (pose ? 3.0 : -3.0) * ((i % 2) ? 1 : -1);
+        QPainterPath t;
+        t.moveTo(x, h * 0.6);
+        t.cubicTo(x + sway, h + 4, x - sway, h + 10, x + sway * 0.7, h + 16);
+        p.drawPath(t);
+    }
+
+    // The mantas' fins at the sides, beating with the march.
+    const QColor fin = speciesColour(1);
+    for (const double side : { -1.0, 1.0 }) {
+        QPainterPath wing;
+        wing.moveTo(side * (w - 8), -6);
+        wing.cubicTo(side * (w + 4), pose ? -20 : -12, side * (w + 14), pose ? -14 : -2, side * (w + 10), 6);
+        wing.cubicTo(side * (w + 2), 8, side * (w - 4), 8, side * (w - 8), 6);
+        wing.closeSubpath();
+        QLinearGradient fill(QPointF(0, -16), QPointF(0, 8));
+        fill.setColorAt(0.0, fin.lighter(150));
+        fill.setColorAt(1.0, fin.darker(180));
+        p.setPen(outline);
+        p.setBrush(fill);
+        p.drawPath(wing);
+    }
+
+    // The dome.
+    QRadialGradient body(QPointF(-w * 0.3, -h * 0.5), w * 1.3);
+    body.setColorAt(0.0, kBossBody.lighter(160));
+    body.setColorAt(0.55, kBossBody);
+    body.setColorAt(1.0, kBossBody.darker(240));
+    p.setPen(Qt::NoPen);
+    p.setBrush(body);
+    p.drawEllipse(QPointF(0, 0), w - 4, h);
+
+    // The weak half: the hide is dark where the plates came off, and the
+    // core burns through it, the brightest thing on her.
+    const double weak = boss.weakSide;
+    const QPointF heart(weak * w * 0.45, 3);
+    p.save();
+    p.setClipRect(QRectF(weak < 0 ? -w : 0, -h, w, 2 * h));
+    p.setBrush(QColor(0x3a, 0x12, 0x4a, 150));
+    p.drawEllipse(QPointF(0, 0), w - 4, h);
+    QRadialGradient core(heart, 20);
+    QColor heat = kBossCore;
+    heat.setAlpha(int(200 + 55 * breathe));
+    core.setColorAt(0.0, QColor(255, 255, 255, heat.alpha()));
+    core.setColorAt(0.35, heat);
+    heat.setAlpha(0);
+    core.setColorAt(1.0, heat);
+    p.setBrush(core);
+    p.drawEllipse(heart, 20, 17);
+    p.setPen(QPen(kBossCore, 2.2, Qt::SolidLine, Qt::RoundCap));
+    for (int i = 0; i < 5; ++i) {
+        const double a = (0.1 + 0.4 * i) * std::numbers::pi;
+        p.drawLine(heart + QPointF(std::cos(a) * 8.0, std::sin(a) * 7.0),
+                   heart + QPointF(std::cos(a) * 17.0, std::sin(a) * 14.0));
+    }
+    p.restore();
+
+    // The armoured half: one solid shell of the pods' orange, its plates
+    // marked by seams and rivets, dull beside the core.
+    p.save();
+    p.setClipRect(QRectF(weak < 0 ? 0 : -w, -h, w, 2 * h));
+    QLinearGradient plate(QPointF(0, -h), QPointF(0, h));
+    plate.setColorAt(0.0, kBossArmour.lighter(125));
+    plate.setColorAt(0.5, kBossArmour);
+    plate.setColorAt(1.0, kBossArmour.darker(220));
+    p.setBrush(plate);
+    p.drawEllipse(QPointF(0, 0), w - 4, h);
+    p.setPen(QPen(kBossArmour.darker(200), 1.6, Qt::SolidLine, Qt::RoundCap));
+    p.setBrush(Qt::NoBrush);
+    for (const double across : { 0.35, 0.7 })
+        p.drawArc(QRectF(-(w - 4) * across, -h, 2 * (w - 4) * across, 2 * h), 0, 360 * 16);
+    p.drawLine(QPointF(-(w - 4), 4), QPointF(w - 4, 4));
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0xff, 0xe0, 0xb0));
+    for (int i = 0; i < 3; ++i)
+        p.drawEllipse(QPointF(-weak * (10.0 + i * 11.0), 9.0), 1.4, 1.4);
+    p.restore();
+
+    // The dome's outline over both halves, and the seam between them.
+    p.setPen(outline);
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QPointF(0, 0), w - 4, h);
+
+    // A gold crest, and the great eye that follows the cannon.
+    p.setBrush(kGold);
+    for (int i = -1; i <= 1; ++i) {
+        QPainterPath spike;
+        spike.moveTo(i * 9.0 - 4.0, -h + 3);
+        spike.lineTo(i * 9.0, -h - (i == 0 ? 10.0 : 6.0));
+        spike.lineTo(i * 9.0 + 4.0, -h + 3);
+        spike.closeSubpath();
+        p.drawPath(spike);
+    }
+    const double look = std::clamp((m_field.cannonX() - boss.centre.x()) / 160.0, -1.0, 1.0);
+    p.setPen(QPen(kOutline, 1.2));
+    p.setBrush(QColor(0xfa, 0xf6, 0xf0));
+    p.drawEllipse(QPointF(0, -7), 9.0, 7.0);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0xe0, 0x20, 0x30));
+    p.drawEllipse(QPointF(look * 3.5, -6.0), 4.6, 4.6);
+    p.setBrush(kOutline);
+    p.drawEllipse(QPointF(look * 3.8, -5.8), 2.2, 2.2);
+    p.setBrush(QColor(255, 255, 255, 220));
+    p.drawEllipse(QPointF(look * 3.5 - 1.6, -7.6), 1.1, 1.1);
+
+    if (m_bossFlash > 0.0) {
+        p.setBrush(QColor(255, 255, 255, int(150 * effects::flash(m_bossFlash))));
+        p.drawEllipse(QPointF(0, 0), w - 4, h);
+    }
+    p.restore();
+
+    // Her strength as pips beneath her, gold for each hit still to land.
+    const double pip = 5.0;
+    const double gap = 1.6;
+    const double row = boss.maxHealth * pip + (boss.maxHealth - 1) * gap;
+    double x = boss.centre.x() - row / 2.0;
+    const double y = boss.centre.y() + h + 19.0;
+    p.setPen(QPen(kOutline, 1.0));
+    for (int i = 0; i < boss.maxHealth; ++i) {
+        p.setBrush(i < boss.health ? kGold : QColor(0x40, 0x40, 0x58));
+        p.drawRoundedRect(QRectF(x, y, pip, 4.0), 1.2, 1.2);
+        x += pip + gap;
+    }
+}
+
+void HoldLineView::paintPowerCapsule(QPainter& p, QPointF centre, double size, Field::Power power) const
+{
+    const QColor colour = powerColour(power);
+    const double r = size / 2.0;
+    p.save();
+    p.translate(centre);
+    p.setPen(QPen(Qt::white, std::max(1.2, size * 0.08)));
+    QLinearGradient fill(QPointF(0, -r), QPointF(0, r));
+    fill.setColorAt(0.0, colour.lighter(140));
+    fill.setColorAt(1.0, colour.darker(170));
+    p.setBrush(fill);
+    p.drawRoundedRect(QRectF(-r, -r, size, size), r * 0.45, r * 0.45);
+    // The symbol, dark on the colour so it reads without the colour.
+    p.setPen(QPen(kOutline, std::max(1.0, size * 0.1), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(Qt::NoBrush);
+    switch (power) {
+    case Field::Power::Shield:
+        p.drawArc(QRectF(-r * 0.6, -r * 0.5, r * 1.2, r * 1.3), 0, 180 * 16);
+        p.drawLine(QPointF(-r * 0.6, r * 0.15), QPointF(r * 0.6, r * 0.15));
+        break;
+    case Field::Power::WideShot:
+        for (const double side : { -1.0, 0.0, 1.0 })
+            p.drawLine(QPointF(side * r * 0.25, r * 0.55), QPointF(side * r * 0.6, -r * 0.55));
+        break;
+    case Field::Power::SlowBombs: {
+        QPainterPath glass;
+        glass.moveTo(-r * 0.45, -r * 0.55);
+        glass.lineTo(r * 0.45, -r * 0.55);
+        glass.lineTo(-r * 0.45, r * 0.55);
+        glass.lineTo(r * 0.45, r * 0.55);
+        glass.closeSubpath();
+        p.drawPath(glass);
+        break;
+    }
+    }
+    p.restore();
+}
+
+void HoldLineView::paintPickups(QPainter& p) const
+{
+    for (const Field::Pickup& u : m_field.pickups()) {
+        QRadialGradient halo(u.centre, 20);
+        QColor glow = powerColour(u.power);
+        glow.setAlpha(110);
+        halo.setColorAt(0.0, glow);
+        glow.setAlpha(0);
+        halo.setColorAt(1.0, glow);
+        p.setPen(Qt::NoPen);
+        p.setBrush(halo);
+        p.drawEllipse(u.centre, 20, 20);
+        paintPowerCapsule(p, u.centre + QPointF(0, std::sin(m_time * 5.0 + u.centre.x()) * 1.2),
+                          2 * Field::kPickupHalfSize, u.power);
+    }
+    // The shield: a bubble round the cannon, pulsing gently in its last
+    // three seconds so its end is no surprise.
+    const double shield = m_field.powerLeft(Field::Power::Shield);
+    if (shield > 0.0 && m_field.cannonShown()) {
+        const double ending = shield < 3.0 ? 0.55 + 0.45 * std::cos(m_time * 4.0) : 1.0;
+        QColor rim = powerColour(Field::Power::Shield);
+        const QPointF at(m_field.cannonX(), Field::kCannonY - 3.0);
+        QRadialGradient bubble(at, 32);
+        QColor inside = rim;
+        inside.setAlpha(0);
+        bubble.setColorAt(0.6, inside);
+        inside.setAlpha(int(90 * ending));
+        bubble.setColorAt(1.0, inside);
+        rim.setAlpha(int(220 * ending));
+        p.setPen(QPen(rim, 2.0));
+        p.setBrush(bubble);
+        p.drawEllipse(at, 32, 22);
+    }
+}
+
+QString HoldLineView::powerName(Field::Power power) const
+{
+    switch (power) {
+    case Field::Power::Shield:
+        return tr("Shield");
+    case Field::Power::WideShot:
+        return tr("Wider shot");
+    case Field::Power::SlowBombs:
+        break;
+    }
+    return tr("Slower bombs");
+}
+
+QString HoldLineView::formationName(Field::Formation formation) const
+{
+    switch (formation) {
+    case Field::Formation::Block:
+        return tr("the wall");
+    case Field::Formation::Arrowhead:
+        return tr("the arrowhead");
+    case Field::Formation::Lattice:
+        return tr("the lattice");
+    case Field::Formation::TwinFlocks:
+        return tr("twin flocks");
+    case Field::Formation::Escort:
+        break;
+    }
+    return tr("the Brood Mother");
+}
+
 void HoldLineView::paintCannon(QPainter& p, double x, bool live) const
 {
     p.save();
@@ -1040,6 +1367,16 @@ void HoldLineView::paintShotsAndBombs(QPainter& p) const
         trail.setColorAt(1.0, QColor(kShotColour.red(), kShotColour.green(), kShotColour.blue(), 0));
         p.setPen(QPen(QBrush(trail), 3.0, Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(c.x(), c.y() + half), QPointF(c.x(), c.y() + half + 24));
+        // The wider shot: two side beams in its power's colour, as far out
+        // as it reaches.
+        if (m_field.powerLeft(Field::Power::WideShot) > 0.0) {
+            const QColor wide = powerColour(Field::Power::WideShot);
+            p.setPen(QPen(QColor(wide.red(), wide.green(), wide.blue(), 170), 2.5, Qt::SolidLine, Qt::RoundCap));
+            for (const double side : { -1.0, 1.0 }) {
+                const double x = c.x() + side * (Field::kWideReach + 1.0);
+                p.drawLine(QPointF(x, c.y() - half * 0.6), QPointF(x, c.y() + half));
+            }
+        }
         p.setPen(QPen(QColor(kShotColour.red(), kShotColour.green(), kShotColour.blue(), 90), 11.0,
                       Qt::SolidLine, Qt::RoundCap));
         p.drawLine(QPointF(c.x(), c.y() - half), QPointF(c.x(), c.y() + half));
@@ -1073,6 +1410,12 @@ void HoldLineView::paintShotsAndBombs(QPainter& p) const
         p.setBrush(orb);
         // Drawn a little larger than the box that hits, which errs the player's way.
         p.drawEllipse(c, Field::kBombHalfWidth + 2.0, Field::kBombHalfLength + 1.0);
+        // Slowed: a pale ring round it in the power's colour.
+        if (m_field.powerLeft(Field::Power::SlowBombs) > 0.0) {
+            p.setPen(QPen(powerColour(Field::Power::SlowBombs), 1.6));
+            p.setBrush(Qt::NoBrush);
+            p.drawEllipse(c, Field::kBombHalfWidth + 5.0, Field::kBombHalfLength + 4.0);
+        }
     }
 }
 
@@ -1157,6 +1500,30 @@ void HoldLineView::paintHud(QPainter& p) const
         p.drawRoundedRect(track, 3 * s, 3 * s);
         p.setBrush(kGold);
         p.drawRoundedRect(QRectF(track.left(), track.top(), track.width() * left, track.height()), 3 * s, 3 * s);
+    }
+
+    // Each power caught, at the bottom right: its capsule, and a bar for the
+    // seconds left that drains over the whole of its time.
+    double right = f.right() - 12 * s;
+    const double rowMid = f.top() + (Field::kGroundY + Field::kHeight) / 2.0 * s;
+    for (int i = Field::kPowers - 1; i >= 0; --i) {
+        const Field::Power power = Field::Power(i);
+        const double left = m_field.powerLeft(power) / Field::kPowerSeconds;
+        if (left <= 0.0)
+            continue;
+        const QRectF track(right - 70 * s, rowMid - 3.5 * s, 70 * s, 7 * s);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(255, 255, 255, 50));
+        p.drawRoundedRect(track, 3.5 * s, 3.5 * s);
+        p.setBrush(powerColour(power));
+        p.drawRoundedRect(QRectF(track.left(), track.top(), track.width() * std::min(1.0, left), track.height()),
+                          3.5 * s, 3.5 * s);
+        p.save();
+        p.translate(f.topLeft());
+        p.scale(s, s);
+        paintPowerCapsule(p, QPointF((track.left() - f.left()) / s - 12.0, (rowMid - f.top()) / s), 17.0, power);
+        p.restore();
+        right = track.left() - 32 * s;
     }
 }
 
@@ -1376,6 +1743,16 @@ QString HoldLineView::rulesText() const
         "<li>Attackers drop bombs. Your shot can knock a bomb out of the air.</li>"
         "<li>Now and then a gold shell banded in violet drifts across above the wave. "
         "It drops nothing. Shoot it for bonus points.</li>"
+        "<li>Each wave comes in its own formation: the wall, the arrowhead, the lattice "
+        "and twin flocks, in turn.</li>"
+        "<li>Every %8 waves the Brood Mother comes, a large attacker over an escort of pods. "
+        "Only her glowing side can be hurt: her orange armour turns a shot aside. "
+        "After %9 hits the glow moves to her other side. Gold marks under her show "
+        "the hits still needed.</li>"
+        "<li>One in every %10 attackers you fell drops a pick-up, and so does the Brood Mother. "
+        "Catch it with the cannon. A shield stops one bomb, a wider shot hits further to each "
+        "side, and slower bombs fall more slowly. Each lasts %11 seconds, and a bar at the "
+        "bottom right shows the time left.</li>"
         "<li>Four shelters stand in front of you. Bombs and your own shots wear them away, "
         "and the damage lasts the whole game.</li>"
         "<li>A bomb that hits the cannon costs one of your three cannons.</li>"
@@ -1413,5 +1790,9 @@ QString HoldLineView::rulesText() const
         .arg(kTableSize)
         .arg(QLocale().toString(Field::kChainSeconds))
         .arg(Field::kMaxChain)
-        .arg(HoldLineField().bonusShipPoints());
+        .arg(HoldLineField().bonusShipPoints())
+        .arg(Field::kBossEvery)
+        .arg(Field::kBossHitsPerSide)
+        .arg(Field::kDropEvery)
+        .arg(QLocale().toString(Field::kPowerSeconds));
 }
