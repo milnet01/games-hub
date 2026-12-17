@@ -12247,22 +12247,28 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: accessibility.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0419] **Runners: shield, magnet and double-score pick-ups.**
+- ✅ [GHUB-0419] **Runners: shield, magnet and double-score pick-ups.**
   Both runners. Placed by the course generator where taking one never
   forces a risk the fair-course rules forbid; pilot() still runs clean.
   A timer ring on the play surface, not the status bar, and a warning
   flash before one ends. The shield breaks with a burst on a hit.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in f3c20f1. Shield (15 s or one knock), magnet and
+  double pick-ups placed only where taking one is already safe; pilot()
+  clean on every seed; timer badge under the hearts.
   **Layman:** Grab a glowing pick-up to survive one hit, pull coins to you, or score double for a while.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0420] **Runners: a near-miss bonus and a combo multiplier.**
+- ✅ [GHUB-0420] **Runners: a near-miss bonus and a combo multiplier.**
   Both runners. A thin zone around each obstacle pays a near-miss
   bonus with a spark; never a fake one. The multiplier rises with
   unbroken coin runs and near misses and drops to one on a hit. Coin
   chime rises with the chain.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in ab39d35. Near miss pays only for a close,
+  untouched pass; multiplier to x5 beside the score; coin chime climbs
+  (coin_2..coin_5).
   **Layman:** Coins in a row and close shaves build a score multiplier, shown big beside the score, which a hit resets.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12276,10 +12282,12 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0422] **Runners: landing squash, a brief freeze on a hit, speed streaks, a lean on lane change.**
+- ✅ [GHUB-0422] **Runners: landing squash, a brief freeze on a hit, speed streaks, a lean on lane change.**
   Both runners. Each scaled by the Effects setting. Hit-stop is a few
   frames and never moves the course clock unfairly.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-17 in 4cd655f. Hit-stop pauses the course too; speed
+  streaks; existing squash and lean now follow the Effects setting.
   **Layman:** The runner squashes as it lands, the picture pauses a moment on a hit, streaks show top speed, and the Lanes runner leans as it changes lane.
   Kind: enhancement.
   Source: user-request-2026-12-17.
