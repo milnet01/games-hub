@@ -2,24 +2,24 @@
 
 // What the arcade views (Ruin Runner, Ruin Runner Lanes and Hold the Line)
 // draw and keep in common: the stored score table, hearts, particles, score
-// popups, the panel and the game-over rows. Each game passes in what differs
-// (its settings key, its colours, its sizes), so a fix lands in all of them
-// (GHUB-0254). Only what the games draw identically is here; the rest stays
-// with the game.
+// popups, shadowed text, the panel, the runners' score strip and the game-over
+// rows. Each game passes in what differs (its settings key, its colours, its
+// sizes), so a fix lands in all of them (GHUB-0254, GHUB-0416). What still
+// differs in look or behaviour stays with the game.
 
 #include <QColor>
+#include <QFont>
 #include <QList>
 #include <QPointF>
+#include <QRectF>
 #include <QString>
 
 #include <cstdint>
 #include <random>
 #include <vector>
 
-class QFont;
 class QPainter;
 class QPainterPath;
-class QRectF;
 
 namespace RunnerChrome {
 
@@ -105,11 +105,52 @@ void paintParticles(QPainter& p, const std::vector<Particle>& particles);
 // The runners' score popups (the three games' own fonts are set here).
 void paintPopups(QPainter& p, const std::vector<Popup>& popups, QFont base);
 
+// ---- text ----
+
+// `text` in `colour` over a dark copy of it set 1.5 pixels down and right,
+// so it reads over any scenery. `flags` are Qt alignment and wrap flags.
+void shadowedText(QPainter& p, const QRectF& r, int flags, const QString& text, const QColor& colour,
+                  int shadowAlpha = 200);
+
 // ---- panels ----
 
-// The runners' panel: a dark fill and a gold edge, with a second thin rim
-// inside when `rim`.
-void paintPanel(QPainter& p, const QRectF& r, bool rim);
+// How a message box (start card, pause, game over) is drawn.
+struct PanelStyle {
+    QColor top;    // the fill's gradient, top to bottom
+    QColor bottom;
+    QColor edge;
+    double edgeWidth = 2.5;
+    bool rim = false;  // a second thin rim inside the edge
+    bool glow = false; // a soft glow outside the edge
+};
+
+// Both runners' box: dark brown, a gold edge and a thin rim inside it.
+PanelStyle runnerPanel();
+
+void paintPanel(QPainter& p, const QRectF& r, const PanelStyle& style);
+
+// ---- the runners' score strip ----
+
+// What the strip along the top of a runner shows. Each part sits on a dark
+// rounded plaque so it reads over the leaves: the hearts on the left, the
+// score in the middle with `under` beneath it, the best on the right.
+struct ScoreStrip {
+    QRectF strip; // the top line, widget pixels
+    double s = 1.0;
+    bool legible = false;
+    int hearts = 0;
+    int maxHearts = 0;
+    QString score;
+    QString best;
+    QString under; // empty: no second line, and the score's plaque stays one line tall
+    QFont big;
+    QFont small;
+};
+
+void paintScoreStrip(QPainter& p, const ScoreStrip& strip);
+
+// The height of the score's plaque: one line, or two with the line under it.
+double scorePlaqueHeight(const QRectF& strip, double s, bool withUnder);
 
 // The game-over table rows from `y`: each score as "n." and the number, the
 // player's own (index `rank`) in bold and `gold`. Returns the y under the

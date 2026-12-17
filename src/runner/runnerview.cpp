@@ -976,40 +976,54 @@ void RunnerView::paintPopups(QPainter& p) const
 
 void RunnerView::paintHud(QPainter& p) const
 {
+    const int best = std::max(m_table.isEmpty() ? 0 : m_table.first(), m_course.score());
+    RunnerChrome::paintScoreStrip(p, { .strip = hudStripRect(),
+                                       .s = scale(),
+                                       .legible = Legibility::instance().enabled(),
+                                       .hearts = m_course.hearts(),
+                                       .maxHearts = Course::kHearts,
+                                       .score = tr("Score %1").arg(m_course.score()),
+                                       .best = tr("Best %1").arg(best),
+                                       .under = tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()),
+                                       .big = courseFont(17),
+                                       .small = courseFont(13, false) });
+}
+
+QRectF RunnerView::hudStripRect() const
+{
     const QRectF f = courseRect();
     const double s = scale();
-    const QRectF strip(f.left() + 10 * s, f.top() + 6 * s, f.width() - 20 * s, 26 * s);
-    const int best = std::max(m_table.isEmpty() ? 0 : m_table.first(), m_course.score());
+    return QRectF(f.left() + 10 * s, f.top() + 6 * s, f.width() - 20 * s, 26 * s);
+}
 
-    const auto shadowed = [&](const QRectF& r, int align, const QString& text, const QColor& c) {
-        p.setPen(QColor(0, 0, 0, 200));
-        p.drawText(r.translated(1.5, 1.5), align, text);
-        p.setPen(c);
-        p.drawText(r, align, text);
-    };
+QRectF RunnerView::scorePlaqueRect() const
+{
+    // The line under the score shows on the start card too, so the plate is
+    // always two lines tall.
+    const double s = scale();
+    const QRectF strip = hudStripRect();
+    return QRectF(strip.left(), strip.top() - 2 * s, strip.width(), RunnerChrome::scorePlaqueHeight(strip, s, true));
+}
 
-    // Hearts: full for each left, an empty outline for each lost.
-    const double size = 20 * s * (Legibility::instance().enabled() ? 1.2 : 1.0);
-    for (int i = 0; i < Course::kHearts; ++i) {
-        const QPointF c(strip.left() + size * 0.6 + i * size * 1.3, strip.center().y());
-        const QPainterPath h = heartPath(c, size);
-        p.setPen(QPen(kOutline, std::max(1.5, 2.0 * s)));
-        p.setBrush(i < m_course.hearts() ? QColor(0xf0, 0x3a, 0x40) : QColor(0, 0, 0, 90));
-        p.drawPath(h);
-    }
+QRectF RunnerView::panelRect(double heightUnits) const
+{
+    const QRectF f = courseRect();
+    const double s = scale();
+    const double panelW = std::min(f.width() - 30 * s, 380 * s);
+    const double h = std::min(f.height() - 20 * s, heightUnits * s * (Legibility::instance().enabled() ? 1.2 : 1.0));
+    // Right of the runner, so the panel never hides it.
+    const double centre = std::max(f.center().x(), f.left() + Course::kRunnerX * s + 40 * s + panelW / 2.0);
+    return QRectF(centre - panelW / 2.0, f.top() + 160 * s - h / 2.0, panelW, h);
+}
 
-    p.setFont(courseFont(17));
-    shadowed(strip, Qt::AlignHCenter | Qt::AlignVCenter, tr("Score %1").arg(m_course.score()), kInk);
-    shadowed(strip, Qt::AlignRight | Qt::AlignVCenter, tr("Best %1").arg(best), kGold);
-    p.setFont(courseFont(13, false));
-    const QRectF under = strip.translated(0, strip.height());
-    shadowed(under, Qt::AlignHCenter | Qt::AlignVCenter,
-             tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()), kInk);
+QRectF RunnerView::readyPanelRect() const
+{
+    return panelRect(150);
 }
 
 void RunnerView::paintPanel(QPainter& p, const QRectF& r) const
 {
-    RunnerChrome::paintPanel(p, r, false);
+    RunnerChrome::paintPanel(p, r, RunnerChrome::runnerPanel());
 }
 
 void RunnerView::paintOverlay(QPainter& p) const
@@ -1021,10 +1035,7 @@ void RunnerView::paintOverlay(QPainter& p) const
     const auto line = [&](const QRectF& r, const QString& text, double size, const QColor& c,
                           bool bold = true) {
         p.setFont(courseFont(size, bold));
-        p.setPen(QColor(0, 0, 0, 220));
-        p.drawText(r.translated(1.5, 1.5), Qt::AlignCenter | Qt::TextWordWrap, text);
-        p.setPen(c);
-        p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, text);
+        shadowedText(p, r, Qt::AlignCenter | Qt::TextWordWrap, text, c, 220);
     };
 
     if (m_bannerAge < 1.8 && !m_banner.isEmpty() && !m_course.over() && !m_pause->isChecked()) {
@@ -1035,13 +1046,7 @@ void RunnerView::paintOverlay(QPainter& p) const
         p.restore();
     }
 
-    const double panelW = std::min(f.width() - 30 * s, 380 * s);
-    const auto panelAt = [&](double heightUnits) {
-        const double h = std::min(f.height() - 20 * s, heightUnits * s * (legible ? 1.2 : 1.0));
-        // Right of the runner, so the panel never hides it.
-        const double centre = std::max(f.center().x(), f.left() + Course::kRunnerX * s + 40 * s + panelW / 2.0);
-        return QRectF(centre - panelW / 2.0, f.top() + 160 * s - h / 2.0, panelW, h);
-    };
+    const auto panelAt = [&](double heightUnits) { return panelRect(heightUnits); };
 
     if (m_course.over()) {
         const QRectF panel = panelAt(110 + 22 * double(std::max<qsizetype>(1, m_table.size())));
@@ -1073,7 +1078,7 @@ void RunnerView::paintOverlay(QPainter& p) const
     }
 
     if (m_course.phase() == Course::Phase::Ready) {
-        const QRectF panel = panelAt(150);
+        const QRectF panel = readyPanelRect();
         paintPanel(p, panel);
         const double rowH = panel.height() / 6.0;
         double y = panel.top() + rowH * 0.3;

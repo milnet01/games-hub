@@ -1461,58 +1461,20 @@ void LaneView::paintSigns(QPainter& p) const
 
 void LaneView::paintHud(QPainter& p) const
 {
-    const double s = scale();
-    const bool legible = Legibility::instance().enabled();
-    const QRectF strip = hudStripRect();
     const int best = std::max(m_table.isEmpty() ? 0 : m_table.first(), m_course.score());
-
-    const auto shadowed = [&](const QRectF& r, int align, const QString& text, const QColor& c) {
-        p.setPen(QColor(0, 0, 0, 200));
-        p.drawText(r.translated(1.5, 1.5), align, text);
-        p.setPen(c);
-        p.drawText(r, align, text);
-    };
-    // Dark plaques behind each part, so they read over the leaves.
-    const auto plaque = [&](const QRectF& r) {
-        p.setPen(QPen(QColor(kPanelEdge.red(), kPanelEdge.green(), kPanelEdge.blue(), 110), 1.5));
-        p.setBrush(QColor(0x14, 0x0e, 0x08, 170));
-        p.drawRoundedRect(r, 8 * s, 8 * s);
-    };
-
-    const double size = 20 * s * (legible ? 1.2 : 1.0);
-    plaque(QRectF(strip.left() - 4 * s, strip.top() - 2 * s, size * 4.2, strip.height() + 4 * s));
-    for (int i = 0; i < Course::kHearts; ++i) {
-        const QPointF c(strip.left() + size * 0.65 + i * size * 1.3, strip.center().y());
-        QRadialGradient gloss(c + QPointF(-size * 0.15, -size * 0.2), size * 0.7);
-        gloss.setColorAt(0.0, QColor(0xff, 0x9a, 0x90));
-        gloss.setColorAt(1.0, QColor(0xd8, 0x20, 0x30));
-        p.setPen(QPen(kOutline, std::max(1.5, 2.0 * s)));
-        if (i < m_course.hearts())
-            p.setBrush(gloss);
-        else
-            p.setBrush(QColor(0, 0, 0, 90));
-        p.drawPath(heartPath(c, size));
-    }
-
-    p.setFont(canvasFont(17));
-    const QFontMetricsF fm(p.font());
-    const QString score = tr("Score %1").arg(m_course.score());
-    const QString bestText = tr("Best %1").arg(best);
-    const double scoreW = fm.horizontalAdvance(score) + 24 * s;
-    const double bestW = fm.horizontalAdvance(bestText) + 20 * s;
+    // The start card sits over the line under the score, so it waits for the run.
     const bool ready = m_course.phase() == Course::Phase::Ready;
-    plaque(QRectF(strip.center().x() - scoreW / 2.0, strip.top() - 2 * s, scoreW,
-                  strip.height() * (ready ? 1.0 : 1.9) + 4 * s));
-    plaque(QRectF(strip.right() - bestW + 4 * s, strip.top() - 2 * s, bestW, strip.height() + 4 * s));
-    shadowed(strip, Qt::AlignHCenter | Qt::AlignVCenter, score, kInk);
-    shadowed(strip, Qt::AlignRight | Qt::AlignVCenter, bestText, kGold);
-    // The start card sits over this line, so it waits for the run.
-    if (ready)
-        return;
-    p.setFont(canvasFont(13, false));
-    const QRectF under = strip.translated(0, strip.height() * 0.9);
-    shadowed(under, Qt::AlignHCenter | Qt::AlignVCenter,
-             tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()), kInk);
+    RunnerChrome::paintScoreStrip(
+        p, { .strip = hudStripRect(),
+             .s = scale(),
+             .legible = Legibility::instance().enabled(),
+             .hearts = m_course.hearts(),
+             .maxHearts = Course::kHearts,
+             .score = tr("Score %1").arg(m_course.score()),
+             .best = tr("Best %1").arg(best),
+             .under = ready ? QString() : tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()),
+             .big = canvasFont(17),
+             .small = canvasFont(13, false) });
 }
 
 QRectF LaneView::hudStripRect() const
@@ -1550,13 +1512,12 @@ QRectF LaneView::scorePlaqueRect() const
     const double s = scale();
     const QRectF strip = hudStripRect();
     const bool ready = m_course.phase() == Course::Phase::Ready;
-    return QRectF(strip.left(), strip.top() - 2 * s, strip.width(),
-                  strip.height() * (ready ? 1.0 : 1.9) + 4 * s);
+    return QRectF(strip.left(), strip.top() - 2 * s, strip.width(), RunnerChrome::scorePlaqueHeight(strip, s, !ready));
 }
 
 void LaneView::paintPanel(QPainter& p, const QRectF& r) const
 {
-    RunnerChrome::paintPanel(p, r, true);
+    RunnerChrome::paintPanel(p, r, RunnerChrome::runnerPanel());
 }
 
 void LaneView::paintOverlay(QPainter& p) const
@@ -1568,10 +1529,7 @@ void LaneView::paintOverlay(QPainter& p) const
     const auto line = [&](const QRectF& r, const QString& text, double size, const QColor& c,
                           bool bold = true) {
         p.setFont(canvasFont(size, bold));
-        p.setPen(QColor(0, 0, 0, 220));
-        p.drawText(r.translated(1.5, 1.5), Qt::AlignCenter | Qt::TextWordWrap, text);
-        p.setPen(c);
-        p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, text);
+        shadowedText(p, r, Qt::AlignCenter | Qt::TextWordWrap, text, c, 220);
     };
 
     if (m_bannerAge < 1.8 && !m_banner.isEmpty() && !m_course.over() && !m_pause->isChecked()) {

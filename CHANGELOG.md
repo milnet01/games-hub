@@ -145,6 +145,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Ruin Runner: the score strip and message boxes look like Lanes'** (GHUB-0416)
+  The hearts, score and best now sit on dark rounded plates, so they read
+  over the leaves, and the hearts are glossy. The start, pause and game-over
+  boxes gain the thin inner gold rim Lanes has. Lanes and Hold the Line
+  look as before.
 - **Pyramid: cards grow about 8% in a narrow window** (GHUB-0411)
   When the window's width, not its height, limits the cards, they now
   use the room the widest row needs instead of leaving a spare band.

@@ -966,10 +966,7 @@ void HoldLineView::paintHud(QPainter& p) const
     const int best = std::max(table.isEmpty() ? 0 : table.first(), m_field.score());
 
     const auto shadowed = [&](const QRectF& r, int align, const QString& text, const QColor& c) {
-        p.setPen(QColor(0, 0, 0, 200));
-        p.drawText(r.translated(1.5, 1.5), align, text);
-        p.setPen(c);
-        p.drawText(r, align, text);
+        RunnerChrome::shadowedText(p, r, align, text, c);
     };
 
     p.setFont(fieldFont(17));
@@ -1000,18 +997,14 @@ void HoldLineView::paintHud(QPainter& p) const
 
 void HoldLineView::paintPanel(QPainter& p, const QRectF& r) const
 {
-    QLinearGradient fill(r.topLeft(), r.bottomLeft());
-    fill.setColorAt(0.0, QColor(0x12, 0x18, 0x3a, 235));
-    fill.setColorAt(1.0, QColor(0x08, 0x0a, 0x1c, 235));
-    // A glow outside, then a crisp edge.
-    for (int i = 3; i >= 1; --i) {
-        p.setPen(QPen(QColor(kPanelEdge.red(), kPanelEdge.green(), kPanelEdge.blue(), 30), i * 4.0));
-        p.setBrush(Qt::NoBrush);
-        p.drawRoundedRect(r, 14, 14);
-    }
-    p.setPen(QPen(kPanelEdge, 2.0));
-    p.setBrush(fill);
-    p.drawRoundedRect(r, 14, 14);
+    // The runners' box in neon: deep blue, a glow outside, then a crisp edge.
+    RunnerChrome::paintPanel(p, r,
+                             { .top = QColor(0x12, 0x18, 0x3a, 235),
+                               .bottom = QColor(0x08, 0x0a, 0x1c, 235),
+                               .edge = kPanelEdge,
+                               .edgeWidth = 2.0,
+                               .rim = false,
+                               .glow = true });
 }
 
 bool HoldLineView::bannerDrawn() const
@@ -1028,10 +1021,7 @@ void HoldLineView::paintOverlay(QPainter& p) const
     const auto line = [&](const QRectF& r, const QString& text, double size, const QColor& c,
                           bool bold = true) {
         p.setFont(fieldFont(size, bold));
-        p.setPen(QColor(0, 0, 0, 220));
-        p.drawText(r.translated(1.5, 1.5), Qt::AlignCenter | Qt::TextWordWrap, text);
-        p.setPen(c);
-        p.drawText(r, Qt::AlignCenter | Qt::TextWordWrap, text);
+        RunnerChrome::shadowedText(p, r, Qt::AlignCenter | Qt::TextWordWrap, text, c, 220);
     };
 
     // A wave banner, fading in and out over the field.

@@ -6240,6 +6240,27 @@ void laneStartCardClearsTheScorePlate()
     Legibility::instance().setEnabledForSession(false);
 }
 
+// ---- runnerStartCardClearsTheScorePlate (GHUB-0416) ----
+// Ruin Runner took Lanes' score plaques, which reach lower than its bare
+// text did; its start card must still clear them.
+void runnerStartCardClearsTheScorePlate()
+{
+    for (const bool legible : { false, true }) {
+        Legibility::instance().setEnabledForSession(legible);
+        RunnerView game;
+        game.resize(1400, 800);
+        game.show();
+        pump(20);
+        check(game.course().phase() == RunnerCourse::Phase::Ready, "runner start card: the run is waiting");
+        check(!game.scorePlaqueRect().intersects(game.readyPanelRect()),
+              legible ? "runner start card: clears the score plate in large play"
+                      : "runner start card: clears the score plate");
+        game.activate();
+        game.deactivate();
+    }
+    Legibility::instance().setEnabledForSession(false);
+}
+
 // ---- turnLightFollowsTheTurn (INV-1) ----
 //
 // NOT covered here: "a game that is over lights nobody". Reaching a finished
@@ -12988,6 +13009,7 @@ int main(int argc, char* argv[])
     runnerPausesAndKeepsItsTable();
     laneRunnerSteersAndSharesTheTable();
     laneStartCardClearsTheScorePlate();
+    runnerStartCardClearsTheScorePlate();
     laneHazeLetGoOutOfSight();
     bestScoreFollowsTheTable();
     holdLineBannerStaysOffThePause();

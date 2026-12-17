@@ -2,8 +2,11 @@
 
 #include <QCoreApplication>
 #include <QFont>
+#include <QFontMetricsF>
+#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
+#include <QRadialGradient>
 #include <QRectF>
 #include <QSettings>
 #include <QVariantList>
@@ -114,19 +117,95 @@ void paintPopups(QPainter& p, const std::vector<Popup>& popups, QFont base)
     }
 }
 
-void paintPanel(QPainter& p, const QRectF& r, bool rim)
+void shadowedText(QPainter& p, const QRectF& r, int flags, const QString& text, const QColor& colour,
+                  int shadowAlpha)
+{
+    p.setPen(QColor(0, 0, 0, shadowAlpha));
+    p.drawText(r.translated(1.5, 1.5), flags, text);
+    p.setPen(colour);
+    p.drawText(r, flags, text);
+}
+
+PanelStyle runnerPanel()
+{
+    return { .top = QColor(0x2a, 0x1e, 0x12, 238),
+             .bottom = QColor(0x14, 0x0e, 0x08, 238),
+             .edge = kPanelEdge,
+             .edgeWidth = 2.5,
+             .rim = true,
+             .glow = false };
+}
+
+void paintPanel(QPainter& p, const QRectF& r, const PanelStyle& style)
 {
     QLinearGradient fill(r.topLeft(), r.bottomLeft());
-    fill.setColorAt(0.0, QColor(0x2a, 0x1e, 0x12, 238));
-    fill.setColorAt(1.0, QColor(0x14, 0x0e, 0x08, 238));
-    p.setPen(QPen(kPanelEdge, 2.5));
+    fill.setColorAt(0.0, style.top);
+    fill.setColorAt(1.0, style.bottom);
+    if (style.glow) {
+        const QColor glow(style.edge.red(), style.edge.green(), style.edge.blue(), 30);
+        for (int i = 3; i >= 1; --i) {
+            p.setPen(QPen(glow, i * 4.0));
+            p.setBrush(Qt::NoBrush);
+            p.drawRoundedRect(r, 14, 14);
+        }
+    }
+    p.setPen(QPen(style.edge, style.edgeWidth));
     p.setBrush(fill);
     p.drawRoundedRect(r, 14, 14);
-    if (rim) {
-        p.setPen(QPen(QColor(kPanelEdge.red(), kPanelEdge.green(), kPanelEdge.blue(), 90), 1.0));
+    if (style.rim) {
+        p.setPen(QPen(QColor(style.edge.red(), style.edge.green(), style.edge.blue(), 90), 1.0));
         p.setBrush(Qt::NoBrush);
         p.drawRoundedRect(r.adjusted(5, 5, -5, -5), 10, 10);
     }
+}
+
+double scorePlaqueHeight(const QRectF& strip, double s, bool withUnder)
+{
+    return strip.height() * (withUnder ? 1.9 : 1.0) + 4 * s;
+}
+
+void paintScoreStrip(QPainter& p, const ScoreStrip& h)
+{
+    const QRectF& strip = h.strip;
+    const double s = h.s;
+    const auto plaque = [&](const QRectF& r) {
+        p.setPen(QPen(QColor(kPanelEdge.red(), kPanelEdge.green(), kPanelEdge.blue(), 110), 1.5));
+        p.setBrush(QColor(0x14, 0x0e, 0x08, 170));
+        p.drawRoundedRect(r, 8 * s, 8 * s);
+    };
+
+    // Hearts: a glossy red one for each left, a dark one for each lost.
+    const double size = 20 * s * (h.legible ? 1.2 : 1.0);
+    plaque(QRectF(strip.left() - 4 * s, strip.top() - 2 * s, size * (1.6 + 1.3 * (h.maxHearts - 1)),
+                  strip.height() + 4 * s));
+    for (int i = 0; i < h.maxHearts; ++i) {
+        const QPointF c(strip.left() + size * 0.65 + i * size * 1.3, strip.center().y());
+        QRadialGradient gloss(c + QPointF(-size * 0.15, -size * 0.2), size * 0.7);
+        gloss.setColorAt(0.0, QColor(0xff, 0x9a, 0x90));
+        gloss.setColorAt(1.0, QColor(0xd8, 0x20, 0x30));
+        p.setPen(QPen(kOutline, std::max(1.5, 2.0 * s)));
+        if (i < h.hearts)
+            p.setBrush(gloss);
+        else
+            p.setBrush(QColor(0, 0, 0, 90));
+        p.drawPath(heartPath(c, size));
+    }
+
+    p.setFont(h.big);
+    const QFontMetricsF fm(p.font());
+    const double scoreW = fm.horizontalAdvance(h.score) + 24 * s;
+    const double bestW = fm.horizontalAdvance(h.best) + 20 * s;
+    const bool withUnder = !h.under.isEmpty();
+    plaque(QRectF(strip.center().x() - scoreW / 2.0, strip.top() - 2 * s, scoreW,
+                  scorePlaqueHeight(strip, s, withUnder)));
+    plaque(QRectF(strip.right() - bestW + 4 * s, strip.top() - 2 * s, bestW, strip.height() + 4 * s));
+    shadowedText(p, strip, Qt::AlignHCenter | Qt::AlignVCenter, h.score, kInk);
+    shadowedText(p, strip, Qt::AlignRight | Qt::AlignVCenter, h.best, kGold);
+    if (!withUnder)
+        return;
+    p.setFont(h.small);
+    shadowedText(p, strip.translated(0, strip.height() * 0.9), Qt::AlignHCenter | Qt::AlignVCenter, h.under,
+                 kInk);
 }
 
 double paintScoreRows(QPainter& p, const QRectF& panel, double y, double rowH, double s,

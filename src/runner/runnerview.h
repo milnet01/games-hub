@@ -66,6 +66,11 @@ public:
 
     const RunnerCourse& course() const { return m_course; }
 
+    // Where the score plate and the start card sit, in widget pixels, so a
+    // test can check that the card does not cover the plate (GHUB-0416).
+    QRectF scorePlaqueRect() const;
+    QRectF readyPanelRect() const;
+
 protected:
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
@@ -109,6 +114,10 @@ private:
     void paintPanel(QPainter& p, const QRectF& r) const;
     QFont courseFont(double units, bool bold = true) const;
     double outlineWidth() const;
+    // The top line of the score strip.
+    QRectF hudStripRect() const;
+    // A message box `heightUnits` tall, right of the runner.
+    QRectF panelRect(double heightUnits) const;
 
     QList<QAction*> m_actions;
     QAction* m_pause = nullptr;
