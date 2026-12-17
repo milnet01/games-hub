@@ -1,11 +1,13 @@
 #pragma once
 
 #include "dealseed.h"
+#include "runner/runperks.h"
 
 #include <QPointF>
 #include <QRectF>
 
 #include <random>
+#include <utility>
 #include <vector>
 
 // Ruin Runner: a runner dashes left to right through jungle ruins, jumping
@@ -58,6 +60,18 @@ public:
     static constexpr double kCoinRadius = 9.0;
     static constexpr int kMilestoneMetres = 100;
 
+    // Pick-ups (GHUB-0419) are laid in place of a row of ground coins, where
+    // the runner is on the ground between one jump and the next, so taking
+    // one asks for no move the spacing above does not already allow. The
+    // first comes once the run is this far in, and each after the last by
+    // kPickupEveryMetres and up to kPickupSpreadMetres more.
+    static constexpr double kPickupRadius = 13.0;
+    static constexpr int kPickupFromMetres = 80;
+    static constexpr double kPickupEveryMetres = 180.0;
+    static constexpr double kPickupSpreadMetres = 200.0;
+    // A magnet catches coins up to this far ahead of the runner, at any height.
+    static constexpr double kMagnetReach = 170.0;
+
     // Obstacle sizes. A gap's width grows with the pace; see gapWidth().
     static constexpr double kRootWidth = 34.0;
     static constexpr double kRootHeight = 22.0;
@@ -85,7 +99,11 @@ public:
     enum class Phase { Ready, Running, Over };
     enum class Kind { Root, Stone, Gap, Arch };
 
-    enum class EventKind { Started, Jumped, Landed, Coin, Hit, Fell, Milestone, GameOver };
+    // PickedUp, PowerEnded and ShieldBroke carry the RunPerks::Power in
+    // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
+    enum class EventKind {
+        Started, Jumped, Landed, Coin, Hit, Fell, Milestone, GameOver, PickedUp, PowerEnded, ShieldBroke
+    };
     struct Event {
         EventKind kind = EventKind::Started;
         QPointF at;
@@ -102,6 +120,13 @@ public:
         double centre() const { return x + width / 2.0; }
     };
     struct Coin {
+        QPointF at;
+        bool taken = false;
+        // 0 to 1: how far a magnet has drawn it from `at` to the runner.
+        double pull = 0.0;
+    };
+    struct Pickup {
+        RunPerks::Power power = RunPerks::Power::Shield;
         QPointF at;
         bool taken = false;
     };
@@ -134,7 +159,8 @@ public:
     int hearts() const { return m_hearts; }
     int metres() const { return int(m_distance / kUnitsPerMetre); }
     int coinsTaken() const { return m_coinsTaken; }
-    int score() const { return metres() + m_coinsTaken * kCoinPoints; }
+    // The metres plus every point paid for coins, which a Double doubles.
+    int score() const { return metres() + m_points; }
     double speed() const { return m_speed; }
     // Units the course has scrolled; the view's parallax and stride read it.
     double distance() const { return m_distance; }
@@ -149,8 +175,22 @@ public:
 
     const std::vector<Obstacle>& obstacles() const { return m_obstacles; }
     const std::vector<Coin>& coins() const { return m_coins; }
+    const std::vector<Pickup>& pickups() const { return m_pickups; }
+    const RunPerks& perks() const { return m_perks; }
+
+    // Test seam: swaps what is laid for the things given, so a check can put
+    // a chosen obstacle or pick-up in the runner's way. What the course lays
+    // ahead afterwards still comes, far off.
+    void layForTest(std::vector<Obstacle> obstacles, std::vector<Coin> coins = {}, std::vector<Pickup> pickups = {})
+    {
+        m_obstacles = std::move(obstacles);
+        m_coins = std::move(coins);
+        m_pickups = std::move(pickups);
+    }
 
     QRectF runnerBox() const;
+    // The middle of the runner standing, where its knocks and pick-ups show.
+    QPointF middle() const { return { kRunnerX, m_feetY - kStandHeight / 2.0 }; }
     // The box that hurts. Empty for a gap, which is a hole rather than a box.
     static QRectF hitBox(const Obstacle& o);
     // A gap's width at a given pace: always one jump wide or less.
@@ -174,11 +214,17 @@ private:
     Kind pickKind();
     void addCoinRow(double from, double to);
     void addCoinArc(const Obstacle& o, double speed);
+    // Whether a pick-up is due at course x `x`; if so, lays it there.
+    bool layPickup(double x);
+    void takeCoin(Coin& c);
     void takeHit(Obstacle& o, EventKind kind);
     void record(EventKind kind, QPointF at, int value = 0);
     double randomFraction();
 
     std::mt19937 m_rng { dealSeed() };
+    // Pick-ups draw from their own sequence, so laying them leaves every
+    // seed's obstacles where they were.
+    std::mt19937 m_pickRng { dealSeed() };
 
     Phase m_phase = Phase::Ready;
     int m_hearts = kHearts;
@@ -186,6 +232,9 @@ private:
     // Time given to advance() that is not yet a whole step.
     double m_stepCarry = 0.0;
     int m_coinsTaken = 0;
+    // What score() adds to the metres: every point paid for coins.
+    int m_points = 0;
+    RunPerks m_perks;
     double m_speed = kStartSpeed;
     double m_distance = 0.0;
     double m_runSeconds = 0.0;
@@ -200,6 +249,9 @@ private:
 
     std::vector<Obstacle> m_obstacles;
     std::vector<Coin> m_coins;
+    std::vector<Pickup> m_pickups;
+    // How far into the run, in course units, the next pick-up may be laid.
+    double m_nextPickupAt = 0.0;
     // Where the next obstacle's left edge goes; scrolls with the course.
     double m_nextX = 0.0;
     std::vector<Event> m_events;

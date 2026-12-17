@@ -359,6 +359,25 @@ void RunnerView::readEvents()
             Sound::instance().play(Sound::kLose);
             gameOver();
             break;
+        case Course::EventKind::PickedUp:
+            Sound::instance().play(Sound::kPop);
+            burst(e.at, kPickupRim, 16, 110.0, 30.0);
+            burst(e.at, QColor(255, 255, 255), 8, 70.0, 30.0);
+            m_banner = powerStarted(RunPerks::Power(e.value));
+            m_bannerAge = 0.0;
+            break;
+        case Course::EventKind::PowerEnded:
+            m_banner = powerEnded(RunPerks::Power(e.value));
+            m_bannerAge = 0.0;
+            break;
+        case Course::EventKind::ShieldBroke:
+            Sound::instance().play(Sound::kZap);
+            burst(e.at, kShieldBlue.lighter(150), 26, 170.0, 40.0);
+            burst(e.at, QColor(255, 255, 255), 10, 110.0, 40.0);
+            m_shake = 0.6;
+            m_banner = tr("The shield took the knock!");
+            m_bannerAge = 0.0;
+            break;
         }
     }
 }
@@ -570,7 +589,9 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
     }
     q.setTransform(units);
     paintCoins(q);
+    paintPickups(q);
     paintRunner(q);
+    paintShield(q);
     paintEffects(q);
     paintAir(q);
     q.restore();
@@ -657,35 +678,38 @@ void RunnerView::paintCoins(QPainter& p) const
     for (const Course::Coin& c : m_course.coins()) {
         if (c.taken)
             continue;
+        // A coin a magnet has caught flies to the runner's middle.
+        const double e = c.pull * c.pull * (3.0 - 2.0 * c.pull);
+        const QPointF spot = c.at + (m_course.middle() - c.at) * e;
         // A slow spin: the coin narrows and widens, never vanishing, and its
         // rim shows as it turns.
         const double turn = std::abs(std::cos(m_time * 3.0 + c.at.x() * 0.04));
         const double rx = r * (0.35 + 0.65 * turn);
         p.setOpacity(0.5 + 0.2 * std::sin(m_time * 4.0 + c.at.x() * 0.05));
-        p.drawImage(QRectF(c.at - QPointF(r * 2.2, r * 2.2), QSizeF(r * 4.4, r * 4.4)), m_looks[0].glow);
+        p.drawImage(QRectF(spot - QPointF(r * 2.2, r * 2.2), QSizeF(r * 4.4, r * 4.4)), m_looks[0].glow);
         p.setOpacity(1.0);
         p.setPen(QPen(kOutline, outline));
         p.setBrush(kGold.darker(145));
-        p.drawEllipse(c.at + QPointF(0.6 + 2.0 * (1.0 - turn), 0), rx, r);
-        QRadialGradient shine(c.at + QPointF(-rx * 0.3, -r * 0.3), r * 1.2);
+        p.drawEllipse(spot + QPointF(0.6 + 2.0 * (1.0 - turn), 0), rx, r);
+        QRadialGradient shine(spot + QPointF(-rx * 0.3, -r * 0.3), r * 1.2);
         shine.setColorAt(0.0, kGold.lighter(145));
         shine.setColorAt(1.0, kGold.darker(118));
         p.setBrush(shine);
-        p.drawEllipse(c.at, rx, r);
+        p.drawEllipse(spot, rx, r);
         p.setPen(QPen(kGold.darker(150), 1.2));
         p.setBrush(Qt::NoBrush);
-        p.drawEllipse(c.at, rx * 0.62, r * 0.62);
+        p.drawEllipse(spot, rx * 0.62, r * 0.62);
         if (rx > 5.0) {
             p.setPen(Qt::NoPen);
             p.setBrush(kGold.darker(140));
-            p.drawPolygon(QPolygonF({ c.at + QPointF(0, -r * 0.34), c.at + QPointF(rx * 0.22, 0),
-                                      c.at + QPointF(0, r * 0.34), c.at + QPointF(-rx * 0.22, 0) }));
+            p.drawPolygon(QPolygonF({ spot + QPointF(0, -r * 0.34), spot + QPointF(rx * 0.22, 0),
+                                      spot + QPointF(0, r * 0.34), spot + QPointF(-rx * 0.22, 0) }));
         }
         // Now and then a glint crosses it.
         const double glint = std::fmod(m_time * 0.7 + c.at.x() * 0.017, 1.0);
         if (glint < 0.22) {
             const double k = std::sin(glint / 0.22 * std::numbers::pi);
-            const QPointF at = c.at + QPointF(-rx * 0.35, -r * 0.42);
+            const QPointF at = spot + QPointF(-rx * 0.35, -r * 0.42);
             const double big = 7.5 * k;
             const double thin = 1.2 * k;
             p.setPen(Qt::NoPen);
@@ -695,6 +719,37 @@ void RunnerView::paintCoins(QPainter& p) const
                                       at + QPointF(-big, 0), at + QPointF(-thin, -thin) }));
         }
     }
+}
+
+void RunnerView::paintPickups(QPainter& p) const
+{
+    const double outline = m_looks[0].frame.outline;
+    const double r = Course::kPickupRadius;
+    for (const Course::Pickup& u : m_course.pickups()) {
+        if (u.taken)
+            continue;
+        // It bobs gently, in a soft magenta glow.
+        const QPointF at = u.at + QPointF(0, std::sin(m_time * 3.0 + u.at.x() * 0.05) * 2.5);
+        QRadialGradient glow(at, r * 2.2);
+        glow.setColorAt(0.0, QColor(kPickupRim.red(), kPickupRim.green(), kPickupRim.blue(), 120));
+        glow.setColorAt(1.0, QColor(kPickupRim.red(), kPickupRim.green(), kPickupRim.blue(), 0));
+        p.setPen(Qt::NoPen);
+        p.setBrush(glow);
+        p.drawEllipse(at, r * 2.2, r * 2.2);
+        paintPickup(p, at, r, u.power, outline);
+    }
+}
+
+void RunnerView::paintShield(QPainter& p) const
+{
+    const double left = m_course.perks().left(RunPerks::Power::Shield);
+    if (left <= 0.0)
+        return;
+    const bool low = m_course.ducking() || m_course.over();
+    const double feet = m_course.feetY();
+    const QPointF centre(Course::kRunnerX, feet - (low ? 17.0 : 31.0));
+    paintShieldBubble(p, centre, low ? 30.0 : 27.0, low ? 22.0 : 38.0, 1.0 - 0.6 * powerWarning(left, m_time),
+                      m_looks[0].frame.outline);
 }
 
 void RunnerView::paintRunner(QPainter& p) const
@@ -987,7 +1042,11 @@ void RunnerView::paintHud(QPainter& p) const
                                        .best = tr("Best %1").arg(best),
                                        .under = tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()),
                                        .big = courseFont(17),
-                                       .small = courseFont(13, false) });
+                                       .small = courseFont(13, false),
+                                       .powers = { m_course.perks().left(RunPerks::Power::Shield),
+                                                   m_course.perks().left(RunPerks::Power::Magnet),
+                                                   m_course.perks().left(RunPerks::Power::Double) },
+                                       .time = m_time });
 }
 
 QRectF RunnerView::hudStripRect() const
@@ -1207,6 +1266,11 @@ QString RunnerView::rulesText() const
         "<li>Every jump is the same height. A jump pressed just before landing "
         "happens as soon as you land.</li>"
         "<li>Some coins follow the curve of a good jump, as a hint of when to go.</li>"
+        "<li>Now and then a round token with a pink rim lies on the path. Run into it: "
+        "a shield (a blue crest) takes the next knock without costing a heart; a magnet "
+        "(a horseshoe) pulls coins to you; a cross and a 2 make every coin pay twice. "
+        "Each lasts a few seconds, shown under the hearts as a ring that empties and the "
+        "seconds left. The token there pulses as it is about to end.</li>"
         "<li>You have %1 hearts. Each hit or fall costs one, and the runner "
         "flickers for a moment, when nothing can hurt it. The third hit ends the run.</li>"
         "</ul>"

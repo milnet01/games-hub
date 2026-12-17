@@ -1,8 +1,10 @@
 #pragma once
 
 #include "dealseed.h"
+#include "runner/runperks.h"
 
 #include <random>
+#include <utility>
 #include <vector>
 
 // Ruin Runner seen from behind (GHUB-0241): the runner heads into the screen
@@ -104,11 +106,26 @@ public:
     static constexpr double kCoinPitch = 2.4;
     static constexpr double kCoinHeight = 0.8;
 
+    // Pick-ups (GHUB-0419) are laid at the end of a line of coins leading
+    // into a lane the next row leaves open, so taking one is the move that
+    // row asks for anyway. The first comes once the run is this far in, and
+    // each after the last by kPickupEveryMetres and up to kPickupSpreadMetres
+    // more.
+    static constexpr int kPickupFromMetres = 120;
+    static constexpr double kPickupEveryMetres = 180.0;
+    static constexpr double kPickupSpreadMetres = 200.0;
+    // A magnet catches coins in any lane up to this far ahead.
+    static constexpr double kMagnetReach = 10.0;
+
     enum class Phase { Ready, Running, Over };
     // Root: jump. Lintel: slide. Block: change lane. Pit: jump.
     enum class Kind { Root, Lintel, Block, Pit };
 
-    enum class EventKind { Started, Jumped, Landed, Switched, Coin, Hit, Fell, Milestone, GameOver };
+    // PickedUp, PowerEnded and ShieldBroke carry the RunPerks::Power in
+    // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
+    enum class EventKind {
+        Started, Jumped, Landed, Switched, Coin, Hit, Fell, Milestone, GameOver, PickedUp, PowerEnded, ShieldBroke
+    };
     struct Event {
         EventKind kind = EventKind::Started;
         double lane = 0.0;   // across the path, where it happened
@@ -128,6 +145,15 @@ public:
         double middle() const { return z + depth / 2.0; }
     };
     struct Coin {
+        int lane = 0;
+        double z = 0.0;
+        double height = kCoinHeight;
+        bool taken = false;
+        // 0 to 1: how far a magnet has drawn it to the runner.
+        double pull = 0.0;
+    };
+    struct Pickup {
+        RunPerks::Power power = RunPerks::Power::Shield;
         int lane = 0;
         double z = 0.0;
         double height = kCoinHeight;
@@ -187,6 +213,8 @@ public:
     // Kept in the order they were laid, which is nearest first.
     const std::vector<Obstacle>& obstacles() const { return m_obstacles; }
     const std::vector<Coin>& coins() const { return m_coins; }
+    const std::vector<Pickup>& pickups() const { return m_pickups; }
+    const RunPerks& perks() const { return m_perks; }
 
     // A pit's depth at a given pace: always well short of one jump.
     static double pitDepth(double speed);
@@ -200,10 +228,11 @@ public:
     // Test seam: swaps the laid obstacles and coins for the ones given, so a
     // check can put a chosen row in the runner's way (GHUB-0318). Rows the
     // course lays ahead afterwards still come, far off.
-    void layForTest(std::vector<Obstacle> obstacles, std::vector<Coin> coins = {})
+    void layForTest(std::vector<Obstacle> obstacles, std::vector<Coin> coins = {}, std::vector<Pickup> pickups = {})
     {
         m_obstacles = std::move(obstacles);
         m_coins = std::move(coins);
+        m_pickups = std::move(pickups);
     }
 
     // A player who follows the rules above exactly. The self-test runs it to
@@ -217,10 +246,16 @@ private:
     bool overOpenPit() const;
     bool touches(const Obstacle& o) const;
     void takeHit(Obstacle& o, EventKind kind);
+    void takeCoin(Coin& c);
+    // Whether a pick-up is due `z` ahead; if so, lays it there in `lane`.
+    bool layPickup(int lane, double z);
     void record(EventKind kind, double height, int value = 0);
     double randomFraction();
 
     std::mt19937 m_rng { dealSeed() };
+    // Pick-ups draw from their own sequence, so laying them leaves every
+    // seed's rows where they were.
+    std::mt19937 m_pickRng { dealSeed() };
 
     Phase m_phase = Phase::Ready;
     int m_hearts = kHearts;
@@ -228,6 +263,9 @@ private:
     // Time given to advance() that is not yet a whole step.
     double m_stepCarry = 0.0;
     int m_coinsTaken = 0;
+    // What score() adds to the metres: every point paid for coins.
+    int m_points = 0;
+    RunPerks m_perks;
     double m_speed = kStartSpeed;
     double m_distance = 0.0;
     double m_runSeconds = 0.0;
@@ -244,6 +282,9 @@ private:
 
     std::vector<Obstacle> m_obstacles;
     std::vector<Coin> m_coins;
+    std::vector<Pickup> m_pickups;
+    // How far into the run, in metres, the next pick-up may be laid.
+    double m_nextPickupAt = 0.0;
     // Where the next row's near face goes; comes towards the runner.
     double m_nextZ = 0.0;
     int m_rows = 0;

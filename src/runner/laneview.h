@@ -107,7 +107,12 @@ private:
     void paintWorld(QPainter& p) const;
     void paintObstacle(QPainter& p, const LaneCourse::Obstacle& o) const;
     void paintCoin(QPainter& p, const LaneCourse::Coin& c) const;
+    void paintPickup(QPainter& p, const LaneCourse::Pickup& u) const;
     void paintRunner(QPainter& p) const;
+    // The shield's bubble round the runner, while one is on.
+    void paintShield(QPainter& p) const;
+    // How far a magnet has carried a coin to the runner, eased: 0 to 1.
+    static double pulled(const LaneCourse::Coin& c) { return c.pull * c.pull * (3.0 - 2.0 * c.pull); }
     void paintLeaves(QPainter& p) const;
     // What drifts in the air, by season (GHUB-0260, GHUB-0262): motes, leaves,
     // snow or dust.

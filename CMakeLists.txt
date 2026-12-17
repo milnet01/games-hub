@@ -201,6 +201,7 @@ set(GAME_CORE_SOURCES
     src/holdline/holdlinefield.cpp
     src/runner/runnercourse.cpp
     src/runner/lanecourse.cpp
+    src/runner/runperks.cpp
     src/twisty/twistypuzzle.cpp
     src/pyramid/pyramidtable.cpp
     src/freecell/freecelltable.cpp

@@ -31,6 +31,8 @@ void RunnerCourse::newGame()
     m_hearts = kHearts;
     m_hits = 0;
     m_coinsTaken = 0;
+    m_points = 0;
+    m_perks.reset();
     m_speed = kStartSpeed;
     m_distance = 0.0;
     m_runSeconds = 0.0;
@@ -43,6 +45,8 @@ void RunnerCourse::newGame()
     m_hurtLeft = 0.0;
     m_obstacles.clear();
     m_coins.clear();
+    m_pickups.clear();
+    m_nextPickupAt = kPickupFromMetres * kUnitsPerMetre;
     m_events.clear();
 
     // A row of coins to run through first, and the first obstacle a good
@@ -164,16 +168,24 @@ void RunnerCourse::step(double dt)
         o.x -= dx;
     for (Coin& c : m_coins)
         c.at.rx() -= dx;
+    for (Pickup& u : m_pickups)
+        u.at.rx() -= dx;
     m_nextX -= dx;
     m_distance += dx;
     std::erase_if(m_obstacles, [](const Obstacle& o) { return o.right() < -kDropBehind; });
     std::erase_if(m_coins, [](const Coin& c) { return c.at.x() < -30.0; });
+    std::erase_if(m_pickups, [](const Pickup& u) { return u.at.x() < -30.0; });
     spawnAhead();
 
     while (metres() >= m_nextMilestone) {
         record(EventKind::Milestone, QPointF(kRunnerX, m_feetY), m_nextMilestone);
         m_nextMilestone += kMilestoneMetres;
     }
+
+    const unsigned ended = m_perks.advance(dt);
+    for (unsigned i = 0; i < unsigned(RunPerks::kPowers); ++i)
+        if ((ended & (1U << i)) != 0U)
+            record(EventKind::PowerEnded, middle(), int(i));
 
     m_hurtLeft = std::max(0.0, m_hurtLeft - dt);
     m_jumpQueued = std::max(0.0, m_jumpQueued - dt);
@@ -232,18 +244,61 @@ void RunnerCourse::step(double dt)
     }
 
     const QRectF reach = box.adjusted(-kCoinRadius, -kCoinRadius, kCoinRadius, kCoinRadius);
+    const bool magnet = m_perks.active(RunPerks::Power::Magnet);
     for (Coin& c : m_coins) {
-        if (c.taken || !reach.contains(c.at))
+        if (c.taken)
             continue;
-        c.taken = true;
-        ++m_coinsTaken;
-        record(EventKind::Coin, c.at, kCoinPoints);
+        // A magnet catches a coin ahead at any height. Once caught, it comes
+        // in over kPullSeconds, even if the magnet runs out meanwhile.
+        const double ahead = c.at.x() - kRunnerX;
+        if (c.pull > 0.0 || (magnet && ahead > -kRunnerHalfWidth && ahead < kMagnetReach))
+            c.pull = std::min(1.0, c.pull + dt / RunPerks::kPullSeconds);
+        if (c.pull >= 1.0 || reach.contains(c.at))
+            takeCoin(c);
     }
+
+    const QRectF grab = box.adjusted(-kPickupRadius, -kPickupRadius, kPickupRadius, kPickupRadius);
+    for (Pickup& u : m_pickups) {
+        if (u.taken || !grab.contains(u.at))
+            continue;
+        u.taken = true;
+        m_perks.grant(u.power);
+        record(EventKind::PickedUp, u.at, int(u.power));
+    }
+}
+
+void RunnerCourse::takeCoin(Coin& c)
+{
+    c.taken = true;
+    ++m_coinsTaken;
+    const int points = kCoinPoints * (m_perks.active(RunPerks::Power::Double) ? 2 : 1);
+    m_points += points;
+    // A coin a magnet drew in is taken where the runner is.
+    record(EventKind::Coin, c.pull >= 1.0 ? middle() : c.at, points);
+}
+
+bool RunnerCourse::layPickup(double x)
+{
+    // How far into the run the runner will have come on reaching x.
+    const double at = m_distance + x - kRunnerX;
+    if (at < m_nextPickupAt)
+        return false;
+    Pickup u;
+    u.power = RunPerks::Power(m_pickRng() % unsigned(RunPerks::kPowers));
+    u.at = QPointF(x, kGroundY - 26.0);
+    m_pickups.push_back(u);
+    const double spread = double(m_pickRng()) / (double(std::mt19937::max()) + 1.0);
+    m_nextPickupAt = at + (kPickupEveryMetres + spread * kPickupSpreadMetres) * kUnitsPerMetre;
+    return true;
 }
 
 void RunnerCourse::takeHit(Obstacle& o, EventKind kind)
 {
     o.spent = true;
+    if (m_perks.absorbKnock()) {
+        record(EventKind::ShieldBroke, middle(), int(RunPerks::Power::Shield));
+        return;
+    }
     ++m_hits;
     m_hearts = std::max(0, m_hearts - 1);
     m_hurtLeft = kHurtSeconds;
@@ -307,7 +362,8 @@ void RunnerCourse::spawnAhead()
         // Coins on the ground between the two, clear of both jumps.
         const double rowFrom = (o.kind == Kind::Arch ? o.right() : o.centre() + jumpLead(v)) + 24.0;
         const double rowTo = next - jumpLead(v) - 24.0;
-        if (rowTo - rowFrom > 3.0 * kCoinPitch && m_rng() % 2 == 0)
+        // Now and then a pick-up stands in the middle of it instead.
+        if (rowTo - rowFrom > 3.0 * kCoinPitch && m_rng() % 2 == 0 && !layPickup((rowFrom + rowTo) / 2.0))
             addCoinRow(rowFrom, rowTo);
         m_nextX = next;
     }

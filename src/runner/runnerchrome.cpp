@@ -1,5 +1,7 @@
 #include "runner/runnerchrome.h"
 
+#include "effects.h"
+
 #include <QCoreApplication>
 #include <QFont>
 #include <QFontMetricsF>
@@ -164,6 +166,48 @@ double scorePlaqueHeight(const QRectF& strip, double s, bool withUnder)
     return strip.height() * (withUnder ? 1.9 : 1.0) + 4 * s;
 }
 
+namespace {
+// Under the hearts, a badge for each power on: its token in a ring that
+// empties as it runs down, and the whole seconds left beside it. In the last
+// RunPerks::kWarnSeconds the token swells and the ring brightens, gently.
+void paintPowers(QPainter& p, const ScoreStrip& h)
+{
+    const double s = h.s;
+    const double r = 15.0 * s * (h.legible ? 1.2 : 1.0);
+    const double y = h.strip.bottom() + 10.0 * s + r * 1.3;
+    double x = h.strip.left() + r * 1.3;
+    p.setFont(h.big);
+    const QFontMetricsF fm(p.font());
+    for (int i = 0; i < RunPerks::kPowers; ++i) {
+        const double left = h.powers[std::size_t(i)];
+        if (left <= 0.0)
+            continue;
+        const QString seconds = QString::number(int(std::ceil(left)));
+        const double textW = fm.horizontalAdvance(QStringLiteral("00"));
+        const QRectF plate(x - r * 1.55, y - r * 1.55, r * 3.1 + textW + 10.0 * s, r * 3.1);
+        p.setPen(QPen(QColor(kPanelEdge.red(), kPanelEdge.green(), kPanelEdge.blue(), 110), 1.5));
+        p.setBrush(QColor(0x14, 0x0e, 0x08, 170));
+        p.drawRoundedRect(plate, 8 * s, 8 * s);
+
+        const double warn = powerWarning(left, h.time);
+        const double share = left / RunPerks::kSeconds[std::size_t(i)];
+        const QRectF ring(x - r * 1.28, y - r * 1.28, r * 2.56, r * 2.56);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(QColor(0, 0, 0, 160), r * 0.26));
+        p.drawEllipse(ring);
+        QColor arc = kPickupRim;
+        arc = QColor::fromRgbF(arc.redF() + (1.0 - arc.redF()) * warn, arc.greenF() + (1.0 - arc.greenF()) * warn,
+                               arc.blueF() + (1.0 - arc.blueF()) * warn);
+        p.setPen(QPen(arc, r * 0.2, Qt::SolidLine, Qt::FlatCap));
+        p.drawArc(ring, 90 * 16, -int(std::lround(share * 360.0 * 16.0)));
+        paintPickup(p, QPointF(x, y), r * (1.0 + 0.12 * warn), RunPerks::Power(i), std::max(1.5, 1.6 * s));
+        shadowedText(p, QRectF(x + r * 1.5, y - r, textW + 8.0 * s, r * 2.0), Qt::AlignLeft | Qt::AlignVCenter,
+                     seconds, warn > 0.0 ? QColor(0xff, 0xff, 0xff) : kInk);
+        x += plate.width() + 8.0 * s;
+    }
+}
+} // namespace
+
 void paintScoreStrip(QPainter& p, const ScoreStrip& h)
 {
     const QRectF& strip = h.strip;
@@ -201,11 +245,151 @@ void paintScoreStrip(QPainter& p, const ScoreStrip& h)
     plaque(QRectF(strip.right() - bestW + 4 * s, strip.top() - 2 * s, bestW, strip.height() + 4 * s));
     shadowedText(p, strip, Qt::AlignHCenter | Qt::AlignVCenter, h.score, kInk);
     shadowedText(p, strip, Qt::AlignRight | Qt::AlignVCenter, h.best, kGold);
+    paintPowers(p, h);
     if (!withUnder)
         return;
     p.setFont(h.small);
     shadowedText(p, strip.translated(0, strip.height() * 0.9), Qt::AlignHCenter | Qt::AlignVCenter, h.under,
                  kInk);
+}
+
+void paintPickup(QPainter& p, QPointF c, double r, RunPerks::Power power, double outline)
+{
+    p.save();
+    p.setPen(QPen(kOutline, outline));
+    p.setBrush(kPickupRim);
+    p.drawEllipse(c, r, r);
+    QRadialGradient face(c + QPointF(-r * 0.25, -r * 0.3), r * 0.9);
+    face.setColorAt(0.0, QColor(0xff, 0xff, 0xff));
+    face.setColorAt(1.0, QColor(0xee, 0xe0, 0xff));
+    p.setPen(QPen(kOutline, outline * 0.7));
+    p.setBrush(face);
+    p.drawEllipse(c, r * 0.74, r * 0.74);
+
+    // The emblem, inside a square `e` from the middle to each side.
+    const double e = r * 0.5;
+    const QPen dark(kOutline, outline, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    // A stroke with a dark edge: the edge first, wider, then the colour.
+    const auto stroke = [&](const QPainterPath& path, const QColor& colour, double width, Qt::PenCapStyle cap) {
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(kOutline, width + 2.0 * outline, Qt::SolidLine, cap, Qt::RoundJoin));
+        p.drawPath(path);
+        p.setPen(QPen(colour, width, Qt::SolidLine, cap, Qt::RoundJoin));
+        p.drawPath(path);
+    };
+    switch (power) {
+    case RunPerks::Power::Shield: {
+        // A crest: a flat top, curving in to a point below.
+        QPainterPath crest;
+        crest.moveTo(c + QPointF(-e * 0.85, -e * 0.8));
+        crest.quadTo(c + QPointF(0, -e * 1.0), c + QPointF(e * 0.85, -e * 0.8));
+        crest.lineTo(c + QPointF(e * 0.85, -e * 0.1));
+        crest.quadTo(c + QPointF(e * 0.75, e * 0.65), c + QPointF(0, e * 1.05));
+        crest.quadTo(c + QPointF(-e * 0.75, e * 0.65), c + QPointF(-e * 0.85, -e * 0.1));
+        crest.closeSubpath();
+        p.setPen(dark);
+        p.setBrush(kShieldBlue);
+        p.drawPath(crest);
+        p.setPen(QPen(QColor(0xd4, 0xe2, 0xff), e * 0.24, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(c + QPointF(0, -e * 0.6), c + QPointF(0, e * 0.6));
+        break;
+    }
+    case RunPerks::Power::Magnet: {
+        // A horseshoe, open at the top, red with pale tips.
+        QPainterPath shoe;
+        shoe.moveTo(c + QPointF(-e * 0.6, -e * 0.75));
+        shoe.lineTo(c + QPointF(-e * 0.6, e * 0.05));
+        shoe.arcTo(QRectF(c.x() - e * 0.6, c.y() - e * 0.55, e * 1.2, e * 1.2), 180.0, 180.0);
+        shoe.lineTo(c + QPointF(e * 0.6, -e * 0.75));
+        const double w = e * 0.44;
+        stroke(shoe, QColor(0xe0, 0x22, 0x36), w, Qt::FlatCap);
+        p.setPen(QPen(QColor(0xf2, 0xf2, 0xf6), w, Qt::SolidLine, Qt::FlatCap));
+        p.drawLine(c + QPointF(-e * 0.6, -e * 0.75 + outline * 0.5), c + QPointF(-e * 0.6, -e * 0.32));
+        p.drawLine(c + QPointF(e * 0.6, -e * 0.75 + outline * 0.5), c + QPointF(e * 0.6, -e * 0.32));
+        break;
+    }
+    case RunPerks::Power::Double: {
+        // A small cross and a large 2: twice. Drawn as strokes, not text.
+        const QColor ink(0x5a, 0x22, 0xc8);
+        QPainterPath cross;
+        const QPointF x = c + QPointF(-e * 0.62, e * 0.3);
+        const double d = e * 0.26;
+        cross.moveTo(x + QPointF(-d, -d));
+        cross.lineTo(x + QPointF(d, d));
+        cross.moveTo(x + QPointF(d, -d));
+        cross.lineTo(x + QPointF(-d, d));
+        stroke(cross, ink, e * 0.2, Qt::RoundCap);
+        QPainterPath two;
+        const QPointF o = c + QPointF(e * 0.3, 0);
+        const double w = e * 0.45;
+        const double h = e * 0.8;
+        two.moveTo(o + QPointF(-w, -h * 0.45));
+        two.cubicTo(o + QPointF(-w, -h * 1.1), o + QPointF(w, -h * 1.1), o + QPointF(w, -h * 0.4));
+        two.cubicTo(o + QPointF(w, -h * 0.05), o + QPointF(-w * 0.2, h * 0.35), o + QPointF(-w, h));
+        two.lineTo(o + QPointF(w * 1.05, h));
+        stroke(two, ink, e * 0.3, Qt::RoundCap);
+        break;
+    }
+    }
+    p.restore();
+}
+
+void paintShieldBubble(QPainter& p, QPointF c, double rx, double ry, double strength, double outline)
+{
+    p.save();
+    p.setOpacity(p.opacity() * std::clamp(strength, 0.0, 1.0));
+    QRadialGradient fill(c, 1.0);
+    fill.setCoordinateMode(QGradient::ObjectMode);
+    fill.setCenter(0.5, 0.5);
+    fill.setFocalPoint(0.5, 0.5);
+    fill.setRadius(0.5);
+    fill.setColorAt(0.0, QColor(kShieldBlue.red(), kShieldBlue.green(), kShieldBlue.blue(), 0));
+    fill.setColorAt(0.7, QColor(0x9c, 0xbc, 0xff, 40));
+    fill.setColorAt(1.0, QColor(0x9c, 0xbc, 0xff, 120));
+    p.setPen(QPen(QColor(kOutline.red(), kOutline.green(), kOutline.blue(), 150), outline * 2.4));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(c, rx, ry);
+    p.setPen(QPen(QColor(0xc4, 0xd8, 0xff, 230), outline * 1.2));
+    p.setBrush(fill);
+    p.drawEllipse(c, rx, ry);
+    // A glint on the upper left, so it reads as a bubble.
+    p.setPen(QPen(QColor(255, 255, 255, 200), outline * 1.2, Qt::SolidLine, Qt::RoundCap));
+    p.setBrush(Qt::NoBrush);
+    p.drawArc(QRectF(c.x() - rx * 0.78, c.y() - ry * 0.78, rx * 1.56, ry * 1.56), 105 * 16, 50 * 16);
+    p.restore();
+}
+
+double powerWarning(double left, double time)
+{
+    if (left <= 0.0 || left >= RunPerks::kWarnSeconds)
+        return 0.0;
+    return effects::flash(0.5 - 0.5 * std::cos(time * 2.0 * std::numbers::pi * 2.0));
+}
+
+QString powerStarted(RunPerks::Power power)
+{
+    switch (power) {
+    case RunPerks::Power::Shield:
+        return QCoreApplication::translate("RunnerChrome", "Shield! The next knock is free.");
+    case RunPerks::Power::Magnet:
+        return QCoreApplication::translate("RunnerChrome", "Magnet! Coins come to you.");
+    case RunPerks::Power::Double:
+        break;
+    }
+    return QCoreApplication::translate("RunnerChrome", "Double coins!");
+}
+
+QString powerEnded(RunPerks::Power power)
+{
+    switch (power) {
+    case RunPerks::Power::Shield:
+        return QCoreApplication::translate("RunnerChrome", "The shield is gone.");
+    case RunPerks::Power::Magnet:
+        return QCoreApplication::translate("RunnerChrome", "The magnet is gone.");
+    case RunPerks::Power::Double:
+        break;
+    }
+    return QCoreApplication::translate("RunnerChrome", "Double coins is over.");
 }
 
 double paintScoreRows(QPainter& p, const QRectF& panel, double y, double rowH, double s,

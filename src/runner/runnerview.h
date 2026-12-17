@@ -104,7 +104,10 @@ private:
     void paintScene(QPainter& q, QPoint shake) const;
     void paintPits(QPainter& p) const;
     void paintCoins(QPainter& p) const;
+    void paintPickups(QPainter& p) const;
     void paintRunner(QPainter& p) const;
+    // The shield's bubble round the runner, while one is on.
+    void paintShield(QPainter& p) const;
     void paintAir(QPainter& p) const;
     void paintWarnings(QPainter& p) const;
     void paintEffects(QPainter& p) const;

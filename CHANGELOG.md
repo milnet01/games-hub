@@ -12,6 +12,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Ruin Runner and Ruin Runner Lanes: shield, magnet and double-coin pick-ups** (GHUB-0419)
+  Now and then a round token with a pink rim lies on the path. A shield
+  takes the next knock without costing a heart, a magnet pulls nearby coins
+  to you, and a double makes every coin pay twice. Each lasts a few
+  seconds. Under the hearts, a large badge shows each one running: its
+  token, a ring that empties, and the seconds left; it pulses softly in its
+  last seconds. Tokens lie only where running into one is already safe.
+
 - **One choice for how lively the effects are** (GHUB-0418)
   Preferences has a new setting, "Shake, flashes and bursts": Off, Gentle
   or Full. It reaches the screen shake, the flashes and the bursts of

@@ -1299,6 +1299,17 @@ five best scores are a list under `runner/best_scores`, whose leaf starts
 `best_` so `Scores::clear()` forgets it too. `runUnattendedForTest()` lets
 the UI test reach the end of a run, since the pilot never would.
 
+**Pick-ups are laid where taking one is already safe** (`runperks.*`,
+GHUB-0419). A shield, a magnet or a double lies in place of a row of ground
+coins, which sits between one jump's landing and the next take-off. In
+Lanes it ends a line of coins leading into a lane the next row leaves open.
+`RunPerks` holds what each does and its timer, for both runners. They draw
+from a generator of their own, so a seed lays the same obstacles as before.
+The self-test checks every pick-up's place against the obstacles round it,
+and that `pilot()` still runs clean. A double doubles coins, not metres.
+Each token wears a magenta rim no scenery, obstacle or coin uses, and an
+emblem of its own shape (`RunnerChrome::paintPickup`).
+
 `advanceForShot` treats a turn as one second run by `pilot()`, and clears
 every effect before it returns.
 

@@ -24,6 +24,8 @@ void LaneCourse::newGame()
     m_hearts = kHearts;
     m_hits = 0;
     m_coinsTaken = 0;
+    m_points = 0;
+    m_perks.reset();
     m_speed = kStartSpeed;
     m_distance = 0.0;
     m_runSeconds = 0.0;
@@ -38,6 +40,8 @@ void LaneCourse::newGame()
     m_hurtLeft = 0.0;
     m_obstacles.clear();
     m_coins.clear();
+    m_pickups.clear();
+    m_nextPickupAt = kPickupFromMetres;
     m_events.clear();
     m_rows = 0;
 
@@ -111,7 +115,7 @@ std::vector<LaneCourse::Event> LaneCourse::takeEvents()
 
 int LaneCourse::score() const
 {
-    return metres() + m_coinsTaken * RunnerCourse::kCoinPoints;
+    return metres() + m_points;
 }
 
 double LaneCourse::pitDepth(double speed)
@@ -189,16 +193,24 @@ void LaneCourse::step(double dt)
         o.z -= dz;
     for (Coin& c : m_coins)
         c.z -= dz;
+    for (Pickup& u : m_pickups)
+        u.z -= dz;
     m_nextZ -= dz;
     m_distance += dz;
     std::erase_if(m_obstacles, [](const Obstacle& o) { return o.far() < -kBehind; });
     std::erase_if(m_coins, [](const Coin& c) { return c.z < -kBehind; });
+    std::erase_if(m_pickups, [](const Pickup& u) { return u.z < -kBehind; });
     spawnAhead();
 
     while (metres() >= m_nextMilestone) {
         record(EventKind::Milestone, m_height, m_nextMilestone);
         m_nextMilestone += kMilestoneMetres;
     }
+
+    const unsigned ended = m_perks.advance(dt);
+    for (unsigned i = 0; i < unsigned(RunPerks::kPowers); ++i)
+        if ((ended & (1U << i)) != 0U)
+            record(EventKind::PowerEnded, m_height + kStandHeight / 2.0, int(i));
 
     m_hurtLeft = std::max(0.0, m_hurtLeft - dt);
     m_jumpQueued = std::max(0.0, m_jumpQueued - dt);
@@ -254,14 +266,55 @@ void LaneCourse::step(double dt)
     }
 
     const double top = m_height + (m_slide ? kSlideHeight : kStandHeight);
+    // Within reach: in the runner's lane, beside it, from its feet to just
+    // over its head.
+    const auto reached = [&](double lane, double z, double height) {
+        return std::abs(lane - m_lane) <= 0.5 && std::abs(z) <= 0.6 && height >= m_height - 0.3 && height <= top + 0.3;
+    };
+    const bool magnet = m_perks.active(RunPerks::Power::Magnet);
     for (Coin& c : m_coins) {
-        if (c.taken || std::abs(c.lane - m_lane) > 0.5 || std::abs(c.z) > 0.6 || c.height < m_height - 0.3
-            || c.height > top + 0.3)
+        if (c.taken)
             continue;
-        c.taken = true;
-        ++m_coinsTaken;
-        record(EventKind::Coin, c.height, RunnerCourse::kCoinPoints);
+        // A magnet catches a coin ahead in any lane. Once caught, it comes in
+        // over kPullSeconds, even if the magnet runs out meanwhile.
+        if (c.pull > 0.0 || (magnet && c.z > -kRunnerDepth / 2.0 && c.z < kMagnetReach))
+            c.pull = std::min(1.0, c.pull + dt / RunPerks::kPullSeconds);
+        if (c.pull >= 1.0 || reached(c.lane, c.z, c.height))
+            takeCoin(c);
     }
+    for (Pickup& u : m_pickups) {
+        if (u.taken || !reached(u.lane, u.z, u.height))
+            continue;
+        u.taken = true;
+        m_perks.grant(u.power);
+        record(EventKind::PickedUp, u.height, int(u.power));
+    }
+}
+
+void LaneCourse::takeCoin(Coin& c)
+{
+    c.taken = true;
+    ++m_coinsTaken;
+    const int points = RunnerCourse::kCoinPoints * (m_perks.active(RunPerks::Power::Double) ? 2 : 1);
+    m_points += points;
+    // A coin a magnet drew in is taken where the runner is.
+    record(EventKind::Coin, c.pull >= 1.0 ? m_height + kStandHeight / 2.0 : c.height, points);
+}
+
+bool LaneCourse::layPickup(int lane, double z)
+{
+    // How far into the run the runner will have come on reaching it.
+    const double at = m_distance + z;
+    if (at < m_nextPickupAt)
+        return false;
+    Pickup u;
+    u.power = RunPerks::Power(m_pickRng() % unsigned(RunPerks::kPowers));
+    u.lane = lane;
+    u.z = z;
+    m_pickups.push_back(u);
+    const double spread = double(m_pickRng()) / (double(std::mt19937::max()) + 1.0);
+    m_nextPickupAt = at + kPickupEveryMetres + spread * kPickupSpreadMetres;
+    return true;
 }
 
 bool LaneCourse::touches(const Obstacle& o) const
@@ -297,6 +350,10 @@ bool LaneCourse::overOpenPit() const
 void LaneCourse::takeHit(Obstacle& o, EventKind kind)
 {
     o.spent = true;
+    if (m_perks.absorbKnock()) {
+        record(EventKind::ShieldBroke, m_height + kStandHeight / 2.0, int(RunPerks::Power::Shield));
+        return;
+    }
     ++m_hits;
     m_hearts = std::max(0, m_hearts - 1);
     m_hurtLeft = kHurtSeconds;
@@ -394,7 +451,9 @@ void LaneCourse::spawnAhead()
                 open = (open + 1) % kLanes;
             const double from = z - v * 1.0;
             const int coins = int((v * 1.0 - 1.5) / kCoinPitch) + 1;
-            for (int i = 0; i < coins; ++i)
+            // Now and then a pick-up stands in for the coin nearest the row.
+            const bool pickup = layPickup(open, from + (coins - 1) * kCoinPitch);
+            for (int i = 0; i < coins - (pickup ? 1 : 0); ++i)
                 m_coins.push_back({ open, from + i * kCoinPitch, kCoinHeight, false });
         }
 

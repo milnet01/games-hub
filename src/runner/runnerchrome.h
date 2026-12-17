@@ -14,6 +14,9 @@
 #include <QRectF>
 #include <QString>
 
+#include "runner/runperks.h"
+
+#include <array>
 #include <cstdint>
 #include <random>
 #include <vector>
@@ -129,6 +132,31 @@ PanelStyle runnerPanel();
 
 void paintPanel(QPainter& p, const QRectF& r, const PanelStyle& style);
 
+// ---- pick-ups (GHUB-0419) ----
+
+// Every pick-up wears a magenta rim, a colour no scenery, obstacle or coin
+// uses, round a pale face. Its emblem is a shape of its own (a crest, a
+// horseshoe magnet, a cross and a 2), so none is told apart by colour alone.
+inline constexpr QColor kPickupRim { 0xff, 0x3c, 0xd2 };
+inline constexpr QColor kShieldBlue { 0x2e, 0x6b, 0xff };
+
+// A pick-up `radius` across its rim, centred on `centre`, with a dark outline
+// `outline` wide. Draws no text, so a scene band may call it.
+void paintPickup(QPainter& p, QPointF centre, double radius, RunPerks::Power power, double outline);
+
+// The shield round a runner while one is on: a pale blue bubble `rx` by `ry`.
+// `strength` (0 to 1) fades it, for the warning that it is ending.
+void paintShieldBubble(QPainter& p, QPointF centre, double rx, double ry, double strength, double outline);
+
+// How far through its warning pulse a power with `left` seconds is: 0 until
+// its last RunPerks::kWarnSeconds, then a smooth rise and fall twice a second,
+// never a hard blink. The Effects setting softens it but never puts it out.
+double powerWarning(double left, double time);
+
+// The banner when a power starts, and when it runs out.
+QString powerStarted(RunPerks::Power power);
+QString powerEnded(RunPerks::Power power);
+
 // ---- the runners' score strip ----
 
 // What the strip along the top of a runner shows. Each part sits on a dark
@@ -145,6 +173,12 @@ struct ScoreStrip {
     QString under; // empty: no second line, and the score's plaque stays one line tall
     QFont big;
     QFont small;
+    // Seconds each pick-up's power has left, by RunPerks::Power; 0 when off.
+    // Each one on shows under the hearts as its token, a ring that empties
+    // as it runs down, and the whole seconds left.
+    std::array<double, RunPerks::kPowers> powers {};
+    // The run's clock, for the pulse of a power about to end.
+    double time = 0.0;
 };
 
 void paintScoreStrip(QPainter& p, const ScoreStrip& strip);

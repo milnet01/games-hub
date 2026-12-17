@@ -405,6 +405,25 @@ void LaneView::readEvents()
             Sound::instance().play(Sound::kLose);
             gameOver();
             break;
+        case Course::EventKind::PickedUp:
+            Sound::instance().play(Sound::kPop);
+            burst(at, kPickupRim, 16, 120.0, 30.0);
+            burst(at, QColor(255, 255, 255), 8, 80.0, 30.0);
+            m_banner = powerStarted(RunPerks::Power(e.value));
+            m_bannerAge = 0.0;
+            break;
+        case Course::EventKind::PowerEnded:
+            m_banner = powerEnded(RunPerks::Power(e.value));
+            m_bannerAge = 0.0;
+            break;
+        case Course::EventKind::ShieldBroke:
+            Sound::instance().play(Sound::kZap);
+            burst(at, kShieldBlue.lighter(150), 26, 180.0, 40.0);
+            burst(at, QColor(255, 255, 255), 10, 120.0, 40.0);
+            m_shake = 0.6;
+            m_banner = tr("The shield took the knock!");
+            m_bannerAge = 0.0;
+            break;
         }
     }
 }
@@ -956,7 +975,7 @@ void LaneView::paintWorld(QPainter& p) const
 {
     // Everything that stands on the course, far to near, so the near hides
     // the far: scenery, obstacles, coins and the runner, in one order.
-    enum class Thing { Scenery, Obstacle, Coin, Runner };
+    enum class Thing { Scenery, Obstacle, Coin, Pickup, Runner };
     struct Item {
         double z = 0.0;
         Thing thing = Thing::Scenery;
@@ -1020,7 +1039,11 @@ void LaneView::paintWorld(QPainter& p) const
     // past the camera.
     for (size_t i = 0; i < coins.size(); ++i)
         if (!coins[i].taken && coins[i].z > kCoinGone)
-            items.push_back({ coins[i].z, Thing::Coin, i });
+            items.push_back({ coins[i].z * (1.0 - pulled(coins[i])), Thing::Coin, i });
+    const auto& pickups = m_course.pickups();
+    for (size_t i = 0; i < pickups.size(); ++i)
+        if (!pickups[i].taken && pickups[i].z > kCoinGone)
+            items.push_back({ pickups[i].z, Thing::Pickup, i });
     items.push_back({ 0.0, Thing::Runner });
 
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.z > b.z; });
@@ -1039,7 +1062,11 @@ void LaneView::paintWorld(QPainter& p) const
         }
         case Thing::Obstacle: paintObstacle(p, obstacles[item.index]); break;
         case Thing::Coin: paintCoin(p, coins[item.index]); break;
-        case Thing::Runner: paintRunner(p); break;
+        case Thing::Pickup: paintPickup(p, pickups[item.index]); break;
+        case Thing::Runner:
+            paintRunner(p);
+            paintShield(p);
+            break;
         }
     }
 }
@@ -1128,14 +1155,19 @@ void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
 
 void LaneView::paintCoin(QPainter& p, const Course::Coin& c) const
 {
-    const double k = sizeAt(c.z);
-    const QPointF at = project(laneX(c.lane), c.height, c.z);
+    // A coin a magnet has caught flies to the runner's middle.
+    const double e = pulled(c);
+    const double z = c.z * (1.0 - e);
+    const double lane = c.lane + (m_course.lane() - c.lane) * e;
+    const double height = c.height + (m_course.height() + Course::kStandHeight / 2.0 - c.height) * e;
+    const double k = sizeAt(z);
+    const QPointF at = project(laneX(lane), height, z);
     const double turn = std::abs(std::cos(m_time * 3.0 + c.z * 0.5));
     const double ry = 0.26 * k;
     const double rx = ry * (0.3 + 0.7 * turn);
     // Fades as it passes the runner, gone by kCoinGone.
-    const double passing = c.z >= 0.0 ? 1.0 : std::clamp(1.0 - c.z / kCoinGone, 0.0, 1.0);
-    p.setOpacity(clearness(c.z) * passing);
+    const double passing = z >= 0.0 ? 1.0 : std::clamp(1.0 - z / kCoinGone, 0.0, 1.0);
+    p.setOpacity(clearness(z) * passing);
     // A soft glow, the rim, the face, and a stamped star.
     QRadialGradient glow(at, ry * 2.2);
     glow.setColorAt(0.0, QColor(255, 220, 120, 90));
@@ -1178,6 +1210,36 @@ void LaneView::paintCoin(QPainter& p, const Course::Coin& c) const
         p.drawLine(gc - QPointF(0, g), gc + QPointF(0, g));
     }
     p.setOpacity(1.0);
+}
+
+void LaneView::paintPickup(QPainter& p, const Course::Pickup& u) const
+{
+    const double k = sizeAt(u.z);
+    // It bobs gently over the path, in a soft magenta glow.
+    const QPointF at = project(laneX(u.lane), u.height + 0.2 + 0.08 * std::sin(m_time * 3.0 + u.z), u.z);
+    const double r = 0.34 * k;
+    const double passing = u.z >= 0.0 ? 1.0 : std::clamp(1.0 - u.z / kCoinGone, 0.0, 1.0);
+    p.setOpacity(clearness(u.z) * passing);
+    QRadialGradient glow(at, r * 2.2);
+    glow.setColorAt(0.0, QColor(kPickupRim.red(), kPickupRim.green(), kPickupRim.blue(), 120));
+    glow.setColorAt(1.0, QColor(kPickupRim.red(), kPickupRim.green(), kPickupRim.blue(), 0));
+    p.setPen(Qt::NoPen);
+    p.setBrush(glow);
+    p.drawEllipse(at, r * 2.2, r * 2.2);
+    RunnerChrome::paintPickup(p, at, r, u.power, std::min(outlineWidth(), std::max(0.6, r * 0.12)));
+    p.setOpacity(1.0);
+}
+
+void LaneView::paintShield(QPainter& p) const
+{
+    const double left = m_course.perks().left(RunPerks::Power::Shield);
+    if (left <= 0.0)
+        return;
+    const double k = sizeAt(0.0);
+    const bool low = m_course.sliding() || m_course.over();
+    const QPointF centre = project(laneX(m_course.lane()), m_course.height() + (low ? 0.4 : 0.88), 0.0);
+    paintShieldBubble(p, centre, (low ? 0.7 : 0.62) * k, (low ? 0.5 : 1.02) * k,
+                      1.0 - 0.6 * powerWarning(left, m_time), outlineWidth());
 }
 
 void LaneView::paintRunner(QPainter& p) const
@@ -1483,7 +1545,11 @@ void LaneView::paintHud(QPainter& p) const
              .best = tr("Best %1").arg(best),
              .under = ready ? QString() : tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()),
              .big = canvasFont(17),
-             .small = canvasFont(13, false) });
+             .small = canvasFont(13, false),
+             .powers = { m_course.perks().left(RunPerks::Power::Shield),
+                         m_course.perks().left(RunPerks::Power::Magnet),
+                         m_course.perks().left(RunPerks::Power::Double) },
+             .time = m_time });
 }
 
 QRectF LaneView::hudStripRect() const
@@ -1740,6 +1806,11 @@ QString LaneView::rulesText() const
         "<li>Jump over fallen trunks and pits.</li>"
         "<li>Slide under the gateways. Each has a gold band along its lower edge.</li>"
         "<li>Every row leaves a way through. A line of coins often leads to it.</li>"
+        "<li>Now and then a round token with a pink rim ends that line. Run into it: "
+        "a shield (a blue crest) takes the next knock without costing a heart; a magnet "
+        "(a horseshoe) pulls in coins from every lane; a cross and a 2 make every coin pay "
+        "twice. Each lasts a few seconds, shown under the hearts as a ring that empties "
+        "and the seconds left. The token there pulses as it is about to end.</li>"
         "<li>A couple of seconds before a row arrives, a sign under each lane says "
         "what is in it: an arrow up to jump, an arrow down to slide, a red cross to "
         "go round. A lane with no sign is clear.</li>"

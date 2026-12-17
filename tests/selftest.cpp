@@ -11399,29 +11399,33 @@ void runnerPilotIsNeverHit()
         course.start();
         std::set<int> kinds;
         bool sawMilestone = false;
+        int paid = 0;
         for (int f = 0; f < 240 * 60 && !course.over(); ++f) {
             runnerFrame(course, course.pilot());
             for (const RunnerCourse::Obstacle& o : course.obstacles())
                 kinds.insert(int(o.kind));
-            for (const RunnerCourse::Event& e : course.takeEvents())
+            for (const RunnerCourse::Event& e : course.takeEvents()) {
                 sawMilestone = sawMilestone
                                || (e.kind == RunnerCourse::EventKind::Milestone
                                    && e.value == RunnerCourse::kMilestoneMetres);
+                if (e.kind == RunnerCourse::EventKind::Coin)
+                    paid += e.value;
+            }
         }
         std::printf("      seed %u: %d m, %d coins, %d hits, pace %.0f\n", seed, course.metres(),
                     course.coinsTaken(), course.hits(), course.speed());
         clean = clean && course.hits() == 0 && !course.over();
         everyKind = everyKind && kinds.size() == 4;
         topPace = topPace && course.speed() == RunnerCourse::kMaxSpeed;
-        scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0
-                      && course.score() == course.metres() + course.coinsTaken() * RunnerCourse::kCoinPoints;
+        scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
+                      && course.score() == course.metres() + paid;
         milestones = milestones && sawMilestone;
     }
     unpinDealSeed();
     check(clean, "ruin runner: a perfect runner is never hit, on any seed, for four minutes");
     check(everyKind, "ruin runner: and meets roots, stones, pits and lintels on the way");
     check(topPace, "ruin runner: the pace rises to its cap and stops there");
-    check(scoreAddsUp, "ruin runner: the score is the metres plus five a coin");
+    check(scoreAddsUp, "ruin runner: the score is the metres plus what each coin paid, five or more");
     check(milestones, "ruin runner: every hundred metres is announced");
 
     // The sizes that make that true at every pace, not just the ones a seed
@@ -11487,6 +11491,160 @@ void runnerHitsCostHearts()
     }
     check(fell, "ruin runner: a pit not jumped costs a heart");
     check(climbedOut, "ruin runner: and the runner climbs out and runs on");
+}
+
+// ----------------------------------------------------------------------------
+// Ruin Runner pick-ups (GHUB-0419)
+// ----------------------------------------------------------------------------
+
+void runPerksTimeAndShield()
+{
+    section("Ruin Runner: pick-ups");
+
+    using Power = RunPerks::Power;
+    RunPerks perks;
+    check(!perks.active(Power::Shield) && !perks.absorbKnock(),
+          "pick-ups: with none taken, nothing is on and no knock is taken");
+    const double magnet = RunPerks::kSeconds[size_t(Power::Magnet)];
+    perks.grant(Power::Magnet);
+    check(perks.active(Power::Magnet) && perks.left(Power::Magnet) == magnet,
+          "pick-ups: a magnet taken runs for its full time");
+    check(perks.advance(magnet - 0.5) == 0 && perks.active(Power::Magnet),
+          "pick-ups: and is still on just before it ends");
+    perks.grant(Power::Magnet);
+    check(perks.left(Power::Magnet) == magnet, "pick-ups: taking one again starts it afresh");
+    check(perks.advance(magnet + 0.1) == 1U << size_t(Power::Magnet) && !perks.active(Power::Magnet),
+          "pick-ups: it ends, and says which ended");
+    check(perks.advance(1.0) == 0, "pick-ups: and says so only once");
+    perks.grant(Power::Shield);
+    check(perks.absorbKnock() && !perks.active(Power::Shield) && !perks.absorbKnock(),
+          "pick-ups: a shield takes one knock and is gone");
+}
+
+RunnerCourse::Pickup runnerPickupAtFeet(RunPerks::Power power)
+{
+    RunnerCourse::Pickup u;
+    u.power = power;
+    u.at = QPointF(RunnerCourse::kRunnerX + 4.0, RunnerCourse::kGroundY - 26.0);
+    return u;
+}
+
+void runnerPickupsWork()
+{
+    const SeedPin pin(1);
+    using Power = RunPerks::Power;
+    using Kind = RunnerCourse::EventKind;
+
+    // A shield: the root after it costs no heart; the root after that does.
+    {
+        RunnerCourse course;
+        course.start();
+        RunnerCourse::Obstacle root;
+        root.kind = RunnerCourse::Kind::Root;
+        root.width = RunnerCourse::kRootWidth;
+        root.x = RunnerCourse::kRunnerX + 60.0;
+        RunnerCourse::Obstacle second = root;
+        second.x = root.x + 360.0;
+        course.layForTest({ root, second }, {}, { runnerPickupAtFeet(Power::Shield) });
+        bool picked = false;
+        bool shielded = false;
+        for (int f = 0; f < 4 * 60 && course.distance() < 600.0; ++f) {
+            runnerFrame(course, {});
+            for (const RunnerCourse::Event& e : course.takeEvents()) {
+                picked = picked || (e.kind == Kind::PickedUp && e.value == int(Power::Shield));
+                shielded = shielded || (e.kind == Kind::ShieldBroke && course.hearts() == RunnerCourse::kHearts);
+            }
+        }
+        check(picked, "ruin runner: running over a shield takes it");
+        check(shielded, "ruin runner: the shield takes the next knock, and no heart goes");
+        check(course.hits() == 1 && course.hearts() == RunnerCourse::kHearts - 1,
+              "ruin runner: and the knock after that costs a heart again");
+    }
+
+    // A magnet: a coin far above the runner's head comes to it.
+    {
+        const auto run = [](bool magnet) {
+            RunnerCourse course;
+            course.start();
+            const RunnerCourse::Coin high { QPointF(RunnerCourse::kRunnerX + 120.0, RunnerCourse::kGroundY - 150.0) };
+            std::vector<RunnerCourse::Pickup> pickups;
+            if (magnet)
+                pickups.push_back(runnerPickupAtFeet(Power::Magnet));
+            course.layForTest({}, { high }, pickups);
+            for (int f = 0; f < 2 * 60; ++f)
+                runnerFrame(course, {});
+            return course.coinsTaken();
+        };
+        check(run(false) == 0, "ruin runner: a coin far over the runner's head is out of reach");
+        check(run(true) == 1, "ruin runner: until a magnet draws it in");
+    }
+
+    // A double: each coin pays twice, the metres once, until it ends.
+    {
+        RunnerCourse course;
+        course.start();
+        const RunnerCourse::Coin low { QPointF(RunnerCourse::kRunnerX + 100.0, RunnerCourse::kGroundY - 20.0) };
+        course.layForTest({}, { low }, { runnerPickupAtFeet(Power::Double) });
+        int paid = 0;
+        for (int f = 0; f < 2 * 60; ++f) {
+            runnerFrame(course, {});
+            for (const RunnerCourse::Event& e : course.takeEvents())
+                if (e.kind == Kind::Coin)
+                    paid += e.value;
+        }
+        check(paid == 2 * RunnerCourse::kCoinPoints && course.score() == course.metres() + paid,
+              "ruin runner: with a double on, a coin pays twice and the metres count once");
+        bool ended = false;
+        for (int f = 0; f < 12 * 60 && !ended; ++f) {
+            runnerFrame(course, {});
+            ended = runnerSaw(course.takeEvents(), Kind::PowerEnded);
+        }
+        check(ended && !course.perks().active(Power::Double), "ruin runner: and the double ends on time");
+    }
+}
+
+// Pick-ups lie only on the ground between one jump and the next, so going for
+// one is never a move the course's fairness does not already allow, and the
+// perfect runner stays clean with them about.
+void runnerPickupsAreLaidSafely()
+{
+    bool safe = true;
+    bool enough = true;
+    bool clean = true;
+    std::set<int> powers;
+    for (unsigned seed = 1; seed <= 3; ++seed) {
+        pinDealSeed(seed);
+        RunnerCourse course;
+        course.start();
+        std::set<long long> seen;
+        for (int f = 0; f < 240 * 60 && !course.over(); ++f) {
+            runnerFrame(course, course.pilot());
+            course.takeEvents();
+            for (const RunnerCourse::Pickup& u : course.pickups()) {
+                if (!seen.insert(std::llround(course.distance() + u.at.x())).second)
+                    continue;
+                powers.insert(int(u.power));
+                const double lead = RunnerCourse::jumpLead(course.speed()) + 23.0;
+                for (const RunnerCourse::Obstacle& o : course.obstacles()) {
+                    const bool clear = o.kind == RunnerCourse::Kind::Arch
+                                           ? u.at.x() <= o.x - lead || u.at.x() >= o.right() + 23.0
+                                           : u.at.x() <= o.centre() - lead || u.at.x() >= o.centre() + lead;
+                    if (!clear)
+                        std::printf("      seed %u: a pick-up at %.0f sits by an obstacle at %.0f\n", seed,
+                                    u.at.x(), o.x);
+                    safe = safe && clear;
+                }
+            }
+        }
+        std::printf("      seed %u: %zu pick-ups, %d hits\n", seed, seen.size(), course.hits());
+        enough = enough && seen.size() >= 3;
+        clean = clean && course.hits() == 0;
+    }
+    unpinDealSeed();
+    check(enough, "ruin runner: a four-minute run lays several pick-ups");
+    check(powers.size() == size_t(RunPerks::kPowers), "ruin runner: of every kind");
+    check(safe, "ruin runner: each lies on the ground clear of every jump and duck");
+    check(clean, "ruin runner: and the perfect runner, taking them, is still never hit");
 }
 
 // ----------------------------------------------------------------------------
@@ -11656,6 +11814,7 @@ void lanePilotIsNeverHit()
         course.start();
         std::set<int> kinds;
         std::set<int> widths;
+        int paid = 0;
         for (int f = 0; f < 240 * 60 && !course.over(); ++f) {
             laneFrame(course, course.pilot());
             std::map<int, std::vector<const LaneCourse::Obstacle*>> rows;
@@ -11672,7 +11831,9 @@ void lanePilotIsNeverHit()
                 });
                 wayThrough = wayThrough && !(full && anyBlock);
             }
-            course.takeEvents();
+            for (const LaneCourse::Event& e : course.takeEvents())
+                if (e.kind == LaneCourse::EventKind::Coin)
+                    paid += e.value;
         }
         std::printf("      seed %u: %d m, %d coins, %d hits, pace %.1f\n", seed, course.metres(),
                     course.coinsTaken(), course.hits(), course.speed());
@@ -11680,8 +11841,8 @@ void lanePilotIsNeverHit()
         everyKind = everyKind && kinds.size() == 4;
         wideRows = wideRows && widths.count(2) == 1 && widths.count(3) == 1;
         topPace = topPace && course.speed() == LaneCourse::kMaxSpeed;
-        scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0
-                      && course.score() == course.metres() + course.coinsTaken() * RunnerCourse::kCoinPoints;
+        scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
+                      && course.score() == course.metres() + paid;
     }
     unpinDealSeed();
     check(clean, "lane runner: a perfect runner is never hit, on any seed, for four minutes");
@@ -11689,7 +11850,7 @@ void lanePilotIsNeverHit()
     check(wideRows, "lane runner: rows come one, two and three lanes wide");
     check(wayThrough, "lane runner: and a full row never holds a block, so there is always a way through");
     check(topPace, "lane runner: the pace rises to its cap and stops there");
-    check(scoreAddsUp, "lane runner: the score is the metres plus five a coin, as side-on");
+    check(scoreAddsUp, "lane runner: the score is the metres plus what each coin paid, as side-on");
 
     bool pitsJumpable = true;
     for (double v = LaneCourse::kStartSpeed; v <= LaneCourse::kMaxSpeed; v += 0.5)
@@ -11750,6 +11911,134 @@ void laneHitsCostHearts()
     }
     check(fell, "lane runner: a pit not jumped costs a heart");
     check(ranOn, "lane runner: and the runner scrambles out and runs on");
+}
+
+
+// GHUB-0419: Lanes' pick-ups.
+LaneCourse::Pickup lanePickupAtFeet(RunPerks::Power power)
+{
+    LaneCourse::Pickup u;
+    u.power = power;
+    u.lane = 1;
+    u.z = 0.3;
+    return u;
+}
+
+void lanePickupsWork()
+{
+    section("Ruin Runner, three lanes: pick-ups");
+    const SeedPin pin(1);
+    using Power = RunPerks::Power;
+    using Kind = LaneCourse::EventKind;
+
+    {
+        LaneCourse course;
+        course.start();
+        LaneCourse::Obstacle block;
+        block.kind = LaneCourse::Kind::Block;
+        block.lane = 1;
+        block.z = 4.0;
+        block.depth = LaneCourse::kBlockDepth;
+        block.row = 900;
+        LaneCourse::Obstacle second = block;
+        second.z = 16.0;
+        second.row = 901;
+        course.layForTest({ block, second }, {}, { lanePickupAtFeet(Power::Shield) });
+        bool picked = false;
+        bool shielded = false;
+        for (int f = 0; f < 4 * 60 && course.distance() < 20.0; ++f) {
+            laneFrame(course, {});
+            for (const LaneCourse::Event& e : course.takeEvents()) {
+                picked = picked || (e.kind == Kind::PickedUp && e.value == int(Power::Shield));
+                shielded = shielded || (e.kind == Kind::ShieldBroke && course.hearts() == LaneCourse::kHearts);
+            }
+        }
+        check(picked, "lane runner: running over a shield takes it");
+        check(shielded, "lane runner: the shield takes the next knock, and no heart goes");
+        check(course.hits() == 1 && course.hearts() == LaneCourse::kHearts - 1,
+              "lane runner: and the knock after that costs a heart again");
+    }
+
+    {
+        const auto run = [](bool magnet) {
+            LaneCourse course;
+            course.start();
+            const LaneCourse::Coin aside { 0, 6.0 };
+            std::vector<LaneCourse::Pickup> pickups;
+            if (magnet)
+                pickups.push_back(lanePickupAtFeet(Power::Magnet));
+            course.layForTest({}, { aside }, pickups);
+            for (int f = 0; f < 2 * 60; ++f)
+                laneFrame(course, {});
+            return course.coinsTaken();
+        };
+        check(run(false) == 0, "lane runner: a coin in the next lane is passed by");
+        check(run(true) == 1, "lane runner: until a magnet draws it in");
+    }
+
+    {
+        LaneCourse course;
+        course.start();
+        course.layForTest({}, { LaneCourse::Coin { 1, 4.0 } }, { lanePickupAtFeet(Power::Double) });
+        int paid = 0;
+        for (int f = 0; f < 2 * 60; ++f) {
+            laneFrame(course, {});
+            for (const LaneCourse::Event& e : course.takeEvents())
+                if (e.kind == Kind::Coin)
+                    paid += e.value;
+        }
+        check(paid == 2 * RunnerCourse::kCoinPoints && course.score() == course.metres() + paid,
+              "lane runner: with a double on, a coin pays twice and the metres count once");
+    }
+}
+
+// Each pick-up lies in a lane the next row leaves open, clear of every
+// obstacle in its lane, so taking it is the move that row asks for anyway.
+void lanePickupsAreLaidSafely()
+{
+    bool safe = true;
+    bool enough = true;
+    bool clean = true;
+    std::set<int> powers;
+    for (unsigned seed = 1; seed <= 3; ++seed) {
+        pinDealSeed(seed);
+        LaneCourse course;
+        course.start();
+        std::set<long long> seen;
+        for (int f = 0; f < 240 * 60 && !course.over(); ++f) {
+            laneFrame(course, course.pilot());
+            course.takeEvents();
+            for (const LaneCourse::Pickup& u : course.pickups()) {
+                if (!seen.insert(std::llround((course.distance() + u.z) * 10.0)).second)
+                    continue;
+                powers.insert(int(u.power));
+                // The first row beyond it, and anything in its lane near it.
+                int nextRow = -1;
+                double nextZ = 1e9;
+                for (const LaneCourse::Obstacle& o : course.obstacles())
+                    if (o.z > u.z && o.z < nextZ) {
+                        nextZ = o.z;
+                        nextRow = o.row;
+                    }
+                for (const LaneCourse::Obstacle& o : course.obstacles()) {
+                    const bool blocks = o.lane == u.lane
+                                        && (o.row == nextRow || (o.z - 0.5 <= u.z && u.z <= o.far() + 0.5));
+                    if (blocks)
+                        std::printf("      seed %u: a pick-up at %.1f in lane %d meets an obstacle at %.1f\n", seed,
+                                    u.z, u.lane, o.z);
+                    safe = safe && !blocks;
+                }
+            }
+        }
+        std::printf("      seed %u: %zu pick-ups, %d hits\n", seed, seen.size(), course.hits());
+        enough = enough && seen.size() >= 3;
+        clean = clean && course.hits() == 0;
+    }
+    unpinDealSeed();
+    check(enough, "lane runner: a four-minute run lays several pick-ups");
+    check(powers.size() == size_t(RunPerks::kPowers), "lane runner: of every kind");
+    check(safe, "lane runner: each lies in a lane the next row leaves open");
+    check(clean, "lane runner: and the perfect runner is still never hit");
 }
 
 // ---------------------------------------------------------------------------
@@ -12316,12 +12605,17 @@ int main()
     runnerJumpsAndDucks();
     runnerPilotIsNeverHit();
     runnerHitsCostHearts();
+    runPerksTimeAndShield();
+    runnerPickupsWork();
+    runnerPickupsAreLaidSafely();
 
     laneStartsReadyAndMoves();
     laneSafeMomentCoversPits();
     lanePilotIsNeverHit();
     laneRunGetsHarder();
     laneHitsCostHearts();
+    lanePickupsWork();
+    lanePickupsAreLaidSafely();
 
     pyramidDealsAWholePack();
     pyramidRefusesACoveredCard();
