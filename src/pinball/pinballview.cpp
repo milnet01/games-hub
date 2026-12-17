@@ -37,6 +37,9 @@ bool isRightShift(const QKeyEvent* event)
 constexpr QColor kPlayfield { 0x1b, 0x21, 0x3d };
 constexpr QColor kWallInk { 0x7d, 0x8a, 0xa8 };
 constexpr QColor kSaverGlow { 0x4d, 0xe0, 0xc0 };
+constexpr QColor kKickbackGlow { 0xff, 0x7a, 0x59 };
+constexpr QColor kLaneLit { 0x4f, 0xc3, 0xf7 };
+constexpr QColor kTargetFace { 0xff, 0x9f, 0x43 };
 // How long a callout stays on the table, fading over the last part.
 constexpr double kCalloutSeconds = 2.8;
 // The plunger meter runs up the empty launch lane above the parked ball.
@@ -184,6 +187,28 @@ void PinballView::handleEvents()
         case Kind::BallSaved:
             Sound::instance().play(Sound::kCoin);
             m_callouts.push_back({ tr("BALL SAVED"), { PinballTable::kDomeCentreX, 470 }, kSaverGlow });
+            break;
+        case Kind::LanesComplete:
+            Sound::instance().play(Sound::kWin);
+            m_callouts.push_back({ tr("MULTIPLIER %1×").arg(m_table.multiplier()),
+                                   { PinballTable::kDomeCentreX, 230 }, Theme::kGold });
+            break;
+        case Kind::DropTarget:
+            Sound::instance().play(Sound::kThud);
+            break;
+        case Kind::DropBank:
+            Sound::instance().play(Sound::kWin);
+            m_callouts.push_back({ tr("KICKBACK LIT"), { PinballTable::kDomeCentreX, 430 }, kKickbackGlow });
+            break;
+        case Kind::Spinner:
+            if (m_animSeconds - m_lastSpinClick > 0.06) {
+                Sound::instance().play(Sound::kDiscFlip);
+                m_lastSpinClick = m_animSeconds;
+            }
+            break;
+        case Kind::Kickback:
+            Sound::instance().play(Sound::kLaunch);
+            m_callouts.push_back({ tr("KICKBACK"), { PinballTable::kDomeCentreX, 470 }, kKickbackGlow });
             break;
         case Kind::Bumper:
         case Kind::Sling:
@@ -426,8 +451,8 @@ void PinballView::paintTopLanes(QPainter& p) const
         p.setBrush(insert);
         p.drawRoundedRect(stripe, 14 * s, 14 * s);
 
-        QColor colour(0x4f, 0xc3, 0xf7);
-        double level = 0.18 + 0.82 * r.flash;
+        QColor colour = kLaneLit;
+        double level = r.lit ? 0.85 + 0.15 * pulse : 0.18 + 0.82 * r.flash;
         if (i == skill) {
             colour = Theme::kGold;
             level = std::max(level, 0.55 + 0.45 * pulse);
@@ -550,6 +575,142 @@ void PinballView::paintBallSaver(QPainter& p) const
     paintTableText(p, tr("BALL SAVE"), { PinballTable::kDomeCentreX, 694 }, 12, kSaverGlow, blink);
 }
 
+void PinballView::paintInsert(QPainter& p, QPointF at, double radius, const QColor& colour, double level) const
+{
+    const double s = scale();
+    const QPointF c = toScreen(at);
+    const double r = radius * s;
+    if (level > 0.4) {
+        QRadialGradient halo(c, r * 2.6);
+        QColor glow = colour;
+        glow.setAlphaF(float(std::min(0.6, (level - 0.4) * 1.1)));
+        halo.setColorAt(0.0, glow);
+        glow.setAlpha(0);
+        halo.setColorAt(1.0, glow);
+        p.setPen(Qt::NoPen);
+        p.setBrush(halo);
+        p.drawEllipse(c, r * 2.6, r * 2.6);
+    }
+    const QColor lit = QColor::fromHsvF(colour.hueF(), float(colour.saturationF() * (1.0 - level * 0.35)),
+                                        float(std::min(1.0, 0.26 + level * 0.8)));
+    p.setPen(QPen(QColor(0, 0, 0, 120), std::max(0.8, s)));
+    p.setBrush(lit);
+    p.drawEllipse(c, r, r);
+}
+
+// A lamp for each step of the multiplier, 2× to 5×, lit up to the current one.
+void PinballView::paintMultiplier(QPainter& p) const
+{
+    const int now = m_table.multiplier();
+    for (int m = 2; m <= PinballTable::kMaxMultiplier; ++m) {
+        const QPointF at(PinballTable::kDomeCentreX + (m - 3.5) * 36.0, 196.0);
+        const bool lit = m <= now;
+        paintInsert(p, at, 13.0, Theme::kGold, lit ? 1.0 : 0.12);
+        paintTableText(p, tr("%1×").arg(m), at, 12, lit ? QColor(0x2a, 0x1c, 0x00) : QColor(0x9a, 0x8a, 0x60),
+                       1.0);
+    }
+}
+
+// Standing targets are bright plates; a dropped one leaves a dark slot. While
+// the bank resets, a light runs along it and each target rises as it passes.
+void PinballView::paintDropBank(QPainter& p) const
+{
+    const double s = scale();
+    for (const PinballTable::DropTarget& t : m_table.dropTargets()) {
+        const QPointF a = toScreen(t.a);
+        const QPointF b = toScreen(t.b);
+        if (t.down) {
+            p.setPen(QPen(QColor(0, 0, 0, 150), 5.0 * s, Qt::SolidLine, Qt::FlatCap));
+            p.drawLine(a, b);
+            continue;
+        }
+        p.setPen(QPen(QColor(0, 0, 0, 100), 10.0 * s, Qt::SolidLine, Qt::FlatCap));
+        p.drawLine(a + QPointF(1.5 * s, 2 * s), b + QPointF(1.5 * s, 2 * s));
+        const QColor face = t.flash > 0.0 ? QColor(0xff, 0xf1, 0xa8) : kTargetFace;
+        p.setPen(QPen(face, 8.0 * s, Qt::SolidLine, Qt::FlatCap));
+        p.drawLine(a, b);
+        p.setPen(QPen(QColor(255, 255, 255, 110), 2.0 * s, Qt::SolidLine, Qt::FlatCap));
+        p.drawLine(a - QPointF(2.5 * s, 0), b - QPointF(2.5 * s, 0));
+    }
+
+    // A lamp beside each target: lit while it stands.
+    for (const PinballTable::DropTarget& t : m_table.dropTargets())
+        paintInsert(p, (t.a + t.b) / 2.0 - QPointF(22, 0), 5.5, kTargetFace, t.down ? 0.12 : 0.75);
+
+    const double sweep = m_table.bankSweep();
+    if (sweep >= 0.0 && sweep < 1.0 && !m_table.dropTargets().empty()) {
+        const QPointF top = m_table.dropTargets().front().a;
+        const QPointF bottom = m_table.dropTargets().back().b;
+        const QPointF at = toScreen(top + (bottom - top) * sweep);
+        QRadialGradient light(at, 26 * s);
+        light.setColorAt(0.0, QColor(255, 250, 220, 230));
+        light.setColorAt(0.4, QColor(0xff, 0xc8, 0x6a, 120));
+        light.setColorAt(1.0, QColor(0xff, 0xc8, 0x6a, 0));
+        p.setPen(Qt::NoPen);
+        p.setBrush(light);
+        p.drawEllipse(at, 26 * s, 26 * s);
+    }
+}
+
+// The spinner: a wire between two posts and a flag on it, seen edge-on as it
+// turns, so it flickers between its bright face and its dark back.
+void PinballView::paintSpinner(QPainter& p) const
+{
+    const double s = scale();
+    const PinballTable::Spinner& sp = m_table.spinner();
+    const QPointF a = toScreen(sp.a);
+    const QPointF b = toScreen(sp.b);
+    p.setPen(QPen(QColor(0xc8, 0xd2, 0xe2), std::max(1.0, 1.4 * s)));
+    p.drawLine(a, b);
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0x9d, 0xaa, 0xbd));
+    p.drawEllipse(a, 3.5 * s, 3.5 * s);
+    p.drawEllipse(b, 3.5 * s, 3.5 * s);
+
+    const double face = std::cos(sp.angle);
+    const double half = std::max(1.0, std::abs(face) * 9.0) * s;
+    const QRectF flag(QPointF(a.x() + 6 * s, a.y() - half), QPointF(b.x() - 6 * s, a.y() + half));
+    QLinearGradient shade(flag.topLeft(), flag.bottomLeft());
+    const QColor front = face >= 0 ? QColor(0xe8, 0xee, 0xf6) : QColor(0x7a, 0x86, 0x9c);
+    shade.setColorAt(0.0, front);
+    shade.setColorAt(1.0, front.darker(130));
+    p.setBrush(shade);
+    p.setPen(QPen(QColor(0, 0, 0, 120), std::max(0.8, s)));
+    p.drawRoundedRect(flag, 2 * s, 2 * s);
+}
+
+// An arrow lamp pointing up the left outlane: lit, the kickback is ready.
+void PinballView::paintKickback(QPainter& p) const
+{
+    const double s = scale();
+    const bool lit = m_table.kickbackLit();
+    const double pulse = 0.5 + 0.5 * std::sin(m_animSeconds * 5.0);
+    const double level = lit ? 0.7 + 0.3 * pulse : 0.12;
+    const QPointF tip = toScreen({ 32, 598 });
+    const double w = 9.0 * s;
+    const double h = 16.0 * s;
+    if (level > 0.4) {
+        QRadialGradient halo(tip + QPointF(0, h * 0.5), h * 2.0);
+        QColor glow = kKickbackGlow;
+        glow.setAlphaF(float(std::min(0.6, (level - 0.4) * 1.1)));
+        halo.setColorAt(0.0, glow);
+        glow.setAlpha(0);
+        halo.setColorAt(1.0, glow);
+        p.setPen(Qt::NoPen);
+        p.setBrush(halo);
+        p.drawEllipse(tip + QPointF(0, h * 0.5), h * 2.0, h * 2.0);
+    }
+    QPainterPath arrow;
+    arrow.moveTo(tip);
+    arrow.lineTo(tip + QPointF(-w, h));
+    arrow.lineTo(tip + QPointF(w, h));
+    arrow.closeSubpath();
+    p.setPen(QPen(QColor(0, 0, 0, 120), std::max(0.8, s)));
+    p.setBrush(QColor::fromHsvF(kKickbackGlow.hueF(), float(kKickbackGlow.saturationF() * (1.0 - level * 0.3)),
+                                float(std::min(1.0, 0.26 + level * 0.8))));
+    p.drawPath(arrow);
+}
+
 void PinballView::paintCallouts(QPainter& p) const
 {
     for (const Callout& c : m_callouts) {
@@ -623,6 +784,8 @@ void PinballView::paintEvent(QPaintEvent*)
     paintBallSaver(p);
     paintLamps(p);
     paintTopLanes(p);
+    paintMultiplier(p);
+    paintKickback(p);
 
     for (const PinballTable::Wall& w : m_table.walls()) {
         // The one-way gate is never drawn: as a visible line it reads as a wall
@@ -679,6 +842,8 @@ void PinballView::paintEvent(QPaintEvent*)
         p.drawEllipse(c - QPointF(r * 0.26, r * 0.30), r * 0.30, r * 0.24);
     }
 
+    paintDropBank(p);
+    paintSpinner(p);
     paintFlipper(p, m_table.leftFlipper());
     paintFlipper(p, m_table.rightFlipper());
 
@@ -842,7 +1007,20 @@ QString PinballView::rulesText() const
         "The plunger meter in the launch lane has a mark for each lane, and the lit "
         "lane's mark is gold. Pull the plunger to that mark and let go: the ball drops "
         "into that lane and scores 5,000 points.</li>"
-        "<li>Each top lane scores 100 points when the ball rolls over it.</li>"
+        "<li>Each top lane scores 100 points when the ball rolls over it, and its arrow "
+        "lights blue. Light all three to raise the multiplier: the round lamps under the "
+        "lanes, 2× to 5×. Every point for the rest of that ball is multiplied by it, and the "
+        "next ball starts again at 1×.</li>"
+        "<li>Pressing a flipper moves the lit arrows one lane along, left or right, "
+        "so you can move the gap to where the ball is going.</li>"
+        "<li>The three orange drop targets on the right fall when hit, for 250 points each. "
+        "Knock all three down for 2,500 points and to light the kickback. "
+        "A moment later a light runs along them and they stand up again.</li>"
+        "<li>The spinner is the flag across the left side, near the top. "
+        "The ball passes through it and sets it spinning, for 20 points every half turn.</li>"
+        "<li>The narrow lane down the far left edge is the outlane. A ball that goes down it "
+        "is lost, unless the red arrow at its foot is lit: then the kickback fires the ball "
+        "back up into play, and the arrow goes out. It is lit when a game starts.</li>"
         "<li>Ball save: when a new ball reaches the table, a green glow with a shrinking "
         "bar shows over the drain for ten seconds. A ball lost while it shows comes "
         "back to the launch lane. It saves one ball each time.</li>"

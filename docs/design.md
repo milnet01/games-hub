@@ -1241,6 +1241,16 @@ as one, as the gate did.
 `Event`** — kind, place, points — and the view turns each into a callout,
 sound or spark. A new toy adds a kind and scores through `award()`.
 
+**The table's state lives in the core and is drawn from it** (GHUB-0427): lit
+lanes, the multiplier, the drop bank and its reset sweep (`bankSweep()`), the
+spinner's angle and the kickback. A drop target rises only once the ball is
+clear of it, or the sweep would raise a wall through the ball. Every new toy
+has a self-test, and `pinballToysKeepTheBallUp()` measures how often a drop
+bank hit drains within 1.2 s against the bumpers, so a target that feeds the
+drain shows up as a number. A ball balanced dead on a post's tip is given a
+small sideways push: the outlane post made that rest possible, and a
+perfectly balanced ball otherwise stays there for good.
+
 **A still flipper takes 2/7 of a landing ball's slide along it** (GHUB-0432).
 That is the friction that turns sliding into spin (Gustafsson 2016), and it is
 what lets a held flipper catch a ball from the inlane; frictionless, the ball

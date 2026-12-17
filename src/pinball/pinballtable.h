@@ -55,7 +55,26 @@ public:
     // into it, so it has no wall; it notices the ball's centre crossing it.
     struct Rollover {
         QPointF at;
+        bool lit = false;
         double flash = 0.0;
+    };
+
+    // A drop target: a short wall that falls into the table when hit and
+    // stays down until the whole bank is down and the bank resets.
+    struct DropTarget {
+        QPointF a;
+        QPointF b;
+        bool down = false;
+        double flash = 0.0;
+    };
+
+    // A spinner: a flag on a wire across the left orbit. The ball passes
+    // through it and sets it turning; each half turn scores.
+    struct Spinner {
+        QPointF a;
+        QPointF b;
+        double angle = 0.0; // radians the flag has turned
+        double rate = 0.0;  // radians a second
     };
 
     // Something that happened on the table: what, where, and what it scored.
@@ -63,7 +82,18 @@ public:
     // a callout, a spark, a sound -- so the table stays free of any drawing
     // or audio. A new toy adds a kind here and pushes it through award().
     struct Event {
-        enum class Kind { Bumper, Sling, Rollover, SkillShot, BallSaved };
+        enum class Kind {
+            Bumper,
+            Sling,
+            Rollover,
+            SkillShot,
+            BallSaved,
+            LanesComplete, // every top lane lit: the multiplier goes up
+            DropTarget,
+            DropBank,      // the last target of the bank went down
+            Spinner,       // one half turn of the spinner
+            Kickback,
+        };
         Kind kind = Kind::Bumper;
         QPointF at;
         int points = 0;
@@ -76,6 +106,15 @@ public:
     static constexpr double kSkillLaneSeconds = 1.2;
     static constexpr int kRolloverPoints = 100;
     static constexpr int kSkillShotPoints = 5000;
+    static constexpr int kMaxMultiplier = 5;
+    static constexpr int kLanesPoints = 1000;
+    static constexpr int kDropTargetPoints = 250;
+    static constexpr int kDropBankPoints = 2500;
+    static constexpr int kSpinnerPoints = 20;
+    // How long the drop bank waits once down, then how long its reset sweep
+    // takes to travel along it, raising each target as it passes.
+    static constexpr double kBankPause = 1.0;
+    static constexpr double kBankSweepSeconds = 0.9;
 
     struct Flipper {
         QPointF pivot;
@@ -138,6 +177,18 @@ public:
     // once it reaches the play field; 0 once it is spent or has run out.
     double ballSaveLeft() const { return m_saveLeft; }
 
+    // What every point scored this ball is multiplied by: 1, and one more
+    // each time all the top lanes are lit.
+    int multiplier() const { return m_multiplier; }
+    const std::vector<DropTarget>& dropTargets() const { return m_targets; }
+    // How far the drop bank's reset sweep has travelled, 0 to 1, or -1 when
+    // no reset is under way.
+    double bankSweep() const;
+    const Spinner& spinner() const { return m_spinner; }
+    // The kickback in the left outlane: lit, it fires a ball back into play.
+    bool kickbackLit() const { return m_kickbackLit; }
+    // The left outlane, left of the post that splits it from the inlane.
+    static constexpr double kOutlaneX = 50.0;
     const std::vector<Wall>& walls() const { return m_walls; }
     const std::vector<Bumper>& bumpers() const { return m_bumpers; }
     const Flipper& leftFlipper() const { return m_left; }
@@ -161,10 +212,23 @@ private:
     void newBall();
     void award(Event::Kind kind, QPointF at, int points);
     void checkRollovers(QPointF from);
+    void checkSpinner(QPointF from);
+    void collideDropTarget(DropTarget& t);
+    void advanceDropBank(double seconds);
+    void checkKickback();
+    // Moves the lit top lanes one place along: the flippers' lane change.
+    void shiftLanes(bool left);
 
     std::vector<Wall> m_walls;
     std::vector<Bumper> m_bumpers;
     std::vector<Rollover> m_rollovers;
+    std::vector<DropTarget> m_targets;
+    Spinner m_spinner;
+    int m_multiplier = 1;
+    bool m_kickbackLit = true;
+    // Counts up once the whole bank is down: the pause, then the sweep.
+    // Negative while the bank is standing.
+    double m_bankClock = -1.0;
     std::vector<Event> m_events;
     Flipper m_left;
     Flipper m_right;

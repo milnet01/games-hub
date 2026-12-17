@@ -12,6 +12,18 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Pinball: lanes to light, drop targets, a spinner and a kickback** (GHUB-0427)
+  Each top lane lights as the ball rolls over it, and pressing a flipper
+  moves the lit lanes along. Light all three and the multiplier lamps under
+  them go up a step, to 5× at most: every point for the rest of that ball
+  is multiplied. Three orange drop targets on the right fall when hit; all
+  three down lights the kickback, and a moment later a light runs along
+  them and stands them up again. A spinner across the upper left turns as
+  the ball passes through. A new outlane runs down the far left edge: a
+  ball that goes down it is lost unless the red arrow at its foot is lit,
+  when the kickback fires it back into play. The kickback is lit at the
+  start of each game.
+
 - **Pinball: a ball saver and a skill shot** (GHUB-0426)
   For ten seconds after each new ball reaches the table, a green glow and a
   shrinking bar over the drain show the ball saver is on; a ball lost then

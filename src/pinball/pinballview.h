@@ -68,6 +68,15 @@ private:
     void paintTopLanes(QPainter& p) const;
     // The plunger meter in the launch lane, marked where each top lane is.
     void paintPlungerMeter(QPainter& p) const;
+    // The multiplier lamps under the top lanes.
+    void paintMultiplier(QPainter& p) const;
+    // The drop bank, with its reset sweep while one runs.
+    void paintDropBank(QPainter& p) const;
+    void paintSpinner(QPainter& p) const;
+    // The kickback's lamp at the foot of the left outlane.
+    void paintKickback(QPainter& p) const;
+    // A round insert lamp at `at` (table units), lit to `level` (0 to 1).
+    void paintInsert(QPainter& p, QPointF at, double radius, const QColor& colour, double level) const;
     // The ball saver's countdown glow over the drain.
     void paintBallSaver(QPainter& p) const;
     void paintCallouts(QPainter& p) const;
@@ -112,6 +121,9 @@ private:
     };
     std::vector<Callout> m_callouts;
     double m_animSeconds = 0.0;
+    // When the spinner last clicked, so a fast spin is a run of clicks
+    // rather than one smeared noise.
+    double m_lastSpinClick = -1.0;
     // Rises to 1 whenever the score moves and decays away, driving the
     // everything-flashes moment after a hit.
     double m_celebrate = 0.0;

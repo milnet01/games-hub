@@ -1791,9 +1791,10 @@ void pinballHeldFlipperCatches()
             PinballTable t;
             t.setFlipper(left, true);
             t.advance(0.2);
-            const double x = left ? 40.0 : PinballTable::kLaneX - 26.0;
+            // Each starts rolling on its inlane guide.
+            const QPointF start = left ? QPointF(PinballTable::kOutlaneX + 16.0, 572) : QPointF(PinballTable::kLaneX - 26.0, 548);
             const double dir = left ? 1.0 : -1.0;
-            t.placeBall({ x, 548 }, { dir * speed * 0.68, speed * 0.73 });
+            t.placeBall(start, { dir * speed * 0.68, speed * 0.73 });
             for (int frame = 0; frame < 180; ++frame)
                 t.advance(1.0 / 60.0);
             const PinballTable::Flipper& f = left ? t.leftFlipper() : t.rightFlipper();
@@ -1929,6 +1930,221 @@ void pinballBallSaver()
     late.placeBall({ 200, 700 }, { 0, 400 });
     late.advance(0.2);
     check(late.ballsLeft() == 2, "pinball: a ball lost after the saver ran out is lost");
+}
+
+// GHUB-0427: the top lanes light as the ball rolls over them; all three lit
+// raise the multiplier on every point for the rest of the ball, and the
+// flippers move the lit lanes along so a player can steer the gap.
+namespace {
+// The ball dropped through a top lane's rollover.
+void rollThrough(PinballTable& t, int lane)
+{
+    const QPointF at = t.rollovers()[size_t(lane)].at;
+    t.placeBall(at - QPointF(0, 4), { 0, 300 });
+    t.advance(1.0 / 60.0);
+}
+
+// A table with its ball in play and the saver spent, so a loss is a loss.
+PinballTable pinballInPlay()
+{
+    PinballTable t;
+    t.launch();
+    for (int frame = 0; frame < 60 * 11; ++frame) {
+        t.placeBall({ 200, 200 }, { 0, 0 });
+        t.advance(1.0 / 60.0);
+    }
+    t.takeEvents();
+    return t;
+}
+
+int pinballCount(const std::vector<PinEvent>& events, PinEvent::Kind kind)
+{
+    return int(std::count_if(events.begin(), events.end(), [kind](const PinEvent& e) { return e.kind == kind; }));
+}
+} // namespace
+
+void pinballTopLanes()
+{
+    PinballTable t = pinballInPlay();
+    rollThrough(t, 0);
+    rollThrough(t, 2);
+    check(t.rollovers()[0].lit && !t.rollovers()[1].lit && t.rollovers()[2].lit,
+          "pinball: a top lane lights when the ball rolls over it");
+
+    t.setFlipper(false, true);
+    t.setFlipper(false, false);
+    check(t.rollovers()[0].lit && t.rollovers()[1].lit && !t.rollovers()[2].lit,
+          "pinball: the right flipper moves the lit lanes one to the right");
+    t.setFlipper(true, true);
+    t.setFlipper(true, false);
+    check(t.rollovers()[0].lit && !t.rollovers()[1].lit && t.rollovers()[2].lit,
+          "pinball: the left flipper moves them back to the left");
+
+    t.takeEvents();
+    rollThrough(t, 1);
+    const std::vector<PinEvent> events = t.takeEvents();
+    check(pinballCount(events, PinEvent::Kind::LanesComplete) == 1 && t.multiplier() == 2
+              && !t.rollovers()[0].lit && !t.rollovers()[1].lit && !t.rollovers()[2].lit,
+          "pinball: lighting all three lanes raises the multiplier and clears the lanes");
+
+    const int before = t.score();
+    rollThrough(t, 1);
+    check(t.score() - before == 2 * PinballTable::kRolloverPoints,
+          "pinball: with the multiplier at 2, a lane scores double");
+
+    for (int i = 0; i < 20; ++i)
+        for (int lane = 0; lane < PinballTable::kTopLanes; ++lane)
+            rollThrough(t, lane);
+    check(t.multiplier() == PinballTable::kMaxMultiplier, "pinball: the multiplier stops at its top");
+
+    t.placeBall({ 200, 700 }, { 0, 400 });
+    t.advance(0.2);
+    check(t.multiplier() == 1, "pinball: the next ball starts again at 1");
+}
+
+// GHUB-0427: the drop bank. Each target drops when hit; the last one down
+// lights the kickback, and after a pause a sweep runs along the bank raising
+// each target -- except one the ball is lying against, which waits.
+void pinballDropBank()
+{
+    PinballTable t = pinballInPlay();
+    const int n = int(t.dropTargets().size());
+    int dropped = 0;
+    for (int i = 0; i < n; ++i) {
+        const PinballTable::DropTarget& d = t.dropTargets()[size_t(i)];
+        const QPointF mid = (d.a + d.b) / 2.0;
+        t.placeBall(mid - QPointF(22, 0), { 500, 0 });
+        t.advance(1.0 / 60.0);
+        dropped += t.dropTargets()[size_t(i)].down ? 1 : 0;
+    }
+    const std::vector<PinEvent> events = t.takeEvents();
+    check(dropped == n && pinballCount(events, PinEvent::Kind::DropTarget) == n,
+          "pinball: each drop target falls when the ball hits it");
+    check(pinballCount(events, PinEvent::Kind::DropBank) == 1, "pinball: the last target down completes the bank");
+
+    // Lie the ball against the middle target's place while the bank resets.
+    const PinballTable::DropTarget& middle = t.dropTargets()[1];
+    const QPointF along = (middle.b - middle.a) / std::hypot(middle.b.x() - middle.a.x(), middle.b.y() - middle.a.y());
+    const QPointF face = along.y() > 0 ? QPointF(-along.y(), along.x()) : QPointF(along.y(), -along.x());
+    const QPointF rest = (middle.a + middle.b) / 2.0 + face * 14.0;
+    bool sweepSeen = false;
+    for (int frame = 0; frame < 150; ++frame) {
+        t.placeBall(rest, { 0, 0 });
+        t.advance(1.0 / 60.0);
+        sweepSeen = sweepSeen || (t.bankSweep() > 0.0 && t.bankSweep() < 1.0);
+    }
+    check(sweepSeen && !t.dropTargets()[0].down && t.dropTargets()[1].down && !t.dropTargets()[2].down,
+          "pinball: the reset sweep raises every target but the one the ball lies against");
+    t.placeBall({ 200, 200 }, { 0, 0 });
+    t.advance(1.0 / 60.0);
+    check(!t.dropTargets()[1].down && t.bankSweep() < 0.0,
+          "pinball: and raises that one once the ball has gone");
+}
+
+// GHUB-0427: the spinner turns as the ball passes through it, longer for a
+// faster ball, scores each half turn, and never slows the ball.
+void pinballSpinner()
+{
+    auto spins = [](double speed) {
+        PinballTable t = pinballInPlay();
+        const PinballTable::Spinner& s = t.spinner();
+        const QPointF mid = (s.a + s.b) / 2.0;
+        t.placeBall(mid + QPointF(0, 4), { 0, -speed });
+        t.advance(1.0 / 60.0);
+        // Gravity alone changes it over the frame.
+        const double after = t.velocity().y() - PinballTable::kGravity / 60.0;
+        t.placeBall({ 200, 200 }, { 0, 0 });
+        int halves = 0;
+        for (int frame = 0; frame < 600; ++frame) {
+            t.placeBall({ 200, 200 }, { 0, 0 });
+            t.advance(1.0 / 60.0);
+            halves += pinballCount(t.takeEvents(), PinEvent::Kind::Spinner);
+        }
+        std::printf("      pinball: ball at %.0f spins the spinner %d half turns\n", speed, halves);
+        return std::pair { halves, std::abs(after + speed) < 2.0 && t.spinner().rate == 0.0 };
+    };
+    const auto [slow, slowOk] = spins(400.0);
+    const auto [fast, fastOk] = spins(1200.0);
+    check(slow > 0 && fast > slow, "pinball: the spinner turns longer for a faster ball");
+    check(slowOk && fastOk, "pinball: the spinner leaves the ball's speed alone and comes to rest");
+}
+
+// GHUB-0427: the kickback. Lit at the start, it fires a ball at the foot of
+// the left outlane back into play; once used, the next outlane ball is lost,
+// until the drop bank lights it again.
+void pinballKickback()
+{
+    PinballTable t = pinballInPlay();
+    check(t.kickbackLit(), "pinball: the kickback starts lit");
+    t.placeBall({ 32, 560 }, { 0, 300 });
+    bool kicked = false;
+    double highest = 1e9;
+    double furthest = 0.0;
+    for (int frame = 0; frame < 180; ++frame) {
+        t.advance(1.0 / 60.0);
+        kicked = kicked || pinballCount(t.takeEvents(), PinEvent::Kind::Kickback) > 0;
+        highest = std::min(highest, t.ball().y());
+        furthest = std::max(furthest, t.ball().x());
+    }
+    std::printf("      pinball: kicked ball rose to %.0f and reached x %.0f\n", highest, furthest);
+    check(kicked && t.ballsLeft() == 3 && highest < 300.0 && furthest > 150.0,
+          "pinball: the kickback fires an outlane ball back into play");
+    check(!t.kickbackLit(), "pinball: a used kickback goes out");
+
+    t.placeBall({ 32, 560 }, { 0, 300 });
+    t.advance(1.0);
+    check(t.ballsLeft() == 2, "pinball: with the kickback out, the outlane loses the ball");
+
+    PinballTable relit = pinballInPlay();
+    relit.placeBall({ 32, 560 }, { 0, 300 });
+    relit.advance(0.5);
+    for (const PinballTable::DropTarget& d : relit.dropTargets()) {
+        relit.placeBall((d.a + d.b) / 2.0 - QPointF(22, 0), { 500, 0 });
+        relit.advance(1.0 / 60.0);
+    }
+    check(relit.kickbackLit(), "pinball: completing the drop bank lights the kickback again");
+}
+
+// GHUB-0427: no new toy feeds the drain. Shots from the left flipper's reach
+// at the drop bank, and at the bumpers for comparison: how many come back down
+// and drain within a second and a fifth of the hit, with nobody flipping.
+void pinballToysKeepTheBallUp()
+{
+    int bankHits = 0, bankDrains = 0, bumperHits = 0, bumperDrains = 0;
+    for (int ix = 0; ix < 12; ++ix) {
+        for (int ia = 0; ia < 30; ++ia) {
+            PinballTable t;
+            t.launch();
+            while (!t.ballInPlayfield())
+                t.advance(1.0 / 60.0);
+            t.takeEvents();
+            const double heading = -1.45 + ia * 0.035;
+            t.placeBall({ 120.0 + ix * 6, 600.0 - ix * 4 },
+                        { std::cos(heading) * 1300.0, std::sin(heading) * 1300.0 });
+            int hitAt = -1;
+            bool bumper = false;
+            bool drained = false;
+            for (int slice = 0; slice < 200; ++slice) {
+                t.advance(1.0 / 120.0);
+                for (const PinEvent& e : t.takeEvents()) {
+                    if (hitAt < 0 && (e.kind == PinEvent::Kind::DropTarget || e.kind == PinEvent::Kind::Bumper)) {
+                        hitAt = slice;
+                        bumper = e.kind == PinEvent::Kind::Bumper;
+                    }
+                    if (e.kind == PinEvent::Kind::BallSaved && hitAt >= 0 && slice - hitAt < 144)
+                        drained = true;
+                }
+            }
+            if (hitAt < 0)
+                continue;
+            (bumper ? bumperHits : bankHits) += 1;
+            (bumper ? bumperDrains : bankDrains) += drained ? 1 : 0;
+        }
+    }
+    std::printf("      pinball: drop bank %d hits, %d drained within 1.2 s; bumpers %d hits, %d drained\n",
+                bankHits, bankDrains, bumperHits, bumperDrains);
+    check(bankHits > 50 && bankDrains * 10 < bankHits,
+          "pinball: the drop bank rarely sends the ball straight to the drain");
 }
 
 // Bumpers must score, or the table is scenery.
@@ -13537,6 +13753,11 @@ int main()
     pinballHeldFlipperCatches();
     pinballSkillShot();
     pinballBallSaver();
+    pinballTopLanes();
+    pinballDropBank();
+    pinballSpinner();
+    pinballKickback();
+    pinballToysKeepTheBallUp();
 
     section("Cards");
     deckRules();
