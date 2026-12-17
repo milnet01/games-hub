@@ -8836,8 +8836,9 @@ type. The review reports stay on the reviewing machine.
   expire after about 30 days.
   2026-12-17: owner confirmed the 2026-12-07 decision still stands.
   2026-12-17: shipped in 53ea306 (read rule in scorepad/README.md; node
-  rules test red then green). The owner still pastes the new rules into
-  the Firebase console.
+  rules test red then green). 2026-12-17: owner published the new rules
+  in the Firebase console; screenshot confirms the expiry read rule is
+  live.
   **Layman:** A security fix found by the December review; details are kept private until it is fixed.
   Kind: security.
   Source: full-review-2026-12-04.
