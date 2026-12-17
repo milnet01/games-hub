@@ -8732,8 +8732,7 @@ void canastaAiHoldsWhileFrozen()
 // prune decided nothing at all.
 //
 // The pile is deliberately NOT frozen here: canastaAiHoldsWhileFrozen owns that
-// half, and at Medium, which is what proves this change is gated to the two
-// levels the owner asked for rather than applied to all of them.
+// half. Medium holds back only what its opening trimmed (GHUB-0404).
 void canastaAiHoldsTheKeyOnAnOpenPile()
 {
     // The reading itself, on figures. A rank the table can still feed is worth
@@ -8779,10 +8778,11 @@ void canastaAiHoldsTheKeyOnAnOpenPile()
         const ca::Meld* aces = e.team(1).meldOfRank(kAce);
         check(aces != nullptr && aces->size() >= 4, "canasta: it opens either way");
         const ca::Meld* sevens = e.team(1).meldOfRank(7);
-        check((sevens == nullptr) == (playing == ca::Level::Hard),
+        // Medium keeps the sevens its opening left out, as Hard does (GHUB-0404).
+        check(sevens == nullptr,
               playing == ca::Level::Hard
                   ? "canasta: Hard keeps its sevens as the key to a pile worth taking"
-                  : "canasta: while Medium lays them down, as it always did");
+                  : "canasta: and Medium keeps the sevens its opening trimmed (GHUB-0404)");
     }
 }
 

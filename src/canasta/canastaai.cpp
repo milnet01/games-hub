@@ -369,14 +369,17 @@ int Ai::unseen(const Engine& e, int rank) const
     return 4 * e.rules().decks - seen(e, rank);
 }
 
-bool Ai::worthHolding(const Engine& e, int rank, int naturals) const
+bool Ai::worthHolding(const Engine& e, int rank, int naturals, bool trimmed) const
 {
     // Hard as well as Expert (GHUB-0129). Without it Hard pruned its opening
     // for the pack and then laid the same cards on the same turn, so the prune
-    // decided nothing there at all. Easy and Medium keep the play they have --
-    // Easy is meant to make real mistakes, and taking those away flattens the
-    // ladder.
-    if (m_level != Level::Hard && m_level != Level::Expert)
+    // decided nothing there at all. Easy keeps the play it has -- it is meant
+    // to make real mistakes, and taking those away flattens the ladder. Medium
+    // holds only what its own opening trimmed, so the trim means something
+    // there too (GHUB-0404), and otherwise lays down what it can.
+    const bool holds = m_level == Level::Hard || m_level == Level::Expert
+                       || (m_level == Level::Medium && trimmed);
+    if (!holds)
         return false;
 
     const Team& mine = e.team(teamOf(e.currentSeat()));
@@ -567,6 +570,8 @@ std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) 
 
     std::vector<std::pair<std::vector<Card>, int>> out;
     std::vector<Card> remaining = e.hand(seat);
+    // The ranks the opening below leaves out, for the extend pass (GHUB-0404).
+    std::array<bool, kKing + 1> trimmed {};
 
 
     const auto naturalsOf = [&](int rank) {
@@ -651,6 +656,7 @@ std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) 
                 const int without = total - valueOf(*it);
                 if (without >= need) {
                     total = without;
+                    trimmed[std::size_t(it->front().rank)] = true;
                     it = groups.erase(it);
                 } else {
                     ++it;
@@ -769,7 +775,7 @@ std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) 
             continue;
         // Expert keeps some ranks in hand as bait for the pile rather than
         // laying down everything it legally can.
-        if (worthHolding(e, rank, int(n.size())))
+        if (worthHolding(e, rank, int(n.size()), trimmed[std::size_t(rank)]))
             continue;
         // And nobody above Easy feeds the table while the pile is frozen.
         if (holdsWhileFrozen(e, rank, int(n.size())))

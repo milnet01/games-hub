@@ -92,6 +92,8 @@ are re-read by running the suite, never assumed from a handoff. As of
 then because Medium and up stopped spending a wild card on a meld that turn's
 naturals already made a canasta; before it, after GHUB-0129 on 2026-09-02, the
 reading was 22/24 +2538, 22/24 +3547, 69/120 +424 and 121/240 -1.
+GHUB-0404 then had Medium keep what its opening trims, and moved hard v
+medium alone, to 62/120 +188.
 
 **Two rungs moved that day — hard v medium and expert v hard — and both causes
 are known rather than suspected.**

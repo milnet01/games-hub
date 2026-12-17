@@ -231,6 +231,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   the middle of it, as a cross. The list said it lay square with the
   rest. It now says what is drawn.
 
+- **Canasta: the Medium computer keeps the cards its opening leaves out** (GHUB-0404)
+  Medium opened on just enough to meet the minimum, then laid the cards it
+  had kept back on the same turn. It now holds them for the pile, as Hard
+  does.
+
 - **Canasta: Undo stops at the end of a hand** (GHUB-0304)
   After a computer went out, Ctrl+Z in the next hand could rewind into the
   finished hand and take its score away. Once the next hand is dealt there

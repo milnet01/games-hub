@@ -265,8 +265,9 @@ private:
     // Whether laying this rank down now is worth more than keeping it in hand
     // to take the pile with. Hard and Expert only (GHUB-0129): the others lay down
     // everything they legally can, which is the single biggest thing separating a good player
-    // from a beginner.
-    bool worthHolding(const Engine& e, int rank, int naturals) const;
+    // from a beginner. Medium too for a rank its opening has just trimmed
+    // (`trimmed`), so its trim sticks as Hard's does (GHUB-0404).
+    bool worthHolding(const Engine& e, int rank, int naturals, bool trimmed = false) const;
     // Whether the frozen pile is worth more than laying this rank down. Every
     // card that goes on the table is a rank the opposition will then never
     // throw, and while the pile is frozen the pile is the prize.
