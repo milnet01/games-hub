@@ -22,9 +22,14 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+
+// One set of gem shapes for both courses and the art that draws them.
+static_assert(RunnerChrome::kGemShapes == RunnerCourse::kGemShapes
+              && RunnerChrome::kGemShapes == LaneCourse::kGemShapes);
 
 namespace {
 // The sharpest the scene is painted, in pixels to a canvas unit: 1920 by
@@ -160,6 +165,19 @@ void LaneView::followStoredPace()
     m_course.setRelaxed(stored);
 }
 
+void LaneView::foundGem(int shape)
+{
+    // A gem belongs to the season where it was found; a --shot run keeps
+    // nothing.
+    const Biomes::Look season = Biomes::at(m_course.distance()).main();
+    const bool fresh = !m_heldForShot && RunnerView::keepGem(season, shape);
+    if (fresh)
+        m_gems |= 1U << unsigned(int(season) * Course::kGemShapes + shape);
+    const int have = std::popcount(RunnerView::gemsIn(m_gems, season));
+    m_banner = gemFound(Biomes::name(season), have, fresh);
+    m_bannerAge = 0.0;
+}
+
 void LaneView::followGoals()
 {
     const unsigned met = m_goals.update(tallyOf(m_course));
@@ -201,6 +219,7 @@ void LaneView::newGame()
     m_course.takeEvents();
     // Three goals afresh, sized by the goals met over all runs so far.
     m_goalsMetBefore = RunnerView::goalsMet();
+    m_gems = RunnerView::gemsFound();
     m_goals.pick(RunGoals::levelFor(m_goalsMetBefore), m_goalRng);
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
@@ -256,6 +275,7 @@ void LaneView::activate()
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
     followStoredPace();
+    m_gems = RunnerView::gemsFound();
     if (!m_course.over() && !m_heldForShot)
         m_table = RunnerView::highScores(m_course.relaxed());
     setFocus();
@@ -504,6 +524,21 @@ void LaneView::readEvents()
             m_shake = 0.6;
             m_hitStop = effects::motion(kHitStopSeconds);
             m_banner = tr("The shield took the knock!");
+            m_bannerAge = 0.0;
+            break;
+        case Course::EventKind::GemTaken:
+            // A teal sparkle; whether it is kept waits for the obstacle.
+            Sound::instance().play(Sound::kPop);
+            burst(at, kGem, 16, 120.0, 30.0);
+            burst(at, QColor(255, 255, 255), 8, 90.0, 30.0);
+            break;
+        case Course::EventKind::GemFound:
+            Sound::instance().play(Sound::kWin);
+            burst(at, kGem.lighter(130), 20, 150.0, 40.0);
+            foundGem(e.value);
+            break;
+        case Course::EventKind::GemLost:
+            m_banner = tr("The gem was lost in the knock.");
             m_bannerAge = 0.0;
             break;
         }
@@ -1058,7 +1093,7 @@ void LaneView::paintWorld(QPainter& p) const
 {
     // Everything that stands on the course, far to near, so the near hides
     // the far: scenery, obstacles, coins and the runner, in one order.
-    enum class Thing { Scenery, Obstacle, Coin, Pickup, Runner };
+    enum class Thing { Scenery, Obstacle, Coin, Pickup, Gem, Runner };
     struct Item {
         double z = 0.0;
         Thing thing = Thing::Scenery;
@@ -1127,6 +1162,10 @@ void LaneView::paintWorld(QPainter& p) const
     for (size_t i = 0; i < pickups.size(); ++i)
         if (!pickups[i].taken && pickups[i].z > kCoinGone)
             items.push_back({ pickups[i].z, Thing::Pickup, i });
+    // A gem sits just before its root.
+    for (size_t i = 0; i < obstacles.size(); ++i)
+        if (obstacles[i].gem >= 0 && !obstacles[i].gemTaken && obstacles[i].z - Course::kGemBefore > kCoinGone)
+            items.push_back({ obstacles[i].z - Course::kGemBefore, Thing::Gem, i });
     items.push_back({ 0.0, Thing::Runner });
 
     std::stable_sort(items.begin(), items.end(), [](const Item& a, const Item& b) { return a.z > b.z; });
@@ -1146,6 +1185,7 @@ void LaneView::paintWorld(QPainter& p) const
         case Thing::Obstacle: paintObstacle(p, obstacles[item.index]); break;
         case Thing::Coin: paintCoin(p, coins[item.index]); break;
         case Thing::Pickup: paintPickup(p, pickups[item.index]); break;
+        case Thing::Gem: paintGem(p, obstacles[item.index]); break;
         case Thing::Runner:
             paintRunner(p);
             paintShield(p);
@@ -1292,6 +1332,26 @@ void LaneView::paintCoin(QPainter& p, const Course::Coin& c) const
         p.drawLine(gc - QPointF(g, 0), gc + QPointF(g, 0));
         p.drawLine(gc - QPointF(0, g), gc + QPointF(0, g));
     }
+    p.setOpacity(1.0);
+}
+
+void LaneView::paintGem(QPainter& p, const Course::Obstacle& o) const
+{
+    const double z = o.z - Course::kGemBefore;
+    const double k = sizeAt(z);
+    // Held still, where the line it marks passes, in a soft teal glow.
+    const QPointF at = project(laneX(o.lane), Course::kGemHeight, z);
+    const double r = 0.3 * k;
+    const double passing = z >= 0.0 ? 1.0 : std::clamp(1.0 - z / kCoinGone, 0.0, 1.0);
+    p.setOpacity(clearness(z) * passing);
+    QRadialGradient glow(at, r * 2.4);
+    glow.setColorAt(0.0, QColor(kGem.red(), kGem.green(), kGem.blue(), 130));
+    glow.setColorAt(1.0, QColor(kGem.red(), kGem.green(), kGem.blue(), 0));
+    p.setPen(Qt::NoPen);
+    p.setBrush(glow);
+    p.drawEllipse(at, r * 2.4, r * 2.4);
+    const double glint = 0.5 + 0.5 * std::sin(m_time * 4.0 + o.z);
+    RunnerChrome::paintGem(p, at, r, o.gem, std::min(outlineWidth(), std::max(0.6, r * 0.12)), glint);
     p.setOpacity(1.0);
 }
 
@@ -1671,6 +1731,9 @@ void LaneView::paintHud(QPainter& p) const
              .time = m_time,
              .multiplier = m_course.perks().multiplier(),
              .chain = m_course.perks().chain() });
+    // The set of the season the runner is in (GHUB-0425).
+    const Biomes::Look season = Biomes::at(m_course.distance()).main();
+    paintGemSet(p, hudStripRect(), scale(), RunnerView::gemsIn(m_gems, season));
 }
 
 QRectF LaneView::hudStripRect() const
@@ -1951,6 +2014,12 @@ QString LaneView::rulesText() const
         "<li>Jump over fallen trunks and pits.</li>"
         "<li>Slide under the gateways. Each has a gold band along its lower edge.</li>"
         "<li>Every row leaves a way through. A line of coins often leads to it.</li>"
+        "<li>Now and then a gem sits low just before a fallen trunk: a teal jewel, "
+        "round, a diamond or a triangle. Only a jump begun late takes it, and it is "
+        "yours only if you then clear that trunk without a knock; run into it and "
+        "the gem is lost. Each season has a set of the three shapes to find, shown "
+        "under your best score: a filled gem for one found, an outline for one still "
+        "to find. Gems are kept between runs and shared by both Ruin Runners.</li>"
         "<li>Now and then a round token with a pink rim ends that line. Run into it: "
         "a shield (a blue crest) takes the next knock without costing a heart; a magnet "
         "(a horseshoe) pulls in coins from every lane; a cross and a 2 make every coin pay "

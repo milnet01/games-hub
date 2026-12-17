@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Ruin Runner and Ruin Runner Lanes: rare gems, a set to find in every season** (GHUB-0425)
+  Now and then a teal gem sits low just before something to jump. Only a
+  jump begun late takes it, and it counts only if that obstacle is then
+  cleared without a knock; running into it loses the gem. Gems come in
+  three shapes, round, a diamond and a triangle, and each season has its own
+  set of the three. Under the best score, the season's set shows a filled
+  gem for each one found and an outline for each still to find. Gems are
+  kept between runs and shared by both Ruin Runners.
+
 - **Ruin Runner and Ruin Runner Lanes: obstacles in patterns you can learn** (GHUB-0423)
   Obstacles now come in short patterns with a beat of their own: two of a
   kind well apart, a steady three, a quick pair, long-short and short-long,

@@ -6186,6 +6186,86 @@ void laneRunnerSteersAndSharesTheTable()
     QSettings().remove(QStringLiteral("runner/best_scores"));
 }
 
+// ---- runnersKeepGemSets (GHUB-0425) ----
+// A gem's teal is a colour no scenery uses in any season, nor any obstacle,
+// coin or pick-up; and a gem found is kept, one set a season, shared by both
+// runners.
+void runnersKeepGemSets()
+{
+    const auto apart = [](double a, double b) {
+        const double d = std::fmod(std::abs(a - b), 360.0);
+        return std::min(d, 360.0 - d);
+    };
+    const double gemHue = RunnerChrome::kGem.hsvHueF() * 360.0;
+    double nearestThing = 360.0;
+    for (const QColor& c : { RunnerChrome::kRoot, RunnerChrome::kStone, RunnerChrome::kWall, RunnerChrome::kGold,
+                             RunnerChrome::kPickupRim, RunnerChrome::kShieldBlue })
+        nearestThing = std::min(nearestThing, apart(gemHue, c.hsvHueF() * 360.0));
+    std::printf("      gems: %.0f degrees of hue from the nearest obstacle, coin or pick-up colour\n", nearestThing);
+    check(nearestThing >= 30.0, "gems: their teal is far from every obstacle, coin and pick-up colour");
+
+    // Bright, strong pixels of the scenery near the gem's hue, in every
+    // season of both runners' art.
+    long long near = 0;
+    long long strong = 0;
+    const auto count = [&](const QImage& image) {
+        if (image.isNull())
+            return;
+        const QImage argb = image.convertToFormat(QImage::Format_ARGB32);
+        for (int y = 0; y < argb.height(); y += 2)
+            for (int x = 0; x < argb.width(); x += 2) {
+                const QColor c = argb.pixelColor(x, y);
+                if (c.alpha() < 128 || c.hsvSaturationF() < 0.35 || c.valueF() < 0.35)
+                    continue;
+                ++strong;
+                near += apart(c.hsvHueF() * 360.0, gemHue) < 15.0 ? 1 : 0;
+            }
+    };
+    RunnerArt::Viewport frame;
+    frame.top = -20.0;
+    frame.right = 640.0;
+    frame.bottom = 380.0;
+    const RunnerArt::Layers base = RunnerArt::build(RunnerArt::jungle(), frame);
+    for (int i = 0; i < Biomes::kLooks; ++i) {
+        const RunnerArt::Layers season = i == 0 ? base : RunnerArt::dressed(base, Biomes::Look(i));
+        count(season.sky);
+        for (const RunnerArt::Strip& strip : season.back)
+            count(strip.image);
+        count(season.ground.image);
+        count(season.front.image);
+        count(season.vines.image);
+        const LaneArt::Set& set = LaneArt::art(Biomes::Look(i));
+        for (const auto* group : { &set.trees, &set.ruins, &set.plants })
+            for (const LaneArt::Sprite& sprite : *group)
+                count(sprite.sizes[0]);
+    }
+    std::printf("      gems: %lld of %lld strong scenery pixels within 15 degrees of the gem's hue\n", near, strong);
+    check(strong > 0 && near * 1000 < strong, "gems: no season's scenery wears the gem's colour");
+
+    const QString key = QStringLiteral("runner/gems_found");
+    QSettings().remove(key);
+    check(RunnerView::keepGem(Biomes::Look::Autumn, 1) && !RunnerView::keepGem(Biomes::Look::Autumn, 1),
+          "gems: a gem found is kept, and found again is not new");
+    check(RunnerView::keepGem(Biomes::Look::Winter, 1)
+              && RunnerView::gemsIn(RunnerView::gemsFound(), Biomes::Look::Autumn) == 2U
+              && RunnerView::gemsIn(RunnerView::gemsFound(), Biomes::Look::Winter) == 2U
+              && RunnerView::gemsIn(RunnerView::gemsFound(), Biomes::Look::Jungle) == 0U,
+          "gems: each season keeps a set of its own");
+    // Both runners show the set of the season they are in; painted end to end.
+    RunnerView side;
+    LaneView lanes;
+    for (GameView* view : { static_cast<GameView*>(&side), static_cast<GameView*>(&lanes) }) {
+        view->resize(1000, 740);
+        view->show();
+        view->activate();
+        view->advanceForShot(60);
+        QPixmap shot(view->size());
+        view->render(&shot);
+        view->deactivate();
+    }
+    QSettings().remove(key);
+}
+
 // ---- runnersShowTheirGoals (GHUB-0421) ----
 // Each run of either runner has three goals, sized by the goals met over all
 // runs; one met is kept at once, and the run's end sums them up below the
@@ -13291,6 +13371,7 @@ int main(int argc, char* argv[])
     laneRunnerSteersAndSharesTheTable();
     runnersKeepARelaxedPace();
     runnersShowTheirGoals();
+    runnersKeepGemSets();
     laneStartCardClearsTheScorePlate();
     runnerStartCardClearsTheScorePlate();
     laneHazeLetGoOutOfSight();

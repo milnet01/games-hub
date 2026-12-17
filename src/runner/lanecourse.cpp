@@ -30,6 +30,8 @@ void LaneCourse::newGame()
     m_pickupsTaken = 0;
     m_nearMisses = 0;
     m_topMultiplier = 1;
+    m_gemsFound = 0;
+    m_nextGemAt = kGemFromMetres;
     m_points = 0;
     m_perks.reset();
     m_speed = kStartSpeed;
@@ -319,6 +321,14 @@ void LaneCourse::step(double dt)
             m_perks.coinMissed();
         }
     }
+    // A gem is taken by touching it; whether it is found waits for its root
+    // to be judged.
+    for (Obstacle& o : m_obstacles) {
+        if (o.gem < 0 || o.gemTaken || o.judged || !reached(o.lane, o.z - kGemBefore, kGemHeight))
+            continue;
+        o.gemTaken = true;
+        record(EventKind::GemTaken, kGemHeight, o.gem);
+    }
     for (Pickup& u : m_pickups) {
         if (u.taken || !reached(u.lane, u.z, u.height))
             continue;
@@ -342,6 +352,29 @@ void LaneCourse::takeCoin(Coin& c)
         m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
         record(EventKind::Multiplier, m_height + kStandHeight / 2.0, m_perks.multiplier());
     }
+}
+
+void LaneCourse::settleGem(const Obstacle& o)
+{
+    if (!o.gemTaken)
+        return;
+    if (o.spent || o.touched) {
+        record(EventKind::GemLost, m_height + kStandHeight / 2.0, o.gem);
+        return;
+    }
+    ++m_gemsFound;
+    record(EventKind::GemFound, m_height + kStandHeight / 2.0, o.gem);
+}
+
+int LaneCourse::layGem(double z)
+{
+    // How far into the run the runner will have come on reaching it.
+    const double at = m_distance + z;
+    if (at < m_nextGemAt)
+        return -1;
+    const double spread = double(m_gemRng()) / (double(std::mt19937::max()) + 1.0);
+    m_nextGemAt = at + kGemEveryMetres + spread * kGemSpreadMetres;
+    return int(m_gemRng() % unsigned(kGemShapes));
 }
 
 bool LaneCourse::layPickup(int lane, double z)
@@ -395,6 +428,7 @@ void LaneCourse::judgeNearMisses()
             continue;
         if (o.spent) {
             o.judged = true;
+            settleGem(o);
             continue;
         }
         // A pit is marked close by jump() and the landing instead.
@@ -409,6 +443,7 @@ void LaneCourse::judgeNearMisses()
             o.judged = true;
             if (o.close && !o.touched)
                 payNearMiss();
+            settleGem(o);
         }
     }
 }
@@ -537,6 +572,8 @@ void LaneCourse::spawnAhead()
             case Kind::Pit: o.depth = pitDepth(v); break;
             }
             o.look = int(m_rng() % 4);
+            if (o.kind == Kind::Root)
+                o.gem = layGem(z);
             m_obstacles.push_back(o);
             rowFar = std::max(rowFar, o.far());
 

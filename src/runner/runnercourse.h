@@ -84,6 +84,21 @@ public:
     static constexpr double kNearX = 12.0;
     static constexpr double kNearY = 8.0;
 
+    // Gems (GHUB-0425): now and then a root or a stone carries one, just
+    // before its near edge and above a standing runner's reach, where only a
+    // jump begun late passes: a risky line. It is found only if the runner
+    // then clears that obstacle untouched; a gem taken into a knock is lost.
+    // Each is one of kGemShapes, told apart by shape. The first comes once
+    // the run is kGemFromMetres in, each after the last by kGemEveryMetres
+    // and up to kGemSpreadMetres more.
+    static constexpr int kGemShapes = 3;
+    static constexpr double kGemRadius = 9.0;
+    static constexpr double kGemHeight = 70.0;   // its middle, above the ground
+    static constexpr double kGemBefore = 6.0;    // its middle, before the obstacle's left edge
+    static constexpr int kGemFromMetres = 150;
+    static constexpr double kGemEveryMetres = 300.0;
+    static constexpr double kGemSpreadMetres = 300.0;
+
     // Obstacle sizes. A gap's width grows with the pace; see gapWidth().
     static constexpr double kRootWidth = 34.0;
     static constexpr double kRootHeight = 22.0;
@@ -121,8 +136,9 @@ public:
     // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
     enum class EventKind {
         Started, Jumped, Landed, Coin, Hit, Fell, Milestone, GameOver, PickedUp, PowerEnded, ShieldBroke,
-        NearMiss, Multiplier
+        NearMiss, Multiplier, GemTaken, GemFound, GemLost
     };
+    // GemTaken, GemFound and GemLost carry the gem's shape in value.
     struct Event {
         EventKind kind = EventKind::Started;
         QPointF at;
@@ -141,6 +157,11 @@ public:
         // Rhythm::chunks(), and a number counting the run's chunks from 1.
         int pattern = 0;
         int chunk = 0;
+        // The gem it carries (GHUB-0425): its shape, or -1 for none; and
+        // whether the runner has taken it, which counts once the obstacle
+        // is judged.
+        int gem = -1;
+        bool gemTaken = false;
         // For the near miss: the runner came close, it touched (in the safe
         // moment after a hit), and the obstacle has been judged.
         bool close = false;
@@ -205,6 +226,7 @@ public:
     int pickupsTaken() const { return m_pickupsTaken; }
     int nearMisses() const { return m_nearMisses; }
     int topMultiplier() const { return m_topMultiplier; }
+    int gemsFound() const { return m_gemsFound; }
     // The metres plus every point paid for coins, which a Double doubles.
     int score() const { return metres() + m_points; }
     double speed() const { return m_speed; }
@@ -233,8 +255,12 @@ public:
         m_coins = std::move(coins);
         m_pickups = std::move(pickups);
     }
+    // Test seam: the pace, so a check can try a move at any of them.
+    void setSpeedForTest(double speed) { m_speed = speed; }
 
     QRectF runnerBox() const;
+    // Where an obstacle's gem sits, in course units.
+    static QPointF gemAt(const Obstacle& o) { return { o.x - kGemBefore, kGroundY - kGemHeight }; }
     // The middle of the runner standing, where its knocks and pick-ups show.
     QPointF middle() const { return { kRunnerX, m_feetY - kStandHeight / 2.0 }; }
     // The box that hurts. Empty for a gap, which is a hole rather than a box.
@@ -273,6 +299,11 @@ private:
     // by close and untouched.
     void judgeNearMisses(const QRectF& box);
     void payNearMiss();
+    // A taken gem counts once its obstacle is judged: found if it was
+    // cleared untouched, lost otherwise.
+    void settleGem(const Obstacle& o);
+    // Whether a gem is due on an obstacle at course x `x`; if so, its shape.
+    int layGem(double x);
     void takeHit(Obstacle& o, EventKind kind);
     void record(EventKind kind, QPointF at, int value = 0);
     double randomFraction();
@@ -281,6 +312,10 @@ private:
     // Pick-ups draw from their own sequence, so laying them leaves every
     // seed's obstacles where they were.
     std::mt19937 m_pickRng { dealSeed() };
+    // Gems draw from theirs, for the same reason.
+    std::mt19937 m_gemRng { dealSeed() + 7U };
+    // How far into the run, in course units, the next gem may be laid.
+    double m_nextGemAt = 0.0;
 
     Phase m_phase = Phase::Ready;
     // This run's pace, and the one chosen for the next.
@@ -295,6 +330,7 @@ private:
     int m_pickupsTaken = 0;
     int m_nearMisses = 0;
     int m_topMultiplier = 1;
+    int m_gemsFound = 0;
     // What score() adds to the metres: every point paid for coins.
     int m_points = 0;
     RunPerks m_perks;

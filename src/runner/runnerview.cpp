@@ -19,6 +19,7 @@
 #include <QtConcurrent/QtConcurrentRun>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <numbers>
@@ -49,6 +50,7 @@ QString tableKey(bool relaxed = false)
 }
 QString relaxedKey() { return QStringLiteral("runner/relaxed_pace"); } // untranslated: settings key
 QString goalsKey() { return QStringLiteral("runner/goals_met"); }      // untranslated: settings key
+QString gemsKey() { return QStringLiteral("runner/gems_found"); }      // untranslated: settings key
 
 using namespace RunnerChrome;
 
@@ -135,6 +137,19 @@ void RunnerView::followStoredPace()
     m_course.setRelaxed(stored);
 }
 
+void RunnerView::foundGem(int shape)
+{
+    // A gem belongs to the season where it was found; a --shot run keeps
+    // nothing.
+    const Biomes::Look season = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
+    const bool fresh = !m_heldForShot && keepGem(season, shape);
+    if (fresh)
+        m_gems |= 1U << unsigned(int(season) * Course::kGemShapes + shape);
+    const int have = std::popcount(gemsIn(m_gems, season));
+    m_banner = gemFound(Biomes::name(season), have, fresh);
+    m_bannerAge = 0.0;
+}
+
 void RunnerView::followGoals()
 {
     const unsigned met = m_goals.update(tallyOf(m_course));
@@ -176,6 +191,7 @@ void RunnerView::newGame()
     m_course.takeEvents();
     // Three goals afresh, sized by the goals met over all runs so far.
     m_goalsMetBefore = goalsMet();
+    m_gems = gemsFound();
     m_goals.pick(RunGoals::levelFor(m_goalsMetBefore), m_goalRng);
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
@@ -210,6 +226,7 @@ void RunnerView::activate()
     // The other game may have set a record while this one sat unused (the
     // two Ruin Runners share a table).
     followStoredPace();
+    m_gems = gemsFound();
     if (!m_course.over() && !m_heldForShot)
         m_table = highScores(m_course.relaxed());
     setFocus();
@@ -290,6 +307,26 @@ int RunnerView::goalsMet()
 void RunnerView::addGoalsMet(int count)
 {
     QSettings().setValue(goalsKey(), goalsMet() + count);
+}
+
+unsigned RunnerView::gemsFound()
+{
+    return QSettings().value(gemsKey(), 0U).toUInt();
+}
+
+bool RunnerView::keepGem(Biomes::Look season, int shape)
+{
+    const unsigned bit = 1U << unsigned(int(season) * Course::kGemShapes + shape);
+    const unsigned found = gemsFound();
+    if ((found & bit) != 0U)
+        return false;
+    QSettings().setValue(gemsKey(), found | bit);
+    return true;
+}
+
+unsigned RunnerView::gemsIn(unsigned found, Biomes::Look season)
+{
+    return (found >> unsigned(int(season) * Course::kGemShapes)) & ((1U << unsigned(Course::kGemShapes)) - 1U);
 }
 
 void RunnerView::gameOver()
@@ -484,6 +521,21 @@ void RunnerView::readEvents()
             m_shake = 0.6;
             m_hitStop = effects::motion(kHitStopSeconds);
             m_banner = tr("The shield took the knock!");
+            m_bannerAge = 0.0;
+            break;
+        case Course::EventKind::GemTaken:
+            // A teal sparkle; whether it is kept waits for the obstacle.
+            Sound::instance().play(Sound::kPop);
+            burst(e.at, kGem, 16, 120.0, 30.0);
+            burst(e.at, QColor(255, 255, 255), 8, 90.0, 30.0);
+            break;
+        case Course::EventKind::GemFound:
+            Sound::instance().play(Sound::kWin);
+            burst(e.at, kGem.lighter(130), 20, 150.0, 40.0);
+            foundGem(e.value);
+            break;
+        case Course::EventKind::GemLost:
+            m_banner = tr("The gem was lost in the knock.");
             m_bannerAge = 0.0;
             break;
         }
@@ -698,6 +750,7 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
     q.setTransform(units);
     paintCoins(q);
     paintPickups(q);
+    paintGems(q);
     paintRunner(q);
     paintShield(q);
     paintEffects(q);
@@ -827,6 +880,27 @@ void RunnerView::paintCoins(QPainter& p) const
                                       at + QPointF(thin, thin), at + QPointF(0, big), at + QPointF(-thin, thin),
                                       at + QPointF(-big, 0), at + QPointF(-thin, -thin) }));
         }
+    }
+}
+
+void RunnerView::paintGems(QPainter& p) const
+{
+    const double outline = m_looks[0].frame.outline;
+    for (const Course::Obstacle& o : m_course.obstacles()) {
+        if (o.gem < 0 || o.gemTaken)
+            continue;
+        // Held still, where the line it marks passes, in a soft teal glow,
+        // with a glint that comes and goes.
+        const QPointF at = Course::gemAt(o);
+        const double r = Course::kGemRadius;
+        QRadialGradient glow(at, r * 2.4);
+        glow.setColorAt(0.0, QColor(kGem.red(), kGem.green(), kGem.blue(), 130));
+        glow.setColorAt(1.0, QColor(kGem.red(), kGem.green(), kGem.blue(), 0));
+        p.setPen(Qt::NoPen);
+        p.setBrush(glow);
+        p.drawEllipse(at, r * 2.4, r * 2.4);
+        const double glint = 0.5 + 0.5 * std::sin(m_time * 4.0 + o.x * 0.03);
+        paintGem(p, at, r * 0.85, o.gem, outline, glint);
     }
 }
 
@@ -1189,6 +1263,9 @@ void RunnerView::paintHud(QPainter& p) const
                                        .time = m_time,
                                        .multiplier = m_course.perks().multiplier(),
                                        .chain = m_course.perks().chain() });
+    // The set of the season the runner is in (GHUB-0425).
+    const Biomes::Look season = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
+    paintGemSet(p, hudStripRect(), scale(), gemsIn(m_gems, season));
 }
 
 QRectF RunnerView::hudStripRect() const
@@ -1439,6 +1516,12 @@ QString RunnerView::rulesText() const
         "<li>Every jump is the same height. A jump pressed just before landing "
         "happens as soon as you land.</li>"
         "<li>Some coins follow the curve of a good jump, as a hint of when to go.</li>"
+        "<li>Now and then a gem sits low just before a root or a stone: a teal jewel, "
+        "round, a diamond or a triangle. Only a jump begun late takes it, and it is "
+        "yours only if you then clear that obstacle without a knock; run into it and "
+        "the gem is lost. Each season has a set of the three shapes to find, shown "
+        "under your best score: a filled gem for one found, an outline for one still "
+        "to find. Gems are kept between runs and shared by both Ruin Runners.</li>"
         "<li>Now and then a round token with a pink rim lies on the path. Run into it: "
         "a shield (a blue crest) takes the next knock without costing a heart; a magnet "
         "(a horseshoe) pulls coins to you; a cross and a 2 make every coin pay twice. "

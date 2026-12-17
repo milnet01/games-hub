@@ -125,6 +125,8 @@ private:
     void paintObstacle(QPainter& p, const LaneCourse::Obstacle& o) const;
     void paintCoin(QPainter& p, const LaneCourse::Coin& c) const;
     void paintPickup(QPainter& p, const LaneCourse::Pickup& u) const;
+    // An obstacle's gem, still on the course (GHUB-0425).
+    void paintGem(QPainter& p, const LaneCourse::Obstacle& o) const;
     void paintRunner(QPainter& p) const;
     // The shield's bubble round the runner, while one is on.
     void paintShield(QPainter& p) const;
@@ -160,6 +162,11 @@ private:
     std::mt19937 m_goalRng { dealSeed() };
     int m_goalsMetBefore = 0;
     int m_bestBefore = 0;
+    // RunnerView::gemsFound() as last read, so painting never reads the
+    // settings (GHUB-0425).
+    unsigned m_gems = 0;
+    // Shows a gem found in the run: keeps it, and says so.
+    void foundGem(int shape);
     // The Relaxed pace (GHUB-0424), checked when chosen.
     QAction* m_relaxed = nullptr;
     // The run moves on by wall time, one frame at a time (GHUB-0258,

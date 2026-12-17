@@ -37,6 +37,8 @@ void RunnerCourse::newGame()
     m_pickupsTaken = 0;
     m_nearMisses = 0;
     m_topMultiplier = 1;
+    m_gemsFound = 0;
+    m_nextGemAt = kGemFromMetres * kUnitsPerMetre;
     m_points = 0;
     m_perks.reset();
     m_speed = kStartSpeed;
@@ -298,6 +300,16 @@ void RunnerCourse::step(double dt)
         }
     }
 
+    // A gem is taken by touching it; whether it is found waits for its
+    // obstacle to be judged.
+    const QRectF gemReach = box.adjusted(-kGemRadius, -kGemRadius, kGemRadius, kGemRadius);
+    for (Obstacle& o : m_obstacles) {
+        if (o.gem < 0 || o.gemTaken || o.judged || !gemReach.contains(gemAt(o)))
+            continue;
+        o.gemTaken = true;
+        record(EventKind::GemTaken, gemAt(o), o.gem);
+    }
+
     const QRectF grab = box.adjusted(-kPickupRadius, -kPickupRadius, kPickupRadius, kPickupRadius);
     for (Pickup& u : m_pickups) {
         if (u.taken || !grab.contains(u.at))
@@ -331,6 +343,7 @@ void RunnerCourse::judgeNearMisses(const QRectF& box)
             continue;
         if (o.spent) {
             o.judged = true;
+            settleGem(o);
             continue;
         }
         // A pit is marked close by jump() and the landing instead.
@@ -346,6 +359,7 @@ void RunnerCourse::judgeNearMisses(const QRectF& box)
             o.judged = true;
             if (o.close && !o.touched)
                 payNearMiss();
+            settleGem(o);
         }
     }
 }
@@ -361,6 +375,29 @@ void RunnerCourse::payNearMiss()
         m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
         record(EventKind::Multiplier, middle(), m_perks.multiplier());
     }
+}
+
+void RunnerCourse::settleGem(const Obstacle& o)
+{
+    if (!o.gemTaken)
+        return;
+    if (o.spent || o.touched) {
+        record(EventKind::GemLost, middle(), o.gem);
+        return;
+    }
+    ++m_gemsFound;
+    record(EventKind::GemFound, middle(), o.gem);
+}
+
+int RunnerCourse::layGem(double x)
+{
+    // How far into the run the runner will have come on reaching x.
+    const double at = m_distance + x - kRunnerX;
+    if (at < m_nextGemAt)
+        return -1;
+    const double spread = double(m_gemRng()) / (double(std::mt19937::max()) + 1.0);
+    m_nextGemAt = at + (kGemEveryMetres + spread * kGemSpreadMetres) * kUnitsPerMetre;
+    return int(m_gemRng() % unsigned(kGemShapes));
 }
 
 bool RunnerCourse::layPickup(double x)
@@ -454,6 +491,8 @@ void RunnerCourse::spawnAhead()
         case Kind::Arch: o.width = kArchWidth; break;
         }
         o.look = int(m_rng() % 4);
+        if (o.kind == Kind::Root || o.kind == Kind::Stone)
+            o.gem = layGem(o.x);
         m_obstacles.push_back(o);
         // Half the things to jump carry a line of coins along the jump that
         // clears them: a hint at the timing as well as a prize.

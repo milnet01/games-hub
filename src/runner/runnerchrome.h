@@ -209,6 +209,29 @@ double paintScoreRows(QPainter& p, const QRectF& panel, double y, double rowH, d
                       const QList<int>& table, int rank, const QColor& ink, const QColor& gold,
                       const QFont& plain, const QFont& bold);
 
+// ---- gems (GHUB-0425) ----
+
+// Every gem is a deep teal, a colour no scenery, obstacle, coin or pick-up
+// uses, with a dark outline. The three of a set differ by shape: round, a
+// diamond and a triangle, so none is told apart by colour alone.
+inline constexpr QColor kGem { 0x1e, 0xe6, 0xc8 };
+inline constexpr int kGemShapes = 3;
+
+// A gem of `shape` (0 to kGemShapes - 1), about `radius` across, with a
+// dark outline `outline` wide and a glint of `glint` (0 to 1). Draws no
+// text, so a scene band may call it.
+void paintGem(QPainter& p, QPointF centre, double radius, int shape, double outline, double glint = 0.0);
+// A gem not yet found: its shape in outline over a dark fill.
+void paintGemSlot(QPainter& p, QPointF centre, double radius, int shape, double outline);
+
+// The set of the season the runner is in, under the best score on the
+// right of `strip`: a slot a shape, filled where `found` has its bit.
+void paintGemSet(QPainter& p, const QRectF& strip, double s, unsigned found);
+
+// The banner when a gem is found in `season` (a Biomes name), now
+// `have` of kGemShapes there; `fresh` false when it was found before.
+QString gemFound(const QString& season, int have, bool fresh);
+
 // ---- goals and the run's summary (GHUB-0421) ----
 
 // What a goal asks, in words: "Collect 30 coins".

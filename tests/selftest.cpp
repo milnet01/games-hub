@@ -12291,6 +12291,200 @@ void laneNearMissesAreHonest()
 }
 
 // ----------------------------------------------------------------------------
+// Ruin Runner: rare gems on a risky line (GHUB-0425)
+// ----------------------------------------------------------------------------
+
+struct GemTrial {
+    bool taken = false;
+    bool found = false;
+    bool lost = false;
+    bool hit = false;
+};
+
+// One obstacle carrying a gem, at `pace`, and one jump when its near edge is
+// `startAhead` from the runner's front; no jump when startAhead is below 0.
+GemTrial runnerGemTrial(RunnerCourse::Kind kind, double pace, double startAhead)
+{
+    RunnerCourse course;
+    course.start();
+    course.setSpeedForTest(pace);
+    RunnerCourse::Obstacle o;
+    o.kind = kind;
+    o.width = kind == RunnerCourse::Kind::Root ? RunnerCourse::kRootWidth : RunnerCourse::kStoneWidth;
+    o.x = RunnerCourse::kRunnerX + RunnerCourse::kRunnerHalfWidth + 260.0;
+    o.gem = 1;
+    course.layForTest({ o });
+    GemTrial out;
+    bool acted = startAhead < 0.0;
+    for (int f = 0; f < 3 * 60 && !course.obstacles().empty(); ++f) {
+        const double ahead = course.obstacles().front().x - RunnerCourse::kRunnerX - RunnerCourse::kRunnerHalfWidth;
+        RunnerCourse::Input in;
+        if (!acted && ahead <= startAhead) {
+            acted = true;
+            in.jump = true;
+        }
+        runnerFrame(course, in);
+        for (const RunnerCourse::Event& e : course.takeEvents()) {
+            out.taken = out.taken || e.kind == RunnerCourse::EventKind::GemTaken;
+            out.found = out.found || e.kind == RunnerCourse::EventKind::GemFound;
+            out.lost = out.lost || e.kind == RunnerCourse::EventKind::GemLost;
+        }
+        if (course.obstacles().front().right() < -40.0)
+            break;
+    }
+    out.hit = course.hits() > 0;
+    return out;
+}
+
+GemTrial laneGemTrial(double pace, double startAhead)
+{
+    LaneCourse course;
+    course.start();
+    course.setSpeedForTest(pace);
+    LaneCourse::Obstacle o;
+    o.kind = LaneCourse::Kind::Root;
+    o.lane = 1;
+    o.z = 20.0;
+    o.depth = LaneCourse::kRootDepth;
+    o.row = 900;
+    o.gem = 2;
+    course.layForTest({ o });
+    GemTrial out;
+    bool acted = startAhead < 0.0;
+    for (int f = 0; f < 4 * 60 && !course.obstacles().empty(); ++f) {
+        LaneCourse::Input in;
+        if (!acted && course.obstacles().front().z <= startAhead) {
+            acted = true;
+            in.jump = true;
+        }
+        laneFrame(course, in);
+        for (const LaneCourse::Event& e : course.takeEvents()) {
+            out.taken = out.taken || e.kind == LaneCourse::EventKind::GemTaken;
+            out.found = out.found || e.kind == LaneCourse::EventKind::GemFound;
+            out.lost = out.lost || e.kind == LaneCourse::EventKind::GemLost;
+        }
+        if (course.obstacles().front().far() < -3.0)
+            break;
+    }
+    out.hit = course.hits() > 0;
+    return out;
+}
+
+void runnersHideGems()
+{
+    section("Ruin Runner: gems");
+
+    // At every pace a jump begun late finds the gem and clears; the jump the
+    // perfect runner makes passes over it at the top pace; running straight
+    // in takes it into a knock and loses it; and no gem is ever found with
+    // a knock.
+    bool reachable = true;
+    bool honest = true;
+    bool runInLoses = true;
+    bool pilotPasses = true;
+    for (const RunnerCourse::Kind kind : { RunnerCourse::Kind::Root, RunnerCourse::Kind::Stone }) {
+        for (const double pace : { RunnerCourse::kStartSpeed, RunnerCourse::kRelaxedMaxSpeed, RunnerCourse::kMaxSpeed }) {
+            int windows = 0;
+            for (double lead = 0.0; lead <= 160.0; lead += 1.0) {
+                const GemTrial t = runnerGemTrial(kind, pace, lead);
+                honest = honest && !(t.found && t.hit) && !(t.found && t.lost);
+                windows += t.found && !t.hit ? 1 : 0;
+            }
+            reachable = reachable && windows > 0;
+            const GemTrial in = runnerGemTrial(kind, pace, -1.0);
+            runInLoses = runInLoses && in.hit && !in.found;
+            const double width = kind == RunnerCourse::Kind::Root ? RunnerCourse::kRootWidth : RunnerCourse::kStoneWidth;
+            const double pilotLead = RunnerCourse::jumpLead(pace) - width / 2.0 - RunnerCourse::kRunnerHalfWidth;
+            const GemTrial pilot = runnerGemTrial(kind, pace, pilotLead);
+            std::printf("      ruin runner, %s at %.0f: %d late jumps find it; the pilot's %s\n",
+                        kind == RunnerCourse::Kind::Root ? "root" : "stone", pace, windows,
+                        pilot.taken ? "takes it" : "passes over");
+            if (pace == RunnerCourse::kMaxSpeed)
+                pilotPasses = pilotPasses && !pilot.taken && !pilot.hit;
+        }
+    }
+    check(reachable, "gems: ruin runner, a late jump finds a gem and clears, at every pace");
+    check(honest, "gems: ruin runner, a gem is never found with a knock");
+    check(runInLoses, "gems: ruin runner, running straight in loses the gem to the knock");
+    check(pilotPasses, "gems: ruin runner, the jump on time passes over the gem at the top pace");
+
+    bool laneReachable = true;
+    bool laneHonest = true;
+    bool laneRunInLoses = true;
+    bool lanePilotPasses = true;
+    for (const double pace : { LaneCourse::kStartSpeed, LaneCourse::kRelaxedMaxSpeed, LaneCourse::kMaxSpeed }) {
+        int windows = 0;
+        for (double lead = 0.0; lead <= 8.0; lead += 0.05) {
+            const GemTrial t = laneGemTrial(pace, lead);
+            laneHonest = laneHonest && !(t.found && t.hit) && !(t.found && t.lost);
+            windows += t.found && !t.hit ? 1 : 0;
+        }
+        laneReachable = laneReachable && windows > 0;
+        const GemTrial in = laneGemTrial(pace, -1.0);
+        laneRunInLoses = laneRunInLoses && in.hit && !in.found;
+        const GemTrial pilot = laneGemTrial(pace, LaneCourse::jumpLead(pace) - LaneCourse::kRootDepth / 2.0);
+        std::printf("      lane runner, root at %.1f: %d late jumps find it; the pilot's %s\n", pace, windows,
+                    pilot.taken ? "takes it" : "passes over");
+        if (pace == LaneCourse::kMaxSpeed)
+            lanePilotPasses = lanePilotPasses && !pilot.taken && !pilot.hit;
+    }
+    check(laneReachable, "gems: lane runner, a late jump finds a gem and clears, at every pace");
+    check(laneHonest, "gems: lane runner, a gem is never found with a knock");
+    check(laneRunInLoses, "gems: lane runner, running straight in loses the gem to the knock");
+    check(lanePilotPasses, "gems: lane runner, the jump on time passes over the gem at the top pace");
+
+    // Rare: a few a run, on roots and stones only, of every shape, and the
+    // course around them as fair as ever.
+    bool fewSide = true;
+    bool fewLanes = true;
+    bool onJumpables = true;
+    bool clean = true;
+    std::set<int> shapes;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+        const SeedPin pin(seed);
+        RunnerCourse side;
+        LaneCourse lanes;
+        side.start();
+        lanes.start();
+        std::set<long long> sideGems;
+        std::set<long long> laneGems;
+        int sideObstacles = 0;
+        std::set<long long> sideSeen;
+        for (int f = 0; f < 240 * 60; ++f) {
+            runnerFrame(side, side.pilot());
+            laneFrame(lanes, lanes.pilot());
+            side.takeEvents();
+            lanes.takeEvents();
+            for (const RunnerCourse::Obstacle& o : side.obstacles()) {
+                const long long at = std::llround(side.distance() + o.x);
+                sideObstacles += sideSeen.insert(at).second ? 1 : 0;
+                if (o.gem < 0)
+                    continue;
+                sideGems.insert(at);
+                shapes.insert(o.gem);
+                onJumpables = onJumpables && (o.kind == RunnerCourse::Kind::Root || o.kind == RunnerCourse::Kind::Stone);
+            }
+            for (const LaneCourse::Obstacle& o : lanes.obstacles()) {
+                if (o.gem < 0)
+                    continue;
+                laneGems.insert(std::llround((lanes.distance() + o.z) * 10.0));
+                shapes.insert(o.gem);
+                onJumpables = onJumpables && o.kind == LaneCourse::Kind::Root;
+            }
+        }
+        std::printf("      seed %u: %zu gems side-on among %d obstacles, %zu in lanes\n", seed, sideGems.size(),
+                    sideObstacles, laneGems.size());
+        fewSide = fewSide && sideGems.size() >= 2 && int(sideGems.size()) * 15 < sideObstacles;
+        fewLanes = fewLanes && laneGems.size() >= 2 && laneGems.size() <= 12;
+        clean = clean && side.hits() == 0 && lanes.hits() == 0;
+    }
+    check(fewSide && fewLanes, "gems: a few a run, rare among the obstacles, in both runners");
+    check(onJumpables, "gems: only on what is jumped: roots and stones side-on, roots in lanes");
+    check(shapes.size() == size_t(RunnerCourse::kGemShapes), "gems: of every shape");
+    check(clean, "gems: and the perfect runner is still never hit");
+}
+
+// ----------------------------------------------------------------------------
 // Ruin Runner: obstacles in learnable rhythms (GHUB-0423)
 // ----------------------------------------------------------------------------
 
@@ -13258,6 +13452,7 @@ int main()
     rhythmLadder();
     runnerComesInRhythms();
     laneComesInRhythms();
+    runnersHideGems();
 
     pyramidDealsAWholePack();
     pyramidRefusesACoveredCard();

@@ -71,6 +71,13 @@ public:
     // runners, kept in the settings; it sets how big the next goals are.
     static int goalsMet();
     static void addGoalsMet(int count);
+    // The gems found (GHUB-0425) over all runs of both runners, kept in the
+    // settings: one bit a season and shape, bit season * kGemShapes + shape.
+    static unsigned gemsFound();
+    // Keeps a gem of `shape` found in `season`. Returns whether it is new.
+    static bool keepGem(Biomes::Look season, int shape);
+    // The bits of gemsFound() for one season, bit 0 for shape 0.
+    static unsigned gemsIn(unsigned found, Biomes::Look season);
     static constexpr int kTableSize = RunnerChrome::kTableSize;
     // Hands memory the program has freed back to the system, where the C
     // library would otherwise keep it. Both runners call it on leaving.
@@ -132,6 +139,8 @@ private:
     void paintPits(QPainter& p) const;
     void paintCoins(QPainter& p) const;
     void paintPickups(QPainter& p) const;
+    // The gems still on the course (GHUB-0425).
+    void paintGems(QPainter& p) const;
     void paintRunner(QPainter& p) const;
     // The shield's bubble round the runner, while one is on.
     void paintShield(QPainter& p) const;
@@ -160,6 +169,11 @@ private:
     std::mt19937 m_goalRng { dealSeed() };
     int m_goalsMetBefore = 0;
     int m_bestBefore = 0;
+    // RunnerView::gemsFound() as last read, so painting never reads the
+    // settings (GHUB-0425).
+    unsigned m_gems = 0;
+    // Shows a gem found in the run: keeps it, and says so.
+    void foundGem(int shape);
     // The Relaxed pace (GHUB-0424), checked when chosen.
     QAction* m_relaxed = nullptr;
     // The run moves on by wall time, one frame at a time (GHUB-0258,

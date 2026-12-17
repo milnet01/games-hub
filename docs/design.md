@@ -1339,6 +1339,20 @@ one panel for both runners (`RunnerChrome::paintRunSummary`): the score
 against the best before the run, the table beside the goals, each marked by
 shape as well as colour.
 
+**Gems lie on a risky line** (GHUB-0425). Now and then a root or a stone
+(in Lanes, a trunk) carries a gem just before its near edge, low enough
+that the jump `pilot()` makes at the top pace passes over it, so only a
+jump begun late takes it. It counts once that obstacle is judged: found if
+cleared untouched, lost if it cost a heart, the shield's knock included, so
+a gem is never bought with a hit. The self-test tries every take-off at the
+starting, relaxed and top paces: some find it and clear, none finds it with
+a knock, and running straight in loses it. Gems draw from a generator of
+their own, so a seed's obstacles stay where they were. They wear
+`RunnerChrome::kGem`, a teal no scenery, obstacle, coin or pick-up uses;
+the UI test counts the strong pixels of every season's art near that hue.
+The runner's scarf is the one thing near it. Three shapes make a set, one
+set a season, kept as bits of `runner/gems_found`.
+
 **Movement carries a knock and the pace** (GHUB-0422), each through
 `effects::motion`, so Off stills it all. The runner squashes as it lands;
 in Lanes it leans into a lane change. A knock holds the picture for

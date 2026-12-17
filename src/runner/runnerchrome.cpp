@@ -455,6 +455,105 @@ double paintScoreRows(QPainter& p, const QRectF& panel, double y, double rowH, d
     return y;
 }
 
+namespace {
+QPainterPath gemPath(QPointF c, double r, int shape)
+{
+    QPainterPath path;
+    switch (shape) {
+    case 1:
+        path.moveTo(c + QPointF(0, -r * 1.2));
+        path.lineTo(c + QPointF(r * 0.85, 0));
+        path.lineTo(c + QPointF(0, r * 1.2));
+        path.lineTo(c + QPointF(-r * 0.85, 0));
+        path.closeSubpath();
+        break;
+    case 2:
+        path.moveTo(c + QPointF(0, -r * 1.15));
+        path.lineTo(c + QPointF(r * 1.1, r * 0.8));
+        path.lineTo(c + QPointF(-r * 1.1, r * 0.8));
+        path.closeSubpath();
+        break;
+    default:
+        path.addEllipse(c, r, r);
+        break;
+    }
+    return path;
+}
+}
+
+void paintGem(QPainter& p, QPointF c, double r, int shape, double outline, double glint)
+{
+    p.save();
+    const QPainterPath body = gemPath(c, r, shape);
+    QLinearGradient cut(c + QPointF(-r, -r), c + QPointF(r, r));
+    cut.setColorAt(0.0, kGem.lighter(150));
+    cut.setColorAt(0.5, kGem);
+    cut.setColorAt(1.0, kGem.darker(190));
+    p.setPen(QPen(kOutline, outline, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(cut);
+    p.drawPath(body);
+    // The table: a smaller, paler copy towards the light.
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0xd8, 0xff, 0xf8, 150));
+    p.drawPath(gemPath(c + QPointF(-r * 0.12, -r * 0.15), r * 0.45, shape));
+    // A glint: a small four-pointed star.
+    if (glint > 0.0) {
+        const QPointF g = c + QPointF(-r * 0.4, -r * 0.45);
+        const double a = r * (0.35 + 0.45 * glint);
+        QPainterPath star;
+        star.moveTo(g + QPointF(0, -a));
+        star.lineTo(g + QPointF(a * 0.18, -a * 0.18));
+        star.lineTo(g + QPointF(a, 0));
+        star.lineTo(g + QPointF(a * 0.18, a * 0.18));
+        star.lineTo(g + QPointF(0, a));
+        star.lineTo(g + QPointF(-a * 0.18, a * 0.18));
+        star.lineTo(g + QPointF(-a, 0));
+        star.lineTo(g + QPointF(-a * 0.18, -a * 0.18));
+        star.closeSubpath();
+        p.setBrush(QColor(255, 255, 255, int(255 * std::clamp(glint, 0.0, 1.0))));
+        p.drawPath(star);
+    }
+    p.restore();
+}
+
+void paintGemSlot(QPainter& p, QPointF c, double r, int shape, double outline)
+{
+    p.save();
+    p.setPen(QPen(kInk, outline, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(QColor(0, 0, 0, 110));
+    p.drawPath(gemPath(c, r, shape));
+    p.restore();
+}
+
+void paintGemSet(QPainter& p, const QRectF& strip, double s, unsigned found)
+{
+    const double r = 7.5 * s;
+    const double pitch = 2.9 * r;
+    const QRectF plate(strip.right() - kGemShapes * pitch - 6 * s, strip.bottom() + 6 * s, kGemShapes * pitch + 10 * s,
+                       2.9 * r);
+    p.save();
+    p.setPen(QPen(QColor(kPanelEdge.red(), kPanelEdge.green(), kPanelEdge.blue(), 110), std::max(1.0, s)));
+    p.setBrush(QColor(0x14, 0x0c, 0x06, 170));
+    p.drawRoundedRect(plate, 8 * s, 8 * s);
+    p.restore();
+    for (int i = 0; i < kGemShapes; ++i) {
+        const QPointF c(plate.left() + 5 * s + pitch * (i + 0.5), plate.center().y());
+        if ((found & (1U << unsigned(i))) != 0U)
+            paintGem(p, c, r, i, std::max(1.0, 1.4 * s), 0.6);
+        else
+            paintGemSlot(p, c, r, i, std::max(1.0, 1.4 * s));
+    }
+}
+
+QString gemFound(const QString& season, int have, bool fresh)
+{
+    if (!fresh)
+        return QCoreApplication::translate("RunnerChrome", "Gem found. %1 has this one already.").arg(season);
+    if (have >= kGemShapes)
+        return QCoreApplication::translate("RunnerChrome", "New gem! %1: the set is complete!").arg(season);
+    return QCoreApplication::translate("RunnerChrome", "New gem! %1: %2 of %3").arg(season).arg(have).arg(kGemShapes);
+}
+
 QString goalText(const RunGoals::Goal& goal)
 {
     const int n = goal.target;
