@@ -59,6 +59,12 @@ void PyramidView::buildActions()
     m_undoAction->setEnabled(false);
     connect(m_undoAction, &QAction::triggered, this, &PyramidView::undo);
     m_actions.append(m_undoAction);
+
+    // H: free in every solitaire, and the key Mahjong Solitaire's Hint uses.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show a good move and why (H)"));
+    connect(hint, &QAction::triggered, this, &PyramidView::showHint);
+    m_actions.append(hint);
 }
 
 // GHUB-0016. The rules as PyramidTable enforces them and the controls as the
@@ -125,6 +131,8 @@ QString PyramidView::rulesText() const
         "<p><b>On the toolbar:</b></p>"
         "<ul>"
         "<li>New Deal starts a fresh game. Ctrl+N does the same.</li>"
+        "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
+        "table. Hints are counted beside the score and cost nothing.</li>"
         "<li>Undo takes back your last move. Ctrl+Z does the same. You can undo many "
         "moves in a row.</li>"
         "</ul>");
@@ -139,6 +147,7 @@ void PyramidView::newGame()
 void PyramidView::dealTable()
 {
     m_resumed = false;
+    m_hintsUsed = 0;
     clearFlights();
     m_table.deal();
     Sound::instance().play(Sound::kShuffle);
@@ -165,6 +174,7 @@ void PyramidView::deactivate()
 void PyramidView::applyLegibility(bool enabled)
 {
     clearFlights();
+    m_hint.clear();
     GameView::applyLegibility(enabled);
 }
 
@@ -269,6 +279,7 @@ bool PyramidView::restoreState(const QByteArray& blob)
     m_won = false;
     m_announced = false;
     m_resumed = true;
+    m_hintsUsed = 0;
     clearSelection();
     m_cursorRow = cursorRow;
     m_cursorIndex = cursorIndex;
@@ -543,6 +554,7 @@ void PyramidView::checkEnd()
 
 void PyramidView::refresh(const QString& message)
 {
+    m_hint.clear(); // the table changed under it
     int left = 0;
     for (const Slot& s : m_table.pyramid())
         if (!s.removed)
@@ -555,6 +567,8 @@ void PyramidView::refresh(const QString& message)
               .arg(m_table.stock().size())
               .arg(PyramidTable::kMaxRedeals - m_table.redeals())
         : message;
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
     Q_EMIT statusChanged(line);
 }
 
@@ -632,7 +646,12 @@ void PyramidView::paintEvent(QPaintEvent*)
         Theme::paintCardCursor(p, stopRect(m_cursorRow, m_cursorIndex),
                                Legibility::instance().enabled());
 
-    paintStatusCaption(p, QRectF(rect()));
+    // GHUB-0438: the hint's rings, and its reason where the caption goes.
+    m_hint.paintRings(p, Legibility::instance().enabled());
+    if (m_hint.showing())
+        m_hint.paintSentence(p, QRectF(rect()), captionFont(QRectF(rect())));
+    else
+        paintStatusCaption(p, QRectF(rect()));
 }
 
 void PyramidView::mousePressEvent(QMouseEvent* event)
@@ -816,6 +835,9 @@ void PyramidView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Enter:
         pressAtCursor();
         break;
+    case Qt::Key_H:
+        showHint();
+        return;
     case Qt::Key_Escape:
         if (!m_hasSelection) {
             GameView::keyPressEvent(event);
@@ -839,5 +861,43 @@ void PyramidView::resizeEvent(QResizeEvent* event)
         clearFlights();
         update();
     }
+    m_hint.clear(); // the rings were placed for the old layout
     GameView::resizeEvent(event);
+}
+
+// ---------------------------------------------------------------------------
+// Hint (GHUB-0438)
+// ---------------------------------------------------------------------------
+
+void PyramidView::showHint()
+{
+    if (m_won)
+        return;
+    clearFlights();
+    clearSelection();
+    const PyramidTable::Hint h = m_table.hint();
+    ++m_hintsUsed;
+    refresh();
+
+    // A pair is the card, then its partner; a turn of the stock is the stock,
+    // then the waste it turns onto.
+    QRectF card;
+    QRectF target;
+    switch (h.why) {
+    case HintWhy::KingAlone: card = rectOf(h.first, h.firstIndex); break;
+    case HintWhy::PairsTo13:
+        card = rectOf(h.first, h.firstIndex);
+        target = rectOf(h.second, h.secondIndex);
+        break;
+    case HintWhy::DrawStock:
+        card = stockRect();
+        target = wasteRect();
+        break;
+    case HintWhy::RecycleWaste:
+        card = wasteRect();
+        target = stockRect();
+        break;
+    default: break;
+    }
+    m_hint.show(card, target, hintSentence(h.why, h.card, HintPlace::Nowhere, h.other));
 }

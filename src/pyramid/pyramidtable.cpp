@@ -197,3 +197,53 @@ bool PyramidTable::restore(const std::vector<Slot>& pyramid, const std::vector<C
     m_history.clear();
     return true;
 }
+
+// ---------------------------------------------------------------------------
+// Hint (GHUB-0438)
+// ---------------------------------------------------------------------------
+
+PyramidTable::Hint PyramidTable::hint() const
+{
+    std::vector<std::pair<Source, int>> open;
+    for (int slot = 0; slot < kPyramidCards; ++slot)
+        if (isExposed(slot))
+            open.emplace_back(Source::Pyramid, slot);
+    if (!m_waste.empty())
+        open.emplace_back(Source::Waste, int(m_waste.size()) - 1);
+
+    Hint h;
+    for (const auto& [source, index] : open)
+        if (cardAt(source, index).rank == kKing) {
+            h.why = HintWhy::KingAlone;
+            h.first = source;
+            h.firstIndex = index;
+            h.card = cardAt(source, index);
+            return h;
+        }
+    // The pyramid's own pairs first: the waste card waits, a pyramid card
+    // may be all that covers the next row.
+    for (bool withWaste : { false, true })
+        for (std::size_t i = 0; i < open.size(); ++i)
+            for (std::size_t j = i + 1; j < open.size(); ++j) {
+                const bool usesWaste = open[i].first == Source::Waste || open[j].first == Source::Waste;
+                if (usesWaste != withWaste)
+                    continue;
+                const Card a = cardAt(open[i].first, open[i].second);
+                const Card b = cardAt(open[j].first, open[j].second);
+                if (a.rank + b.rank != kPairTotal)
+                    continue;
+                h.why = HintWhy::PairsTo13;
+                h.first = open[i].first;
+                h.firstIndex = open[i].second;
+                h.second = open[j].first;
+                h.secondIndex = open[j].second;
+                h.card = a;
+                h.other = b;
+                return h;
+            }
+    if (!m_stock.empty())
+        h.why = HintWhy::DrawStock;
+    else if (!m_waste.empty() && redealsLeft())
+        h.why = HintWhy::RecycleWaste;
+    return h;
+}

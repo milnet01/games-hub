@@ -46,6 +46,12 @@ void FreeCellView::buildActions()
     m_undoAction->setEnabled(false);
     connect(m_undoAction, &QAction::triggered, this, &FreeCellView::undo);
     m_actions.append(m_undoAction);
+
+    // H: free in every solitaire, and the key Mahjong Solitaire's Hint uses.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show a good move and why (H)"));
+    connect(hint, &QAction::triggered, this, &FreeCellView::showHint);
+    m_actions.append(hint);
 }
 
 // GHUB-0016. The rules as FreeCellTable enforces them and the controls as the
@@ -114,6 +120,8 @@ QString FreeCellView::rulesText() const
         "<p><b>On the toolbar:</b></p>"
         "<ul>"
         "<li>New Deal starts a fresh game. Ctrl+N does the same.</li>"
+        "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
+        "table. Hints are counted beside the score and cost nothing.</li>"
         "<li>Undo takes back your last move. Ctrl+Z does the same. You can undo many "
         "moves in a row.</li>"
         "</ul>");
@@ -131,6 +139,7 @@ void FreeCellView::dealTable()
     // it came from, and after a deal that is a fresh table it never left.
     settleForChange();
     m_resumed = false;
+    m_hintsUsed = 0;
     m_table.deal();
     Sound::instance().play(Sound::kShuffle);
     m_cursorCol = 0;
@@ -253,6 +262,7 @@ bool FreeCellView::restoreState(const QByteArray& blob)
     clampCursor();
     m_won = false;
     m_resumed = true;
+    m_hintsUsed = 0;
     m_undoAction->setEnabled(false);
     update();
     refresh();
@@ -382,6 +392,7 @@ void FreeCellView::checkWin()
 
 void FreeCellView::refresh(const QString& message)
 {
+    m_hint.clear(); // the table changed under it
     int done = 0;
     for (const auto& f : m_table.foundations())
         done += int(f.size());
@@ -397,6 +408,8 @@ void FreeCellView::refresh(const QString& message)
               .arg(freeCells)
               .arg(m_table.moves())
         : message;
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
     if (Scores::instance().has(QStringLiteral("freecell/best_moves"))) // untranslated: settings key
         line = tr("%1   Best %2")
                    .arg(line)
@@ -500,7 +513,12 @@ void FreeCellView::paintEvent(QPaintEvent*)
             Theme::paintCardCursor(p, cursorRect(), Legibility::instance().enabled());
     }
 
-    paintStatusCaption(p, QRectF(rect()));
+    // GHUB-0438: the hint's rings, and its reason where the caption goes.
+    m_hint.paintRings(p, Legibility::instance().enabled());
+    if (m_hint.showing())
+        m_hint.paintSentence(p, QRectF(rect()), captionFont(QRectF(rect())));
+    else
+        paintStatusCaption(p, QRectF(rect()));
 }
 
 // ---------------------------------------------------------------------------
@@ -795,6 +813,7 @@ void FreeCellView::settleForChange()
     m_dragging = false;
     m_keyHolding = false;
     m_pressValid = false;
+    m_hint.clear();
 }
 
 void FreeCellView::deactivate()
@@ -979,6 +998,9 @@ void FreeCellView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Enter:
         pressAtCursor();
         break;
+    case Qt::Key_H:
+        showHint();
+        return;
     case Qt::Key_Escape:
         if (!m_keyHolding) {
             GameView::keyPressEvent(event);
@@ -1006,5 +1028,42 @@ void FreeCellView::resizeEvent(QResizeEvent* event)
         cardflight::landFlights(m_flights, m_flightTimer);
         update();
     }
+    m_hint.clear(); // the rings were placed for the old layout
     GameView::resizeEvent(event);
+}
+
+// ---------------------------------------------------------------------------
+// Hint (GHUB-0438)
+// ---------------------------------------------------------------------------
+
+void FreeCellView::showHint()
+{
+    if (m_dragging || m_won)
+        return;
+    settleForChange();
+    const FreeCellTable::Hint h = m_table.hint();
+    ++m_hintsUsed;
+    refresh();
+
+    QRectF card;
+    QRectF target;
+    HintPlace place = HintPlace::Nowhere;
+    if (h.why != HintWhy::None) {
+        if (h.fromKind == PileKind::Column) {
+            // The run is ringed whole, from the card named down to the column's foot.
+            const int last = int(m_table.columns()[std::size_t(h.fromPile)].size()) - 1;
+            card = cardRect(h.fromPile, h.fromIndex).united(cardRect(h.fromPile, last));
+        } else {
+            card = pileOrigin(h.fromKind, h.fromPile);
+        }
+        if (h.toKind == PileKind::Column) {
+            const std::vector<Card>& to = m_table.columns()[std::size_t(h.toPile)];
+            place = to.empty() ? HintPlace::Space : HintPlace::OnCard;
+            target = to.empty() ? pileOrigin(PileKind::Column, h.toPile) : cardRect(h.toPile, int(to.size()) - 1);
+        } else {
+            place = h.toKind == PileKind::Foundation ? HintPlace::Home : HintPlace::Cell;
+            target = pileOrigin(h.toKind, h.toPile);
+        }
+    }
+    m_hint.show(card, target, hintSentence(h.why, h.card, place, h.onto, h.freed));
 }

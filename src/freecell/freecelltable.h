@@ -3,6 +3,7 @@
 #include "dealseed.h"
 
 #include "cards/card.h"
+#include "cards/hint.h"
 
 #include <array>
 #include <deque>
@@ -78,6 +79,25 @@ public:
 
     // Sends the top card of a pile to whichever foundation will take it.
     bool sendToFoundation(PileKind kind, int index);
+
+    // A move the Hint suggests (GHUB-0438): the card at `fromIndex` of pile
+    // (fromKind, fromPile), with any run under it, goes to pile (toKind,
+    // toPile). why None means no move here looks useful.
+    struct Hint {
+        HintWhy why = HintWhy::None;
+        PileKind fromKind = PileKind::Column;
+        int fromPile = -1;
+        int fromIndex = -1;
+        PileKind toKind = PileKind::Column;
+        int toPile = -1;
+        Card card;  // the card to take: the top of the run that moves
+        Card onto;  // the card it lands on, when it lands on one
+        Card freed; // FreesBuried, DigsToward, ToCell: the buried card it is for
+    };
+    // The most useful move here: a card home, then digging out the buried
+    // card a home pile needs next, then a card out of a cell, then a run
+    // joined onto a longer one.
+    Hint hint() const;
 
     bool canUndo() const { return !m_history.empty(); }
     // A run in hand counts one: its lift banked a snapshot before it left.

@@ -3,6 +3,7 @@
 #include "dealseed.h"
 
 #include "cards/card.h"
+#include "cards/hint.h"
 
 #include <array>
 #include <deque>
@@ -70,6 +71,22 @@ public:
     // run on, so the view can show which ones left (GHUB-0065). Cleared even
     // when the row cannot deal.
     bool dealRow(std::vector<int>* harvested = nullptr);
+
+    // A move the Hint suggests (GHUB-0438): the run from `fromIndex` of
+    // column `fromColumn` goes onto column `toColumn`. DealRow has both
+    // columns -1; why None means nothing helps.
+    struct Hint {
+        HintWhy why = HintWhy::None;
+        int fromColumn = -1;
+        int fromIndex = -1;
+        int toColumn = -1;
+        Card card; // the card to take: the top of the run that moves
+        Card onto; // the card it lands on, when it lands on one
+    };
+    // The most useful move here: one that finishes a run, then one that
+    // builds in a single suit, then one that turns over a hidden card, then
+    // the stock.
+    Hint hint() const;
 
     bool canUndo() const { return !m_history.empty(); }
     // A run in hand counts one: its lift banked a snapshot before it left.

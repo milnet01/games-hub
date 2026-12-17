@@ -359,3 +359,124 @@ bool KlondikeTable::restore(const std::vector<Card>& stock, const std::vector<Ca
     m_held.clear();
     return true;
 }
+
+// ---------------------------------------------------------------------------
+// Hint (GHUB-0438)
+// ---------------------------------------------------------------------------
+
+KlondikeTable::Hint KlondikeTable::hint() const
+{
+    const auto homeFor = [this](const Card& c) {
+        for (int f = 0; f < kFoundations; ++f)
+            if (canPlaceOnFoundation(c, f))
+                return f;
+        return -1;
+    };
+    // The first face-up card of a column: the top of the run that can move.
+    const auto firstFaceUp = [this](int col) {
+        const std::vector<Card>& c = m_tableau[std::size_t(col)];
+        int s = int(c.size());
+        while (s > 0 && c[std::size_t(s - 1)].faceUp)
+            --s;
+        return s;
+    };
+    const auto make = [this](HintWhy why, PileKind fromKind, int fromPile, int fromIndex, PileKind toKind,
+                             int toPile) {
+        Hint h;
+        h.why = why;
+        h.fromKind = fromKind;
+        h.fromPile = fromPile;
+        h.fromIndex = fromIndex;
+        h.toKind = toKind;
+        h.toPile = toPile;
+        if (fromIndex >= 0)
+            h.card = pile(fromKind, fromPile)[std::size_t(fromIndex)];
+        if (toKind == PileKind::Tableau && !m_tableau[std::size_t(toPile)].empty())
+            h.onto = m_tableau[std::size_t(toPile)].back();
+        return h;
+    };
+
+    // A column's top card that goes home and turns over the card under it.
+    for (int col = 0; col < kColumns; ++col) {
+        const std::vector<Card>& c = m_tableau[std::size_t(col)];
+        const int f = c.empty() ? -1 : homeFor(c.back());
+        if (f >= 0 && c.size() >= 2 && !c[c.size() - 2].faceUp)
+            return make(HintWhy::TurnsOver, PileKind::Tableau, col, int(c.size()) - 1, PileKind::Foundation, f);
+    }
+    // A run that turns over a hidden card: onto another column first, then a
+    // king's run into a space.
+    for (bool intoSpace : { false, true }) {
+        for (int col = 0; col < kColumns; ++col) {
+            const int s = firstFaceUp(col);
+            const std::vector<Card>& c = m_tableau[std::size_t(col)];
+            if (s == 0 || s >= int(c.size()))
+                continue;
+            for (int t = 0; t < kColumns; ++t)
+                if (t != col && m_tableau[std::size_t(t)].empty() == intoSpace
+                    && canStackOnTableau(c[std::size_t(s)], t))
+                    return make(HintWhy::TurnsOver, PileKind::Tableau, col, s, PileKind::Tableau, t);
+        }
+    }
+    // Anything else that goes home: the waste card, then a column's top.
+    if (!m_waste.empty() && homeFor(m_waste.back()) >= 0)
+        return make(HintWhy::ToFoundation, PileKind::Waste, 0, int(m_waste.size()) - 1, PileKind::Foundation,
+                    homeFor(m_waste.back()));
+    for (int col = 0; col < kColumns; ++col) {
+        const std::vector<Card>& c = m_tableau[std::size_t(col)];
+        if (!c.empty() && homeFor(c.back()) >= 0)
+            return make(HintWhy::ToFoundation, PileKind::Tableau, col, int(c.size()) - 1, PileKind::Foundation,
+                        homeFor(c.back()));
+    }
+    // The waste card onto a column.
+    if (!m_waste.empty())
+        for (int t = 0; t < kColumns; ++t)
+            if (canStackOnTableau(m_waste.back(), t))
+                return make(HintWhy::FromWaste, PileKind::Waste, 0, int(m_waste.size()) - 1, PileKind::Tableau, t);
+    // Part of a run moved, so the face-up card it uncovers goes home.
+    for (int col = 0; col < kColumns; ++col) {
+        const std::vector<Card>& c = m_tableau[std::size_t(col)];
+        for (int i = firstFaceUp(col) + 1; i < int(c.size()); ++i) {
+            if (homeFor(c[std::size_t(i - 1)]) < 0)
+                continue;
+            for (int t = 0; t < kColumns; ++t)
+                if (t != col && canStackOnTableau(c[std::size_t(i)], t)) {
+                    Hint h = make(HintWhy::FreesBuried, PileKind::Tableau, col, i, PileKind::Tableau, t);
+                    h.freed = c[std::size_t(i - 1)];
+                    return h;
+                }
+        }
+    }
+    // A whole column moved, to make a space for a king that is waiting.
+    bool kingWaiting = !m_waste.empty() && m_waste.back().rank == kKing;
+    for (int col = 0; col < kColumns; ++col) {
+        const int s = firstFaceUp(col);
+        const std::vector<Card>& c = m_tableau[std::size_t(col)];
+        kingWaiting = kingWaiting || (s > 0 && s < int(c.size()) && c[std::size_t(s)].rank == kKing);
+    }
+    if (kingWaiting)
+        for (int col = 0; col < kColumns; ++col) {
+            const std::vector<Card>& c = m_tableau[std::size_t(col)];
+            if (c.empty() || c.front().rank == kKing || !c.front().faceUp)
+                continue;
+            for (int t = 0; t < kColumns; ++t)
+                if (t != col && !m_tableau[std::size_t(t)].empty() && canStackOnTableau(c.front(), t))
+                    return make(HintWhy::EmptiesColumn, PileKind::Tableau, col, 0, PileKind::Tableau, t);
+        }
+    // The stock, while a card in it or the waste could still play. Nothing
+    // on the table moves, so a card that fits nowhere now never will.
+    const auto plays = [&](const Card& card) {
+        if (homeFor(card) >= 0)
+            return true;
+        for (int t = 0; t < kColumns; ++t)
+            if (canStackOnTableau(card, t))
+                return true;
+        return false;
+    };
+    const bool anyPlays = std::any_of(m_stock.begin(), m_stock.end(), plays)
+        || std::any_of(m_waste.begin(), m_waste.end(), plays);
+    if (!anyPlays)
+        return {};
+    if (!m_stock.empty())
+        return make(HintWhy::DrawStock, PileKind::Stock, 0, -1, PileKind::Waste, 0);
+    return make(HintWhy::RecycleWaste, PileKind::Waste, 0, -1, PileKind::Stock, 0);
+}

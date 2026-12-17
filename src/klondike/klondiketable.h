@@ -3,6 +3,7 @@
 #include "dealseed.h"
 
 #include "cards/card.h"
+#include "cards/hint.h"
 
 #include <array>
 #include <deque>
@@ -90,6 +91,26 @@ public:
     // Turns drawCount cards to the waste, or turns the waste back under the
     // stock when it is empty.
     void dealFromStock();
+
+    // A move the Hint suggests (GHUB-0438): the card at `fromIndex` of pile
+    // (fromKind, fromPile), with any run under it, goes to pile (toKind,
+    // toPile). A turn of the stock has fromKind Stock and toPile -1; why None
+    // means nothing helps.
+    struct Hint {
+        HintWhy why = HintWhy::None;
+        PileKind fromKind = PileKind::Stock;
+        int fromPile = 0;
+        int fromIndex = -1;
+        PileKind toKind = PileKind::Stock;
+        int toPile = -1;
+        Card card;  // the card to take: the top of the run that moves
+        Card onto;  // the card it lands on, when it lands on one
+        Card freed; // FreesBuried: the card the move uncovers
+    };
+    // The most useful move here, by a fixed order of preference: what turns
+    // over a hidden card, then what goes home, then the waste card, then what
+    // makes room, and the stock last.
+    Hint hint() const;
 
     bool canUndo() const { return !m_history.empty(); }
     // A run in hand counts one: its lift banked a snapshot before it left.

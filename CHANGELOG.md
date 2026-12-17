@@ -12,6 +12,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Solitaire, Spider, FreeCell and Pyramid: a Hint that says why** (GHUB-0438)
+  The new Hint button, or the H key, puts a ring round a card, then round
+  where it can go, and says in words on the table why that move helps:
+  "Move the 9 of hearts onto the 10 of spades: it frees the buried ace of
+  spades." Each hint is counted beside the score and costs nothing. No card
+  changes size for it.
 - **Snake: a gliding snake, a burst on each apple, and a choice of speed** (GHUB-0435)
   The snake now slides smoothly from square to square instead of jumping,
   with a rounded body that narrows to its tail. Each apple bursts into

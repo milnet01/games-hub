@@ -7989,6 +7989,275 @@ void spiderRefusesAStockThatIsNotWholeRows()
           "spider restore: a stock that is not whole rows of ten is refused");
 }
 
+// GHUB-0438 helpers: one card out of `deck`, face up.
+Card takeCard(std::vector<Card>& deck, Suit suit, int rank, bool faceUp = true)
+{
+    const auto it = std::find_if(deck.begin(), deck.end(),
+                                 [&](const Card& c) { return c.suit == suit && c.rank == rank; });
+    Card c = *it;
+    deck.erase(it);
+    c.faceUp = faceUp;
+    return c;
+}
+
+// GHUB-0438: every hint, on many deals, names a move the table then takes.
+// Followed hint after hint until none is left, so the later, rarer rules
+// (the stock, an emptied column, a free cell) are reached too.
+void solitaireHintsAreLegalMoves()
+{
+    int illegal = 0;
+    int followed = 0;
+    int klondikeWins = 0;
+    int freecellWins = 0;
+    std::array<int, 4> atCap {};
+    for (unsigned seed = 1; seed <= 60; ++seed) {
+        const SeedPin pin(seed);
+        KT k;
+        for (int step = 0; step < 600 && !k.won(); ++step) {
+            const KT::Hint h = k.hint();
+            if (h.why == HintWhy::None)
+                break;
+            ++followed;
+            if (h.why == HintWhy::DrawStock || h.why == HintWhy::RecycleWaste) {
+                k.dealFromStock();
+                continue;
+            }
+            k.lift(h.fromKind, h.fromPile, h.fromIndex);
+            const bool ok = h.toKind == KT::PileKind::Foundation ? k.dropOnFoundation(h.toPile)
+                                                                : k.dropOnTableau(h.toPile);
+            if (!ok) {
+                ++illegal;
+                k.putBack();
+                break;
+            }
+        }
+        klondikeWins += k.won() ? 1 : 0;
+        atCap[0] += !k.won() && k.hint().why != HintWhy::None ? 1 : 0;
+
+        FC f;
+        for (int step = 0; step < 400 && !f.won(); ++step) {
+            const FC::Hint h = f.hint();
+            if (h.why == HintWhy::None)
+                break;
+            ++followed;
+            const std::vector<Card> run = f.lift(h.fromKind, h.fromPile, h.fromIndex);
+            bool ok = !run.empty();
+            if (ok && h.toKind == FC::PileKind::Foundation)
+                ok = f.dropOnFoundation(run, h.toPile);
+            else if (ok && h.toKind == FC::PileKind::Cell)
+                ok = f.dropOnCell(run, h.toPile);
+            else if (ok)
+                ok = f.dropOnColumn(run, h.toPile);
+            if (!ok) {
+                ++illegal;
+                break;
+            }
+        }
+        freecellWins += f.won() ? 1 : 0;
+        atCap[1] += !f.won() && f.hint().why != HintWhy::None ? 1 : 0;
+
+        ST s;
+        for (int step = 0; step < 1000 && !s.won(); ++step) {
+            const ST::Hint h = s.hint();
+            if (h.why == HintWhy::None)
+                break;
+            ++followed;
+            if (h.why == HintWhy::DealRow) {
+                illegal += s.dealRow() ? 0 : 1;
+                continue;
+            }
+            s.lift(h.fromColumn, h.fromIndex);
+            if (s.dropOn(h.toColumn) == ST::Drop::Refused) {
+                ++illegal;
+                s.putBack();
+                break;
+            }
+        }
+        atCap[2] += !s.won() && s.hint().why != HintWhy::None ? 1 : 0;
+
+        PT p;
+        for (int step = 0; step < 200 && !p.cleared(); ++step) {
+            const PT::Hint h = p.hint();
+            if (h.why == HintWhy::None)
+                break;
+            ++followed;
+            bool ok = false;
+            if (h.why == HintWhy::KingAlone)
+                ok = p.takeKing(h.first, h.firstIndex);
+            else if (h.why == HintWhy::PairsTo13)
+                ok = p.takePair(h.first, h.firstIndex, h.second, h.secondIndex);
+            else
+                ok = p.drawFromStock();
+            if (!ok) {
+                ++illegal;
+                break;
+            }
+        }
+        atCap[3] += !p.cleared() && p.hint().why != HintWhy::None ? 1 : 0;
+    }
+    std::printf("      hints still offering a move at the step cap: Klondike %d, FreeCell %d, Spider %d, Pyramid %d\n",
+                atCap[0], atCap[1], atCap[2], atCap[3]);
+    std::printf("      hints followed: %d moves over 60 deals of each; Klondike won %d, FreeCell won %d\n", followed,
+                klondikeWins, freecellWins);
+    check(illegal == 0, "solitaire hints: every hint on 60 deals of each game is a move the table takes");
+    check(atCap == std::array<int, 4> {}, "solitaire hints: followed one after another, they never go round in a circle");
+}
+
+// GHUB-0438: Klondike's hint names the move and why, and the move is legal.
+void klondikeHintSaysWhy()
+{
+    {
+        KT table;
+        std::vector<Card> stock = makeDeck(1, 4);
+        std::array<std::vector<Card>, KT::kColumns> tableau;
+        tableau[0] = { takeCard(stock, Suit::Spades, kKing, false), takeCard(stock, Suit::Hearts, 7) };
+        tableau[1] = { takeCard(stock, Suit::Clubs, 8) };
+        for (Card& c : stock)
+            c.faceUp = false;
+        check(table.restore(stock, {}, {}, tableau, 1, 0), "klondike hint: the hand-built position restores");
+        const KT::Hint h = table.hint();
+        check(h.why == HintWhy::TurnsOver && h.fromKind == KT::PileKind::Tableau && h.fromPile == 0
+                  && h.fromIndex == 1 && h.toPile == 1 && h.card.rank == 7 && h.onto.rank == 8,
+              "klondike hint: a run that turns over a hidden card comes first, and names both cards");
+        table.lift(h.fromKind, h.fromPile, h.fromIndex);
+        check(table.dropOnTableau(h.toPile) && table.tableau()[0].back().faceUp,
+              "klondike hint: and the move it names is one the table takes");
+    }
+    {
+        KT table;
+        std::vector<Card> stock = makeDeck(1, 4);
+        std::array<std::vector<Card>, KT::kFoundations> foundations;
+        for (int r = kAce; r <= 5; ++r)
+            foundations[0].push_back(takeCard(stock, Suit::Hearts, r));
+        std::array<std::vector<Card>, KT::kColumns> tableau;
+        tableau[0] = { takeCard(stock, Suit::Hearts, 6), takeCard(stock, Suit::Spades, 5) };
+        tableau[1] = { takeCard(stock, Suit::Diamonds, 6) };
+        for (Card& c : stock)
+            c.faceUp = false;
+        check(table.restore(stock, {}, foundations, tableau, 1, 0), "klondike hint: the second position restores");
+        const KT::Hint h = table.hint();
+        check(h.why == HintWhy::FreesBuried && h.fromIndex == 1 && h.toPile == 1 && h.freed.rank == 6
+                  && h.freed.suit == Suit::Hearts,
+              "klondike hint: moving the 5 frees the buried 6 of hearts to go home");
+    }
+    {
+        KT table;
+        std::vector<Card> stock = makeDeck(1, 4);
+        for (Card& c : stock)
+            c.faceUp = false;
+        check(table.restore(stock, {}, {}, {}, 1, 0), "klondike hint: a table with every card in the stock restores");
+        check(table.hint().why == HintWhy::DrawStock, "klondike hint: with nothing on the table, turn the stock");
+    }
+}
+
+// GHUB-0438: FreeCell's hint digs out the card a home pile needs next.
+void freecellHintSaysWhy()
+{
+    std::vector<Card> deck = makeDeck(1, 4);
+    std::array<std::vector<Card>, FC::kFoundations> foundations;
+    for (int r = kAce; r <= kKing; ++r) {
+        foundations[0].push_back(takeCard(deck, Suit::Diamonds, r));
+        foundations[1].push_back(takeCard(deck, Suit::Clubs, r));
+    }
+    for (int r = kAce; r <= 7; ++r)
+        foundations[2].push_back(takeCard(deck, Suit::Hearts, r));
+    std::array<std::vector<Card>, FC::kColumns> columns;
+    columns[0] = { takeCard(deck, Suit::Spades, kAce), takeCard(deck, Suit::Hearts, 9) };
+    columns[1] = { takeCard(deck, Suit::Spades, 10) };
+    columns[2] = { takeCard(deck, Suit::Hearts, 8), takeCard(deck, Suit::Spades, kQueen),
+                   takeCard(deck, Suit::Spades, kKing) };
+    columns[3] = { takeCard(deck, Suit::Hearts, 10), takeCard(deck, Suit::Hearts, kJack),
+                   takeCard(deck, Suit::Hearts, kQueen), takeCard(deck, Suit::Hearts, kKing) };
+    columns[4] = { takeCard(deck, Suit::Spades, 2), takeCard(deck, Suit::Spades, 3), takeCard(deck, Suit::Spades, 4),
+                   takeCard(deck, Suit::Spades, 5) };
+    columns[5] = { takeCard(deck, Suit::Spades, 6), takeCard(deck, Suit::Spades, 7), takeCard(deck, Suit::Spades, 8) };
+    columns[6] = { takeCard(deck, Suit::Spades, 9), takeCard(deck, Suit::Spades, kJack) };
+    FC table;
+    check(deck.empty() && table.restore(columns, {}, foundations, 0), "freecell hint: the hand-built position restores");
+    const FC::Hint h = table.hint();
+    check(h.why == HintWhy::FreesBuried && h.fromPile == 0 && h.fromIndex == 1 && h.toPile == 1
+              && h.freed.suit == Suit::Spades && h.freed.rank == kAce && h.onto.rank == 10,
+          "freecell hint: moving the 9 onto the 10 frees the buried ace of spades");
+    const std::vector<Card> run = table.lift(h.fromKind, h.fromPile, h.fromIndex);
+    check(table.dropOnColumn(run, h.toPile) && table.hint().why == HintWhy::ToFoundation,
+          "freecell hint: the move is legal, and the next hint sends the ace home");
+}
+
+// GHUB-0438: Spider's hint builds in one suit before it builds by rank, and
+// fills a space before it can deal.
+void spiderHintSaysWhy()
+{
+    const auto position = [](const std::vector<std::pair<Suit, int>>& c1, bool hiddenUnder) {
+        std::vector<Card> deck = makeDeck(2, 4);
+        std::array<std::vector<Card>, ST::kColumns> columns;
+        columns[0] = { takeCard(deck, Suit::Diamonds, 5, !hiddenUnder), takeCard(deck, Suit::Spades, 7) };
+        for (const auto& [suit, rank] : c1)
+            columns[1].push_back(takeCard(deck, suit, rank));
+        columns[2] = { takeCard(deck, Suit::Hearts, 8) };
+        for (Card& c : deck)
+            c.faceUp = false;
+        ST table;
+        check(table.restore(columns, deck, 4, 0, 0), "spider hint: the hand-built position restores");
+        return table;
+    };
+    const ST suited = position({ { Suit::Spades, 8 } }, true);
+    const ST::Hint a = suited.hint();
+    check(a.why == HintWhy::BuildsSuit && a.fromColumn == 0 && a.fromIndex == 1 && a.toColumn == 1,
+          "spider hint: the 7 of spades goes on the 8 of spades, not the 8 of hearts");
+    const ST plain = position({ { Suit::Clubs, kQueen } }, true);
+    const ST::Hint b = plain.hint();
+    check(b.why == HintWhy::TurnsOver && b.toColumn == 2 && b.onto.suit == Suit::Hearts,
+          "spider hint: with no 8 of its suit, the 8 of hearts, to turn over the card under it");
+    const ST blocked = position({ { Suit::Clubs, kQueen } }, false);
+    const ST::Hint c = blocked.hint();
+    check(c.why == HintWhy::FillsSpace && c.fromColumn == 0 && c.toColumn == 3,
+          "spider hint: with nothing to gain, fill a space so a row can be dealt");
+}
+
+// GHUB-0438: Pyramid's hint finds the pair that makes 13, and says when
+// nothing is left.
+void pyramidHintSaysWhy()
+{
+    const auto position = [](int secondRank, bool stockLeft) {
+        std::vector<Card> deck = makeDeck(1, 4);
+        std::vector<PT::Slot> pyramid(PT::kPyramidCards);
+        const std::array<std::pair<Suit, int>, 7> bottom = { { { Suit::Clubs, 5 }, { Suit::Hearts, secondRank },
+                                                               { Suit::Spades, 2 }, { Suit::Spades, 3 },
+                                                               { Suit::Spades, 4 }, { Suit::Diamonds, 2 },
+                                                               { Suit::Diamonds, 3 } } };
+        for (int i = 0; i < 7; ++i)
+            pyramid[std::size_t(PT::slotIndex(6, i))].card = takeCard(deck, bottom[std::size_t(i)].first,
+                                                                     bottom[std::size_t(i)].second);
+        const Card queen = takeCard(deck, Suit::Clubs, kQueen);
+        // No king left uncovered: every one goes into a covered slot.
+        std::stable_partition(deck.begin(), deck.end(), [](const Card& c) { return c.rank == kKing; });
+        for (int slot = 0; slot < PT::slotIndex(6, 0); ++slot) {
+            pyramid[std::size_t(slot)].card = deck.front();
+            deck.erase(deck.begin());
+        }
+        std::vector<Card> waste;
+        if (!stockLeft) {
+            waste = deck;
+            waste.push_back(queen);
+            deck.clear();
+        } else {
+            deck.push_back(queen);
+        }
+        PT table;
+        check(table.restore(pyramid, deck, waste, 0, stockLeft ? 0 : PT::kMaxRedeals),
+              "pyramid hint: the hand-built position restores");
+        return table;
+    };
+    const PT pair = position(8, true);
+    const PT::Hint a = pair.hint();
+    check(a.why == HintWhy::PairsTo13 && a.firstIndex == PT::slotIndex(6, 0) && a.secondIndex == PT::slotIndex(6, 1)
+              && a.card.rank + a.other.rank == PT::kPairTotal,
+          "pyramid hint: the 5 and the 8 make 13");
+    check(position(7, true).hint().why == HintWhy::DrawStock, "pyramid hint: with no pair, turn the stock");
+    check(position(7, false).hint().why == HintWhy::None,
+          "pyramid hint: with no pair, no stock and no redeal left, nothing helps");
+}
+
 // GHUB-0283 (solitaire-04). A foundation is built up from the Ace in one
 // suit, and a face-up run in the tableau descends by one in alternating
 // colours. Play cannot make anything else, and a save that does is a deal
@@ -14541,6 +14810,11 @@ int main()
     savedBoardsAreRechecked();
     spiderRefusesAStockThatIsNotWholeRows();
     klondikeRestoreChecksFoundationsAndRuns();
+    klondikeHintSaysWhy();
+    freecellHintSaysWhy();
+    spiderHintSaysWhy();
+    pyramidHintSaysWhy();
+    solitaireHintsAreLegalMoves();
     sudokuLoadRefusesWhatTheGameCannotMake();
     boardsRefuseWhatTheGameCannotReach();
     heartsLoadChecksWhoseTurnItIs();

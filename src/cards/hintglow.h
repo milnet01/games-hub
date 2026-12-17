@@ -1,0 +1,64 @@
+#pragma once
+
+#include "cards/card.h"
+#include "cards/hint.h"
+
+#include <QRectF>
+#include <QString>
+
+class QFont;
+class QPainter;
+class QTimer;
+class QWidget;
+
+// What the player is told the hint is for: a sentence in plain words, such as
+// "Move the 9 of hearts onto the 10 of spades: it frees the buried ace of
+// spades." `place` says where the card goes, and `onto` is the card it lands
+// on when place is OnCard. `freed` is the buried card FreesBuried, DigsToward
+// and ToCell name; `other` is the second card of a Pyramid pair.
+enum class HintPlace { Home, OnCard, Space, Cell, Nowhere };
+QString hintSentence(HintWhy why, const Card& card, HintPlace place, const Card& onto = {},
+                     const Card& freed = {});
+// "the 7 of hearts", "the ace of spades".
+QString cardInWords(const Card& card);
+
+// The Hint every solitaire shares (GHUB-0438): a ring round the card to move,
+// then round where it goes, then round both, and the reason on a plate on the
+// play surface. The rings go after a few seconds; the sentence stays until
+// the game clears it on its next change. Neither touches a card's size, so a
+// hinted card keeps its pips (CardArt::kFaceMinWidth).
+class HintGlow
+{
+public:
+    explicit HintGlow(QWidget* owner);
+
+    // `target` may be empty, for a move with nowhere to point (deal a row).
+    void show(const QRectF& card, const QRectF& target, const QString& sentence);
+    void clear();
+
+    bool showing() const { return !m_sentence.isEmpty(); }
+    const QString& sentence() const { return m_sentence; }
+
+    enum class Step { Off, Card, Target, Both };
+    Step step() const;
+    // Moves the rings on by `ms`, as the timer does, for a test.
+    void advanceForTest(double ms) { advance(ms); }
+
+    void paintRings(QPainter& p, bool legible) const;
+    void paintSentence(QPainter& p, const QRectF& surface, const QFont& f) const;
+
+    static constexpr double kCardMs = 1000.0;
+    static constexpr double kTargetMs = 1000.0;
+    static constexpr double kBothMs = 2500.0;
+
+private:
+    void advance(double ms);
+    QRectF ringArea() const;
+
+    QWidget* m_owner;
+    QTimer* m_timer;
+    QRectF m_card;
+    QRectF m_target;
+    QString m_sentence;
+    double m_elapsedMs = 0.0;
+};

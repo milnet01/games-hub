@@ -60,6 +60,12 @@ void KlondikeView::buildActions()
     connect(m_undoAction, &QAction::triggered, this, &KlondikeView::undo);
     m_actions.append(m_undoAction);
 
+    // H: free in every solitaire, and the key Mahjong Solitaire's Hint uses.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show a good move and why (H)"));
+    connect(hint, &QAction::triggered, this, &KlondikeView::showHint);
+    m_actions.append(hint);
+
     auto* sep = new QAction(this);
     sep->setSeparator(true);
     m_actions.append(sep);
@@ -157,6 +163,8 @@ QString KlondikeView::rulesText() const
         "<p><b>On the toolbar:</b></p>"
         "<ul>"
         "<li>New Deal starts a fresh game. Ctrl+N does the same.</li>"
+        "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
+        "table. Hints are counted beside the score and cost nothing.</li>"
         "<li>Undo takes back your last move. Ctrl+Z does the same. You can undo many "
         "moves in a row.</li>"
         "<li>Draw 1 and Draw 3 choose how many cards each turn of the stock shows. "
@@ -183,6 +191,7 @@ void KlondikeView::dealTable()
     m_drag.clear();
     m_dragging = false;
     m_won = false;
+    m_hintsUsed = 0;
     m_undoAction->setEnabled(false);
 
     update();
@@ -299,6 +308,7 @@ bool KlondikeView::restoreState(const QByteArray& blob)
     m_keyHolding = false;
     m_won = false;
     m_resumed = true;
+    m_hintsUsed = 0;
     m_cursorCol = cursorCol;
     m_cursorDepth = cursorDepth;
     clampCursor();
@@ -506,6 +516,7 @@ void KlondikeView::checkWin()
 
 void KlondikeView::refresh()
 {
+    m_hint.clear(); // the table changed under it
     int done = 0;
     for (const auto& f : m_table.foundations())
         done += int(f.size());
@@ -515,6 +526,8 @@ void KlondikeView::refresh()
                        .arg(done)
                        .arg(m_table.stock().size())
                        .arg(m_table.score());
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
     if (Scores::instance().has(Scores::klondikeBestScore()))
         line = tr("%1   Best %2").arg(line).arg(Scores::instance().best(Scores::klondikeBestScore()));
     Q_EMIT statusChanged(line);
@@ -627,7 +640,12 @@ void KlondikeView::paintEvent(QPaintEvent*)
             Theme::paintCardCursor(p, cursorRect(), Legibility::instance().enabled());
     }
 
-    paintStatusCaption(p, QRectF(rect()));
+    // GHUB-0438: the hint's rings, and its reason where the caption goes.
+    m_hint.paintRings(p, Legibility::instance().enabled());
+    if (m_hint.showing())
+        m_hint.paintSentence(p, QRectF(rect()), captionFont(QRectF(rect())));
+    else
+        paintStatusCaption(p, QRectF(rect()));
 }
 
 // ---------------------------------------------------------------------------
@@ -1091,6 +1109,9 @@ void KlondikeView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Enter:
         pressAtCursor();
         break;
+    case Qt::Key_H:
+        showHint();
+        return;
     case Qt::Key_Escape:
         if (!m_keyHolding) {
             GameView::keyPressEvent(event);
@@ -1132,6 +1153,7 @@ void KlondikeView::settleForChange()
     m_dragging = false;
     m_keyHolding = false;
     m_pressValid = false;
+    m_hint.clear();
 }
 
 void KlondikeView::deactivate()
@@ -1155,5 +1177,42 @@ void KlondikeView::resizeEvent(QResizeEvent* event)
         cardflight::landFlights(m_flights, m_flightTimer);
         update();
     }
+    m_hint.clear(); // the rings were placed for the old layout
     GameView::resizeEvent(event);
+}
+
+// ---------------------------------------------------------------------------
+// Hint (GHUB-0438)
+// ---------------------------------------------------------------------------
+
+void KlondikeView::showHint()
+{
+    if (m_dragging || m_won)
+        return;
+    settleForChange();
+    const KlondikeTable::Hint h = m_table.hint();
+    ++m_hintsUsed;
+    refresh();
+
+    // A run is ringed whole, from the card named down to the column's foot.
+    const auto runRect = [this](int column, int from) {
+        const int last = int(m_table.tableau()[std::size_t(column)].size()) - 1;
+        return cardRect(PileKind::Tableau, column, from).united(cardRect(PileKind::Tableau, column, last));
+    };
+    QRectF card;
+    QRectF target;
+    HintPlace place = HintPlace::Nowhere;
+    if (h.why != HintWhy::None) {
+        card = h.fromKind == PileKind::Tableau ? runRect(h.fromPile, h.fromIndex) : pileOrigin(h.fromKind, 0);
+        if (h.toKind == PileKind::Tableau) {
+            const std::vector<Card>& to = m_table.tableau()[std::size_t(h.toPile)];
+            place = to.empty() ? HintPlace::Space : HintPlace::OnCard;
+            target = to.empty() ? pileOrigin(PileKind::Tableau, h.toPile)
+                                : cardRect(PileKind::Tableau, h.toPile, int(to.size()) - 1);
+        } else {
+            place = h.toKind == PileKind::Foundation ? HintPlace::Home : HintPlace::Nowhere;
+            target = pileOrigin(h.toKind, std::max(0, h.toPile));
+        }
+    }
+    m_hint.show(card, target, hintSentence(h.why, h.card, place, h.onto, h.freed));
 }

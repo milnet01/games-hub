@@ -1,0 +1,173 @@
+#include "cards/hintglow.h"
+
+#include "theme.h"
+
+#include <QCoreApplication>
+#include <QPainter>
+#include <QTimer>
+#include <QWidget>
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+// The ring's own colour, a pale blue: neither the gold of the keyboard cursor
+// nor anything on a felt, so the two never read as one.
+constexpr QColor kHintRing { 0x9c, 0xe6, 0xff };
+constexpr double kTickMs = 40.0;
+
+}
+
+QString cardInWords(const Card& card)
+{
+    QString rank;
+    switch (card.rank) {
+    case kAce: rank = QCoreApplication::translate("Hint", "ace"); break;
+    case kJack: rank = QCoreApplication::translate("Hint", "jack"); break;
+    case kQueen: rank = QCoreApplication::translate("Hint", "queen"); break;
+    case kKing: rank = QCoreApplication::translate("Hint", "king"); break;
+    default: rank = QString::number(card.rank); break;
+    }
+    return QCoreApplication::translate("Hint", "the %1 of %2").arg(rank, suitName(card.suit));
+}
+
+QString hintSentence(HintWhy why, const Card& card, HintPlace place, const Card& onto, const Card& freed)
+{
+    const QString what = cardInWords(card);
+    QString where;
+    switch (place) {
+    case HintPlace::Home: where = QCoreApplication::translate("Hint", "up on its home pile"); break;
+    case HintPlace::OnCard: where = QCoreApplication::translate("Hint", "onto %1").arg(cardInWords(onto)); break;
+    case HintPlace::Space: where = QCoreApplication::translate("Hint", "into the empty column"); break;
+    case HintPlace::Cell: where = QCoreApplication::translate("Hint", "into a free cell"); break;
+    case HintPlace::Nowhere: break;
+    }
+    // "Move the 7 of hearts onto the 8 of clubs: it turns over ..."
+    const auto move = [&](const QString& why) { return QCoreApplication::translate("Hint", "Move %1 %2: %3.").arg(what, where, why); };
+    switch (why) {
+    case HintWhy::None: return QCoreApplication::translate("Hint", "No move here helps. Undo, or start a new deal.");
+    case HintWhy::ToFoundation: return QCoreApplication::translate("Hint", "Put %1 up on its home pile.").arg(what);
+    case HintWhy::TurnsOver: return move(QCoreApplication::translate("Hint", "it turns over the hidden card under it"));
+    case HintWhy::FreesBuried:
+        return move(QCoreApplication::translate("Hint", "it frees the buried %1, which can then go home").arg(cardInWords(freed)));
+    case HintWhy::DigsToward: return move(QCoreApplication::translate("Hint", "it digs down toward the buried %1").arg(cardInWords(freed)));
+    case HintWhy::EmptiesColumn: return move(QCoreApplication::translate("Hint", "it empties a column"));
+    case HintWhy::Builds: return move(QCoreApplication::translate("Hint", "it joins a longer run"));
+    case HintWhy::BuildsSuit: return move(QCoreApplication::translate("Hint", "it builds a run all in one suit"));
+    case HintWhy::FinishesRun: return move(QCoreApplication::translate("Hint", "it finishes a run from king to ace"));
+    case HintWhy::FromWaste: return QCoreApplication::translate("Hint", "Play %1 from the waste %2.").arg(what, where);
+    case HintWhy::FromCell: return QCoreApplication::translate("Hint", "Bring %1 out of its free cell %2.").arg(what, where);
+    case HintWhy::ToCell:
+        return QCoreApplication::translate("Hint", "Park %1 in a free cell: it gets you nearer the buried %2.").arg(what, cardInWords(freed));
+    case HintWhy::FillsSpace:
+        return move(QCoreApplication::translate("Hint", "a new row is dealt only when every column has a card"));
+    case HintWhy::DrawStock: return QCoreApplication::translate("Hint", "Turn the stock: nothing on the table can move yet.");
+    case HintWhy::RecycleWaste: return QCoreApplication::translate("Hint", "Turn the waste back over to make a new stock.");
+    case HintWhy::DealRow: return QCoreApplication::translate("Hint", "Deal a new row: no move on the table helps.");
+    case HintWhy::PairsTo13: return QCoreApplication::translate("Hint", "Take %1 and %2: together they make 13.").arg(what, cardInWords(onto));
+    case HintWhy::KingAlone: return QCoreApplication::translate("Hint", "Take %1: a king makes 13 on its own.").arg(what);
+    }
+    return {};
+}
+
+HintGlow::HintGlow(QWidget* owner)
+    : m_owner(owner)
+    , m_timer(new QTimer(owner))
+{
+    m_timer->setInterval(int(kTickMs));
+    QObject::connect(m_timer, &QTimer::timeout, owner, [this] { advance(kTickMs); });
+}
+
+void HintGlow::show(const QRectF& card, const QRectF& target, const QString& sentence)
+{
+    m_card = card;
+    m_target = target;
+    m_sentence = sentence;
+    m_elapsedMs = 0.0;
+    if (!m_card.isEmpty())
+        m_timer->start();
+    m_owner->update();
+}
+
+void HintGlow::clear()
+{
+    if (!showing())
+        return;
+    m_timer->stop();
+    m_sentence.clear();
+    m_card = {};
+    m_target = {};
+    m_owner->update();
+}
+
+HintGlow::Step HintGlow::step() const
+{
+    if (!showing() || m_card.isEmpty())
+        return Step::Off;
+    if (m_elapsedMs < kCardMs)
+        return Step::Card;
+    if (m_elapsedMs < kCardMs + kTargetMs)
+        return m_target.isEmpty() ? Step::Card : Step::Target;
+    if (m_elapsedMs < kCardMs + kTargetMs + kBothMs)
+        return m_target.isEmpty() ? Step::Card : Step::Both;
+    return Step::Off;
+}
+
+void HintGlow::advance(double ms)
+{
+    m_elapsedMs += ms;
+    if (step() == Step::Off)
+        m_timer->stop();
+    // Only the rings change from tick to tick; a whole-surface repaint at 4K
+    // costs a card game tens of milliseconds a frame.
+    m_owner->update(ringArea().toAlignedRect());
+}
+
+QRectF HintGlow::ringArea() const
+{
+    const double pad = 12.0;
+    QRectF area = m_card.adjusted(-pad, -pad, pad, pad);
+    if (!m_target.isEmpty())
+        area |= m_target.adjusted(-pad, -pad, pad, pad);
+    return area;
+}
+
+void HintGlow::paintRings(QPainter& p, bool legible) const
+{
+    const Step s = step();
+    if (s == Step::Off)
+        return;
+    // A slow pulse while one ring is lit, steady once both are.
+    const double pulse = s == Step::Both ? 1.0 : 0.7 + 0.3 * std::cos(m_elapsedMs / 160.0);
+    const auto ring = [&](const QRectF& r) {
+        if (r.isEmpty())
+            return;
+        // A share of the card, so it reads at 4K as it does on a laptop,
+        // never thinner than the keyboard cursor's band.
+        const double band = std::max(legible ? 5.0 : 4.0, std::min(r.width(), r.height()) * 0.035);
+        const double out = 3.0 + band / 2.0;
+        const double radius = std::max(2.0, std::min(r.width(), r.height()) * 0.075) + out;
+        QColor c = kHintRing;
+        c.setAlphaF(float(pulse));
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(c, band));
+        p.drawRoundedRect(r.adjusted(-out, -out, out, out), radius, radius);
+        // A dark edge outside it, so the ring holds on a pale card or felt.
+        const double edge = out + band / 2.0 + 0.5;
+        p.setPen(QPen(QColor(0, 0, 0, 170), 1.5));
+        p.drawRoundedRect(r.adjusted(-edge, -edge, edge, edge), radius + edge - out, radius + edge - out);
+    };
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    if (s == Step::Card || s == Step::Both)
+        ring(m_card);
+    if (s == Step::Target || s == Step::Both)
+        ring(m_target);
+    p.restore();
+}
+
+void HintGlow::paintSentence(QPainter& p, const QRectF& surface, const QFont& f) const
+{
+    if (showing())
+        Theme::paintCaption(p, surface, m_sentence, f, Qt::AlignBottom);
+}

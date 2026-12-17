@@ -312,3 +312,115 @@ bool FreeCellTable::restore(const std::array<std::vector<Card>, kColumns>& colum
     m_history.clear();
     return true;
 }
+
+// ---------------------------------------------------------------------------
+// Hint (GHUB-0438)
+// ---------------------------------------------------------------------------
+
+FreeCellTable::Hint FreeCellTable::hint() const
+{
+    const auto homeFor = [this](const Card& c) {
+        for (int f = 0; f < kFoundations; ++f)
+            if (canPlaceOnFoundation(c, f))
+                return f;
+        return -1;
+    };
+    const auto make = [this](HintWhy why, PileKind fromKind, int fromPile, int fromIndex, PileKind toKind,
+                             int toPile) {
+        Hint h;
+        h.why = why;
+        h.fromKind = fromKind;
+        h.fromPile = fromPile;
+        h.fromIndex = fromIndex;
+        h.toKind = toKind;
+        h.toPile = toPile;
+        h.card = pile(fromKind, fromPile)[std::size_t(fromIndex)];
+        if (toKind == PileKind::Column && !m_columns[std::size_t(toPile)].empty())
+            h.onto = m_columns[std::size_t(toPile)].back();
+        return h;
+    };
+    int freeCell = -1;
+    for (int c = kCells - 1; c >= 0; --c)
+        if (m_cells[std::size_t(c)].empty())
+            freeCell = c;
+
+    // A card home, from a cell first: it gives the cell back as well.
+    for (int c = 0; c < kCells; ++c) {
+        const std::vector<Card>& cell = m_cells[std::size_t(c)];
+        if (!cell.empty() && homeFor(cell.back()) >= 0)
+            return make(HintWhy::ToFoundation, PileKind::Cell, c, 0, PileKind::Foundation, homeFor(cell.back()));
+    }
+    for (int col = 0; col < kColumns; ++col) {
+        const std::vector<Card>& c = m_columns[std::size_t(col)];
+        if (!c.empty() && homeFor(c.back()) >= 0)
+            return make(HintWhy::ToFoundation, PileKind::Column, col, int(c.size()) - 1, PileKind::Foundation,
+                        homeFor(c.back()));
+    }
+
+    // Dig out the card a home pile needs next, the shallowest buried first.
+    struct Buried {
+        int column;
+        int index;
+    };
+    std::vector<Buried> buried;
+    for (int col = 0; col < kColumns; ++col) {
+        const std::vector<Card>& c = m_columns[std::size_t(col)];
+        for (int i = 0; i + 1 < int(c.size()); ++i)
+            if (homeFor(c[std::size_t(i)]) >= 0)
+                buried.push_back({ col, i });
+    }
+    std::stable_sort(buried.begin(), buried.end(), [this](const Buried& a, const Buried& b) {
+        return m_columns[std::size_t(a.column)].size() - std::size_t(a.index)
+            < m_columns[std::size_t(b.column)].size() - std::size_t(b.index);
+    });
+    for (const Buried& b : buried) {
+        const std::vector<Card>& c = m_columns[std::size_t(b.column)];
+        // The run on top of it, no deeper than the card itself.
+        const int from = std::max(b.index + 1, firstMovableIndex(b.column));
+        const int count = int(c.size()) - from;
+        const HintWhy why = from == b.index + 1 ? HintWhy::FreesBuried : HintWhy::DigsToward;
+        for (bool intoSpace : { false, true })
+            for (int t = 0; t < kColumns; ++t) {
+                if (t == b.column || m_columns[std::size_t(t)].empty() != intoSpace)
+                    continue;
+                if (count <= maxMoveSize(intoSpace) && canStack(c[std::size_t(from)], t)) {
+                    Hint h = make(why, PileKind::Column, b.column, from, PileKind::Column, t);
+                    h.freed = c[std::size_t(b.index)];
+                    return h;
+                }
+            }
+        // Only a lone card: one taken off a longer run would go straight back
+        // onto it with the next hint.
+        if (freeCell >= 0 && count == 1) {
+            Hint h = make(HintWhy::ToCell, PileKind::Column, b.column, int(c.size()) - 1, PileKind::Cell, freeCell);
+            h.freed = c[std::size_t(b.index)];
+            return h;
+        }
+    }
+
+    // A card back out of its cell, onto a column that takes it.
+    for (int cell = 0; cell < kCells; ++cell) {
+        const std::vector<Card>& from = m_cells[std::size_t(cell)];
+        if (from.empty())
+            continue;
+        for (int t = 0; t < kColumns; ++t)
+            if (!m_columns[std::size_t(t)].empty() && canStack(from.back(), t))
+                return make(HintWhy::FromCell, PileKind::Cell, cell, 0, PileKind::Column, t);
+    }
+
+    // A whole run joined onto a longer one; a run that was a column's last
+    // cards leaves a space behind it.
+    for (int col = 0; col < kColumns; ++col) {
+        const std::vector<Card>& c = m_columns[std::size_t(col)];
+        if (c.empty())
+            continue;
+        const int from = firstMovableIndex(col);
+        const int count = int(c.size()) - from;
+        for (int t = 0; t < kColumns; ++t)
+            if (t != col && !m_columns[std::size_t(t)].empty() && count <= maxMoveSize(false)
+                && canStack(c[std::size_t(from)], t))
+                return make(from == 0 ? HintWhy::EmptiesColumn : HintWhy::Builds, PileKind::Column, col, from,
+                            PileKind::Column, t);
+    }
+    return {};
+}

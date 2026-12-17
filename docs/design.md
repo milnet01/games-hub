@@ -729,6 +729,17 @@ contract. A card making two journeys in a row — a dealt Spider card that
 finishes a run, then leaves with it — sets `Flight::appearsWithin` on its
 second leg, so that leg is not drawn waiting while the first is on its way.
 
+**Every solitaire's Hint is a rules call and a shared picture** (GHUB-0438).
+Each table's `hint()` picks a move by a fixed order of preference and names
+why with a `HintWhy` (`cards/hint.h`), so the self-test can check the
+reason, not just the move. `cards/hintglow.*` words the reason and draws it:
+a ring round the card, then round where it goes, then both, and the sentence
+on the caption plate. The rings sit outside the card and never resize it. A
+hint must never send the player round in a circle: Spider's never empties a
+column while the stock still has rows, and FreeCell's parks only a lone card,
+because the next hint undid either one. `solitaireHintsAreLegalMoves` follows
+hints to the end of many deals of each game and fails on a loop.
+
 ### Chess
 
 Core: `chessboard.*`, `chessai.*`. View: `chessview.*`, `chessart.*`. All in

@@ -1439,6 +1439,56 @@ void settingsWarningStaysOnThePlaySurface()
     QSettings().remove(QStringLiteral("probe"));
 }
 
+// GHUB-0438: each solitaire's Hint rings the card, then where it goes, says
+// why on the table, counts itself beside the score, and leaves every card its
+// size: the owner reads a card by its pips, which go below kFaceMinWidth.
+template <typename View>
+void aHintRingsTheCardThenTheTarget(const QString& name)
+{
+    pinDealSeed(11);
+    View view;
+    unpinDealSeed();
+    view.resize(1390, 1130);
+    view.show();
+    view.activate();
+    drain();
+    QString status;
+    QObject::connect(&view, &GameView::statusChanged, [&status](const QString& s) { status = s; });
+    QAction* hintAction = nullptr;
+    QAction* newDeal = nullptr;
+    for (QAction* a : view.gameActions()) {
+        if (a->text() == QLatin1String("Hint"))
+            hintAction = a;
+        if (a->text() == QLatin1String("New Deal"))
+            newDeal = a;
+    }
+    check(hintAction != nullptr && hintAction->toolTip().contains(QLatin1String("(H)")),
+          qPrintable(name + QStringLiteral(" hint: a Hint button names its key")));
+    const double before = view.smallestCardWidth();
+
+    pressKey(&view, Qt::Key_H);
+    HintGlow& hint = view.hintForTest();
+    const bool cardFirst = hint.step() == HintGlow::Step::Card;
+    hint.advanceForTest(HintGlow::kCardMs + 1.0);
+    const HintGlow::Step second = hint.step();
+    QPixmap shot(view.size());
+    view.render(&shot);
+    hint.advanceForTest(HintGlow::kTargetMs + HintGlow::kBothMs);
+    std::printf("      %s hint: \"%s\"\n", qPrintable(name), qPrintable(hint.sentence()));
+    check(cardFirst && second != HintGlow::Step::Card && hint.sentence().endsWith(QLatin1Char('.')),
+          qPrintable(name + QStringLiteral(" hint: H rings the card first, then where it goes, and says why")));
+    check(hint.step() == HintGlow::Step::Off && hint.showing(),
+          qPrintable(name + QStringLiteral(" hint: the rings go after a few seconds, and the reason stays")));
+    check(status.contains(QLatin1String("Hints 1")) && view.hintsUsed() == 1,
+          qPrintable(name + QStringLiteral(" hint: it is counted beside the score")));
+    check(view.smallestCardWidth() == before, qPrintable(name + QStringLiteral(" hint: no card changes size for it")));
+    if (newDeal != nullptr)
+        newDeal->trigger();
+    check(!hint.showing() && view.hintsUsed() == 0 && !status.contains(QLatin1String("Hints")),
+          qPrintable(name + QStringLiteral(" hint: a new deal clears it and starts the count again")));
+    view.deactivate();
+}
+
 // GHUB-0401: a best score the settings store refused was still announced as
 // kept. recordHigh and recordLow now say false, and the hub shows its banner.
 void refusedBestScoreIsNotKept()
@@ -13813,6 +13863,10 @@ int main(int argc, char* argv[])
     settingsWarningStaysOnThePlaySurface();
     smallHubFixes();
 
+    aHintRingsTheCardThenTheTarget<KlondikeView>(QStringLiteral("klondike"));
+    aHintRingsTheCardThenTheTarget<SpiderView>(QStringLiteral("spider"));
+    aHintRingsTheCardThenTheTarget<FreeCellView>(QStringLiteral("freecell"));
+    aHintRingsTheCardThenTheTarget<PyramidView>(QStringLiteral("pyramid"));
     anInterruptedDragPutsTheRunBack<KlondikeView>(QStringLiteral("Solitaire"));
     anInterruptedDragPutsTheRunBack<SpiderView>(QStringLiteral("Spider"));
 

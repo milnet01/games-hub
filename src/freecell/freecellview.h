@@ -2,6 +2,7 @@
 
 #include "cards/card.h"
 #include "cards/cardflight.h"
+#include "cards/hintglow.h"
 #include "freecell/freecelltable.h"
 #include "gameview.h"
 
@@ -21,6 +22,9 @@ class FreeCellView : public GameView
     Q_OBJECT
 
 public:
+    // GHUB-0438: the hint on show, and how many this deal has asked for.
+    HintGlow& hintForTest() { return m_hint; }
+    int hintsUsed() const { return m_hintsUsed; }
     explicit FreeCellView(QWidget* parent = nullptr);
 
     QList<QAction*> gameActions() override { return m_actions; }
@@ -203,5 +207,9 @@ private:
     // a resumed deal as untouched and saveState() then returns {}, which the hub
     // treats as "delete the stored game". This says the deal is worth keeping.
     bool m_resumed = false;
+    // GHUB-0438: rings the card to move, then where it goes, and says why.
+    void showHint();
+    HintGlow m_hint { this };
+    int m_hintsUsed = 0;
     bool m_won = false;
 };

@@ -57,6 +57,12 @@ void SpiderView::buildActions()
     connect(m_undoAction, &QAction::triggered, this, &SpiderView::undo);
     m_actions.append(m_undoAction);
 
+    // H: free in every solitaire, and the key Mahjong Solitaire's Hint uses.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show a good move and why (H)"));
+    connect(hint, &QAction::triggered, this, &SpiderView::showHint);
+    m_actions.append(hint);
+
     auto* deal = new QAction(tr("Deal Row"), this);
     connect(deal, &QAction::triggered, this, [this] { dealRow(); });
     m_actions.append(deal);
@@ -156,6 +162,8 @@ QString SpiderView::rulesText() const
         "<ul>"
         "<li>New Deal starts a fresh game with the same number of suits. Ctrl+N does "
         "the same.</li>"
+        "<li>Hint, or the H key, rings a card and then where it can go, and says why on the "
+        "table. Hints are counted beside the score and cost nothing.</li>"
         "<li>Undo takes back your last move or deal. Ctrl+Z does the same. You can "
         "undo many moves in a row.</li>"
         "<li>Deal Row deals a new row from the stock, as a click on the stock "
@@ -177,6 +185,7 @@ void SpiderView::dealTable(int suits)
     // it came from, and after a deal that is a fresh table it never left.
     settleForChange();
     m_resumed = false;
+    m_hintsUsed = 0;
     m_table.deal(suits);
     Sound::instance().play(Sound::kShuffle);
     m_cursorCol = 0;
@@ -295,6 +304,7 @@ bool SpiderView::restoreState(const QByteArray& blob)
             a->setChecked(true);
     }
     m_resumed = true;
+    m_hintsUsed = 0;
     update();
     refresh();
     return true;
@@ -455,15 +465,19 @@ void SpiderView::checkWin()
 
 void SpiderView::refresh()
 {
+    m_hint.clear(); // the table changed under it
     // The one-suit name is its own string: with no translation loaded, a %n
     // form prints its English source as written for every count.
-    Q_EMIT statusChanged(tr("%1   Runs %2/8   Stock %3   Moves %4")
-                             .arg(m_won                   ? tr("Solved!")
-                                  : m_table.suits() == 1 ? tr("Spider (1 suit)")
-                                  : tr("Spider (%n suits)", nullptr, m_table.suits()))
-                             .arg(m_table.completed())
-                             .arg(m_table.stock().size() / kColumns)
-                             .arg(m_table.moves()));
+    QString line = tr("%1   Runs %2/8   Stock %3   Moves %4")
+                       .arg(m_won                   ? tr("Solved!")
+                            : m_table.suits() == 1 ? tr("Spider (1 suit)")
+                            : tr("Spider (%n suits)", nullptr, m_table.suits()))
+                       .arg(m_table.completed())
+                       .arg(m_table.stock().size() / kColumns)
+                       .arg(m_table.moves());
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
+    Q_EMIT statusChanged(line);
 }
 
 void SpiderView::paintEvent(QPaintEvent*)
@@ -557,7 +571,12 @@ void SpiderView::paintEvent(QPaintEvent*)
             Theme::paintCardCursor(p, cursorRect(), Legibility::instance().enabled());
     }
 
-    paintStatusCaption(p, QRectF(rect()));
+    // GHUB-0438: the hint's rings, and its reason where the caption goes.
+    m_hint.paintRings(p, Legibility::instance().enabled());
+    if (m_hint.showing())
+        m_hint.paintSentence(p, QRectF(rect()), captionFont(QRectF(rect())));
+    else
+        paintStatusCaption(p, QRectF(rect()));
 }
 
 void SpiderView::mousePressEvent(QMouseEvent* event)
@@ -890,6 +909,9 @@ void SpiderView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Enter:
         pressAtCursor();
         break;
+    case Qt::Key_H:
+        showHint();
+        return;
     case Qt::Key_Escape:
         if (!m_keyHolding) {
             GameView::keyPressEvent(event);
@@ -1056,6 +1078,7 @@ void SpiderView::settleForChange()
     m_dragging = false;
     m_keyHolding = false;
     m_pressValid = false;
+    m_hint.clear();
 }
 
 void SpiderView::deactivate()
@@ -1079,5 +1102,35 @@ void SpiderView::resizeEvent(QResizeEvent* event)
         cardflight::landFlights(m_flights, m_flightTimer);
         update();
     }
+    m_hint.clear(); // the rings were placed for the old layout
     GameView::resizeEvent(event);
+}
+
+// ---------------------------------------------------------------------------
+// Hint (GHUB-0438)
+// ---------------------------------------------------------------------------
+
+void SpiderView::showHint()
+{
+    if (m_dragging || m_won)
+        return;
+    settleForChange();
+    const SpiderTable::Hint h = m_table.hint();
+    ++m_hintsUsed;
+    refresh();
+
+    QRectF card;
+    QRectF target;
+    HintPlace place = HintPlace::Nowhere;
+    if (h.why == HintWhy::DealRow) {
+        card = stockRect();
+    } else if (h.why != HintWhy::None) {
+        // The run is ringed whole, from the card named down to the column's foot.
+        const int last = int(m_table.columns()[std::size_t(h.fromColumn)].size()) - 1;
+        card = cardRect(h.fromColumn, h.fromIndex).united(cardRect(h.fromColumn, last));
+        const std::vector<Card>& to = m_table.columns()[std::size_t(h.toColumn)];
+        place = to.empty() ? HintPlace::Space : HintPlace::OnCard;
+        target = to.empty() ? columnOrigin(h.toColumn) : cardRect(h.toColumn, int(to.size()) - 1);
+    }
+    m_hint.show(card, target, hintSentence(h.why, h.card, place, h.onto));
 }

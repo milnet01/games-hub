@@ -3,6 +3,7 @@
 #include "dealseed.h"
 
 #include "cards/card.h"
+#include "cards/hint.h"
 
 #include <QDataStream>
 
@@ -83,6 +84,22 @@ public:
     bool drawFromStock();
 
     bool cleared() const;
+
+    // A move the Hint suggests (GHUB-0438): the card at (first, firstIndex),
+    // with the one at (second, secondIndex) for a pair. KingAlone has no
+    // second (secondIndex -1); DrawStock and RecycleWaste have neither.
+    struct Hint {
+        HintWhy why = HintWhy::None;
+        Source first = Source::Stock;
+        int firstIndex = -1;
+        Source second = Source::Stock;
+        int secondIndex = -1;
+        Card card;  // the first card
+        Card other; // the second card of a pair
+    };
+    // A king first, then a pair from the pyramid alone, then one with the
+    // waste card, then the stock.
+    Hint hint() const;
 
     bool canUndo() const { return !m_history.empty(); }
     void undo();
