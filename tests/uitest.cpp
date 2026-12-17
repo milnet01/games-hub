@@ -6847,6 +6847,7 @@ void holdLineHitsLandWithWeight()
             game.tickForTest();
             f.setCannonXForTest(f.attackers()[std::size_t(r * HoldLineField::kColumns + middle)].centre.x());
             f.clearBombsForTest();
+            f.holdBombsForTest(); // a bomb the seed drops into the shot's path ends it short (GHUB-0452)
             f.fire();
             for (int i = 0; i < 120 && f.shotInFlight(); ++i)
                 f.advance(1.0 / 120.0);
