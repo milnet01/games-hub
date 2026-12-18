@@ -5264,6 +5264,10 @@ void heartsLevelsUndoAndWhy()
     check(myTurn() && (!computerPlayed || view.whyLine().contains(QLatin1String(" played the "))),
           "hearts why: a computer's card comes with a line saying why");
     const std::size_t before = atTurn.hand(0).size();
+    // The pass left the cursor on the fourth card, so a deal whose only legal
+    // cards sit left of it would never be tried. Start the walk at the first.
+    for (std::size_t i = 0; i < before; ++i)
+        pressKey(&view, Qt::Key_Left);
     for (int i = 0; i < 14 && heartsEngineOf(view).hand(0).size() == before; ++i) {
         pressKey(&view, Qt::Key_Space);
         pressKey(&view, Qt::Key_Right);
