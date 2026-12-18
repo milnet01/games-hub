@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=455 -->
+<!-- ants-roadmap-id-high-water: GHUB=458 -->
 
 # Games Hub — Roadmap
 
@@ -9668,6 +9668,10 @@ type. The review reports stay on the reviewing machine.
   scale only Hard's -2.5*shown and Expert's +50*countRank by pack size;
   discardRisk already scales. Judge with a hand-built position test, not
   the ladder alone.
+  2026-12-18: the owner chose to build it, as recommended: scale only
+  Hard's -2.5*shown and Expert's +50*countRank by pack size, leave
+  discardRisk alone, and prove it on a hand-built position; if it
+  measures weaker, drop it and report.
   **Layman:** Handing over three cards is a nuisance; handing over fifteen can lose the hand -- so a throw should have to be safer as the pack grows.
   Kind: feature.
   Source: claude-suggestion-2026-08-24.
@@ -10599,7 +10603,7 @@ type. The review reports stay on the reviewing machine.
   Kind: review-fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0212] **Canasta's "turn comes back to you, round after round" check flaked under ctest.**
+- ✅ [GHUB-0212] **Canasta's "turn comes back to you, round after round" check flaked under ctest.**
   Seen 2026-10-20 during the Chess slice of GHUB-0065, on a load
   average near 2.2. Under ctest the check counted 2 of 3 turns and
   printed "stock went 58 -> 50 over 2 of your turns": the third
@@ -10634,6 +10638,10 @@ type. The review reports stay on the reviewing machine.
   counted only when the turn leaves seat 0, and it prints the stall.
   The 20 s overrun is still unexplained; left open for a few clean
   ctest runs.
+  2026-12-18: closed on the owner's word. No sighting since the
+  2026-12-07 rewrite (997b82e), across CI runs 0b3b70d, ff1b2d6, 26f0cb6
+  and ea05060 and the local gate. The check prints the stall if it ever
+  recurs; file a new item then.
   **Layman:** One Canasta test failed once while the whole suite ran, then passed twice when run alone.
   Kind: test.
   Source: in-session-2026-10-20.
@@ -12517,9 +12525,12 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0442] **Mahjong Solitaire: more layouts.**
+- ✅ [GHUB-0442] **Mahjong Solitaire: more layouts.**
   Built backwards from a solution, as today's layout is.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped in b63b600 (2026-12-18): Steps, Four Towers, Causeway,
+  Crossroads on the toolbar; choice persists; saves record their shape,
+  old saves open as Steps. Four Towers 4K shot reviewed.
   **Layman:** Several tile arrangements to choose from, each still always clearable.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12635,14 +12646,36 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: fix.
   Source: GHUB-0438 build run 2026-12-17.
 
-- 📋 [GHUB-0455] **FreeCell at 4K: the hint's words cover the deepest column.**
+- ✅ [GHUB-0455] **FreeCell at 4K: the hint's words cover the deepest column.**
   Reported by the GHUB-0453 run: at 3840x2160 cards reach the foot of
   the window, so the reason shrinks to its minimum and still covers
   the deepest column. Also take a shot of Hearts' Say Why line
   (GHUB-0441), which has none yet.
+  Shipped in effa1d6 (2026-12-18). Shots reviewed by the main session:
+  the 4K hint now sits right of the columns, larger, covering no card;
+  the owner-size shot is byte-identical. Hearts Say Why shot taken:
+  readable above the hand.
   **Layman:** In a full-screen FreeCell, the hint text can sit over the bottom cards of the longest column.
   Kind: fix.
   Source: GHUB-0453 build run 2026-12-18.
+
+- 📋 [GHUB-0456] **Hearts' own hand stays about 90 pixels a card at 4K.**
+  Seen in the GHUB-0455 Hearts 4K shot. The hand does not scale with the window; the owner reads cards by pip pattern, so it should grow.
+  **Layman:** At 4K your Hearts cards stay small instead of growing with the screen.
+  Kind: ux.
+  Source: in-session-2026-12-18.
+
+- 📋 [GHUB-0457] **Tests: 'lane runner: a knock holds the picture for a moment' is flaky.**
+  Seen 2026-12-18 by the GHUB-0455/0442 helper: failed in two uitest runs, passed in the next two. The course is unseeded; pin it first so a failure reproduces, then find the cause.
+  **Layman:** One Ruin Runner Lanes test failed twice and then passed twice.
+  Kind: test.
+  Source: in-session-2026-12-18.
+
+- 📋 [GHUB-0458] **Klondike's hint words may cover cards at 4K, as FreeCell's did.**
+  GHUB-0455 fixed FreeCell only. Take a 3840x2160 shot of a Klondike hint and apply the same free-space placement if they cover a card.
+  **Layman:** Check that Klondike's hint words do not sit over the cards on a 4K screen.
+  Kind: ux.
+  Source: in-session-2026-12-18.
 
 ## 1.4.0 — Getting it to other people
 
