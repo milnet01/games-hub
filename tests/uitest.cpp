@@ -303,6 +303,20 @@ bool settle(GameView* view, int budgetMs)
     return !view->hasPendingAnimation();
 }
 
+// How wide this font sets a lower-case letter, as a share of its em. A desktop
+// typeface sets about half; windows-2022 under the offscreen platform has no
+// font database, and its stand-in fills the whole em box. A layout that wraps
+// or shrinks text to fit then has twice the text to fit, so a size check that
+// holds in every real typeface is asserted only below kStubLetterWidth and
+// reported above it.
+constexpr double kStubLetterWidth = 0.75;
+double letterWidthPerEm(QFont font)
+{
+    font.setPixelSize(100);
+    const QString letters = QStringLiteral("abcdefghijklmnopqrstuvwxyz");
+    return QFontMetricsF(font).horizontalAdvance(letters) / (100.0 * letters.size());
+}
+
 // A Pyramid save written before the cursor existed (version 1). The bottom row
 // is six, seven, king, three, four, ten, ace and the stock's top card is a
 // queen: a pair, a king alone, a pair that does not add up, and the queen from
@@ -1532,12 +1546,22 @@ void aHintRingsTheCardThenTheTarget(const QString& name)
     check(status.contains(QLatin1String("Hints 1")) && view.hintsUsed() == 1,
           qPrintable(name + QStringLiteral(" hint: it is counted beside the score")));
     check(view.smallestCardWidth() == before, qPrintable(name + QStringLiteral(" hint: no card changes size for it")));
-    // The stock, and Pyramid's waste, lie outside hintArea().
-    check(!hint.plate().isEmpty() && view.hintArea().contains(hint.plate()),
-          qPrintable(name + QStringLiteral(" hint: the reason sits on free felt")));
+    // The stock, and Pyramid's waste, lie outside hintArea(). The reason
+    // shrinks until it fits there, down to three quarters of its set size.
+    const int floorPx = int(words.pixelSize() * 0.75);
+    const bool fits = !hint.plate().isEmpty() && view.hintArea().contains(hint.plate());
     std::printf("      %s hint: painted at %d px\n", qPrintable(name), hint.platePixelSize());
-    check(hint.platePixelSize() >= 0.2 * before,
-          qPrintable(name + QStringLiteral(" hint: the reason as painted is still larger than a corner index")));
+    check(hint.platePixelSize() >= floorPx && (fits || hint.platePixelSize() - 2 < floorPx),
+          qPrintable(name + QStringLiteral(" hint: the reason shrinks only to fit, and never below its floor")));
+    const double letterWidth = letterWidthPerEm(words);
+    if (letterWidth < kStubLetterWidth) {
+        check(fits, qPrintable(name + QStringLiteral(" hint: the reason sits on free felt")));
+        check(hint.platePixelSize() >= 0.2 * before,
+              qPrintable(name + QStringLiteral(" hint: the reason as painted is still larger than a corner index")));
+    } else {
+        std::printf("      %s hint: fit and size not asserted -- this font sets a letter at %.2f of an em\n",
+                    qPrintable(name), letterWidth);
+    }
     check(view.keyCursorPainted(), qPrintable(name + QStringLiteral(" hint: the cursor is back once the rings go")));
     pressKey(&view, Qt::Key_H);
     pressKey(&view, Qt::Key_Left);
@@ -1643,8 +1667,20 @@ void winCelebrationFallsAndSkips()
           "win celebration: the cards leave their piles one by one and fall");
     pressKey(&host, Qt::Key_A);
     check(!c.falling() && c.panelShowing(), "win celebration: a key skips the fall to the panel");
-    check(c.panelRect().width() >= host.width() * 0.4 && c.panelRect().height() >= host.height() * 0.4,
-          "win celebration: the statistics panel is painted large");
+    // Text too wide for the window shrinks the whole panel once, so in a font
+    // that fills its em box the panel spans the window but is shorter.
+    const QRectF panelAt = c.panelRect();
+    check(QRectF(host.rect()).contains(panelAt) && panelAt.width() >= host.width() * 0.4,
+          "win celebration: the statistics panel is painted wide, inside the window");
+    QFont panelFont = host.font();
+    panelFont.setBold(true);
+    const double letterWidth = letterWidthPerEm(panelFont);
+    if (letterWidth < kStubLetterWidth)
+        check(panelAt.height() >= host.height() * 0.4, "win celebration: the statistics panel is painted large");
+    else
+        std::printf("      win celebration: height not asserted -- this font sets a letter at %.2f of an em, "
+                    "panel %.0fx%.0f\n",
+                    letterWidth, panelAt.width(), panelAt.height());
     pressKey(&host, Qt::Key_Return);
     check(deals == 1 && !c.active(), "win celebration: Enter on the panel deals again");
 
