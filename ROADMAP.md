@@ -9611,7 +9611,7 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
-- 📋 [GHUB-0108] **How dangerous a throw is does not scale with how big the pack has grown.**
+- ✅ [GHUB-0108] **How dangerous a throw is does not scale with how big the pack has grown.**
   Suggested to the owner on 2026-08-24; the owner chose on
   2026-10-20 to plan it, in the Poker and Bridge release.
 
@@ -9679,6 +9679,12 @@ type. The review reports stay on the reviewing machine.
   The Hard term weakens Hard. Patches and figures: Scratchpad
   Games_Hub/research-2026-12-17/GHUB-0108/. Recommended: ship the Expert
   term only.
+  2026-12-18: owner chose the Expert term only; Hard, Medium and Easy
+  unchanged.
+  Shipped in baed493 (2026-12-18), Expert only as the owner chose: its
+  +50*countRank pile term is weighted by pack size. Ladder: first three
+  rungs unchanged (22/24 +2970, 23/24 +3791, 62/120 +188); expert v hard
+  120/240 -73.
   **Layman:** Handing over three cards is a nuisance; handing over fifteen can lose the hand -- so a throw should have to be safer as the pack grows.
   Kind: feature.
   Source: claude-suggestion-2026-08-24.
