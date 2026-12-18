@@ -6,6 +6,7 @@
 #include "sound.h"
 #include "theme.h"
 
+#include <QActionGroup>
 #include <QDataStream>
 #include <QKeyEvent>
 #include <QLinearGradient>
@@ -27,7 +28,8 @@ using mahjong::kTileEdge;
 
 namespace {
 
-constexpr quint32 kBlobVersion = 1;
+// Version 2 adds the heap's shape (GHUB-0442); a version 1 save is in Steps.
+constexpr quint32 kBlobVersion = 2;
 constexpr int kTickMs = 16;
 constexpr double kFadeMs = 320.0;
 constexpr double kHintMs = 3000.0;
@@ -39,6 +41,31 @@ constexpr QColor kHintGlow { 0x4c, 0xd2, 0xff };
 const QString& dimKey()
 {
     static const QString key = QStringLiteral("mahjong/dimHeld"); // untranslated: settings key
+    return key;
+}
+
+// The heap's shapes as the toolbar names them, and as the setting stores them.
+struct ShapeName {
+    mahjong::HeapShape shape;
+    const char* label;
+    const char* stored;
+    const char* tip;
+};
+constexpr ShapeName kShapeNames[] = {
+    { mahjong::HeapShape::Steps, QT_TRANSLATE_NOOP("MahjongView", "Steps"), "steps", // untranslated: stored value
+      QT_TRANSLATE_NOOP("MahjongView", "Four layers, each smaller than the one below. Picking a shape deals a new heap") },
+    { mahjong::HeapShape::FourTowers, QT_TRANSLATE_NOOP("MahjongView", "Four Towers"), "towers", // untranslated: stored value
+      QT_TRANSLATE_NOOP("MahjongView", "A tower in each corner and a keep in the middle. Picking a shape deals a new heap") },
+    { mahjong::HeapShape::Causeway, QT_TRANSLATE_NOOP("MahjongView", "Causeway"), "causeway", // untranslated: stored value
+      QT_TRANSLATE_NOOP("MahjongView", "Two piers joined by a raised road. Picking a shape deals a new heap") },
+    { mahjong::HeapShape::Crossroads, QT_TRANSLATE_NOOP("MahjongView", "Crossroads"), "crossroads", // untranslated: stored value
+      QT_TRANSLATE_NOOP("MahjongView", "A cross on every layer, each smaller than the one below. Picking a shape deals a new heap") },
+};
+static_assert(std::size(kShapeNames) == std::size_t(mahjong::kShapes));
+
+const QString& shapeKey()
+{
+    static const QString key = QStringLiteral("mahjong/shape"); // untranslated: settings key
     return key;
 }
 
@@ -56,6 +83,10 @@ MahjongView::MahjongView(QWidget* parent)
     m_timer->setInterval(kTickMs);
     connect(m_timer, &QTimer::timeout, this, &MahjongView::step);
     m_dimHeld = QSettings().value(dimKey(), true).toBool();
+    const QString storedShape = QSettings().value(shapeKey()).toString();
+    for (const ShapeName& s : kShapeNames)
+        if (storedShape == QLatin1String(s.stored))
+            m_shape = s.shape;
     buildActions();
     newGame();
 }
@@ -88,6 +119,26 @@ void MahjongView::buildActions()
     separator->setSeparator(true);
     m_actions.append(separator);
 
+    // GHUB-0442: the heap's shape. Picking one deals a new heap in it, as
+    // Snake's modes start a new game.
+    m_shapeGroup = new QActionGroup(this);
+    m_shapeGroup->setExclusive(true);
+    for (const ShapeName& s : kShapeNames) {
+        auto* a = new QAction(tr(s.label), this);
+        a->setObjectName(QStringLiteral("mahjong/shape/") + QLatin1String(s.stored)); // untranslated: object name
+        a->setToolTip(tr(s.tip));
+        a->setCheckable(true);
+        a->setChecked(s.shape == m_shape);
+        m_shapeGroup->addAction(a);
+        const mahjong::HeapShape shape = s.shape;
+        connect(a, &QAction::triggered, this, [this, shape] { setShape(shape); });
+        m_actions.append(a);
+    }
+
+    auto* shapeSeparator = new QAction(this);
+    shapeSeparator->setSeparator(true);
+    m_actions.append(shapeSeparator);
+
     m_dimAction = new QAction(tr("Shade held tiles"), this);
     m_dimAction->setCheckable(true);
     m_dimAction->setChecked(m_dimHeld);
@@ -105,7 +156,8 @@ QString MahjongView::rulesText() const
         "<p>Clear the whole heap of tiles by taking them away in matching pairs.</p>"
 
         "<h3>How it plays</h3>"
-        "<p>The heap holds 144 tiles in four layers. You may take two tiles at a time, "
+        "<p>The heap holds 144 tiles in layers, laid out in one of four shapes: Steps, "
+        "Four Towers, Causeway or Crossroads. You may take two tiles at a time, "
         "and only when they match and both are <b>free</b>.</p>"
         "<p>A tile is free when no tile lies on top of it, and nothing touches its left "
         "side or its right side. A tile with neighbours on both sides is held until one "
@@ -152,6 +204,9 @@ QString MahjongView::rulesText() const
         "<li><b>Hint</b> lights up a pair you can take.</li>"
         "<li><b>Shuffle</b> deals the tiles left onto the same places, so the heap can "
         "be cleared again.</li>"
+        "<li><b>Steps</b>, <b>Four Towers</b>, <b>Causeway</b> and <b>Crossroads</b> choose the "
+        "heap's shape and deal a new heap in it. Every shape can be cleared. The choice is "
+        "remembered.</li>"
         "<li><b>Shade held tiles</b> draws the tiles you cannot take yet a little darker. "
         "The choice is remembered.</li>"
         "</ul>");
@@ -167,9 +222,28 @@ void MahjongView::deactivate()
     update();
 }
 
+void MahjongView::setShape(mahjong::HeapShape shape)
+{
+    keepShape(shape);
+    newGame();
+}
+
+void MahjongView::keepShape(mahjong::HeapShape shape)
+{
+    m_shape = shape;
+    for (const ShapeName& s : kShapeNames)
+        if (s.shape == shape) {
+            QSettings().setValue(shapeKey(), QLatin1String(s.stored));
+            const QString name = QStringLiteral("mahjong/shape/") + QLatin1String(s.stored); // untranslated: object name
+            for (QAction* a : m_shapeGroup->actions())
+                if (a->objectName() == name)
+                    a->setChecked(true);
+        }
+}
+
 void MahjongView::newGame()
 {
-    m_board.deal(m_rng);
+    m_board.deal(m_rng, m_shape);
     m_history.clear();
     m_picked = -1;
     m_cursor = -1;
@@ -459,12 +533,12 @@ QSize MahjongView::minimumSizeHint() const
 double MahjongView::tileWidth() const
 {
     const int room = height() - int(captionBand(QRectF(rect())));
-    const double columns = mahjong::layoutWidth() / 2.0;
-    const double rows = mahjong::layoutHeight() / 2.0;
+    const double columns = mahjong::layoutWidth(m_board.shape()) / 2.0;
+    const double rows = mahjong::layoutHeight(m_board.shape()) / 2.0;
     // The heap's span in tile widths: the columns, plus a depth step per
     // layer and the side of the bottom tile. A depth step is kDepthRatio of a width.
-    const double across = columns + kDepthRatio * (mahjong::layoutLayers() + 1);
-    const double down = rows * kTileAspect + kDepthRatio * (mahjong::layoutLayers() + 1);
+    const double across = columns + kDepthRatio * (mahjong::layoutLayers(m_board.shape()) + 1);
+    const double down = rows * kTileAspect + kDepthRatio * (mahjong::layoutLayers(m_board.shape()) + 1);
     const double w = std::min((width() - 2 * kMargin) / across,
                               (room - sentenceHeight(room) - 2 * kMargin) / down);
     return std::max(8.0, w);
@@ -477,9 +551,9 @@ QPointF MahjongView::origin() const
     const double w = tileWidth();
     const double d = depth();
     const int room = height() - int(captionBand(QRectF(rect())));
-    const int layers = mahjong::layoutLayers();
-    const double spanW = mahjong::layoutWidth() / 2.0 * w + d * (layers + 1);
-    const double spanH = mahjong::layoutHeight() / 2.0 * w * kTileAspect + d * (layers + 1);
+    const int layers = mahjong::layoutLayers(m_board.shape());
+    const double spanW = mahjong::layoutWidth(m_board.shape()) / 2.0 * w + d * (layers + 1);
+    const double spanH = mahjong::layoutHeight(m_board.shape()) / 2.0 * w * kTileAspect + d * (layers + 1);
     const double top = (room - sentenceHeight(room) - spanH) / 2.0;
     return { (width() - spanW) / 2.0 + d * (layers - 1), top + d * (layers - 1) };
 }
@@ -488,7 +562,7 @@ QRectF MahjongView::faceRect(int slot) const
 {
     if (!mahjong::Board::inBounds(slot))
         return {};
-    const mahjong::Slot& s = mahjong::layout()[std::size_t(slot)];
+    const mahjong::Slot& s = mahjong::layout(m_board.shape())[std::size_t(slot)];
     const double w = tileWidth();
     const double h = w * kTileAspect;
     const double d = depth();
@@ -544,7 +618,7 @@ void MahjongView::paintTile(QPainter& p, int slot, Face face, double alpha, doub
     p.setPen(Qt::NoPen);
     // A raised tile casts a shadow on the layer below, which is what tells
     // the layers apart when the same faces lie on each.
-    if (mahjong::layout()[std::size_t(slot)].z > 0) {
+    if (mahjong::layout(m_board.shape())[std::size_t(slot)].z > 0) {
         p.setBrush(QColor(0, 0, 0, 70));
         p.drawRoundedRect(r.translated(d * 2.2, d * 2.2).adjusted(-d * 0.5, -d * 0.5, d * 0.5, d * 0.5),
                           radius * 1.4, radius * 1.4);
@@ -696,6 +770,7 @@ QByteArray MahjongView::saveState() const
     QDataStream out(&blob, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
     out << kBlobVersion;
+    out << quint8(m_board.shape());
     for (Face f : m_board.faces())
         out << quint8(f);
     out << qint16(m_cursor);
@@ -708,7 +783,12 @@ bool MahjongView::restoreState(const QByteArray& blob)
     in.setVersion(QDataStream::Qt_6_0);
     quint32 version = 0;
     in >> version;
-    if (version != kBlobVersion || in.status() != QDataStream::Ok)
+    if ((version != 1 && version != kBlobVersion) || in.status() != QDataStream::Ok)
+        return false;
+    quint8 shape = quint8(mahjong::HeapShape::Steps);
+    if (version >= 2)
+        in >> shape;
+    if (shape >= mahjong::kShapes)
         return false;
     std::array<Face, mahjong::kTiles> faces {};
     for (Face& f : faces) {
@@ -724,10 +804,12 @@ bool MahjongView::restoreState(const QByteArray& blob)
     // Into a board of its own, so a refused blob leaves the heap on screen
     // alone. A cleared heap is a finished game, and finished games are not kept.
     mahjong::Board board;
-    if (!board.restore(faces) || board.cleared())
+    if (!board.restore(faces, mahjong::HeapShape(shape)) || board.cleared())
         return false;
 
     m_board = std::move(board);
+    // The shape on the table is the one being played, so a new heap follows it.
+    keepShape(m_board.shape());
     m_history.clear();
     m_picked = -1;
     m_cursor = cursor;

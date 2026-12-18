@@ -3923,6 +3923,58 @@ void noughtsPlaysAndKeepsItsPlace()
 // The rules are the self-test's. This is the view: a click picks and takes,
 // a held tile says why it will not come, the keys reach the same press, Undo,
 // the save, and the stored shading choice.
+// GHUB-0442: the heap's shape is chosen on the toolbar, deals a new heap,
+// is kept for the next game, and a save brings back the shape it was in.
+void mahjongShapesAreChosenAndKept()
+{
+    QSettings().remove(QStringLiteral("mahjong/shape"));
+    const auto shapeAction = [](GameView& view, const char* stored) {
+        return view.findChild<QAction*>(QStringLiteral("mahjong/shape/") + QLatin1String(stored));
+    };
+    MahjongProbe game;
+    game.resize(1100, 760);
+    QAction* steps = shapeAction(game, "steps");
+    QAction* towers = shapeAction(game, "towers");
+    int offered = 0;
+    for (QAction* a : game.gameActions())
+        offered += a->objectName().startsWith(QLatin1String("mahjong/shape/")) ? 1 : 0;
+    check(offered == mahjong::kShapes && steps != nullptr && towers != nullptr
+              && shapeAction(game, "causeway") != nullptr && shapeAction(game, "crossroads") != nullptr,
+          "mahjong shapes: each shape is on the toolbar");
+    if (steps == nullptr || towers == nullptr)
+        return;
+    check(steps->isChecked() && game.board().shape() == mahjong::HeapShape::Steps,
+          "mahjong shapes: the first game is laid out in steps");
+    towers->trigger();
+    check(towers->isChecked() && game.board().shape() == mahjong::HeapShape::FourTowers
+              && game.board().remaining() == mahjong::kTiles,
+          "mahjong shapes: picking one deals a fresh heap in that shape");
+    check(QSettings().value(QStringLiteral("mahjong/shape")).toString() == QLatin1String("towers"),
+          "mahjong shapes: the choice is kept");
+    {
+        MahjongProbe next;
+        check(next.board().shape() == mahjong::HeapShape::FourTowers, "mahjong shapes: the next game opens in it");
+    }
+
+    const std::optional<mahjong::Pair> pair = game.board().hint();
+    if (pair)
+        clickAt(&game, game.faceRect(pair->first).center(), Qt::LeftButton);
+    if (pair)
+        clickAt(&game, game.faceRect(pair->second).center(), Qt::LeftButton);
+    settle(&game, 5000);
+    const QByteArray saved = game.saveState();
+    MahjongProbe resumed;
+    resumed.resize(game.size());
+    if (QAction* s = shapeAction(resumed, "steps"))
+        s->trigger();
+    check(!saved.isEmpty() && resumed.restoreState(saved) && resumed.board().shape() == mahjong::HeapShape::FourTowers
+              && resumed.board().faces() == game.board().faces(),
+          "mahjong shapes: a save comes back in its own shape");
+    QAction* resumedTowers = shapeAction(resumed, "towers");
+    check(resumedTowers != nullptr && resumedTowers->isChecked(), "mahjong shapes: and the toolbar shows it");
+    QSettings().remove(QStringLiteral("mahjong/shape"));
+}
+
 void mahjongPlaysAndKeepsItsPlace()
 {
     QSettings().remove(QStringLiteral("mahjong/dimHeld"));
@@ -4011,12 +4063,14 @@ void mahjongPlaysAndKeepsItsPlace()
             clickTile(source, opening->second);
         }
         QByteArray blob = source.saveState();
-        bool built = below >= 0 && blob.size() == 4 + mahjong::kTiles + 2;
+        // The version, then the shape (GHUB-0442), then a byte per place.
+        const int facesAt = 5;
+        bool built = below >= 0 && blob.size() == facesAt + mahjong::kTiles + 2;
         if (built) {
             for (int s = 0; s < mahjong::kTiles; ++s)
-                blob[4 + s] = char(s == below || s == above ? 1 : 0);
-            blob[4 + mahjong::kTiles] = 0;
-            blob[4 + mahjong::kTiles + 1] = char(above);
+                blob[facesAt + s] = char(s == below || s == above ? 1 : 0);
+            blob[facesAt + mahjong::kTiles] = 0;
+            blob[facesAt + mahjong::kTiles + 1] = char(above);
         }
         MahjongProbe stuck;
         built = built && stuck.restoreState(blob) && stuck.board().remaining() == 2;
@@ -14295,6 +14349,7 @@ int main(int argc, char* argv[])
 
     noughtsPlaysAndKeepsItsPlace();
     mahjongPlaysAndKeepsItsPlace();
+    mahjongShapesAreChosenAndKept();
     mahjongTableWaitsAndKeepsItsPlace();
     mahjongTableKeepsItsCorner();
     mahjongTableRiichi();

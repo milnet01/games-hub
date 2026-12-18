@@ -62,6 +62,7 @@
 #include <set>
 #include <cstdint>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -3454,6 +3455,67 @@ void mahjongEveryDealClears()
     first.deal(one);
     second.deal(two);
     check(first.faces() == second.faces(), "mahjong: one seed deals one heap");
+}
+
+// GHUB-0442: every shape holds the whole set on the same footprint as the
+// first, so the tiles are no smaller, and every deal of it clears.
+void mahjongEveryShapeHoldsTheSetAndClears()
+{
+    using namespace mahjong;
+    using mahjong::Board; // the global Board is Reversi's
+    check(kShapes >= 4, "mahjong shapes: several to choose from");
+    for (int i = 0; i < kShapes; ++i) {
+        const HeapShape shape = HeapShape(i);
+        const std::string name = "mahjong shape " + std::to_string(i) + ": ";
+        const std::vector<Slot>& places = layout(shape);
+        check(int(places.size()) == kTiles, (name + "a place for every tile").c_str());
+        check(layoutWidth(shape) <= layoutWidth(HeapShape::Steps) && layoutHeight(shape) <= layoutHeight(HeapShape::Steps),
+              (name + "no wider or taller than the first, so its tiles are as large").c_str());
+        bool apart = true;
+        bool resting = true;
+        bool ordered = true;
+        for (std::size_t a = 0; a < places.size(); ++a) {
+            const Slot& s = places[a];
+            bool under = s.z == 0;
+            for (std::size_t b = 0; b < places.size(); ++b) {
+                const Slot& t = places[b];
+                const bool overlap = std::abs(s.x - t.x) < 2 && std::abs(s.y - t.y) < 2;
+                if (b > a && t.z == s.z && overlap)
+                    apart = false;
+                if (t.z == s.z - 1 && overlap)
+                    under = true;
+            }
+            resting = resting && under;
+            if (a > 0) {
+                const Slot& p = places[a - 1];
+                ordered = ordered && std::tie(p.z, p.y, p.x) < std::tie(s.z, s.y, s.x);
+            }
+        }
+        check(apart, (name + "no two places on one layer overlap").c_str());
+        check(resting, (name + "every raised tile rests on one below").c_str());
+        check(ordered, (name + "places are in drawing order: layer, row, column").c_str());
+
+        int cleared = 0;
+        const int deals = 60;
+        for (int seed = 1; seed <= deals; ++seed) {
+            std::mt19937 rng { std::uint32_t(seed) };
+            Board board;
+            board.deal(rng, shape);
+            bool ok = board.shape() == shape && int(board.solution().size()) == kTiles / 2;
+            for (const auto& [a, b] : board.solution())
+                ok = ok && board.take(a, b);
+            if (ok && board.cleared())
+                ++cleared;
+        }
+        check(cleared == deals, (name + "every deal clears, played by the rules").c_str());
+
+        std::mt19937 rng(5);
+        Board dealt;
+        dealt.deal(rng, shape);
+        Board back;
+        check(back.restore(dealt.faces(), shape) && back.shape() == shape && back.freePairs() == dealt.freePairs(),
+              (name + "a dealt heap restores onto the same shape").c_str());
+    }
 }
 
 void mahjongShuffleKeepsTheTilesAndClears()
@@ -15348,6 +15410,7 @@ int main()
     mahjongHoldsTheWholeSet();
     mahjongFreeMeansUncoveredWithASideOpen();
     mahjongEveryDealClears();
+    mahjongEveryShapeHoldsTheSetAndClears();
     mahjongShuffleKeepsTheTilesAndClears();
     mahjongRefusesABoardNoGameReaches();
 

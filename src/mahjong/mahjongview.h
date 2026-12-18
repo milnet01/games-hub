@@ -4,6 +4,8 @@
 #include "mahjongboard.h"
 
 #include <QRegion>
+
+class QActionGroup;
 #include <QTimer>
 
 #include <array>
@@ -83,6 +85,10 @@ private:
     void settleCursor();
     void stepCursor(int dx, int dy);
     void setDimHeld(bool dim);
+    // GHUB-0442: picks the heap's shape and deals a new heap in it.
+    void setShape(mahjong::HeapShape shape);
+    // Makes `shape` the one the toolbar shows and the setting keeps.
+    void keepShape(mahjong::HeapShape shape);
 
     // The sentence under the heap: what to do next, or why a press did nothing.
     QString boardSentence() const;
@@ -100,6 +106,9 @@ private:
     QList<QAction*> m_actions;
     QAction* m_undoAction = nullptr;
     QAction* m_dimAction = nullptr;
+    QActionGroup* m_shapeGroup = nullptr;
+    // The shape the next heap is dealt in. Stored.
+    mahjong::HeapShape m_shape = mahjong::HeapShape::Steps;
 
     mahjong::Board m_board;
     std::vector<std::array<mahjong::Face, mahjong::kTiles>> m_history;

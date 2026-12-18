@@ -1007,6 +1007,13 @@ back through `take()`. A full heap fills within a few tries; Shuffle runs the
 same fill over the tiles and places left, and gives up honestly when no fill
 exists, such as two tiles left with one on the other.
 
+**The heap comes in four shapes** (GHUB-0442): Steps, Four Towers, Causeway
+and Crossroads, each drawn as rows of `#` per layer in `buildLayout`. Every
+shape holds the whole set on Steps' footprint, twelve tiles by six, so no
+shape makes the tiles smaller, and `fill` deals each one the same way. The
+save carries the shape from version 2; a version 1 save is in Steps, whose
+slot order never changes. The choice is stored as `mahjong/shape`.
+
 **The heap is laid out in half-tile units**, so a tile on an upper layer can
 lie across two rows below it. A layer's tiles step up and left by a depth
 step, and a raised tile casts a shadow on the layer below. That shadow is what

@@ -12,6 +12,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Mahjong Solitaire: four shapes of heap** (GHUB-0442)
+  Steps, Four Towers, Causeway and Crossroads on the toolbar lay the heap
+  out in that shape and deal a new one. Every shape can be cleared, and
+  each keeps the tiles as large as before. The choice is kept, and a saved
+  game comes back in its own shape.
+
 - **Hearts: three computer levels, Undo, and a line saying why** (GHUB-0441)
   Easy, Medium and Hard on the toolbar choose how the computers play, and
   the choice is kept. Easy players are hasty and give points away the way

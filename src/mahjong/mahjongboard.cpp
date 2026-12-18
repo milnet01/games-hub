@@ -2,65 +2,118 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <tuple>
 
 namespace mahjong {
 
 namespace {
 
-// The heap: four layers, each centred on the one below. The third layer sits
-// half a tile down, across two rows of the second, which is what the
-// half-tile units are for.
-std::vector<Slot> buildLayout()
+// One patch of a layer: `rows` drawn in whole tiles, '#' for a tile, set
+// `dx` and `dy` half-tiles from the corner so a layer can sit across two
+// rows or columns of the one below.
+struct Patch {
+    int z, dx, dy;
+    std::vector<const char*> rows;
+};
+
+std::vector<Slot> slotsOf(const std::vector<Patch>& patches)
 {
-    struct Layer {
-        int columns, rows, x, y;
-    };
-    const Layer layers[] = {
-        { 12, 6, 0, 0 },
-        { 10, 4, 2, 2 },
-        { 8, 3, 4, 3 },
-        { 4, 2, 8, 4 },
-    };
     std::vector<Slot> slots;
-    int z = 0;
-    for (const Layer& layer : layers) {
-        for (int row = 0; row < layer.rows; ++row)
-            for (int col = 0; col < layer.columns; ++col)
-                slots.push_back({ layer.x + 2 * col, layer.y + 2 * row, z });
-        ++z;
-    }
+    for (const Patch& patch : patches)
+        for (std::size_t row = 0; row < patch.rows.size(); ++row)
+            for (int col = 0; patch.rows[row][col] != '\0'; ++col)
+                if (patch.rows[row][col] == '#')
+                    slots.push_back({ patch.dx + 2 * col, patch.dy + 2 * int(row), patch.z });
+    std::sort(slots.begin(), slots.end(),
+              [](const Slot& a, const Slot& b) { return std::tie(a.z, a.y, a.x) < std::tie(b.z, b.y, b.x); });
     return slots;
 }
 
-// Which slots touch which, worked out once: the tiles lying on each, the
-// tiles it lies on, and its neighbours either side on its own layer.
+// Every shape sits on a footprint twelve tiles wide and six deep.
+std::vector<Slot> buildLayout(HeapShape shape)
+{
+    const char* full = "############";
+    switch (shape) {
+    case HeapShape::Steps:
+        // Four layers, each centred on the one below. The third sits half a
+        // tile down, across two rows of the second. A save stores this order,
+        // so it never changes.
+        return slotsOf({
+            { 0, 0, 0, { full, full, full, full, full, full } },
+            { 1, 2, 2, { "##########", "##########", "##########", "##########" } },
+            { 2, 4, 3, { "########", "########", "########" } },
+            { 3, 8, 4, { "####", "####" } },
+        });
+    case HeapShape::FourTowers:
+        // A tower of three in each corner, each capped by a tile across all
+        // four of its top, and a keep in the middle.
+        return slotsOf({
+            { 0, 0, 0, { full, full, full, full, full, full } },
+            { 1, 0, 0, { "##........##", "##.######.##", "...######...",
+                          "...######...", "##.######.##", "##........##" } },
+            { 2, 0, 0, { "##........##", "##........##", "....####....",
+                          "....####....", "##........##", "##........##" } },
+            { 3, 1, 1, { "#.........#", "", "", "", "#.........#" } },
+            { 3, 0, 0, { "", "", ".....##.....", ".....##....." } },
+        });
+    case HeapShape::Causeway:
+        // Two piers two layers high, joined by a raised road with a ridge.
+        return slotsOf({
+            { 0, 0, 0, { "####....####", "####....####", full, full, "####....####", "####....####" } },
+            { 1, 0, 0, { "####....####", "####....####", full, full, "####....####", "####....####" } },
+            { 2, 0, 0, { "", "", full, full } },
+            { 3, 0, 1, { "", "", "..########.." } },
+        });
+    case HeapShape::Crossroads:
+        // A cross on every layer, each smaller than the one below.
+        return slotsOf({
+            { 0, 0, 0, { "...######...", full, full, full, full, "...######..." } },
+            { 1, 0, 0, { "....####....", ".##########.", ".##########.",
+                          ".##########.", ".##########.", "....####...." } },
+            { 2, 0, 0, { "", "....####....", "..########..", "..########..", "....####...." } },
+            { 3, 0, 0, { "", "", "....####....", "....####...." } },
+            { 4, 0, 0, { "", "", ".....##.....", ".....##....." } },
+        });
+    }
+    return {};
+}
+
+// Which slots touch which, worked out once per shape: the tiles lying on
+// each, the tiles it lies on, and its neighbours either side on its own layer.
 struct Neighbours {
     std::vector<int> above, below, left, right;
 };
 
-const std::vector<Neighbours>& neighbours()
+std::vector<Neighbours> neighboursIn(const std::vector<Slot>& slots)
 {
-    static const std::vector<Neighbours> table = [] {
-        const std::vector<Slot>& slots = layout();
-        std::vector<Neighbours> out(slots.size());
-        for (std::size_t i = 0; i < slots.size(); ++i)
-            for (std::size_t j = 0; j < slots.size(); ++j) {
-                const Slot& a = slots[i];
-                const Slot& b = slots[j];
-                const bool overlapX = std::abs(a.x - b.x) < 2;
-                const bool overlapY = std::abs(a.y - b.y) < 2;
-                if (b.z == a.z + 1 && overlapX && overlapY)
-                    out[i].above.push_back(int(j));
-                else if (b.z == a.z - 1 && overlapX && overlapY)
-                    out[i].below.push_back(int(j));
-                else if (b.z == a.z && overlapY && b.x == a.x - 2)
-                    out[i].left.push_back(int(j));
-                else if (b.z == a.z && overlapY && b.x == a.x + 2)
-                    out[i].right.push_back(int(j));
-            }
+    std::vector<Neighbours> out(slots.size());
+    for (std::size_t i = 0; i < slots.size(); ++i)
+        for (std::size_t j = 0; j < slots.size(); ++j) {
+            const Slot& a = slots[i];
+            const Slot& b = slots[j];
+            const bool overlapX = std::abs(a.x - b.x) < 2;
+            const bool overlapY = std::abs(a.y - b.y) < 2;
+            if (b.z == a.z + 1 && overlapX && overlapY)
+                out[i].above.push_back(int(j));
+            else if (b.z == a.z - 1 && overlapX && overlapY)
+                out[i].below.push_back(int(j));
+            else if (b.z == a.z && overlapY && b.x == a.x - 2)
+                out[i].left.push_back(int(j));
+            else if (b.z == a.z && overlapY && b.x == a.x + 2)
+                out[i].right.push_back(int(j));
+        }
+    return out;
+}
+
+const std::vector<Neighbours>& neighbours(HeapShape shape)
+{
+    static const std::array<std::vector<Neighbours>, kShapes> tables = [] {
+        std::array<std::vector<Neighbours>, kShapes> out;
+        for (int i = 0; i < kShapes; ++i)
+            out[std::size_t(i)] = neighboursIn(layout(HeapShape(i)));
         return out;
     }();
-    return table;
+    return tables[std::size_t(shape)];
 }
 
 using Occupied = std::array<bool, kTiles>;
@@ -71,9 +124,8 @@ bool anyOf(const std::vector<int>& slots, const Occupied& occupied)
                        [&](int s) { return occupied[std::size_t(s)]; });
 }
 
-bool freeIn(int slot, const Occupied& occupied)
+bool freeIn(const Neighbours& n, int slot, const Occupied& occupied)
 {
-    const Neighbours& n = neighbours()[std::size_t(slot)];
     return occupied[std::size_t(slot)] && !anyOf(n.above, occupied)
         && (!anyOf(n.left, occupied) || !anyOf(n.right, occupied));
 }
@@ -89,38 +141,44 @@ Occupied occupiedBy(const std::array<Face, kTiles>& faces)
 } // namespace
 
 
-const std::vector<Slot>& layout()
+const std::vector<Slot>& layout(HeapShape shape)
 {
-    static const std::vector<Slot> slots = buildLayout();
-    return slots;
+    static const std::array<std::vector<Slot>, kShapes> layouts = [] {
+        std::array<std::vector<Slot>, kShapes> out;
+        for (int i = 0; i < kShapes; ++i)
+            out[std::size_t(i)] = buildLayout(HeapShape(i));
+        return out;
+    }();
+    return layouts[std::size_t(shape)];
 }
 
-int layoutWidth()
+int layoutWidth(HeapShape shape)
 {
     int w = 0;
-    for (const Slot& s : layout())
+    for (const Slot& s : layout(shape))
         w = std::max(w, s.x + 2);
     return w;
 }
 
-int layoutHeight()
+int layoutHeight(HeapShape shape)
 {
     int h = 0;
-    for (const Slot& s : layout())
+    for (const Slot& s : layout(shape))
         h = std::max(h, s.y + 2);
     return h;
 }
 
-int layoutLayers()
+int layoutLayers(HeapShape shape)
 {
     int z = 0;
-    for (const Slot& s : layout())
+    for (const Slot& s : layout(shape))
         z = std::max(z, s.z + 1);
     return z;
 }
 
-void Board::deal(std::mt19937& rng)
+void Board::deal(std::mt19937& rng, HeapShape shape)
 {
+    m_shape = shape;
     std::vector<int> all(kTiles);
     for (int i = 0; i < kTiles; ++i)
         all[std::size_t(i)] = i;
@@ -137,13 +195,13 @@ int Board::remaining() const
 
 bool Board::uncovered(int slot) const
 {
-    return !anyOf(neighbours()[std::size_t(slot)].above, occupiedBy(m_faces));
+    return !anyOf(neighbours(m_shape)[std::size_t(slot)].above, occupiedBy(m_faces));
 }
 
 bool Board::sideOpen(int slot) const
 {
     const Occupied occupied = occupiedBy(m_faces);
-    const Neighbours& n = neighbours()[std::size_t(slot)];
+    const Neighbours& n = neighbours(m_shape)[std::size_t(slot)];
     return !anyOf(n.left, occupied) || !anyOf(n.right, occupied);
 }
 
@@ -222,7 +280,7 @@ bool Board::fill(const std::vector<int>& slots, const std::vector<Face>& tiles,
     for (const auto& [first, second] : pairs) {
         std::vector<int> open;
         for (int s : slots)
-            if (freeIn(s, occupied))
+            if (freeIn(neighbours(m_shape)[std::size_t(s)], s, occupied))
                 open.push_back(s);
         if (open.size() < 2)
             return false;
@@ -243,8 +301,10 @@ bool Board::fill(const std::vector<int>& slots, const std::vector<Face>& tiles,
     return true;
 }
 
-bool Board::restore(const std::array<Face, kTiles>& faces)
+bool Board::restore(const std::array<Face, kTiles>& faces, HeapShape shape)
 {
+    if (int(shape) < 0 || int(shape) >= kShapes)
+        return false;
     std::array<int, kLastFace + 1> count {};
     for (Face f : faces) {
         if (f > kLastFace)
@@ -261,11 +321,12 @@ bool Board::restore(const std::array<Face, kTiles>& faces)
     const Occupied occupied = occupiedBy(faces);
     for (int i = 0; i < kTiles; ++i)
         if (occupied[std::size_t(i)])
-            for (int under : neighbours()[std::size_t(i)].below)
+            for (int under : neighbours(shape)[std::size_t(i)].below)
                 if (!occupied[std::size_t(under)])
                     return false;
 
     m_faces = faces;
+    m_shape = shape;
     m_solution.clear();
     return true;
 }

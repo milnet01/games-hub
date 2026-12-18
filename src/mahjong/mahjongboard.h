@@ -21,22 +21,29 @@ struct Slot {
     int z = 0;
 };
 
-// The heap's shape: kTiles slots in drawing order (layer, then row, then
-// column), which is also the order a save stores them in.
-const std::vector<Slot>& layout();
+// The shapes the heap can be laid out in (GHUB-0442), in the order the
+// toolbar offers them. Each holds the whole set on the same footprint, so
+// no shape makes the tiles smaller.
+enum class HeapShape : int { Steps, FourTowers, Causeway, Crossroads };
+inline constexpr int kShapes = 4;
+
+// A shape's kTiles slots in drawing order (layer, then row, then column),
+// which is also the order a save stores them in.
+const std::vector<Slot>& layout(HeapShape shape = HeapShape::Steps);
 // The layout's extent in half-tile units, and its number of layers.
-int layoutWidth();
-int layoutHeight();
-int layoutLayers();
+int layoutWidth(HeapShape shape = HeapShape::Steps);
+int layoutHeight(HeapShape shape = HeapShape::Steps);
+int layoutLayers(HeapShape shape = HeapShape::Steps);
 
 using Pair = std::pair<int, int>;
 
 class Board
 {
 public:
-    // A fresh heap that can always be cleared: built backwards from an empty
-    // table, so solution() clears it.
-    void deal(std::mt19937& rng);
+    // A fresh heap in `shape` that can always be cleared: built backwards
+    // from an empty table, so solution() clears it.
+    void deal(std::mt19937& rng, HeapShape shape = HeapShape::Steps);
+    HeapShape shape() const { return m_shape; }
 
     Face at(int slot) const { return m_faces[std::size_t(slot)]; }
     const std::array<Face, kTiles>& faces() const { return m_faces; }
@@ -75,7 +82,8 @@ public:
     // count left (its partner is gone), or a tile lying on an empty place,
     // since what lies on a tile is taken first. The board is left as it was
     // on a refusal.
-    bool restore(const std::array<Face, kTiles>& faces);
+    // `faces` are read in `shape`'s slot order.
+    bool restore(const std::array<Face, kTiles>& faces, HeapShape shape = HeapShape::Steps);
 
 private:
     // Puts `tiles` on `slots` so they can be taken in pairs, recording the
@@ -85,6 +93,7 @@ private:
 
     std::array<Face, kTiles> m_faces {};
     std::vector<Pair> m_solution;
+    HeapShape m_shape = HeapShape::Steps;
 };
 
 } // namespace mahjong
