@@ -362,6 +362,12 @@ target_compile_definitions(gameshub_uitest PRIVATE GAMESHUB_VERSION="${PROJECT_V
                                                    GAMESHUB_SOURCE_DIR="${GAMESHUB_SOURCE_DIR_FWD}")
 target_link_libraries(gameshub_uitest PRIVATE gameshub_core gameshub_views
                                              Qt6::Widgets Qt6::Multimedia Qt6::Concurrent)
+# main() holds every block of the suite, and MSVC gives each block's objects a
+# stack slot of their own, so its frame alone takes nearly all of Windows' 1 MB
+# default stack and the next game opened overflows it. 8 MB is Linux's default.
+if(MSVC)
+    target_link_options(gameshub_uitest PRIVATE /STACK:8388608)
+endif()
 
 if(GAMESHUB_UPDATER)
     target_link_libraries(gameshub PRIVATE gameshub_updater gameshub_update_logic)

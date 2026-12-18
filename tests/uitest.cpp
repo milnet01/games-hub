@@ -8398,6 +8398,11 @@ void canastaTakesTheKeyboard()
 
 int main(int argc, char* argv[])
 {
+    // Unbuffered, so a crash leaves every line before it in the log. Piped to
+    // ctest, stdout is otherwise held in blocks, and a segfault loses the block
+    // that names the check it died in.
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+
     // As the game does, so --bench times what a player sees.
     keepLargeGlyphs();
     QApplication app(argc, argv);
