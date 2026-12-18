@@ -202,20 +202,49 @@ void HintGlow::paintSentence(QPainter& p, const QRectF& area, const QFont& f) co
         m_plate = paintFittedCaption(p, area, m_sentence, f, &m_platePixelSize);
 }
 
+HintGlow::Fit HintGlow::fitCaption(const QRectF& area, const QString& text, const QFont& f)
+{
+    Fit fit { f, Theme::captionRect(area, text, f) };
+    if (f.pixelSize() > 0) {
+        const int floor = int(f.pixelSize() * 0.75);
+        while (!area.contains(fit.plate) && fit.font.pixelSize() - 2 >= floor) {
+            fit.font.setPixelSize(fit.font.pixelSize() - 2);
+            fit.plate = Theme::captionRect(area, text, fit.font);
+        }
+    }
+    return fit;
+}
+
 QRectF HintGlow::paintFittedCaption(QPainter& p, const QRectF& area, const QString& text, const QFont& f,
                                     int* usedPixelSize)
 {
-    QFont fitted = f;
-    QRectF plate = Theme::captionRect(area, text, fitted);
-    if (fitted.pixelSize() > 0) {
-        const int floor = int(f.pixelSize() * 0.75);
-        while (!area.contains(plate) && fitted.pixelSize() - 2 >= floor) {
-            fitted.setPixelSize(fitted.pixelSize() - 2);
-            plate = Theme::captionRect(area, text, fitted);
+    const Fit fit = fitCaption(area, text, f);
+    if (usedPixelSize != nullptr)
+        *usedPixelSize = fit.font.pixelSize();
+    Theme::paintCaption(p, area, text, fit.font, Qt::AlignBottom);
+    return fit.plate;
+}
+
+QRectF HintGlow::roomiestArea(const std::vector<QRectF>& areas, const QString& text, const QFont& f)
+{
+    if (areas.empty())
+        return {};
+    QRectF best = areas.front();
+    int bestPx = -1;
+    double bestHeight = 0.0;
+    for (const QRectF& area : areas) {
+        if (area.isEmpty())
+            continue;
+        const Fit fit = fitCaption(area, text, f);
+        if (fit.plate.isNull() || !area.contains(fit.plate))
+            continue;
+        // Larger words first; at one size, fewer lines.
+        const int px = fit.font.pixelSize();
+        if (px > bestPx || (px == bestPx && fit.plate.height() < bestHeight)) {
+            best = area;
+            bestPx = px;
+            bestHeight = fit.plate.height();
         }
     }
-    if (usedPixelSize != nullptr)
-        *usedPixelSize = fitted.pixelSize();
-    Theme::paintCaption(p, area, text, fitted, Qt::AlignBottom);
-    return plate;
+    return best;
 }

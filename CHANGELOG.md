@@ -411,6 +411,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **FreeCell at full screen: a hint's reason no longer covers the longest column** (GHUB-0455)
+  On a large screen the columns reach the foot of the window. The sentence
+  now goes to the free felt under the shorter columns, or beside the last
+  one, wherever it can be set largest.
 - **Solitaire, Spider, FreeCell and Pyramid: a hint's reason is easy to read** (GHUB-0453)
   The sentence saying why a hint helps is now set at about half again the
   height of a card's corner index, and larger under large play. It sits on

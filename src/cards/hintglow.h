@@ -3,10 +3,12 @@
 #include "cards/card.h"
 #include "cards/hint.h"
 
+#include <QFont>
 #include <QRectF>
 #include <QString>
 
-class QFont;
+#include <vector>
+
 class QPainter;
 class QTimer;
 class QWidget;
@@ -60,6 +62,11 @@ public:
     // size used goes to `usedPixelSize` when given.
     static QRectF paintFittedCaption(QPainter& p, const QRectF& area, const QString& text, const QFont& f,
                                      int* usedPixelSize = nullptr);
+    // Of `areas`, the one where `text` fits at the largest size, and at one
+    // size the one where it takes the fewest lines. A game whose piles can
+    // reach the foot of the window offers several patches of free felt. When
+    // the text fits none, the first, where it then shrinks and overlaps.
+    static QRectF roomiestArea(const std::vector<QRectF>& areas, const QString& text, const QFont& f);
     // Where the last paintSentence() put its plate, and the pixel size it
     // set the words at, for a test.
     QRectF plate() const { return m_plate; }
@@ -74,6 +81,13 @@ public:
     static constexpr double kBothMs = 2500.0;
 
 private:
+    // The font paintFittedCaption() sets `text` in within `area`, and its plate.
+    struct Fit {
+        QFont font;
+        QRectF plate;
+    };
+    static Fit fitCaption(const QRectF& area, const QString& text, const QFont& f);
+
     void advance(double ms);
     QRectF ringArea() const;
 

@@ -1574,6 +1574,36 @@ void aHintRingsTheCardThenTheTarget(const QString& name)
     view.deactivate();
 }
 
+// GHUB-0455: at 4K a FreeCell deal's columns reach the foot of the window, so
+// the felt under them is too shallow for the reason. It goes where there is
+// free felt, and covers no card.
+void freeCellHintAt4kCoversNoCard()
+{
+    pinDealSeed(7);
+    FreeCellView view;
+    unpinDealSeed();
+    view.resize(3840, 2160);
+    view.show();
+    view.activate();
+    drain();
+    pressKey(&view, Qt::Key_H);
+    QPixmap shot(view.size());
+    view.render(&shot);
+    const HintGlow& hint = view.hintForTest();
+    const QRectF plate = hint.plate();
+    int covered = 0;
+    for (const QRectF& card : view.columnCardRectsForTest())
+        covered += plate.intersects(card) ? 1 : 0;
+    const QFont words = HintGlow::sentenceFont(view.font(), QRectF(view.rect()), false);
+    std::printf("      freecell 4k hint: plate %.0fx%.0f at (%.0f, %.0f), %d px, covers %d cards;"
+                " this font sets a letter at %.2f of an em\n",
+                plate.width(), plate.height(), plate.left(), plate.top(), hint.platePixelSize(), covered,
+                letterWidthPerEm(words));
+    check(hint.showing() && !plate.isEmpty() && covered == 0, "freecell 4k hint: the reason covers no card");
+    check(view.hintArea().contains(plate), "freecell 4k hint: the reason sits inside the felt it was given");
+    view.deactivate();
+}
+
 // GHUB-0440: a solitaire's statistics count a deal once it is played, keep a
 // run of wins and the best time, survive a restart, and go with the scores.
 void solitaireRecordKeepsStatistics()
@@ -14235,6 +14265,7 @@ int main(int argc, char* argv[])
     aHintRingsTheCardThenTheTarget<SpiderView>(QStringLiteral("spider"));
     aHintRingsTheCardThenTheTarget<FreeCellView>(QStringLiteral("freecell"));
     aHintRingsTheCardThenTheTarget<PyramidView>(QStringLiteral("pyramid"));
+    freeCellHintAt4kCoversNoCard();
     solitaireRecordKeepsStatistics();
     winCelebrationFallsAndSkips();
     klondikeShowsItsStatistics();
