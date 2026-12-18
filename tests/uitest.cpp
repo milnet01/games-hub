@@ -6890,17 +6890,27 @@ void runnerKeepsRealTime(const char* name)
 
 // GHUB-0422: a knock holds the picture for a few frames and no more, and
 // the Effects setting reaches it: with Off there is no hold at all.
+//
+// The course is pinned, the same one for both levels (GHUB-0457). Unpinned,
+// about one Lanes course in fifty leaves the middle lane clear for the whole
+// thirty seconds, or a shield takes the only knock, so an unattended runner was
+// never knocked and the check failed for a reason that had nothing to do with
+// the hold.
 template <class View>
 void runnerHitStops(const char* name)
 {
     const effects::Level was = effects::level();
     for (const effects::Level level : { effects::Level::Full, effects::Level::Off }) {
         effects::setLevel(level);
+        pinDealSeed(1);
         View game;
+        unpinDealSeed();
         game.resize(900, 560);
         // Nobody at the keys: on until the first knock.
         for (int i = 0; i < 60 * 30 && game.course().hits() == 0; ++i)
             game.runUnattendedForTest(1.0 / 60.0);
+        check(game.course().hits() == 1,
+              (std::string(name) + ": the unattended run is knocked once").c_str());
         const double at = game.course().runSeconds();
         game.tickForTest(1.0 / 60.0);
         const bool held = game.course().runSeconds() == at;
@@ -6908,8 +6918,7 @@ void runnerHitStops(const char* name)
             game.tickForTest(1.0 / 60.0);
         const bool movesOn = game.course().runSeconds() > at;
         if (level == effects::Level::Full) {
-            check(game.course().hits() == 1 && held,
-                  (std::string(name) + ": a knock holds the picture for a moment").c_str());
+            check(held, (std::string(name) + ": a knock holds the picture for a moment").c_str());
             check(movesOn, (std::string(name) + ": and the run carries on within a few frames").c_str());
         } else {
             check(!held, (std::string(name) + ": with effects Off, a knock does not hold it").c_str());
