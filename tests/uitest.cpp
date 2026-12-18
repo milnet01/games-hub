@@ -7734,6 +7734,67 @@ void turnLightCrossesOver()
     view.deactivate();
 }
 
+// Moves the turn on in Hearts and Canasta, which nudgeIntoPlay cannot: Hearts
+// opens on a pass of three cards, and Canasta's first move waits on whichever
+// seat the deal picked (GHUB-0407). Leaves the light crossing to the next seat,
+// or stays put and lets the caller's check say so.
+void handOnTheTurn(const QString& name, GameView* view)
+{
+    const auto lit = [view] { return view->turnLight().seat; };
+    if (name == QStringLiteral("hearts")) {
+        // Three cards from the left of the hand, then pass them.
+        for (const Qt::Key key : { Qt::Key_Space, Qt::Key_Right, Qt::Key_Space, Qt::Key_Right,
+                                   Qt::Key_Space, Qt::Key_Return })
+            pressKey(view, key);
+        // Play opens on the two of clubs. When it is yours, only that card is
+        // accepted, so walk the hand offering each until one goes.
+        if (lit() == 0) {
+            for (int i = 0; i < 13; ++i)
+                pressKey(view, Qt::Key_Left);
+            for (int i = 0; i < 13 && lit() == 0; ++i) {
+                pressKey(view, Qt::Key_Space);
+                pressKey(view, Qt::Key_Right);
+            }
+        }
+        return;
+    }
+    if (name == QStringLiteral("canasta")) {
+        auto* canasta = static_cast<CanastaView*>(view);
+        // The computers' turns played straight through the rules, which lands
+        // the light, until it is yours to draw.
+        settle(view, 10000);
+        for (int turn = 0; turn < 600 && lit() != 0; ++turn)
+            canasta->advanceForShot(1);
+        settle(view, 10000);
+        const auto toRow = [canasta](int row) {
+            for (int i = 0; i < 4 && canasta->cursorSpot().y() != row; ++i)
+                pressKey(canasta, row == CanastaView::kCentreRow ? Qt::Key_Up : Qt::Key_Down);
+        };
+        // Draw from the stock.
+        toRow(CanastaView::kCentreRow);
+        pressKey(view, Qt::Key_Left);
+        pressKey(view, Qt::Key_Space);
+        settle(view, 10000);
+        // Throw a card: pick one, then Space on the pile. Each card in turn,
+        // in case the house refuses the first.
+        for (int index = 0; index < 30 && lit() == 0; ++index) {
+            toRow(CanastaView::kHandRow);
+            for (int i = 0; i < 30; ++i)
+                pressKey(view, Qt::Key_Left);
+            for (int i = 0; i < index; ++i)
+                pressKey(view, Qt::Key_Right);
+            pressKey(view, Qt::Key_Space);
+            toRow(CanastaView::kCentreRow);
+            pressKey(view, Qt::Key_Right);
+            pressKey(view, Qt::Key_Space);
+            if (lit() == 0)
+                pressKey(view, Qt::Key_Escape);
+        }
+        return;
+    }
+    nudgeIntoPlay(view);
+}
+
 // ---- turnLightAnswersTheSwitch (INV-5 and INV-6) ----
 void turnLightAnswersTheSwitch()
 {
@@ -7765,29 +7826,21 @@ void turnLightAnswersTheSwitch()
 
     // INV-5: the switch is read at paint time, so it must not disturb the
     // cross-fade it is read during. A level already at 1 would hide that.
-    int partWay = 0;
     for (const LitGame& game : litGames()) {
         std::unique_ptr<GameView> view(game.make());
         view->resize(900, 700);
         view->show();
         view->activate();
         pump(40);
-        nudgeIntoPlay(view.get());
+        handOnTheTurn(game.name, view.get());
         const bool stepped = tickTurnLight(view.get());
         view->deactivate();
 
         const TurnLight before = view->turnLight();
         // Part-way, as the comment above requires: a level already at 1 would
         // pass whether or not the switch disturbs it (GHUB-0342, tests-26).
-        // Hearts and Canasta wait on a pass or a deal that nudgeIntoPlay cannot
-        // make, so their light never moves here: said, not passed over in
-        // silence, and the four boards are required to be part-way.
-        if (stepped && before.level < 1.0) {
-            ++partWay;
-        } else {
-            std::printf("SKIP  %s: the turn light is not part-way when the switch is thrown\n",
-                        qPrintable(game.name));
-        }
+        check(stepped && before.level < 1.0,
+              qPrintable(game.name + QStringLiteral(": the switch is thrown mid-fade")));
         const QImage shot = renderOf(view.get());
         Legibility::instance().setEnabled(true);
         Legibility::instance().setEnabled(false);
@@ -7805,7 +7858,6 @@ void turnLightAnswersTheSwitch()
             check(renderOf(view.get()) == shot,
                   qPrintable(game.name + QStringLiteral(": and the picture comes back the same")));
     }
-    check(partWay >= 4, "the switch is thrown mid-fade on at least the four board games");
 }
 
 #ifdef GAMESHUB_UPDATER
