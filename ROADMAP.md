@@ -9672,6 +9672,13 @@ type. The review reports stay on the reviewing machine.
   Hard's -2.5*shown and Expert's +50*countRank by pack size, leave
   discardRisk alone, and prove it on a hand-built position; if it
   measures weaker, drop it and report.
+  2026-12-18 attempt, not committed. Ladder before / both terms / Expert
+  term only: medium v easy 22/24 +2970 all three; hard v easy 23/24
+  +3791 / +3265 / +3791; hard v medium 62/120 +188 / 59/120 -116 /
+  unchanged; expert v hard 115/240 -144 / 141/240 +272 / 120/240 -73.
+  The Hard term weakens Hard. Patches and figures: Scratchpad
+  Games_Hub/research-2026-12-17/GHUB-0108/. Recommended: ship the Expert
+  term only.
   **Layman:** Handing over three cards is a nuisance; handing over fifteen can lose the hand -- so a throw should have to be safer as the pack grows.
   Kind: feature.
   Source: claude-suggestion-2026-08-24.
@@ -10664,12 +10671,14 @@ type. The review reports stay on the reviewing machine.
   Kind: test.
   Source: in-session-2026-11-15.
 
-- 📋 [GHUB-0407] **Tests: the turn-light legibility check skips Hearts and Canasta.**
+- ✅ [GHUB-0407] **Tests: the turn-light legibility check skips Hearts and Canasta.**
   tests-26 (full review 2026-12-04), fixed in 08bab43 for the other
   games, showed Hearts and Canasta never get their turn light part-way:
   the test driver cannot make their pass or deal, so they print SKIP.
   Extend the driver to make a Hearts pass and a Canasta deal, then drop
   the SKIP.
+  Shipped in 549d5da (2026-12-18): the driver makes a Hearts pass and a
+  Canasta deal; all seven games now checked mid-fade, SKIP gone.
   **Layman:** One display test cannot yet check Hearts and Canasta.
   Kind: test.
   Source: full-review-2026-12-04.
@@ -12665,8 +12674,11 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: ux.
   Source: in-session-2026-12-18.
 
-- 📋 [GHUB-0457] **Tests: 'lane runner: a knock holds the picture for a moment' is flaky.**
+- ✅ [GHUB-0457] **Tests: 'lane runner: a knock holds the picture for a moment' is flaky.**
   Seen 2026-12-18 by the GHUB-0455/0442 helper: failed in two uitest runs, passed in the next two. The course is unseeded; pin it first so a failure reproduces, then find the cause.
+  Shipped in ecc9b6b (2026-12-18): the cause was the test. 9 of 400
+  courses never knocked the unattended runner within 30 s. The course is
+  now pinned (seed 1) and the knock checked on its own line.
   **Layman:** One Ruin Runner Lanes test failed twice and then passed twice.
   Kind: test.
   Source: in-session-2026-12-18.
