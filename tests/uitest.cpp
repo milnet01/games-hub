@@ -3642,6 +3642,10 @@ void boardsTakeTheKeyboard()
         };
         using Phase = HeartsEngine::Phase;
 
+        // Say Why holds each computer card for seconds of reading, and a turn
+        // can wait on six of them: longer than the wait below. Off, the
+        // computers play at their plain pace, which is what these keys need.
+        QSettings().setValue(QStringLiteral("hearts/say_why"), false);
         HeartsProbe hearts;
         hearts.resize(1000, 660);
         hearts.show();
@@ -3758,6 +3762,7 @@ void boardsTakeTheKeyboard()
         HeartsView fromOld;
         check(fromOld.restoreState(old) && fromOld.cursorSpot() == 0,
               "hearts: a save from before the cursor opens it on the leftmost card");
+        QSettings().remove(QStringLiteral("hearts/say_why"));
     }
 
 }
