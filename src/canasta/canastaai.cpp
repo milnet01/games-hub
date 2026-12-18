@@ -314,16 +314,26 @@ int seenSoFar(const std::vector<Card>& hand, const std::vector<Card>& pile, cons
     return n;
 }
 
+// What handing the pack over costs, as a weight on a term that reads the pile:
+// 1 on an empty pack, about 3 at fifteen cards and 6 at forty. Expert's pile term
+// in chooseDiscard and the pack count share it; discardRisk carries its own reading
+// of the pack and must not take this as well (GHUB-0108).
+namespace {
+double packStake(int pileSize)
+{
+    return 1.0 + 0.12 * double(pileSize);
+}
+} // namespace
+
 double packCountSafety(int unseen, int pileSize)
 {
     // The fewer that are unseen, the less likely the pair that would punish the
     // throw. Capped at four, because past that the rank is simply live.
     double safety = 9.0 * (4 - std::min(4, unseen));
-    // Weighted by what handing the pack over would actually cost. This is the
-    // one pack-size weight in the discard, and GHUB-0108's ask to generalise it
-    // over the whole accumulator was tried and measured WORSE — see that bullet
-    // before moving it again.
-    safety -= 0.9 * double(unseen) * (1.0 + 0.12 * double(pileSize));
+    // Weighted by what handing the pack over would actually cost. Weighting the
+    // whole safety accumulator this way instead was tried and measured WORSE,
+    // because it weighted discardRisk twice — see GHUB-0108 before moving it.
+    safety -= 0.9 * double(unseen) * packStake(pileSize);
     return safety;
 }
 
@@ -1062,7 +1072,10 @@ Card Ai::chooseDiscard(const Engine& e) const
             // hand. So a pile restored from a save written before the
             // provenance existed reads as one cautious source rather than as
             // several confident ones.
-            safety += 50.0 * double(e.pileRankSources(c.rank, seat));
+            //
+            // Weighted by the pack like Hard's reading above: the bigger the
+            // pack, the more a throw the table has shown to be safe is worth.
+            safety += 50.0 * double(e.pileRankSources(c.rank, seat)) * packStake(pileSize);
         }
 
         if (m_level == Level::Hard || m_level == Level::Expert) {

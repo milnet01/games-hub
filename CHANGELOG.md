@@ -344,6 +344,12 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Canasta: Expert guards a big discard pile harder** (GHUB-0108)
+  The bigger the discard pile, the more an Expert computer prefers to throw
+  a card the other players have already thrown away themselves, so it is
+  less likely to hand you a large pile. Easy, Medium and Hard play as
+  before.
+
 - **Pinball: a held flipper catches the ball** (GHUB-0432)
   Hold a flipper up and a ball rolling down towards it now settles at the
   flipper's base, ready to aim, instead of skating up the flipper and off

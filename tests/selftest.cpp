@@ -10904,6 +10904,82 @@ void canastaThrowCaution()
           "canasta: and at the easiest band it barely moves at all");
 }
 
+// GHUB-0108. What seat 1 throws on the turn after `rounds` full rounds of the
+// table in which every seat threw back what it drew. `thrown` is what those
+// seats draw and throw, in turn from the first; past its end they throw nines,
+// a rank seat 1 never holds, so the pack grows without telling it anything.
+// Seat 1 then draws `draw` and plays its turn at `level`.
+Card canastaThrowAfterRounds(ca::Level level, const ca::Rules& r, const std::vector<Card>& hand,
+                             const Card& up, const std::vector<Card>& thrown, int rounds,
+                             const Card& draw)
+{
+    std::array<std::vector<Card>, 4> hands;
+    hands[0] = filler(4);
+    hands[1] = hand;
+    hands[2] = filler(4);
+    hands[3] = filler(4);
+
+    const int turns = rounds * ca::kSeats;
+    std::vector<Card> drawn;
+    for (int t = 0; t < turns; ++t)
+        drawn.push_back(std::size_t(t) < thrown.size() ? thrown[std::size_t(t)]
+                                                       : cd(Suit::Clubs, 9));
+    drawn.push_back(draw);
+    // Cards come off the back, so the first draw goes last.
+    std::vector<Card> below(std::size_t(kBelowCount) - drawn.size(), cd(Suit::Clubs, 9));
+    below.insert(below.end(), drawn.rbegin(), drawn.rend());
+
+    ca::Engine e { r };
+    e.newGameFromStock(canastaStock(hands, 0, below, up), 0);
+    for (int t = 0; t < turns; ++t) {
+        e.drawFromStock();
+        e.discard(drawn[std::size_t(t)]);
+    }
+    e.drawFromStock();
+    check(e.currentSeat() == 1 && !e.discardCannotBeTaken(),
+          "canasta: seat 1 is to throw, and the throw is live");
+
+    ca::Ai ai { level };
+    ai.playAndDiscard(e);
+    return e.pile().empty() ? Card {} : e.pile().back();
+}
+
+// GHUB-0108. A throw that hands over a pack of three is a nuisance; one that
+// hands over forty can lose the hand. So Expert's reading of what the pile
+// says about a rank -- "a rank the table has let go is one they do not hold"
+// -- weighs more the bigger the pack. Only Expert's: weighting Hard's reading
+// the same way made Hard play measurably worse. discardRisk already carries
+// the pack's size, so it is not weighted again here.
+void canastaThrowCareGrowsWithThePack()
+{
+    // Expert. The up-card was an ace and seat 1 holds a pair of them. Breaking
+    // the pair costs more than throwing a seven, which is what a thin pack is
+    // worth; with forty cards at stake, the rank the table has already let go
+    // is the throw that cannot hand them over. The other side needs 120 here,
+    // so neither side can open and nothing is laid down first.
+    {
+        const std::vector<Card> hand { cd(Suit::Spades, kAce),   cd(Suit::Hearts, kAce),
+                                       cd(Suit::Diamonds, 7),    cd(Suit::Spades, kKing),
+                                       cd(Suit::Hearts, kKing),  cd(Suit::Spades, kQueen),
+                                       cd(Suit::Hearts, kQueen), cd(Suit::Spades, kJack),
+                                       cd(Suit::Hearts, kJack),  cd(Suit::Spades, 10),
+                                       cd(Suit::Hearts, 10) };
+        ca::Rules r = ca::Rules::classic();
+        r.openMinUnder1500 = 120;
+        const Card thin = canastaThrowAfterRounds(ca::Level::Expert, r, hand,
+                                                  cd(Suit::Diamonds, kAce), {}, 0,
+                                                  cd(Suit::Clubs, 8));
+        const Card fat = canastaThrowAfterRounds(ca::Level::Expert, r, hand,
+                                                 cd(Suit::Diamonds, kAce), {}, 10,
+                                                 cd(Suit::Clubs, 8));
+        std::printf("      expert throws the %d on a pack of 1, the %d on a pack of 41\n",
+                    thin.rank, fat.rank);
+        check(thin.rank == 7, "canasta: expert keeps its pair of aces while the pack is thin");
+        check(fat.rank == kAce,
+              "canasta: and throws the rank the table let go once there are forty cards at stake");
+    }
+}
+
 // Going out the house way (GHUB-0120): the last action is a thrown card, so a
 // lay-down that empties the hand is refused however legal its melds are. The
 // one exception is the hand that finishes on all four black threes — everything
@@ -15369,6 +15445,7 @@ int main()
     canastaRunsThePackDead();
     canastaFishing();
     canastaThrowCaution();
+    canastaThrowCareGrowsWithThePack();
     canastaHouseGoesOutOnAThrownCard();
     canastaUnopenedPileAndLiveRules();
     canastaWildValueGoesWhereItCounts();

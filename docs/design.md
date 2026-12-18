@@ -1127,7 +1127,8 @@ drop the whole `safety` accumulator in `chooseDiscard` — every judgement about
 handing the pile over, gathered into one variable precisely so it can be
 dropped in one place — leaving the hand-value terms to answer honestly. The
 only safety term with real force in that window is Expert's `+50 ×
-pileRankSources(rank, seat)` (how many other seats threw that rank onto the pile), which is why the test that locks this uses Expert and a
+pileRankSources(rank, seat)` (how many other seats threw that rank onto the pile,
+weighted by the pack's size), which is why the test that locks this uses Expert and a
 king matching the up-card.
 
 **`Engine::meldingAllowed()` and `Engine::discardCannotBeTaken()` answer about
