@@ -1,8 +1,10 @@
 #pragma once
 
 #include "boardhint.h"
+#include "boardside.h"
 #include "cards/cardflight.h"
 #include "draughtsboard.h"
+#include "draughtsrecord.h"
 #include "gameview.h"
 
 #include <QFutureWatcher>
@@ -27,6 +29,9 @@ public:
     // GHUB-0443: the hint on show, and how many this game has asked for.
     const BoardHint& hintForTest() const { return m_hint; }
     int hintsUsed() const { return m_hintsUsed; }
+    // GHUB-0444: the pieces taken and the moves played, as the column has them.
+    const BoardSide& sideForTest() const { return m_side; }
+    BoardSide::Content sideContentForTest() const { return sideContent(); }
 
     QList<QAction*> gameActions() override { return m_actions; }
     // How to play, as this game plays it (GHUB-0016).
@@ -57,6 +62,7 @@ public:
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
     // GHUB-0168. Arrow keys move the cursor, Space or Return does to the square
     // under it what a click does, and Escape puts a lifted piece back down.
     // Sudoku is the pattern; the focus policy set in the constructor is what
@@ -70,7 +76,10 @@ protected:
     // outside the frame for the turn bands: the copy went stale and the checks
     // built on it failed on geometry none of them is about. Same reason
     // HeartsView exposes handCardRect().
-    QRect boardRect() const;
+    QRect boardRect() const { return boardPlace().board; }
+    // The board, and the column beside it for the taken pieces and the move
+    // list (GHUB-0444).
+    BoardSide::Place boardPlace() const;
 
     // Where the keyboard cursor is, as (column, row). Protected so a test can
     // read it without a copy of the geometry, the same reason boardRect() is.
@@ -128,7 +137,14 @@ private:
         // taken back -- the surface pointing at something that did not happen,
         // which is worse than pointing at nothing (GHUB-0160).
         std::optional<DraughtsMove> lastMove;
+        std::size_t plies = 0; // how long m_record was
     };
+
+    // What the column shows, and what one of its switches does when turned.
+    BoardSide::Content sideContent() const;
+    void sideChanged();
+    BoardSide m_side { this, QStringLiteral("draughts"), // untranslated: settings group
+                       [this] { sideChanged(); } };
 
     BoardHint m_hint { this };
     int m_hintsUsed = 0;
@@ -158,6 +174,7 @@ private:
     int m_chooseStep = -1;
     std::optional<DraughtsMove> m_lastMove;
     std::vector<Snapshot> m_history;
+    DraughtsRecord m_record;
     bool m_thinking = false;
     int m_searchesStarted = 0;
     // GHUB-0047. The search runs on a worker and the answer arrives back here;

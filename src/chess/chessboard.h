@@ -202,6 +202,13 @@ public:
 
     const std::vector<Move>& history() const { return m_played; }
 
+    // The pieces taken so far, in the order they fell (GHUB-0444). A pawn that
+    // had promoted counts as the piece it became.
+    std::vector<Piece> taken() const;
+    // Move `ply` of history() as Board::notation() writes it, with "+" for
+    // check and "#" for checkmate.
+    std::string notationAt(std::size_t ply) const;
+
 private:
     Board m_board;
     std::vector<Board> m_past;

@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QRadialGradient>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QtConcurrent>
 
 #include <algorithm>
@@ -121,6 +122,8 @@ void ChessView::buildActions()
     connect(hint, &QAction::triggered, this, &ChessView::showHint);
     m_actions.append(hint);
 
+    m_actions.append(m_side.actions());
+
     auto* sep = new QAction(this);
     sep->setSeparator(true);
     m_actions.append(sep);
@@ -222,6 +225,9 @@ QString ChessView::rulesText() const
         "are marked: a dot on an empty square, a ring round a piece it can "
         "take.</li>"
         "<li>Click a marked square to move there.</li>"
+        "<li>Beside the board are the pieces each side has taken and a list of "
+        "the moves. The newest move is lit. Turn the mouse wheel over a long "
+        "list to look back.</li>"
         "<li>Click another of your pieces to pick that one up instead. Click "
         "anywhere else to put the piece back down.</li>"
         "<li>If the piece you click cannot move, a message says so, and says when "
@@ -245,6 +251,9 @@ QString ChessView::rulesText() const
         "<li><b>Hint</b> (H) helps a little at a time. The first press shows "
         "which piece to look at, the second where it goes, and the third says "
         "why. Hints are counted and cost nothing.</li>"
+        "<li><b>Move Dots</b>, <b>Taken Pieces</b> and <b>Move List</b> turn "
+        "each of those on or off. The last two need a window wider than the "
+        "board.</li>"
         "<li><b>Easy</b>, <b>Medium</b> and <b>Hard</b> set the computer's "
         "strength. You can change it in the middle of a game.</li>"
         "</ul>");
@@ -434,6 +443,7 @@ bool ChessView::restoreState(const QByteArray& blob)
 void ChessView::advance(const QString& message)
 {
     m_hint.clear(); // every change of position comes through here
+    m_side.showNewest();
     if (m_game.isOver()) {
         m_finished = true;
         refresh();
@@ -859,7 +869,7 @@ QRectF ChessView::turnBand(int seat) const
     return { frame.left() - wide, frame.top() - depth, frame.width() + 2 * wide, depth * 3 };
 }
 
-QRect ChessView::boardRect() const
+BoardSide::Place ChessView::boardPlace() const
 {
     // Under the legibility switch the board gives up a strip at the bottom for
     // the caption, and moves up by it, so the sentence never covers a piece.
@@ -873,7 +883,8 @@ QRect ChessView::boardRect() const
     const int available = std::min(width(), height() - band - 2 * depth - kFrameWidth)
         - 2 * (kFrameWidth + 4);
     const int side = std::max(kFiles, (available / kFiles) * kFiles);
-    return { (width() - side) / 2, (height() - band - kFrameWidth - side) / 2, side, side };
+    const QRect natural((width() - side) / 2, (height() - band - kFrameWidth - side) / 2, side, side);
+    return m_side.place(natural, kFiles, kFrameWidth + 4, size());
 }
 
 std::optional<Square> ChessView::squareAt(QPointF pos) const
@@ -899,13 +910,14 @@ std::vector<Move> ChessView::movesFrom(Square s) const
 // Painting
 // ---------------------------------------------------------------------------
 
-void ChessView::paintEvent(QPaintEvent*)
+void ChessView::paintEvent(QPaintEvent* event)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.fillRect(rect(), palette().window());
 
-    const QRect r = boardRect();
+    const BoardSide::Place place = boardPlace();
+    const QRect r = place.board;
     if (r.width() <= 0)
         return;
 
@@ -975,6 +987,8 @@ void ChessView::paintEvent(QPaintEvent*)
     // a piece it can take.
     p.setPen(Qt::NoPen);
     for (const Move& m : m_selectedMoves) {
+        if (!m_side.dots())
+            break;
         const QRectF box = squareRect(m.to);
         const bool capture = !m_game.board().at(m.to).empty() || m.enPassant;
         if (capture) {
@@ -1034,7 +1048,53 @@ void ChessView::paintEvent(QPaintEvent*)
 
     const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
     const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
-    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), kFiles, surface, legible);
+    std::vector<QRectF> free = BoardHint::besideBoard(frame, surface);
+    if (!place.column.isEmpty()) {
+        // The hint's words go at the foot of the column. A slide's tick does
+        // not reach the column, so it does not pay for it.
+        const bool hinting = m_hint.step() != BoardHint::Step::Off;
+        if (hinting || event->rect().intersects(place.column.toAlignedRect()))
+            free = { m_side.paint(p, place.column, cell, sideContent(), font(), legible, hinting) };
+    }
+    m_hint.paintSentence(p, free, QRectF(r), kFiles, surface, legible);
+}
+
+BoardSide::Content ChessView::sideContent() const
+{
+    BoardSide::Content content;
+    const std::vector<Piece> taken = m_game.taken();
+    for (const Colour lost : { Colour::White, Colour::Black }) {
+        std::vector<BoardSide::Pile>& piles = lost == m_human ? content.byComputer : content.byYou;
+        for (const PieceType type : { PieceType::Queen, PieceType::Rook, PieceType::Bishop, PieceType::Knight,
+                                      PieceType::Pawn }) {
+            const auto count = std::count_if(taken.begin(), taken.end(), [&](const Piece& piece) {
+                return piece.type == type && piece.colour == lost;
+            });
+            if (count > 0)
+                piles.push_back({ [type, lost](QPainter& p, const QRectF& box) {
+                                     ChessArt::paintPiece(p, box, type, lost);
+                                 },
+                                  int(count) });
+        }
+    }
+    content.tray = ChessArt::kDarkSquare;
+    content.plies = int(m_game.history().size());
+    content.move = [this](int ply) { return QString::fromStdString(m_game.notationAt(std::size_t(ply))); };
+    content.widestMove = QStringLiteral("Qd8xd4+"); // untranslated: chess notation
+    return content;
+}
+
+void ChessView::sideChanged()
+{
+    refresh(m_side.wanted() && boardPlace().column.isEmpty()
+                ? tr("There is no room beside the board. Make the window wider to see it.")
+                : QString());
+}
+
+void ChessView::wheelEvent(QWheelEvent* event)
+{
+    if (!m_side.scroll(*event, boardPlace().column, int(m_game.history().size())))
+        GameView::wheelEvent(event);
 }
 
 void ChessView::mousePressEvent(QMouseEvent* event)

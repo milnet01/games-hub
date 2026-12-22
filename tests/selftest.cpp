@@ -12,6 +12,7 @@
 #include "hearts/heartsengine.h"
 #include "draughts/draughtsboard.h"
 #include "draughts/draughtshint.h"
+#include "draughts/draughtsrecord.h"
 #include "minesweeper/minefield.h"
 #include "holdline/holdlinefield.h"
 #include "noughts/noughtsboard.h"
@@ -1515,6 +1516,60 @@ void chessHintReasonsAreTrue()
     check(asked > 5000 && lies == 0, "chess hint: no reason in a dozen games is false of its board");
 }
 
+// GHUB-0444: the taken pieces and the move list come from the game's history.
+void chessKeepsWhatWasTaken()
+{
+    using P = chess::PieceType;
+    chess::ChessGame g;
+    g.setFromFen("4k3/1P6/8/4pP2/8/8/3q4/R3K2R w KQ e6 0 1");
+    check(g.taken().empty(), "chess taken: nothing at the start");
+    check(play(g, "e1", "d2") && g.taken().size() == 1 && g.taken()[0].type == P::Queen
+              && g.taken()[0].colour == chess::Colour::Black && g.notationAt(0) == "Ke1xd2",
+          "chess taken: a queen taken is listed as Black's");
+    g.undo();
+    check(g.taken().empty(), "chess taken: Undo gives it back");
+
+    chess::ChessGame passing;
+    passing.setFromFen("4k3/8/8/4pP2/8/8/8/4K3 w - e6 0 1");
+    check(play(passing, "f5", "e6") && passing.taken().size() == 1 && passing.taken()[0].type == P::Pawn
+              && passing.notationAt(0) == "f5xe6",
+          "chess taken: a pawn taken in passing counts");
+
+    chess::ChessGame promoted;
+    promoted.setFromFen("r3k3/1P6/8/8/8/8/8/4K3 w - - 0 1");
+    check(play(promoted, "b7", "b8", P::Queen) && promoted.taken().empty() && promoted.notationAt(0) == "b7-b8=Q+",
+          "chess taken: a promotion takes nothing, and the list marks its check");
+    check(play(promoted, "a8", "b8") && promoted.taken().size() == 1 && promoted.taken()[0].type == P::Queen
+              && promoted.taken()[0].colour == chess::Colour::White,
+          "chess taken: a promoted pawn falls as the queen it was");
+
+    chess::ChessGame castled;
+    castled.setFromFen("4k3/8/8/8/8/8/8/4K2R w K - 0 1");
+    check(play(castled, "e1", "g1") && castled.taken().empty() && castled.notationAt(0) == "O-O",
+          "chess taken: castling takes nothing");
+
+    chess::ChessGame mated;
+    mated.setFromFen("6k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1");
+    check(play(mated, "e1", "e8") && mated.notationAt(0) == "Re1-e8#", "chess moves: checkmate is marked");
+
+    // Over a random game, what is missing from the board is what was taken,
+    // but for pawns that became something else.
+    std::mt19937 rng { 444 };
+    bool adds = true;
+    for (int game = 0; game < 10; ++game) {
+        chess::ChessGame r;
+        while (!r.isOver() && r.history().size() < 200) {
+            const std::vector<chess::Move> moves = r.legalMoves();
+            r.play(moves[std::size_t(rng() % moves.size())]);
+            adds = adds
+                && int(r.taken().size()) + r.board().pieceCount(chess::Colour::White)
+                        + r.board().pieceCount(chess::Colour::Black)
+                    == 32;
+        }
+    }
+    check(adds, "chess taken: taken and standing always make thirty-two");
+}
+
 DraughtsBoard draughtsPosition(std::initializer_list<std::pair<Square, Piece>> pieces)
 {
     std::vector<Piece> cells(kBoardCells, Piece::Empty);
@@ -1593,6 +1648,62 @@ void draughtsHintReasonsAreTrue()
         }
     }
     check(asked > 5000 && lies == 0, "draughts hint: no reason in thirty games is false of its board");
+}
+
+// GHUB-0444: the record behind the move list and the taken pieces.
+void draughtsRecordFollowsTheGame()
+{
+    check(draughtsSquareNumber({ 7, 6 }) == 1 && draughtsSquareNumber({ 7, 0 }) == 4
+              && draughtsSquareNumber({ 6, 7 }) == 5 && draughtsSquareNumber({ 0, 1 }) == 32,
+          "draughts moves: squares are numbered 1 to 32 from Red's side");
+    check(draughtsNotation({ { 5, 2 }, { { 4, 3 } }, {} }) == "11-15"
+              && draughtsNotation({ { 5, 2 }, { { 3, 4 }, { 1, 2 } }, { { 4, 3 }, { 2, 3 } } }) == "11x27",
+          "draughts moves: a step is written with a dash, a run of jumps with a cross");
+
+    std::mt19937 rng { 444 };
+    bool counts = true;
+    bool follows = true;
+    bool undoes = true;
+    int kingsLost = 0;
+    int longest = 0;
+    for (int game = 0; game < 40; ++game) {
+        DraughtsBoard b;
+        DraughtsRecord record;
+        Side side = Side::Red;
+        while (!b.drawn() && b.hasAnyMove(side)) {
+            const std::vector<DraughtsMove> moves = b.legalMoves(side);
+            const DraughtsMove m = moves[std::size_t(rng() % moves.size())];
+            const DraughtsBoard was = b;
+            b.apply(m);
+            record.add(m);
+            side = other(side);
+            longest = std::max(longest, int(m.captured.size()));
+            for (const Side s : { Side::Red, Side::White }) {
+                const DraughtsRecord::Taken lost = record.lostBy(s);
+                counts = counts && lost.men + lost.kings + b.count(s) == 12;
+            }
+            follows = follows && record.leadsTo(b, side) && !record.leadsTo(was, side);
+            DraughtsRecord back = record;
+            back.truncate(record.moves().size() - 1);
+            undoes = undoes && back.leadsTo(was, other(side));
+        }
+        kingsLost += record.lostBy(Side::Red).kings + record.lostBy(Side::White).kings;
+    }
+    check(counts, "draughts taken: taken and standing always make twelve a side");
+    check(kingsLost > 0 && longest > 1, "draughts taken: kings and runs of jumps came up");
+    check(follows, "draughts moves: the record always leads to the board it was kept beside");
+    check(undoes, "draughts moves: dropping the last move leads to the board before it");
+
+    // A save from before the record: the count is right, the kings unknown.
+    const DraughtsBoard late = threeKingsEach();
+    DraughtsRecord resumed;
+    resumed.startFrom(late, Side::White);
+    check(!resumed.fromTheOpening() && resumed.lostBy(Side::Red).men == 9 && resumed.leadsTo(late, Side::White),
+          "draughts taken: a position with no moves behind it still counts what is missing");
+    check(DraughtsRecord {}.fromTheOpening(), "draughts moves: a new game's record is whole");
+    DraughtsRecord wrong;
+    wrong.add({ { 5, 0 }, { { 3, 0 } }, {} });
+    check(!wrong.leadsTo(DraughtsBoard {}, Side::White), "draughts moves: a move the rules forbid is not believed");
 }
 
 void reversiHintReasonsAreTrue()
@@ -15623,6 +15734,8 @@ int main()
     chessHintReasonsAreTrue();
     draughtsHintReasonsAreTrue();
     reversiHintReasonsAreTrue();
+    chessKeepsWhatWasTaken();
+    draughtsRecordFollowsTheGame();
 
     section("Sudoku");
     sudokuGeneration();

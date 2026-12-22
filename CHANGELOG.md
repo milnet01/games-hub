@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Chess and Draughts: taken pieces and a move list beside the board**
+  (GHUB-0444)
+  The pieces each side has taken stand beside the board, drawn as they are on
+  it, with every move so far listed below and the newest one lit. Turn the
+  mouse wheel over a long list to look back. Draughts squares now show the
+  numbers its list uses. Move Dots, Taken Pieces and Move List on the toolbar
+  each turn one thing on or off, and each choice is kept. In a window too
+  narrow for them the board stays as it was.
+
 - **Chess, Draughts and Reversi: a Hint in three steps** (GHUB-0443)
   Press Hint, or the H key, once and a ring shows which piece to look at.
   Press again to see where it goes, and again to read why, such as "It takes

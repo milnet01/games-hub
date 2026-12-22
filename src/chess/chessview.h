@@ -1,6 +1,7 @@
 #pragma once
 
 #include "boardhint.h"
+#include "boardside.h"
 #include "cards/cardflight.h"
 #include "chessai.h"
 #include "chessboard.h"
@@ -27,6 +28,9 @@ public:
     // GHUB-0443: the hint on show, and how many this game has asked for.
     const BoardHint& hintForTest() const { return m_hint; }
     int hintsUsed() const { return m_hintsUsed; }
+    // GHUB-0444: the pieces taken and the moves played, as the column has them.
+    const BoardSide& sideForTest() const { return m_side; }
+    BoardSide::Content sideContentForTest() const { return sideContent(); }
 
     QList<QAction*> gameActions() override { return m_actions; }
     // How to play, as this game plays it (GHUB-0016).
@@ -66,6 +70,7 @@ public:
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void wheelEvent(QWheelEvent* event) override;
     // GHUB-0168. Arrow keys move the cursor, Space or Return does to the square
     // under it what a click does, and Escape puts a lifted piece back down.
     // Sudoku is the pattern; the focus policy set in the constructor is what
@@ -83,7 +88,10 @@ protected:
     // the board: the copy went stale and eight checks failed on geometry that
     // had nothing to do with what they assert. Same reason HeartsView exposes
     // handCardRect().
-    QRect boardRect() const;
+    QRect boardRect() const { return boardPlace().board; }
+    // The board, and the column beside it for the taken pieces and the move
+    // list (GHUB-0444).
+    BoardSide::Place boardPlace() const;
     // What one tick of a slide, or of the turn light, repaints.
     QRegion slideRegion() const;
     QRegion turnLightRegion() const;
@@ -149,6 +157,12 @@ private:
     // and so does a press: the arriving piece is hidden at its square until
     // it lands, and must never be picked up unseen.
     void clearFlights();
+
+    // What the column shows, and what one of its switches does when turned.
+    BoardSide::Content sideContent() const;
+    void sideChanged();
+    BoardSide m_side { this, QStringLiteral("chess"), // untranslated: settings group
+                       [this] { sideChanged(); } };
 
     BoardHint m_hint { this };
     int m_hintsUsed = 0;

@@ -181,6 +181,7 @@ set(GAME_CORE_SOURCES
     src/minesweeper/minefield.cpp
     src/draughts/draughtsboard.cpp
     src/draughts/draughtshint.cpp
+    src/draughts/draughtsrecord.cpp
     src/chess/chessboard.cpp
     src/chess/chessai.cpp
     src/chess/chesshint.cpp
@@ -220,6 +221,7 @@ set(GAME_VIEW_SOURCES
     src/gameclock.cpp
     src/gameview.cpp
     src/boardhint.cpp
+    src/boardside.cpp
     src/hubwindow.cpp
     src/hubtiles.cpp
     src/reversi/reversiview.cpp

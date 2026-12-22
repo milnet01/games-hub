@@ -708,6 +708,30 @@ bool ChessGame::undo()
     return true;
 }
 
+std::vector<Piece> ChessGame::taken() const
+{
+    std::vector<Piece> out;
+    for (std::size_t i = 0; i < m_played.size(); ++i) {
+        const Move& m = m_played[i];
+        // A pawn taken in passing stands beside where the taker lands.
+        const Piece fallen = m.enPassant ? m_past[i].at(m.from.row, m.to.col) : m_past[i].at(m.to);
+        if (!fallen.empty())
+            out.push_back(fallen);
+    }
+    return out;
+}
+
+std::string ChessGame::notationAt(std::size_t ply) const
+{
+    if (ply >= m_played.size())
+        return {};
+    const Board& after = ply + 1 < m_past.size() ? m_past[ply + 1] : m_board;
+    std::string out = m_past[ply].notation(m_played[ply]);
+    if (after.inCheck())
+        out += after.legalMoves().empty() ? '#' : '+';
+    return out;
+}
+
 int ChessGame::repetitionCount() const
 {
     const std::string& current = m_keys.back();

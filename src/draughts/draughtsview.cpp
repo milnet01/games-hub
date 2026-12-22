@@ -2,6 +2,7 @@
 
 #include "dealseed.h"
 #include "draughtshint.h"
+#include "draughtsrecord.h"
 #include "legibility.h"
 #include "scores.h"
 #include "sound.h"
@@ -16,6 +17,7 @@
 #include <QPushButton>
 #include <QRadialGradient>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QtConcurrent>
 
 #include <algorithm>
@@ -33,11 +35,49 @@ constexpr int kThinkDelayMs = 340;
 // copy this returns costs nothing.
 QString winsKey() { return QStringLiteral("draughts/wins"); } // untranslated: settings key
 
+// One piece, centred on `centre` in a square `cell` wide. The board and the
+// taken pieces beside it both draw with this.
+void paintDraught(QPainter& p, QPointF centre, double cell, Piece piece)
+{
+    const double radius = cell * 0.38;
+    const QColor face = belongsTo(piece, Side::Red) ? kRedPiece : kWhitePiece;
+
+    Theme::paintContactShadow(p, centre, radius);
+
+    QRadialGradient g(centre - QPointF(radius * 0.3, radius * 0.35), radius * 1.7);
+    g.setColorAt(0.0, face.lighter(135));
+    g.setColorAt(1.0, face.darker(130));
+    p.setBrush(g);
+    p.setPen(QPen(QColor(0, 0, 0, 70), 1));
+    p.drawEllipse(centre, radius, radius);
+
+    // A ridge, so a draught reads as a stacked counter.
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(QColor(0, 0, 0, 45), std::max(1.0, cell * 0.02)));
+    p.drawEllipse(centre, radius * 0.78, radius * 0.78);
+
+    if (isKing(piece)) {
+        // A crown for a king: a simple gold band and points.
+        p.setPen(QPen(Theme::kGold, std::max(1.5, cell * 0.05)));
+        const double cr = radius * 0.44;
+        QPolygonF crown;
+        crown << centre + QPointF(-cr, cr * 0.5) << centre + QPointF(-cr, -cr * 0.3)
+              << centre + QPointF(-cr * 0.5, cr * 0.1) << centre + QPointF(0, -cr * 0.7)
+              << centre + QPointF(cr * 0.5, cr * 0.1) << centre + QPointF(cr, -cr * 0.3)
+              << centre + QPointF(cr, cr * 0.5);
+        p.drawPolyline(crown);
+    }
+}
+
 // Version 2 appends the draw rule's count (GHUB-0169); version 3 appends the
-// keyboard cursor (GHUB-0168). Every earlier version still loads, with what it
+// keyboard cursor (GHUB-0168); version 4 puts the moves so far before that
+// cursor (GHUB-0444). Every earlier version still loads, with what it
 // lacks left at its default -- Canasta's route, a migration rather than a break
 // (docs/standards/versioning-overrides.md § 1).
-constexpr quint32 kBlobVersion = 3;
+constexpr quint32 kBlobVersion = 4;
+// Longer than any game the draw rule allows: twenty-four captures and the few
+// steps each man has, at most eighty plies apart.
+constexpr qint32 kMaxSavedMoves = 20000;
 // The draw should not arrive as a surprise, so the board counts down the last
 // ten moves each.
 constexpr int kDrawWarnPlies = kDrawPlies - 20;
@@ -76,6 +116,8 @@ void DraughtsView::buildActions()
     hint->setToolTip(tr("Show which move is good: which piece, then where, then why (H)"));
     connect(hint, &QAction::triggered, this, &DraughtsView::showHint);
     m_actions.append(hint);
+
+    m_actions.append(m_side.actions());
 
     auto* sep = new QAction(this);
     sep->setSeparator(true);
@@ -152,6 +194,10 @@ QString DraughtsView::rulesText() const
         "<ul>"
         "<li>Click one of your pieces to pick it up. A dot marks each square it can "
         "finish on.</li>"
+        "<li>Beside the board are the pieces each side has taken and a list of "
+        "the moves. A move is written with the numbers of the squares it runs "
+        "between, which are shown on the board. The newest move is lit. Turn "
+        "the mouse wheel over a long list to look back.</li>"
         "<li>Click a dot to make the move. For a run of jumps, click the square "
         "where the run ends. The whole run is played for you.</li>"
         "<li>Sometimes two runs end on the same square but take different pieces. "
@@ -180,6 +226,9 @@ QString DraughtsView::rulesText() const
         "<li><b>Hint</b> (H) helps a little at a time. The first press shows "
         "which piece to look at, the second where it goes, and the third says "
         "why. Hints are counted and cost nothing.</li>"
+        "<li><b>Move Dots</b>, <b>Taken Pieces</b> and <b>Move List</b> turn "
+        "each of those on or off. The last two need a window wider than the "
+        "board.</li>"
         "<li><b>Easy</b>, <b>Medium</b> and <b>Hard</b> set the computer's "
         "strength. You can change it in the middle of a game.</li>"
         "</ul>");
@@ -200,6 +249,7 @@ void DraughtsView::newGame()
     m_chooseStep = -1;
     m_lastMove.reset();
     m_history.clear();
+    m_record.reset();
     m_thinking = false;
     m_finished = false;
     m_winCounted = false;
@@ -221,6 +271,7 @@ void DraughtsView::undo()
         m_board = s.board;
         m_toMove = s.toMove;
         m_lastMove = s.lastMove;
+        m_record.truncate(s.plies);
         if (m_toMove == m_human)
             break;
     }
@@ -265,6 +316,7 @@ void DraughtsView::activate()
 void DraughtsView::advance()
 {
     m_hint.clear(); // every change of position comes through here
+    m_side.showNewest();
     if (m_board.legalMoves(m_toMove).empty()) {
         // A side with no move has lost — trapped counts the same as wiped out.
         m_finished = true;
@@ -359,6 +411,7 @@ void DraughtsView::engineMoveReady(const SearchResult& result)
 
     const DraughtsBoard before = m_board;
     m_board.apply(move);
+    m_record.add(move);
     launchMove(move, before);
     m_lastMove = move;
     Sound::instance().play(move.isCapture() ? Sound::kDiscFlip : Sound::kDiscPlace);
@@ -531,7 +584,7 @@ QRectF DraughtsView::turnBand(int seat) const
     return { frame.left() - wide, frame.top() - depth, frame.width() + 2 * wide, depth * 3 };
 }
 
-QRect DraughtsView::boardRect() const
+BoardSide::Place DraughtsView::boardPlace() const
 {
     // Under the legibility switch the board gives up a strip at the bottom for
     // the caption, and moves up by it, so the sentence never covers a piece.
@@ -540,7 +593,8 @@ QRect DraughtsView::boardRect() const
     const int available = std::min(width(), height() - band - 2 * Theme::turnBandDepth(height() - band))
         - 2 * (kFrameWidth + 4);
     const int side = std::max(kBoardSize, (available / kBoardSize) * kBoardSize);
-    return { (width() - side) / 2, (height() - band - side) / 2, side, side };
+    const QRect natural((width() - side) / 2, (height() - band - side) / 2, side, side);
+    return m_side.place(natural, kBoardSize, kFrameWidth + 4, size());
 }
 
 std::optional<Square> DraughtsView::squareAt(QPointF pos) const
@@ -569,13 +623,14 @@ std::vector<DraughtsMove> DraughtsView::movesFrom(Square s) const
 // Painting
 // ---------------------------------------------------------------------------
 
-void DraughtsView::paintEvent(QPaintEvent*)
+void DraughtsView::paintEvent(QPaintEvent* event)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing, true);
     p.fillRect(rect(), palette().window());
 
-    const QRect r = boardRect();
+    const BoardSide::Place place = boardPlace();
+    const QRect r = place.board;
     if (r.width() <= 0)
         return;
 
@@ -609,6 +664,22 @@ void DraughtsView::paintEvent(QPaintEvent*)
             p.drawRect(QRectF(r.x() + s.col * cell, r.y() + s.row * cell, cell, cell));
     }
 
+    // The move list names a square by its number, so the squares carry theirs
+    // while it is on show: in the corner, where no piece reaches.
+    if (m_side.moves() && !place.column.isEmpty()) {
+        QFont numbers = font();
+        numbers.setBold(true);
+        numbers.setPixelSize(std::max(8, int(cell * (legible ? 0.24 : 0.20))));
+        p.setFont(numbers);
+        p.setPen(QColor(0xff, 0xf3, 0xdc, 220));
+        for (int row = 0; row < kBoardSize; ++row)
+            for (int col = 0; col < kBoardSize; ++col)
+                if (DraughtsBoard::isPlayable(row, col))
+                    p.drawText(QRectF(r.x() + (col + 0.03) * cell, r.y() + row * cell, cell, cell),
+                               Qt::AlignLeft | Qt::AlignTop | Qt::TextDontClip,
+                               QString::number(draughtsSquareNumber({ row, col })));
+    }
+
     // Where the selected piece can go.
     const auto centreOf = [&](const Square& sq) {
         return QPointF(r.x() + (sq.col + 0.5) * cell, r.y() + (sq.row + 0.5) * cell);
@@ -624,7 +695,7 @@ void DraughtsView::paintEvent(QPaintEvent*)
             p.setBrush(QColor(0xff, 0xd5, 0x4f, 200));
             p.drawEllipse(centreOf(m.steps[std::size_t(m_chooseStep)]), cell * 0.20, cell * 0.20);
         }
-    } else {
+    } else if (m_side.dots()) {
         for (const DraughtsMove& m : m_selectedMoves) {
             const Square d = m.destination();
             p.setBrush(QColor(0x66, 0xe0, 0x8a, m.isCapture() ? 150 : 110));
@@ -653,36 +724,7 @@ void DraughtsView::paintEvent(QPaintEvent*)
                           cell, cell));
     }
 
-    const auto paintPieceAt = [&](QPointF centre, Piece piece) {
-        const double radius = cell * 0.38;
-        const QColor face = belongsTo(piece, Side::Red) ? kRedPiece : kWhitePiece;
-
-        Theme::paintContactShadow(p, centre, radius);
-
-        QRadialGradient g(centre - QPointF(radius * 0.3, radius * 0.35), radius * 1.7);
-        g.setColorAt(0.0, face.lighter(135));
-        g.setColorAt(1.0, face.darker(130));
-        p.setBrush(g);
-        p.setPen(QPen(QColor(0, 0, 0, 70), 1));
-        p.drawEllipse(centre, radius, radius);
-
-        // A ridge, so a draught reads as a stacked counter.
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(QColor(0, 0, 0, 45), std::max(1.0, cell * 0.02)));
-        p.drawEllipse(centre, radius * 0.78, radius * 0.78);
-
-        if (isKing(piece)) {
-            // A crown for a king: a simple gold band and points.
-            p.setPen(QPen(Theme::kGold, std::max(1.5, cell * 0.05)));
-            const double cr = radius * 0.44;
-            QPolygonF crown;
-            crown << centre + QPointF(-cr, cr * 0.5) << centre + QPointF(-cr, -cr * 0.3)
-                  << centre + QPointF(-cr * 0.5, cr * 0.1) << centre + QPointF(0, -cr * 0.7)
-                  << centre + QPointF(cr * 0.5, cr * 0.1) << centre + QPointF(cr, -cr * 0.3)
-                  << centre + QPointF(cr, cr * 0.5);
-            p.drawPolyline(crown);
-        }
-    };
+    const auto paintPieceAt = [&](QPointF centre, Piece piece) { paintDraught(p, centre, cell, piece); };
     const auto centreAt = [&](QPointF square) {
         return QPointF(r.x() + (square.x() + 0.5) * cell, r.y() + (square.y() + 0.5) * cell);
     };
@@ -727,7 +769,14 @@ void DraughtsView::paintEvent(QPaintEvent*)
 
     const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
     const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
-    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), kBoardSize, surface, legible);
+    std::vector<QRectF> free = BoardHint::besideBoard(frame, surface);
+    if (!place.column.isEmpty()) {
+        // The hint's words go at the foot of the column.
+        const bool hinting = m_hint.step() != BoardHint::Step::Off;
+        if (hinting || event->rect().intersects(place.column.toAlignedRect()))
+            free = { m_side.paint(p, place.column, cell, sideContent(), font(), legible, hinting) };
+    }
+    m_hint.paintSentence(p, free, QRectF(r), kBoardSize, surface, legible);
 }
 
 namespace {
@@ -765,10 +814,11 @@ int firstDivergingStep(const std::vector<DraughtsMove>& moves)
 
 void DraughtsView::playMove(const DraughtsMove& m)
 {
-    m_history.push_back({ m_board, m_toMove, m_lastMove });
+    m_history.push_back({ m_board, m_toMove, m_lastMove, m_record.moves().size() });
     m_undoAction->setEnabled(true);
     const DraughtsBoard before = m_board;
     m_board.apply(m);
+    m_record.add(m);
     launchMove(m, before);
     m_lastMove = m;
     Sound::instance().play(m.isCapture() ? Sound::kDiscFlip : Sound::kDiscPlace);
@@ -833,6 +883,46 @@ int DraughtsView::takenPiecesShown() const
     // A jumped piece goes as the leg that jumps it lands.
     const int landed = m_legs - int(m_flights.size());
     return std::max(0, int(m_taken.size()) - landed);
+}
+
+BoardSide::Content DraughtsView::sideContent() const
+{
+    BoardSide::Content content;
+    for (const Side lost : { Side::Red, Side::White }) {
+        const DraughtsRecord::Taken taken = m_record.lostBy(lost);
+        std::vector<BoardSide::Pile>& piles = lost == m_human ? content.byComputer : content.byYou;
+        const auto add = [&piles](Piece piece, int count) {
+            if (count > 0)
+                piles.push_back({ [piece](QPainter& p, const QRectF& box) {
+                                     paintDraught(p, box.center(), box.width(), piece);
+                                 },
+                                  count });
+        };
+        add(lost == Side::Red ? Piece::RedKing : Piece::WhiteKing, taken.kings);
+        add(lost == Side::Red ? Piece::RedMan : Piece::WhiteMan, taken.men);
+    }
+    content.tray = kDarkSquare;
+    content.plies = int(m_record.moves().size());
+    content.secondFirst = m_record.first() == Side::White;
+    content.fromTheStart = m_record.fromTheOpening();
+    content.move = [this](int ply) {
+        return QString::fromStdString(draughtsNotation(m_record.moves()[std::size_t(ply)]));
+    };
+    content.widestMove = QStringLiteral("22x15"); // untranslated: draughts notation
+    return content;
+}
+
+void DraughtsView::sideChanged()
+{
+    refresh(m_side.wanted() && boardPlace().column.isEmpty()
+                ? tr("There is no room beside the board. Make the window wider to see it.")
+                : QString());
+}
+
+void DraughtsView::wheelEvent(QWheelEvent* event)
+{
+    if (!m_side.scroll(*event, boardPlace().column, int(m_record.moves().size())))
+        GameView::wheelEvent(event);
 }
 
 void DraughtsView::mousePressEvent(QMouseEvent* event)
@@ -967,10 +1057,11 @@ void DraughtsView::pressSquare(Square pressed)
 // Saving
 // ---------------------------------------------------------------------------
 
-// The board, not the moves that made it — the same shape as Reversi, for the
-// same reason: there is no move log to replay, so DraughtsBoard::restore()
-// stands in for a rules check on the way back in and advance() puts the game
-// back in motion. The undo history is not saved; a resumed game starts a fresh
+// The board, as in Reversi, with the moves that led to it beside it for the
+// move list (version 4). The board is what is believed: a save from before the
+// moves were kept has only that, so DraughtsBoard::restore() stands in for a
+// rules check on the way back in and advance() puts the game back in motion.
+// The undo history is not saved; a resumed game starts a fresh
 // one. The last move is, because the board marks where it went and losing that
 // mark is the difference between coming back to a game and coming back to a
 // puzzle.
@@ -1002,6 +1093,20 @@ QByteArray DraughtsView::saveState() const
         out << qint8(p);
     // Version 2's tail.
     out << qint8(m_board.pliesWithoutProgress());
+    // Version 4: the position the record starts from, and the moves since.
+    out << qint8(m_record.first());
+    for (Piece p : m_record.start().cells())
+        out << qint8(p);
+    out << qint32(m_record.moves().size());
+    for (const DraughtsMove& m : m_record.moves()) {
+        writeSquare(m.from);
+        out << quint8(m.steps.size());
+        for (const Square& s : m.steps)
+            writeSquare(s);
+        out << quint8(m.captured.size());
+        for (const Square& s : m.captured)
+            writeSquare(s);
+    }
     out << qint8(m_cursorRow) << qint8(m_cursorCol);
     return blob;
 }
@@ -1069,6 +1174,29 @@ bool DraughtsView::restoreState(const QByteArray& blob)
     if (version >= 2)
         in >> sinceProgress;
 
+    // The moves so far, where the save carries them.
+    qint8 recordFirst = 0;
+    std::vector<Piece> recordStart(kBoardCells);
+    std::vector<DraughtsMove> recordMoves;
+    if (version >= 4) {
+        in >> recordFirst;
+        for (Piece& p : recordStart) {
+            qint8 value = 0;
+            in >> value;
+            p = Piece(value);
+        }
+        qint32 count = 0;
+        in >> count;
+        if (in.status() != QDataStream::Ok || count < 0 || count > kMaxSavedMoves)
+            return false;
+        for (qint32 i = 0; i < count; ++i) {
+            DraughtsMove move;
+            if (!readSquare(move.from) || !readSquares(move.steps, 1) || !readSquares(move.captured, 0))
+                return false;
+            recordMoves.push_back(std::move(move));
+        }
+    }
+
     // The cursor, where the save carries one. A version 1 or 2 blob has
     // nothing here and is still a clean read.
     qint8 cursorRow = -1;
@@ -1090,6 +1218,21 @@ bool DraughtsView::restoreState(const QByteArray& blob)
     // saved one.
     if (board.gameOver(Side(toMove)))
         return false;
+
+    // Moves that do not lead to this board are not this game's. The board has
+    // passed its own check, so the game goes on without them, as one saved
+    // before version 4 does.
+    DraughtsRecord record;
+    DraughtsBoard recordBoard;
+    const bool sideKnown = recordFirst == qint8(Side::Red) || recordFirst == qint8(Side::White);
+    if (version >= 4 && sideKnown && recordBoard.restore(recordStart)) {
+        record.startFrom(recordBoard, Side(recordFirst));
+        for (const DraughtsMove& m : recordMoves)
+            record.add(m);
+    }
+    if (version < 4 || !record.leadsTo(board, Side(toMove)))
+        record.startFrom(board, Side(toMove));
+    m_record = record;
 
     m_board = board;
     m_toMove = Side(toMove);

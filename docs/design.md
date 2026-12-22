@@ -823,6 +823,16 @@ solitaires': they stay until `advance()` clears them. The plate goes beside
 the board, or, in a window with no room there, across a part of the board
 neither ring is on.
 
+**Chess and Draughts share the column beside the board** (GHUB-0444):
+`src/boardside.*` holds the three switches (move dots, taken pieces, move
+list), places the column and paints it. `BoardSide::place()` uses free room
+first, then moves the board over, then makes it smaller, never below
+`kSmallestShare` of its full size or `kSmallestCell` pixels a square. Past
+that there is no column and the board stands as it did. A hint's words take
+the foot of the column, so the board never moves for one. The view hands over
+its pieces and notation; nothing in `BoardSide` knows either game. Chess works
+both lists out from `ChessGame`'s history, which its save already replays.
+
 ### Reversi
 
 Core: `board.*`, `ai.*`. View: `reversiview.*`. All in `src/reversi/`.
@@ -838,7 +848,14 @@ it. Change flow there, not by adding a second path.
 ### Draughts
 
 Core: `draughtsboard.*`. View: `draughtsview.*`. Both in `src/draughts/`.
-The Hint is described under § Chess.
+The Hint and the column beside the board are described under § Chess.
+
+`DraughtsRecord` (`draughtsrecord.*`) keeps the moves from a known position and
+works the taken pieces out by playing them again. The save carries it from
+version 4, ahead of the cursor. The board is still what a save is believed on:
+a record that does not lead to it is dropped, and the list then starts at the
+save, as it does for an older save. The squares show their numbers while the
+move list does, because the list names moves by them.
 
 ### Noughts and Crosses
 

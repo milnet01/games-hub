@@ -54,6 +54,7 @@
 
 #include <QApplication>
 #include <QTimer>
+#include <QWheelEvent>
 #include <QAction>
 #include <QCheckBox>
 #include <QComboBox>
@@ -157,6 +158,7 @@ int activeTimers(QWidget* w)
 class ChessProbe : public ChessView
 {
 public:
+    using ChessView::boardPlace;
     using ChessView::boardRect;
     using ChessView::cursorCell;
     using ChessView::slideRegion;
@@ -205,6 +207,7 @@ public:
 class DraughtsProbe : public DraughtsView
 {
 public:
+    using DraughtsView::boardPlace;
     using DraughtsView::boardRect;
     using DraughtsView::cursorCell;
 };
@@ -6238,6 +6241,223 @@ void aBoardHintTakesThreePresses(const QString& name, std::optional<QPoint> firs
     view.deactivate();
 }
 
+// A saved game of Chess that has gone on for `plies`, the computer playing both
+// sides, or as near as leaves you to move.
+QByteArray chessSaveAfter(int plies)
+{
+    chess::ChessGame game;
+    for (int ply = 0; ply < plies || game.toMove() != chess::Colour::White; ++ply) {
+        chess::Move m;
+        if (!chess::chooseMove(game.board(), chess::Level::Easy, m, 5u + unsigned(ply)))
+            break;
+        game.play(m);
+    }
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    out << quint32(2) << qint32(chess::Level::Easy) << qint32(game.history().size());
+    for (const chess::Move& m : game.history())
+        out << qint8(m.from.row) << qint8(m.from.col) << qint8(m.to.row) << qint8(m.to.col) << qint8(m.promotion);
+    out << qint8(6) << qint8(4);
+    return blob;
+}
+
+// The same for Draughts, in the version 4 save that carries the moves.
+QByteArray draughtsSaveAfter(int plies)
+{
+    DraughtsBoard board;
+    Side side = Side::Red;
+    std::vector<DraughtsMove> moves;
+    for (int ply = 0; ply < plies || side != Side::Red; ++ply) {
+        DraughtsMove m;
+        if (!chooseDraughtsMove(board, side, DraughtsLevel::Easy, m, 5u + unsigned(ply)))
+            break;
+        board.apply(m);
+        moves.push_back(m);
+        side = other(side);
+    }
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    const auto square = [&out](const Square& s) { out << qint8(s.row) << qint8(s.col); };
+    out << quint32(4) << qint8(side) << qint8(Side::Red) << qint8(DraughtsLevel::Easy) << qint8(0);
+    for (Piece p : board.cells())
+        out << qint8(p);
+    out << qint8(board.pliesWithoutProgress()) << qint8(Side::Red);
+    for (Piece p : DraughtsBoard {}.cells())
+        out << qint8(p);
+    out << qint32(moves.size());
+    for (const DraughtsMove& m : moves) {
+        square(m.from);
+        out << quint8(m.steps.size());
+        for (const Square& s : m.steps)
+            square(s);
+        out << quint8(m.captured.size());
+        for (const Square& s : m.captured)
+            square(s);
+    }
+    out << qint8(5) << qint8(0);
+    return blob;
+}
+
+int piecesIn(const std::vector<BoardSide::Pile>& piles)
+{
+    int n = 0;
+    for (const BoardSide::Pile& pile : piles)
+        n += pile.count;
+    return n;
+}
+
+// GHUB-0444: the taken pieces and the move list stand beside the board, and the
+// marks, the pieces and the list each have a switch that is kept. `lift` is a
+// piece that can move in a new game, as (column, row), and `drop` where to.
+template <typename Probe>
+void theBoardShowsWhatWasTakenAndPlayed(const QString& name, const QByteArray& save, QPoint lift,
+                                        QPoint drop)
+{
+    const auto say = [&name](const char* what) { return name + QStringLiteral(" side: ") + QLatin1String(what); };
+    const QStringList keys { name + QStringLiteral("/move_dots"), name + QStringLiteral("/taken_pieces"),
+                             name + QStringLiteral("/move_list") };
+    const QStringList labels { QStringLiteral("Move Dots"), QStringLiteral("Taken Pieces"),
+                               QStringLiteral("Move List") };
+    const auto forget = [&keys] {
+        for (const QString& key : keys)
+            QSettings().remove(key);
+    };
+    const auto actionOf = [](Probe& view, const QString& label) -> QAction* {
+        for (QAction* a : view.gameActions())
+            if (a->text() == label)
+                return a;
+        return nullptr;
+    };
+    forget();
+
+    Probe view;
+    view.resize(1390, 1000);
+    check(view.restoreState(save), qPrintable(say("a game half way through reads back")));
+    const BoardSide::Content content = view.sideContentForTest();
+    const int fallen = piecesIn(content.byYou) + piecesIn(content.byComputer);
+    std::printf("      %s side: %d moves, %d pieces taken\n", qPrintable(name), content.plies, fallen);
+    check(content.plies >= 40 && content.fromTheStart && fallen > 0 && !content.move(0).isEmpty(),
+          qPrintable(say("with its moves and the pieces taken")));
+    check(view.saveState() == save, qPrintable(say("and it is saved again as it was")));
+
+    // The wheel looks back through the list, and forward again to the newest.
+    {
+        const QImage newest = renderOf(&view);
+        const QPointF over = view.boardPlace().column.center();
+        const auto turn = [&view, over](int notches) {
+            QWheelEvent wheel(over, view.mapToGlobal(over), {}, QPoint(0, notches * 120), Qt::NoButton,
+                              Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&view, &wheel);
+        };
+        turn(1);
+        check(renderOf(&view) != newest, qPrintable(say("the wheel looks back through the moves")));
+        turn(-1);
+        check(renderOf(&view) == newest, qPrintable(say("and forward again to the newest")));
+    }
+
+    // Where the board and the column go, against the board on its own.
+    for (const QSize size : { QSize(3840, 2050), QSize(1390, 1000), QSize(880, 610), QSize(700, 640),
+                              QSize(560, 900), view.minimumSize() }) {
+        view.resize(size);
+        renderOf(&view); // paints, whatever the size
+        const BoardSide::Place with = view.boardPlace();
+        for (const QString& label : { labels[1], labels[2] })
+            actionOf(view, label)->setChecked(false);
+        const QRect alone = view.boardRect();
+        for (const QString& label : { labels[1], labels[2] })
+            actionOf(view, label)->setChecked(true);
+        const int cell = with.board.width() / 8;
+        std::printf("      %s side at %dx%d: a square is %d px, alone %d, column %.0fx%.0f\n", qPrintable(name),
+                    size.width(), size.height(), cell, alone.width() / 8, with.column.width(), with.column.height());
+        check(cell >= std::min(alone.width() / 8, BoardSide::kSmallestCell)
+                  && with.board.width() >= alone.width() * BoardSide::kSmallestShare,
+              qPrintable(say("the column never squeezes the board below its floor")));
+        if (with.column.isEmpty())
+            check(with.board == alone, qPrintable(say("no room for the column leaves the board as it was")));
+        else
+            check(QRectF(view.rect()).contains(with.column) && !with.column.intersects(QRectF(with.board))
+                      && QRectF(view.rect()).contains(QRectF(with.board)),
+                  qPrintable(say("the column stands beside the board, inside the window")));
+        if (size.width() >= 1390)
+            check(!with.column.isEmpty() && with.board.size() == alone.size(),
+                  qPrintable(say("a wide window gives up none of the board for it")));
+    }
+
+    // The hint still finds room, at the foot of the column.
+    view.resize(1390, 1000);
+    pressKey(&view, Qt::Key_H);
+    check(pumpUntil([&view] { return view.hintForTest().step() == BoardHint::Step::Which; }, 20000),
+          qPrintable(say("a hint comes with the column up")));
+    pressKey(&view, Qt::Key_H);
+    pressKey(&view, Qt::Key_H);
+    renderOf(&view);
+    if (letterWidthPerEm(view.font()) < kStubLetterWidth)
+        check(view.boardPlace().column.contains(view.hintForTest().plate()),
+              qPrintable(say("and its words stand in the column")));
+
+    // Each switch changes the picture, and is kept.
+    Probe fresh;
+    fresh.resize(1390, 1000);
+    const auto press = [&fresh](QPoint at) {
+        const QRect r = fresh.boardRect();
+        const double cell = r.width() / 8.0;
+        clickAt(&fresh, QPointF(r.x() + (at.x() + 0.5) * cell, r.y() + (at.y() + 0.5) * cell), Qt::LeftButton);
+    };
+    // Undo shortens the list with the game.
+    QAction* undo = actionOf(fresh, QStringLiteral("Undo"));
+    press(lift);
+    press(drop);
+    check(pumpUntil([&] { return fresh.sideContentForTest().plies == 2 && undo->isEnabled(); }, 20000),
+          qPrintable(say("your move and the answer are both listed")));
+    undo->trigger();
+    check(fresh.sideContentForTest().plies == 0, qPrintable(say("and Undo takes both off the list")));
+
+    press(lift);
+    for (int i = 0; i < 3; ++i) {
+        QAction* a = actionOf(fresh, labels[i]);
+        check(a != nullptr && a->isCheckable() && a->isChecked(), qPrintable(say("each switch starts on")));
+        const QImage on = renderOf(&fresh);
+        a->setChecked(false);
+        check(renderOf(&fresh) != on, qPrintable(say("turning it off changes the picture")));
+        check(!QSettings().value(keys[i], true).toBool(), qPrintable(say("and is written down")));
+        Probe next;
+        check(!actionOf(next, labels[i])->isChecked(), qPrintable(say("and the next game opens with it off")));
+        a->setChecked(true);
+        check(QSettings().value(keys[i], false).toBool(), qPrintable(say("turning it back on is kept too")));
+    }
+    forget();
+}
+
+// A Draughts save from before the moves were kept: the count of taken pieces is
+// right, and the list says it starts at the save.
+void anOldDraughtsSaveHasNoMovesToList()
+{
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out.setVersion(QDataStream::Qt_6_0);
+    out << quint32(3) << qint8(0) << qint8(0) << qint8(0) << qint8(0);
+    std::array<qint8, 64> board {};
+    board[5 * 8 + 2] = qint8(Piece::RedMan);
+    board[6 * 8 + 1] = qint8(Piece::RedKing);
+    board[0 * 8 + 1] = qint8(Piece::WhiteMan);
+    for (qint8 c : board)
+        out << c;
+    out << qint8(3) << qint8(5) << qint8(2);
+    DraughtsProbe view;
+    view.resize(1390, 1000);
+    check(view.restoreState(blob), "draughts side: a version 3 save still reads back");
+    const BoardSide::Content content = view.sideContentForTest();
+    check(piecesIn(content.byYou) == 11 && piecesIn(content.byComputer) == 10,
+          "draughts side: it counts the pieces missing from the board");
+    check(content.plies == 0 && !content.fromTheStart, "draughts side: and says its moves start at the save");
+    const QByteArray again = view.saveState();
+    DraughtsProbe twice;
+    check(twice.restoreState(again) && !twice.sideContentForTest().fromTheStart,
+          "draughts side: saved again, it still says so");
+}
+
 // GHUB-0308 (boards-05): a drawn Reversi game plays no jingle, as Chess
 // and Draughts play none.
 void reversiDrawIsSilent()
@@ -11508,10 +11728,11 @@ int main(int argc, char* argv[])
                 check(quiet.restoreState(blobWith(70)), "draughts: a version 2 save loads");
                 check(said.contains(QStringLiteral("35 of 40")),
                       "draughts: close to the draw, the board says how close");
-                // Without the trailing keyboard cursor: the count is the last
-                // thing in the POSITION, not the last thing in the blob.
-                const QByteArray back = quiet.saveState().chopped(2);
-                check(!back.isEmpty() && qint8(back.back()) == 70,
+                // The count follows the version, the four bytes of the game's
+                // state (this one has no last move) and the squares.
+                constexpr qsizetype kCountAt = 4 + 4 + 64;
+                const QByteArray back = quiet.saveState();
+                check(back.size() > kCountAt && qint8(back.at(kCountAt)) == 70,
                       "draughts: and the save writes the count back out");
                 check(!quiet.restoreState(blobWith(80)),
                       "draughts: a save whose count has already reached the draw is refused");
@@ -14774,6 +14995,11 @@ int main(int argc, char* argv[])
     pinballNudgeOnTheTable();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();
+    theBoardShowsWhatWasTakenAndPlayed<ChessProbe>(QStringLiteral("chess"), chessSaveAfter(41), QPoint(4, 6),
+                                                   QPoint(4, 4));
+    theBoardShowsWhatWasTakenAndPlayed<DraughtsProbe>(QStringLiteral("draughts"), draughtsSaveAfter(40), QPoint(2, 5),
+                                                      QPoint(3, 4));
+    anOldDraughtsSaveHasNoMovesToList();
     aBoardHintTakesThreePresses<ChessProbe>(QStringLiteral("chess"), QPoint(4, 6), QPoint(4, 4));
     aBoardHintTakesThreePresses<DraughtsProbe>(QStringLiteral("draughts"), QPoint(2, 5), QPoint(3, 4));
     aBoardHintTakesThreePresses<ReversiProbe>(QStringLiteral("reversi"), std::nullopt, QPoint(3, 2));
