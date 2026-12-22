@@ -7659,6 +7659,35 @@ void undoNeverCountsAWinTwice()
     }
 }
 
+// ---- hintSentencesSayTheOnce (GHUB-0459) ----
+//
+// A hint about a buried card read "the buried the 3 of diamonds". Every reason
+// a solitaire can give, wherever the card goes, with every rank named.
+void hintSentencesSayTheOnce()
+{
+    static const QRegularExpression doubled(QStringLiteral("\\bthe( \\w+)? the\\b"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    check(doubled.match(QStringLiteral("it frees the buried the 3 of diamonds")).hasMatch()
+              && !doubled.match(QStringLiteral("onto the 8 of clubs")).hasMatch(),
+          "hint words: the check knows a doubled \"the\"");
+    int bad = 0;
+    int sentences = 0;
+    for (int why = int(HintWhy::None); why <= int(HintWhy::KingAlone); ++why)
+        for (const HintPlace place :
+             { HintPlace::Home, HintPlace::OnCard, HintPlace::Space, HintPlace::Cell, HintPlace::Nowhere })
+            for (int rank = kAce; rank <= kKing; ++rank) {
+                const Card card { Suit::Hearts, rank, true };
+                const QString said = hintSentence(HintWhy(why), card, place, card, card);
+                ++sentences;
+                if (!said.isEmpty() && !doubled.match(said).hasMatch() && !said.contains(QLatin1Char('%')))
+                    continue;
+                if (bad++ == 0)
+                    std::printf("      \"%s\"\n", qPrintable(said));
+            }
+    std::printf("      hint words: %d sentences, %d doubled or empty\n", sentences, bad);
+    check(bad == 0, "hint words: no hint says \"the\" twice");
+}
+
 // ---- piecesSettleAndGoodMovesGlint (GHUB-0449) ----
 //
 // A piece settles as it lands and a good move glints, in the board and puzzle
@@ -15504,6 +15533,7 @@ int main(int argc, char* argv[])
     twistyGuideShowsTheWay();
     undoNeverCountsAWinTwice();
     piecesSettleAndGoodMovesGlint();
+    hintSentencesSayTheOnce();
 
     turnLightFollowsTheTurn();
     turnLightComesUpAndHolds();

@@ -498,6 +498,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Solitaire and FreeCell: a hint about a buried card says "the" once**
+  (GHUB-0459)
+  It read "it frees the buried the 3 of diamonds".
+
 - **Twisty Cube: a drag along the edge of a face turns the layer you meant**
   (GHUB-0448)
   A drag that began on a corner sticker could turn the layer crossing it.

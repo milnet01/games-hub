@@ -18,7 +18,10 @@ constexpr double kTickMs = 40.0;
 
 }
 
-QString cardInWords(const Card& card)
+namespace {
+
+// "7 of hearts", for a sentence that puts its own words before the card.
+QString cardName(const Card& card)
 {
     QString rank;
     switch (card.rank) {
@@ -28,7 +31,14 @@ QString cardInWords(const Card& card)
     case kKing: rank = QCoreApplication::translate("Hint", "king"); break;
     default: rank = QString::number(card.rank); break;
     }
-    return QCoreApplication::translate("Hint", "the %1 of %2").arg(rank, suitName(card.suit));
+    return QCoreApplication::translate("Hint", "%1 of %2").arg(rank, suitName(card.suit));
+}
+
+} // namespace
+
+QString cardInWords(const Card& card)
+{
+    return QCoreApplication::translate("Hint", "the %1").arg(cardName(card));
 }
 
 QString hintSentence(HintWhy why, const Card& card, HintPlace place, const Card& onto, const Card& freed)
@@ -49,8 +59,8 @@ QString hintSentence(HintWhy why, const Card& card, HintPlace place, const Card&
     case HintWhy::ToFoundation: return QCoreApplication::translate("Hint", "Put %1 up on its home pile.").arg(what);
     case HintWhy::TurnsOver: return move(QCoreApplication::translate("Hint", "it turns over the hidden card under it"));
     case HintWhy::FreesBuried:
-        return move(QCoreApplication::translate("Hint", "it frees the buried %1, which can then go home").arg(cardInWords(freed)));
-    case HintWhy::DigsToward: return move(QCoreApplication::translate("Hint", "it digs down toward the buried %1").arg(cardInWords(freed)));
+        return move(QCoreApplication::translate("Hint", "it frees the buried %1, which can then go home").arg(cardName(freed)));
+    case HintWhy::DigsToward: return move(QCoreApplication::translate("Hint", "it digs down toward the buried %1").arg(cardName(freed)));
     case HintWhy::EmptiesColumn: return move(QCoreApplication::translate("Hint", "it empties a column"));
     case HintWhy::Builds: return move(QCoreApplication::translate("Hint", "it joins a longer run"));
     case HintWhy::BuildsSuit: return move(QCoreApplication::translate("Hint", "it builds a run all in one suit"));
@@ -58,7 +68,7 @@ QString hintSentence(HintWhy why, const Card& card, HintPlace place, const Card&
     case HintWhy::FromWaste: return QCoreApplication::translate("Hint", "Play %1 from the waste %2.").arg(what, where);
     case HintWhy::FromCell: return QCoreApplication::translate("Hint", "Bring %1 out of its free cell %2.").arg(what, where);
     case HintWhy::ToCell:
-        return QCoreApplication::translate("Hint", "Park %1 in a free cell: it gets you nearer the buried %2.").arg(what, cardInWords(freed));
+        return QCoreApplication::translate("Hint", "Park %1 in a free cell: it gets you nearer the buried %2.").arg(what, cardName(freed));
     case HintWhy::FillsSpace:
         return move(QCoreApplication::translate("Hint", "a new row is dealt only when every column has a card"));
     case HintWhy::DrawStock: return QCoreApplication::translate("Hint", "Turn the stock: nothing on the table can move yet.");
