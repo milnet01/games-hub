@@ -1612,6 +1612,115 @@ void freeCellHintAt4kCoversNoCard()
     view.deactivate();
 }
 
+// GHUB-0458: Klondike's hint reason at 4K covers no card, as FreeCell's
+// does (GHUB-0455). Several deals, since a column's depth decides the felt.
+void klondikeHintAt4kCoversNoCard()
+{
+    for (const int seed : { 3, 7, 11, 19 }) {
+        pinDealSeed(seed);
+        KlondikeView view;
+        unpinDealSeed();
+        view.resize(3840, 2160);
+        view.show();
+        view.activate();
+        drain();
+        pressKey(&view, Qt::Key_H);
+        QPixmap shot(view.size());
+        view.render(&shot);
+        const HintGlow& hint = view.hintForTest();
+        const QRectF plate = hint.plate();
+        int covered = 0;
+        for (const QRectF& card : view.cardRectsForTest())
+            covered += plate.intersects(card) ? 1 : 0;
+        const QFont words = HintGlow::sentenceFont(view.font(), QRectF(view.rect()), false);
+        std::printf("      klondike 4k hint, seed %d: plate %.0fx%.0f at (%.0f, %.0f), %d px, covers %d cards;"
+                    " this font sets a letter at %.2f of an em\n",
+                    seed, plate.width(), plate.height(), plate.left(), plate.top(), hint.platePixelSize(), covered,
+                    letterWidthPerEm(words));
+        check(hint.showing() && !plate.isEmpty() && QRectF(view.rect()).contains(plate),
+              "klondike 4k hint: the reason shows, inside the window");
+        // A font that fills its em box sets the sentence about twice as wide,
+        // so the fit is asserted only in a real typeface.
+        if (letterWidthPerEm(words) < kStubLetterWidth) {
+            check(covered == 0, "klondike 4k hint: the reason covers no card");
+            check(view.hintArea().contains(plate), "klondike 4k hint: the reason sits inside the felt it was given");
+        } else {
+            std::printf("      klondike 4k hint: fit not asserted -- this font fills its em box\n");
+        }
+        view.deactivate();
+    }
+
+    // Play can grow a column to the foot of the window, and the longest
+    // reason Klondike gives then needs two lines.
+    std::vector<Card> pack;
+    for (const Suit suit : { Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades })
+        for (int rank = kAce; rank <= kKing; ++rank)
+            pack.push_back(Card { suit, rank, false });
+    const auto takeCard = [&pack](int rank, Suit suit, bool up) {
+        const auto it = std::find(pack.begin(), pack.end(), Card { suit, rank, false });
+        Card c = *it;
+        pack.erase(it);
+        c.faceUp = up;
+        return c;
+    };
+    std::array<std::vector<Card>, 7> columns;
+    // The deep column in the middle, under the plate's centred line.
+    std::vector<Card>& deep = columns[3];
+    for (int rank = kKing; rank >= 2; --rank)
+        deep.push_back(takeCard(rank, rank % 2 == 0 ? Suit::Hearts : Suit::Spades, true));
+    std::vector<Card> hidden;
+    for (int i = 0; i < 6; ++i)
+        hidden.push_back(takeCard(8 - i, Suit::Diamonds, false));
+    deep.insert(deep.begin(), hidden.begin(), hidden.end());
+    for (int c = 0; c < 7; ++c) {
+        if (c == 3)
+            continue;
+        columns[std::size_t(c)].push_back(pack.back());
+        columns[std::size_t(c)].back().faceUp = true;
+        pack.pop_back();
+    }
+    QByteArray blob;
+    {
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(2) << qint32(1) << qint32(0);
+        cardcodec::writePile(out, pack);
+        cardcodec::writePile(out, {});
+        for (int f = 0; f < 4; ++f)
+            cardcodec::writePile(out, {});
+        for (const std::vector<Card>& column : columns)
+            cardcodec::writePile(out, column);
+        out << qint8(0) << qint8(-1);
+    }
+    KlondikeView view;
+    view.resize(3840, 2160);
+    view.show();
+    view.activate();
+    drain();
+    check(view.restoreState(blob), "klondike 4k hint: a column of nineteen cards restores");
+    const QString longest = hintSentence(HintWhy::FreesBuried, Card { Suit::Hearts, kQueen, true }, HintPlace::OnCard,
+                                         Card { Suit::Clubs, kKing, true }, Card { Suit::Diamonds, 3, true });
+    HintGlow& hint = view.hintForTest();
+    hint.show(view.cardRectsForTest().back(), view.cardRectsForTest().front(), longest);
+    QPixmap shot(view.size());
+    view.render(&shot);
+    const QRectF plate = hint.plate();
+    int covered = 0;
+    for (const QRectF& card : view.cardRectsForTest())
+        covered += plate.intersects(card) ? 1 : 0;
+    const QFont words = HintGlow::sentenceFont(view.font(), QRectF(view.rect()), false);
+    std::printf("      klondike 4k hint, deep column: plate %.0fx%.0f at (%.0f, %.0f), %d px, covers %d cards\n",
+                plate.width(), plate.height(), plate.left(), plate.top(), hint.platePixelSize(), covered);
+    check(hint.showing() && !plate.isEmpty() && QRectF(view.rect()).contains(plate),
+          "klondike 4k hint: the longest reason shows beside a deep column, inside the window");
+    if (letterWidthPerEm(words) < kStubLetterWidth) {
+        check(covered == 0, "klondike 4k hint: the longest reason covers no card beside a deep column");
+        check(view.hintArea().contains(plate),
+              "klondike 4k hint: the longest reason sits inside the felt it was given");
+    }
+    view.deactivate();
+}
+
 // GHUB-0440: a solitaire's statistics count a deal once it is played, keep a
 // run of wins and the best time, survive a restart, and go with the scores.
 void solitaireRecordKeepsStatistics()
@@ -14437,6 +14546,7 @@ int main(int argc, char* argv[])
     aHintRingsTheCardThenTheTarget<FreeCellView>(QStringLiteral("freecell"));
     aHintRingsTheCardThenTheTarget<PyramidView>(QStringLiteral("pyramid"));
     freeCellHintAt4kCoversNoCard();
+    klondikeHintAt4kCoversNoCard();
     solitaireRecordKeepsStatistics();
     winCelebrationFallsAndSkips();
     klondikeShowsItsStatistics();

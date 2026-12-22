@@ -3,6 +3,8 @@
 #include "klondike/klondiketable.h"
 
 #include "legibility.h"
+
+#include <array>
 #include "scores.h"
 #include "sound.h"
 #include "cards/cardart.h"
@@ -1261,17 +1263,63 @@ void KlondikeView::resizeEvent(QResizeEvent* event)
 // Hint (GHUB-0438)
 // ---------------------------------------------------------------------------
 
+std::vector<QRectF> KlondikeView::cardRectsForTest() const
+{
+    std::vector<QRectF> rects { pileOrigin(PileKind::Stock, 0), pileOrigin(PileKind::Waste, 0) };
+    for (int f = 0; f < 4; ++f)
+        rects.push_back(pileOrigin(PileKind::Foundation, f));
+    for (int c = 0; c < kColumns; ++c)
+        for (int i = 0; i < int(m_table.tableau()[std::size_t(c)].size()); ++i)
+            rects.push_back(cardRect(PileKind::Tableau, c, i));
+    return rects;
+}
+
 QRectF KlondikeView::hintArea() const
 {
-    // A column that reaches the foot leaves no room, and then the sentence
-    // shrinks a little and overlaps it: HintGlow::paintSentence().
-    double foot = pileOrigin(PileKind::Tableau, 0).bottom();
+    // Painted on every tick of the rings, and each choice lays the sentence
+    // out a few dozen times, so the answer is kept until something it reads
+    // changes.
+    HintAreaKey key { m_hint.sentence(), size(), Legibility::instance().enabled(), {} };
+    for (int c = 0; c < kColumns; ++c)
+        key.counts[std::size_t(c)] = int(m_table.tableau()[std::size_t(c)].size());
+    if (key != m_hintAreaKey) {
+        m_hintAreaKey = key;
+        m_hintArea = roomiestHintArea();
+    }
+    return m_hintArea;
+}
+
+QRectF KlondikeView::roomiestHintArea() const
+{
+    // Play can grow a column to the foot of the window, and the felt under
+    // every column together is then too shallow for a long sentence. The felt
+    // under any run of neighbouring columns, and the strip right of the last,
+    // are offered too, as FreeCell does (GHUB-0455).
+    std::array<double, kColumns> foot {};
     for (int c = 0; c < kColumns; ++c) {
         const int n = int(m_table.tableau()[std::size_t(c)].size());
-        if (n > 0)
-            foot = std::max(foot, cardRect(PileKind::Tableau, c, n - 1).bottom());
+        foot[std::size_t(c)] = n > 0 ? cardRect(PileKind::Tableau, c, n - 1).bottom()
+                                     : pileOrigin(PileKind::Tableau, c).bottom();
     }
-    return { 0.0, foot, double(width()), std::max(0.0, height() - foot) };
+    const auto leftOf = [&](int c) { return c == 0 ? 0.0 : pileOrigin(PileKind::Tableau, c).left() - gap() / 2; };
+    const auto rightOf = [&](int c) {
+        return c == kColumns - 1 ? double(width()) : pileOrigin(PileKind::Tableau, c).right() + gap() / 2;
+    };
+    const auto under = [&](int first, int last) {
+        const double top = *std::max_element(foot.begin() + first, foot.begin() + last + 1);
+        return QRectF(leftOf(first), top, rightOf(last) - leftOf(first), std::max(0.0, height() - top));
+    };
+    // Under every column first: where it went before there was a choice, and
+    // where it shrinks and overlaps when it fits nowhere.
+    std::vector<QRectF> areas { under(0, kColumns - 1) };
+    for (int first = 0; first < kColumns; ++first)
+        for (int last = first; last < kColumns; ++last)
+            if (first != 0 || last != kColumns - 1)
+                areas.push_back(under(first, last));
+    const double strip = pileOrigin(PileKind::Tableau, kColumns - 1).right() + gap() / 2;
+    areas.emplace_back(strip, 0.0, std::max(0.0, width() - strip), double(height()));
+    return HintGlow::roomiestArea(areas, m_hint.sentence(),
+                                  HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
 }
 
 void KlondikeView::showHint()

@@ -344,6 +344,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Solitaire: a hint's reason keeps off the cards at 4K** (GHUB-0458)
+  When a column has grown to the foot of the window, a long reason used to
+  shrink and sit over it. It now moves to the widest patch of free table,
+  as FreeCell's does, and stays at its full size.
+
 - **Hearts: the cards grow with the window** (GHUB-0456)
   Your hand, the trick and the other players' stacks used to stop growing
   at a small size, so at 4K your cards were about a twentieth of the

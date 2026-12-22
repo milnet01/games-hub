@@ -30,6 +30,9 @@ public:
     SolitaireRecord& recordForTest() { return m_record; }
     // The felt the hint's sentence may cover: below the deepest column.
     QRectF hintArea() const;
+    // Every card on the table, the top row's piles included, where it is
+    // drawn, for a test.
+    std::vector<QRectF> cardRectsForTest() const;
     int hintsUsed() const { return m_hintsUsed; }
     bool dealProven() const { return m_dealProven; }
     explicit KlondikeView(QWidget* parent = nullptr);
@@ -256,4 +259,17 @@ private:
     bool m_dealProven = false;
     int m_hintsUsed = 0;
     bool m_won = false;
+
+    // GHUB-0458: hintArea() picks from every patch of free felt, and keeps
+    // its pick until the sentence, the size or a column changes.
+    QRectF roomiestHintArea() const;
+    struct HintAreaKey {
+        QString sentence;
+        QSize size;
+        bool legible = false;
+        std::array<int, KlondikeTable::kColumns> counts {};
+        bool operator==(const HintAreaKey&) const = default;
+    };
+    mutable HintAreaKey m_hintAreaKey;
+    mutable QRectF m_hintArea;
 };

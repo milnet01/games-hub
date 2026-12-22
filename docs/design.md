@@ -738,9 +738,9 @@ on a caption plate. The plate's font is `HintGlow::sentenceFont`, a share of the
 surface rather than the status caption's 20-point ceiling, and each view's
 `hintArea()` is the felt below its cards and clear of its stock, where the font
 steps down to fit (GHUB-0453). FreeCell's columns reach the foot of the window
-at 4K, so it offers the felt under each run of neighbouring columns and the
+at 4K, and Klondike's can in play, so each offers the felt under each run of neighbouring columns and the
 strip right of the last, and `HintGlow::roomiestArea` takes the one where the
-sentence is largest (GHUB-0455). The keyboard cursor is hidden while a ring is
+sentence is largest (GHUB-0455, GHUB-0458). The keyboard cursor is hidden while a ring is
 lit. The rings sit outside the card and never resize it. A
 hint must never send the player round in a circle: Spider's never empties a
 column while the stock still has rows, and FreeCell's parks only a lone card,
