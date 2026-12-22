@@ -12,6 +12,7 @@
 #include <QCoreApplication>
 #include <QActionGroup>
 #include <QDataStream>
+#include <QFontInfo>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QKeyEvent>
@@ -21,6 +22,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <cmath>
 
 namespace {
 
@@ -767,7 +769,11 @@ double HeartsView::cardWidth() const
     // room for the opponents down the sides.
     const double byWidth = (width() - 200.0) / 8.0;
     const double byHeight = height() / 5.4;
-    return std::clamp(std::min(byWidth, byHeight), 40.0, 92.0);
+    const double small = std::clamp(std::min(byWidth, byHeight), 40.0, 92.0);
+    // Past that the cards grow with the window, since the owner reads them by
+    // their pips (GHUB-0456). A sixth of the height or so is the most that
+    // keeps North's stack and name, the trick, the caption and the hand apart.
+    return std::max(small, std::min(byWidth, height() / 6.2));
 }
 
 QRectF HeartsView::handCardRect(int index) const
@@ -779,7 +785,9 @@ QRectF HeartsView::handCardRect(int index) const
     if (n == 0)
         return {};
 
-    const double overlap = std::min(w, (width() - 60.0) / std::max(1, n));
+    // A wide card overlaps its neighbour so the whole hand keeps 30 px of felt
+    // at each side.
+    const double overlap = n > 1 ? std::min(w, (width() - 60.0 - w) / (n - 1)) : w;
     const double total = overlap * (n - 1) + w;
     const double x = (width() - total) / 2 + index * overlap;
 
@@ -898,9 +906,22 @@ QRectF HeartsView::opponentRect(int seat) const
     }
 }
 
+QFont HeartsView::seatLabelFont() const
+{
+    // The name and card count grow with the cards, or at 4K they read like
+    // the status bar beside a stack a third of a card's height tall.
+    QFont f = font();
+    f.setBold(true);
+    const int grown = int(std::lround(cardWidth() * 0.12));
+    if (grown > QFontInfo(f).pixelSize())
+        f.setPixelSize(grown);
+    return f;
+}
+
 QRectF HeartsView::seatLabelRect(int seat) const
 {
-    return { 8, opponentRect(seat).bottom() + 20, width() - 16.0, 20 };
+    const double h = std::max(20.0, QFontInfo(seatLabelFont()).pixelSize() * 1.5);
+    return { 8, opponentRect(seat).bottom() + 20, width() - 16.0, h };
 }
 
 // ---------------------------------------------------------------------------
@@ -938,9 +959,7 @@ void HeartsView::paintEvent(QPaintEvent*)
         for (int i = 0; i < std::min(dealtHere, kFanCards); ++i)
             CardArt::paintBack(p, r.translated(fanOffset(seat, i)));
 
-        QFont f = font();
-        f.setBold(true);
-        p.setFont(f);
+        p.setFont(seatLabelFont());
         p.setPen(m_engine.currentPlayer() == seat ? QColor(0xff, 0xd5, 0x4f)
                                                   : QColor(0xd6, 0xdd, 0xe6));
 

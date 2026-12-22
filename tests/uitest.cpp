@@ -9949,7 +9949,7 @@ int main(int argc, char* argv[])
         // once cardWidth() caps, while the hand stays anchored to the bottom, so
         // the gap between them is at its narrowest there.
         const QList<QSize> shapes = { { 620, 480 }, { 880, 660 }, { 900, 600 },
-                                      { 1400, 620 }, { 1900, 564 } };
+                                      { 1400, 620 }, { 1900, 564 }, { 1390, 1130 }, { 3840, 2160 } };
         QStringList covered;
         for (const QSize& shape : shapes) {
             HeartsProbe hearts;
@@ -10040,7 +10040,7 @@ int main(int argc, char* argv[])
             using HeartsView::opponentStackRect;
         };
 
-        const QList<QSize> shapes = { { 620, 480 }, { 880, 660 }, { 1400, 620 }, { 1000, 900 } };
+        const QList<QSize> shapes = { { 620, 480 }, { 880, 660 }, { 1400, 620 }, { 1000, 900 }, { 3840, 2160 } };
         QStringList overhanging;
         for (const QSize& shape : shapes) {
             HeartsProbe hearts;
@@ -10064,6 +10064,54 @@ int main(int argc, char* argv[])
                         qPrintable(overhanging.join(QStringLiteral(", "))));
         check(overhanging.isEmpty(),
               "hearts: every opponent's stack of backs is drawn inside the window");
+    }
+
+    // ---- heartsCardsGrowWithTheWindow (GHUB-0456) ----
+    //
+    // The owner reads a card by its pips and plays at 4K, where the hand stayed
+    // 92 pixels wide. Every card grows with the window, and the table still
+    // keeps the north stack and its name, the trick and the hand apart.
+    {
+        struct HeartsProbe : HeartsView {
+            using HeartsView::handCardRect;
+            using HeartsView::opponentStackRect;
+            using HeartsView::seatLabelRect;
+            using HeartsView::trickCardRect;
+        };
+
+        const QList<QSize> shapes = { { 1390, 1130 }, { 3840, 2160 } };
+        for (const QSize& shape : shapes) {
+            HeartsProbe hearts;
+            hearts.resize(shape);
+            hearts.show();
+            pump(20);
+
+            const QString size = QStringLiteral("%1x%2").arg(shape.width()).arg(shape.height());
+            const int n = HeartsEngine::kCardsPerHand;
+            const QRectF first = hearts.handCardRect(0);
+            const QRectF last = hearts.handCardRect(n - 1);
+            std::printf("      hearts %s: hand card %.0f px wide, trick card %.0f\n", qPrintable(size),
+                        first.width(), hearts.trickCardRect(0).width());
+            check(first.width() >= shape.height() / 8.0,
+                  qPrintable(QStringLiteral("hearts %1: your hand grows with the window").arg(size)));
+            check(hearts.smallestCardWidth() >= CardArt::kFaceMinWidth,
+                  qPrintable(QStringLiteral("hearts %1: the trick's cards keep their faces").arg(size)));
+            check(QRectF(hearts.rect()).contains(first.united(last)),
+                  qPrintable(QStringLiteral("hearts %1: the whole hand is inside the window").arg(size)));
+
+            bool apart = true;
+            for (int seat = 0; seat < 4; ++seat) {
+                const QRectF card = hearts.trickCardRect(seat);
+                apart = apart && !card.intersects(first.united(last));
+                for (int other = 1; other < 4; ++other)
+                    apart = apart && !card.intersects(hearts.opponentStackRect(other));
+            }
+            // A side seat's name strip spans the window and its words keep to
+            // their edge; North's is the one the trick can reach.
+            apart = apart && hearts.trickCardRect(2).top() >= hearts.seatLabelRect(2).bottom();
+            check(apart, qPrintable(QStringLiteral("hearts %1: the trick clears the hand, every stack and North's name")
+                                        .arg(size)));
+        }
     }
 
     // ---- pilesClearTheCaptionPlate (GHUB-0082) ----

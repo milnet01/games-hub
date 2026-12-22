@@ -344,6 +344,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Hearts: the cards grow with the window** (GHUB-0456)
+  Your hand, the trick and the other players' stacks used to stop growing
+  at a small size, so at 4K your cards were about a twentieth of the
+  screen wide. They now grow with the window, nearly four times as large
+  at 4K and half again as large at about 1390x1130, and the players' names
+  and card counts grow with them. A wide hand overlaps a little, leaving
+  every card's pips in view.
+
 - **Canasta: Expert guards a big discard pile harder** (GHUB-0108)
   The bigger the discard pile, the more an Expert computer prefers to throw
   a card the other players have already thrown away themselves, so it is

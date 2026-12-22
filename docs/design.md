@@ -1044,6 +1044,13 @@ rotation, the forced two-of-clubs lead, following suit, no points on the
 first trick, hearts breaking, and the moon shot (26 to everyone *else*).
 `HeartsView` is presentation and timers only.
 
+**A card's width grows with the window** (GHUB-0456): up to 92 px it is
+the width that fits a full hand, and past that it takes the smaller of that
+and a sixth of the height or so, the most that keeps North's stack and name,
+the trick, the caption and the hand apart. The seat names grow with it.
+`heartsCardsGrowWithTheWindow` in the UI test checks those four stay apart
+at 1390x1130 and 3840x2160.
+
 **The computers' level is per seat in the engine and not saved** (GHUB-0441):
 it is a setting the view applies after every load and undo, so a save
 format change was not needed. `chooseAiPlay` returns the card and a `Why`

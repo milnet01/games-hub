@@ -80,6 +80,10 @@ protected:
     // from a test because a stack that does not fit is invisible to every other
     // check here: it paints happily, off the edge of the window.
     QRectF opponentStackRect(int seat) const;
+    // The strip an opponent's name is drawn in, under their stack, and the
+    // font it is drawn in.
+    QRectF seatLabelRect(int seat) const;
+    QFont seatLabelFont() const;
 
     // One line per seat: points this hand and the running total. The hand-over
     // box reads it, and so does the panel drawn on the table between hands.
@@ -138,8 +142,6 @@ private:
     double cardWidth() const;
     double cardHeight() const { return cardWidth() * 1.4; }
     QRectF opponentRect(int seat) const;
-    // The strip an opponent's name is drawn in, under their stack.
-    QRectF seatLabelRect(int seat) const;
 
     QList<QAction*> m_actions;
     QAction* m_passAction = nullptr;
