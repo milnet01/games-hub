@@ -177,10 +177,13 @@ set(GAME_CORE_SOURCES
     src/dealseed.cpp
     src/reversi/board.cpp
     src/reversi/ai.cpp
+    src/reversi/reversihint.cpp
     src/minesweeper/minefield.cpp
     src/draughts/draughtsboard.cpp
+    src/draughts/draughtshint.cpp
     src/chess/chessboard.cpp
     src/chess/chessai.cpp
+    src/chess/chesshint.cpp
     src/sudoku/sudokugrid.cpp
     src/cards/card.cpp
     src/cards/cardcodec.cpp
@@ -216,6 +219,7 @@ set(GAME_CORE_SOURCES
 set(GAME_VIEW_SOURCES
     src/gameclock.cpp
     src/gameview.cpp
+    src/boardhint.cpp
     src/hubwindow.cpp
     src/hubtiles.cpp
     src/reversi/reversiview.cpp

@@ -809,6 +809,20 @@ search runs on a worker** (`QtConcurrent::run`, watched by a
 GHUB-0047 moved it. What the budget buys now is the player's wait, not the
 frame rate.
 
+**Chess, Draughts and Reversi share one Hint, given in three presses**
+(GHUB-0443): which piece, where it goes, why. `src/boardhint.*` holds the
+steps, runs the search on a worker thread, and draws the rings and the plate.
+The move is the strongest level's, at a fixed seed, so asking twice names one
+move. The reason comes from the core: `reasonFor()` in `chess/chesshint.*`,
+`draughts/draughtshint.*` and `reversi/reversihint.*` walks a fixed order of
+reasons and gives the first one the board bears out. When none holds, the
+sentence says only that the search liked the move best. A new reason needs its
+own check there; the self-test asks for reasons over whole random games and
+tests them a second way. The rings and words are not timed, unlike the
+solitaires': they stay until `advance()` clears them. The plate goes beside
+the board, or, in a window with no room there, across a part of the board
+neither ring is on.
+
 ### Reversi
 
 Core: `board.*`, `ai.*`. View: `reversiview.*`. All in `src/reversi/`.
@@ -824,6 +838,7 @@ it. Change flow there, not by adding a second path.
 ### Draughts
 
 Core: `draughtsboard.*`. View: `draughtsview.*`. Both in `src/draughts/`.
+The Hint is described under § Chess.
 
 ### Noughts and Crosses
 

@@ -6130,6 +6130,114 @@ void chessSlideRepaintsOnlyWhatMoves()
     view.deactivate();
 }
 
+// GHUB-0443: Chess, Draughts and Reversi give a hint in three presses -- which
+// piece, where it goes, why -- and drop it when the position changes. `first`
+// and `second` are the presses that play an opening move; a Reversi move needs
+// one, so its `first` is off the board.
+template <typename Probe>
+void aBoardHintTakesThreePresses(const QString& name, std::optional<QPoint> first, QPoint second)
+{
+    Probe view;
+    view.resize(1390, 1000);
+    view.show();
+    view.activate();
+    drain();
+    const auto say = [&name](const char* what) { return name + QStringLiteral(" hint: ") + QLatin1String(what); };
+    const auto action = [&view](const char* text) -> QAction* {
+        for (QAction* a : view.gameActions())
+            if (a->text() == QLatin1String(text))
+                return a;
+        return nullptr;
+    };
+    const auto ask = [&view] {
+        pressKey(&view, Qt::Key_H);
+        return pumpUntil([&view] { return view.hintForTest().step() != BoardHint::Step::Thinking; }, 20000);
+    };
+    const auto playAMove = [&] {
+        const QRect r = view.boardRect();
+        const double cell = r.width() / 8.0;
+        for (const std::optional<QPoint> at : { first, std::optional<QPoint>(second) })
+            if (at)
+                clickAt(&view, QPointF(r.x() + (at->x() + 0.5) * cell, r.y() + (at->y() + 0.5) * cell),
+                        Qt::LeftButton);
+    };
+    check(action("Hint") != nullptr && action("Hint")->toolTip().contains(QLatin1String("(H)")),
+          qPrintable(say("a Hint button names its key")));
+
+    const BoardHint& hint = view.hintForTest();
+    const QImage plain = renderOf(&view);
+    pressKey(&view, Qt::Key_H);
+    // The answer comes back through the event loop, so none can be here yet:
+    // the key press did not wait for the search.
+    check(hint.step() == BoardHint::Step::Thinking && !hint.sentence().isEmpty(),
+          qPrintable(say("the search does not hold the window up")));
+    pressKey(&view, Qt::Key_H);
+    check(view.hintsUsed() == 1, qPrintable(say("a second press while it looks asks nothing new")));
+    check(pumpUntil([&hint] { return hint.step() == BoardHint::Step::Which; }, 20000),
+          qPrintable(say("the first press rings where to look")));
+    const QString which = hint.sentence();
+    const QImage one = renderOf(&view);
+    pressKey(&view, Qt::Key_H);
+    const QString where = hint.sentence();
+    const QImage two = renderOf(&view);
+    check(hint.step() == BoardHint::Step::Where && !hint.answer().where.isEmpty() && one != plain && two != one,
+          qPrintable(say("the second rings where the move goes")));
+    pressKey(&view, Qt::Key_H);
+    const QString why = hint.sentence();
+    std::printf("      %s hint: \"%s\" / \"%s\" / \"%s\"\n", qPrintable(name), qPrintable(which),
+                qPrintable(where), qPrintable(why));
+    check(hint.step() == BoardHint::Step::Why && why.endsWith(QLatin1Char('.')) && why != where && where != which,
+          qPrintable(say("the third says why, in a sentence")));
+    pressKey(&view, Qt::Key_H);
+    check(hint.sentence() == why && view.hintsUsed() == 1, qPrintable(say("a fourth press keeps the reason up")));
+    check(view.lastStatus().contains(QLatin1String("Hints 1")), qPrintable(say("one hint is counted, not three")));
+
+    // On the board's own window, at 4K, and at the smallest: on free felt
+    // where there is any, and never over a ringed square.
+    for (const QSize size : { QSize(1390, 1000), QSize(3840, 2050), view.minimumSize() }) {
+        view.resize(size);
+        renderOf(&view);
+        const QRectF plate = hint.plate();
+        const QRect r = view.boardRect();
+        const double cell = r.width() / 8.0;
+        const QRect to = hint.answer().where;
+        const QRectF target(r.x() + to.x() * cell, r.y() + to.y() * cell, cell, cell);
+        const double letter = letterWidthPerEm(view.font());
+        std::printf("      %s hint at %dx%d: plate %.0fx%.0f at (%.0f, %.0f)\n", qPrintable(name), size.width(),
+                    size.height(), plate.width(), plate.height(), plate.x(), plate.y());
+        check(!plate.isEmpty(), qPrintable(say("the reason is on the play surface at every size")));
+        if (letter < kStubLetterWidth) {
+            check(QRectF(view.rect()).contains(plate) && !plate.intersects(target),
+                  qPrintable(say("the plate is inside the window and off the square it speaks of")));
+            if (size.width() > size.height())
+                check(!plate.intersects(QRectF(r)), qPrintable(say("a wide window keeps the plate off the board")));
+        }
+    }
+    view.resize(1390, 1000);
+
+    pressKey(&view, Qt::Key_Left);
+    check(!hint.hidesCursor() && hint.step() == BoardHint::Step::Why,
+          qPrintable(say("an arrow key brings the cursor back and keeps the hint")));
+
+    playAMove();
+    check(hint.step() == BoardHint::Step::Off, qPrintable(say("a move puts it away")));
+    check(pumpUntil([&view] { return view.turnLight().seat == 0 && !view.hasPendingAnimation(); }, 20000),
+          qPrintable(say("the computer replies")));
+    check(ask() && hint.step() == BoardHint::Step::Which && view.hintsUsed() == 2,
+          qPrintable(say("the next position gets a hint of its own")));
+    action("Undo")->trigger();
+    check(hint.step() == BoardHint::Step::Off, qPrintable(say("Undo puts it away")));
+
+    // Asked and then overtaken: the late answer must not come up.
+    pressKey(&view, Qt::Key_H);
+    action("New Game")->trigger();
+    QThreadPool::globalInstance()->waitForDone(20000);
+    drain();
+    check(hint.step() == BoardHint::Step::Off && view.hintsUsed() == 0,
+          qPrintable(say("a new game drops an answer still on its way, and the count")));
+    view.deactivate();
+}
+
 // GHUB-0308 (boards-05): a drawn Reversi game plays no jingle, as Chess
 // and Draughts play none.
 void reversiDrawIsSilent()
@@ -14666,6 +14774,9 @@ int main(int argc, char* argv[])
     pinballNudgeOnTheTable();
     staleThinkTimersStartNothing();
     reversiDrawIsSilent();
+    aBoardHintTakesThreePresses<ChessProbe>(QStringLiteral("chess"), QPoint(4, 6), QPoint(4, 4));
+    aBoardHintTakesThreePresses<DraughtsProbe>(QStringLiteral("draughts"), QPoint(2, 5), QPoint(3, 4));
+    aBoardHintTakesThreePresses<ReversiProbe>(QStringLiteral("reversi"), std::nullopt, QPoint(3, 2));
     chessRestoresALongGame();
     chessClickOffTheBoardPutsThePieceDown();
 

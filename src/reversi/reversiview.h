@@ -2,6 +2,7 @@
 
 #include "ai.h"
 #include "board.h"
+#include "boardhint.h"
 #include "cards/cardflight.h"
 #include "gameview.h"
 
@@ -23,6 +24,9 @@ public:
     // How many engine searches have started, so a check can see a stale
     // think-delay timer start a second one (GHUB-0308).
     int searchesStarted() const { return m_searchesStarted; }
+    // GHUB-0443: the hint on show, and how many this game has asked for.
+    const BoardHint& hintForTest() const { return m_hint; }
+    int hintsUsed() const { return m_hintsUsed; }
 
     QList<QAction*> gameActions() override { return m_actions; }
     // How to play, as this game plays it (GHUB-0016).
@@ -78,6 +82,8 @@ private:
     // passes, and hands over to the engine when it is the computer's turn.
     void advance();
     void playEngineMove();
+    // One press of Hint (GHUB-0443); advance() clears it.
+    void showHint();
     void refresh(const QString& message = {});
     void announceResult();
     // The one place a human move is applied, reached by a click and by the
@@ -107,6 +113,9 @@ private:
         Player toMove = Player::Black;
         std::optional<Move> lastMove;
     };
+
+    BoardHint m_hint { this };
+    int m_hintsUsed = 0;
 
     QList<QAction*> m_actions;
     QAction* m_undoAction = nullptr;

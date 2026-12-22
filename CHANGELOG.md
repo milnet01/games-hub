@@ -12,6 +12,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Chess, Draughts and Reversi: a Hint in three steps** (GHUB-0443)
+  Press Hint, or the H key, once and a ring shows which piece to look at.
+  Press again to see where it goes, and again to read why, such as "It takes
+  the rook, and nothing can take back." In Reversi the first press shows
+  which quarter of the board to look in. The words are large, sit beside the
+  board and stay until you move. Hints are counted and cost nothing.
+
 - **Mahjong Solitaire: four shapes of heap** (GHUB-0442)
   Steps, Four Towers, Causeway and Crossroads on the toolbar lay the heap
   out in that shape and deal a new one. Every shape can be cleared, and

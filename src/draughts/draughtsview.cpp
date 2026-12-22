@@ -1,6 +1,7 @@
 #include "draughtsview.h"
 
 #include "dealseed.h"
+#include "draughtshint.h"
 #include "legibility.h"
 #include "scores.h"
 #include "sound.h"
@@ -69,6 +70,12 @@ void DraughtsView::buildActions()
     m_undoAction->setEnabled(false);
     connect(m_undoAction, &QAction::triggered, this, &DraughtsView::undo);
     m_actions.append(m_undoAction);
+
+    // H, as in the solitaires.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show which move is good: which piece, then where, then why (H)"));
+    connect(hint, &QAction::triggered, this, &DraughtsView::showHint);
+    m_actions.append(hint);
 
     auto* sep = new QAction(this);
     sep->setSeparator(true);
@@ -170,6 +177,9 @@ QString DraughtsView::rulesText() const
         "<li><b>New Game</b> (Ctrl+N) sets the pieces up again.</li>"
         "<li><b>Undo</b> (Ctrl+Z) takes back your last move and the computer's "
         "reply to it.</li>"
+        "<li><b>Hint</b> (H) helps a little at a time. The first press shows "
+        "which piece to look at, the second where it goes, and the third says "
+        "why. Hints are counted and cost nothing.</li>"
         "<li><b>Easy</b>, <b>Medium</b> and <b>Hard</b> set the computer's "
         "strength. You can change it in the middle of a game.</li>"
         "</ul>");
@@ -183,6 +193,7 @@ void DraughtsView::newGame()
     m_board.reset();
     m_toMove = Side::Red;
     m_human = Side::Red;
+    m_hintsUsed = 0;
     m_selected.reset();
     m_selectedMoves.clear();
     m_choices.clear();
@@ -226,6 +237,7 @@ void DraughtsView::deactivate()
 {
     // An answer for a board the hub has left must not move a piece on it.
     m_paused = true;
+    m_hint.clear();
     abandonSearch();
     // The cross-fade freezes rather than finishing: deactivate() stops a game
     // where it stands, and both levels stay put until activate() picks them up.
@@ -252,6 +264,7 @@ void DraughtsView::activate()
 
 void DraughtsView::advance()
 {
+    m_hint.clear(); // every change of position comes through here
     if (m_board.legalMoves(m_toMove).empty()) {
         // A side with no move has lost — trapped counts the same as wiped out.
         m_finished = true;
@@ -353,6 +366,64 @@ void DraughtsView::engineMoveReady(const SearchResult& result)
     advance();
 }
 
+namespace {
+
+// A hint's reason in words. Each sentence says only what reasonFor() checked.
+QString reasonSentence(const DraughtsReason& r)
+{
+    switch (r.why) {
+    case DraughtsWhy::None: break;
+    case DraughtsWhy::Wins: return DraughtsView::tr("It leaves the computer with no move, so you win.");
+    case DraughtsWhy::OnlyMove:
+        return r.taken > 0 ? DraughtsView::tr("You must take, and this is the only way to do it.")
+                           : DraughtsView::tr("It is the only move you have.");
+    case DraughtsWhy::Crowns: return DraughtsView::tr("Your man reaches the far side and becomes a king.");
+    case DraughtsWhy::TakesSafe:
+        return DraughtsView::tr("You must take. This takes %n, and the computer can take nothing back.", nullptr,
+                                r.taken);
+    case DraughtsWhy::TakesMost:
+        return DraughtsView::tr("You must take. This takes %n, more than any other way.", nullptr, r.taken);
+    case DraughtsWhy::Rescues:
+        return DraughtsView::tr("The computer was ready to take. After this it can take nothing.");
+    case DraughtsWhy::Shot: return DraughtsView::tr("The computer must take, and then you take more back.");
+    case DraughtsWhy::EvenSwap: return DraughtsView::tr("The computer must take, and then you can take as many back.");
+    case DraughtsWhy::Safe: return DraughtsView::tr("After this the computer can take nothing.");
+    case DraughtsWhy::Searched:
+        return DraughtsView::tr("Looking a few moves ahead, the computer liked this move best.");
+    }
+    return {};
+}
+
+} // namespace
+
+void DraughtsView::showHint()
+{
+    clearFlights();
+    if (m_finished || m_thinking || m_toMove != m_human)
+        return;
+    // A fixed seed: asking twice about one position names one move.
+    const bool asked = m_hint.press([board = m_board, side = m_human] {
+        BoardHint::Answer a;
+        DraughtsMove move;
+        if (!chooseDraughtsMove(board, side, DraughtsLevel::Hard, move, 1))
+            return a;
+        const Square to = move.destination();
+        const bool king = isKing(board.at(move.from.row, move.from.col));
+        a.which = { move.from.col, move.from.row, 1, 1 };
+        a.where = { to.col, to.row, 1, 1 };
+        a.whichText = king ? tr("Look at the king with the ring round it. Press Hint again to see where it goes.")
+                           : tr("Look at the man with the ring round it. Press Hint again to see where it goes.");
+        a.whereText = move.isCapture() ? tr("Jump to the second ring. Press Hint again to see why.")
+                                       : tr("Move it to the second ring. Press Hint again to see why.");
+        a.whyText = reasonSentence(reasonFor(board, side, move));
+        return a;
+    });
+    if (asked) {
+        ++m_hintsUsed;
+        refresh();
+    }
+}
+
 void DraughtsView::announceResult(std::optional<Side> winner)
 {
     const bool playerWon = winner == m_human;
@@ -422,11 +493,14 @@ void DraughtsView::refresh(const QString& message)
                     .arg(state)
                     .arg(m_board.count(m_human))
                     .arg(m_board.count(other(m_human)));
-    Q_EMIT statusChanged(tr("%1   You %2 — %3 Computer   Won %4")
-                             .arg(state)
-                             .arg(m_board.count(m_human))
-                             .arg(m_board.count(other(m_human)))
-                             .arg(Scores::instance().best(winsKey())));
+    QString line = tr("%1   You %2 — %3 Computer   Won %4")
+                       .arg(state)
+                       .arg(m_board.count(m_human))
+                       .arg(m_board.count(other(m_human)))
+                       .arg(Scores::instance().best(winsKey()));
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
+    Q_EMIT statusChanged(line);
 }
 
 // ---------------------------------------------------------------------------
@@ -639,15 +713,21 @@ void DraughtsView::paintEvent(QPaintEvent*)
         paintPieceAt(centreAt(cardflight::positionOf(f)), m_board.at(end.row, end.col));
     }
 
+    m_hint.paintRings(p, QRectF(r), kBoardSize, legible);
+
     // The keyboard cursor, over the pieces: it says where the next Space lands,
     // so nothing may sit on top of it.
     // Only once the keys are in use (GHUB-0219).
-    if (keyboardCursorShown())
+    if (keyboardCursorShown() && !m_hint.hidesCursor())
         Theme::paintCellCursor(p, QRectF(r.x() + m_cursorCol * cell, r.y() + m_cursorRow * cell,
                                          cell, cell),
                                Legibility::instance().enabled());
 
     paintStatusCaption(p, QRectF(rect()));
+
+    const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
+    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), kBoardSize, surface, legible);
 }
 
 namespace {
@@ -779,6 +859,9 @@ void DraughtsView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Right: m_cursorCol = std::min(kBoardSize - 1, m_cursorCol + 1); break;
     case Qt::Key_Up:    m_cursorRow = std::max(0, m_cursorRow - 1); break;
     case Qt::Key_Down:  m_cursorRow = std::min(kBoardSize - 1, m_cursorRow + 1); break;
+    case Qt::Key_H:
+        showHint();
+        return;
     case Qt::Key_Space:
     case Qt::Key_Return:
     case Qt::Key_Enter:
@@ -799,6 +882,7 @@ void DraughtsView::keyPressEvent(QKeyEvent* event)
         GameView::keyPressEvent(event);
         return;
     }
+    m_hint.cursorMoved();
     update();
 }
 
@@ -1010,6 +1094,7 @@ bool DraughtsView::restoreState(const QByteArray& blob)
     m_board = board;
     m_toMove = Side(toMove);
     m_human = Side(human);
+    m_hintsUsed = 0;
     abandonSearch();
     clearFlights();
     m_level = DraughtsLevel(level);

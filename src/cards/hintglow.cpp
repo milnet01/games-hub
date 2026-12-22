@@ -147,6 +147,29 @@ QRectF HintGlow::ringArea() const
     return area;
 }
 
+void HintGlow::paintRing(QPainter& p, const QRectF& r, double strength, bool legible, double weight)
+{
+    if (r.isEmpty())
+        return;
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    // A share of the card, so it reads at 4K as it does on a laptop,
+    // never thinner than the keyboard cursor's band.
+    const double band = std::max(legible ? 5.0 : 4.0, std::min(r.width(), r.height()) * 0.035 * weight);
+    const double out = 3.0 + band / 2.0;
+    const double radius = std::max(2.0, std::min(r.width(), r.height()) * 0.075) + out;
+    QColor c = kHintRing;
+    c.setAlphaF(float(strength));
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(c, band));
+    p.drawRoundedRect(r.adjusted(-out, -out, out, out), radius, radius);
+    // A dark edge outside it, so the ring holds on a pale card or felt.
+    const double edge = out + band / 2.0 + 0.5;
+    p.setPen(QPen(QColor(0, 0, 0, 170), 1.5));
+    p.drawRoundedRect(r.adjusted(-edge, -edge, edge, edge), radius + edge - out, radius + edge - out);
+    p.restore();
+}
+
 void HintGlow::paintRings(QPainter& p, bool legible) const
 {
     const Step s = step();
@@ -154,31 +177,10 @@ void HintGlow::paintRings(QPainter& p, bool legible) const
         return;
     // A slow pulse while one ring is lit, steady once both are.
     const double pulse = s == Step::Both ? 1.0 : 0.7 + 0.3 * std::cos(m_elapsedMs / 160.0);
-    const auto ring = [&](const QRectF& r) {
-        if (r.isEmpty())
-            return;
-        // A share of the card, so it reads at 4K as it does on a laptop,
-        // never thinner than the keyboard cursor's band.
-        const double band = std::max(legible ? 5.0 : 4.0, std::min(r.width(), r.height()) * 0.035);
-        const double out = 3.0 + band / 2.0;
-        const double radius = std::max(2.0, std::min(r.width(), r.height()) * 0.075) + out;
-        QColor c = kHintRing;
-        c.setAlphaF(float(pulse));
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(c, band));
-        p.drawRoundedRect(r.adjusted(-out, -out, out, out), radius, radius);
-        // A dark edge outside it, so the ring holds on a pale card or felt.
-        const double edge = out + band / 2.0 + 0.5;
-        p.setPen(QPen(QColor(0, 0, 0, 170), 1.5));
-        p.drawRoundedRect(r.adjusted(-edge, -edge, edge, edge), radius + edge - out, radius + edge - out);
-    };
-    p.save();
-    p.setRenderHint(QPainter::Antialiasing, true);
     if (s == Step::Card || s == Step::Both)
-        ring(m_card);
+        paintRing(p, m_card, pulse, legible);
     if (s == Step::Target || s == Step::Both)
-        ring(m_target);
-    p.restore();
+        paintRing(p, m_target, pulse, legible);
 }
 
 QFont HintGlow::sentenceFont(const QFont& base, const QRectF& surface, bool legible)
@@ -206,13 +208,19 @@ HintGlow::Fit HintGlow::fitCaption(const QRectF& area, const QString& text, cons
 {
     Fit fit { f, Theme::captionRect(area, text, f) };
     if (f.pixelSize() > 0) {
-        const int floor = int(f.pixelSize() * 0.75);
+        const int floor = int(f.pixelSize() * kSmallestShare);
         while (!area.contains(fit.plate) && fit.font.pixelSize() - 2 >= floor) {
             fit.font.setPixelSize(fit.font.pixelSize() - 2);
             fit.plate = Theme::captionRect(area, text, fit.font);
         }
     }
     return fit;
+}
+
+bool HintGlow::captionFits(const QRectF& area, const QString& text, const QFont& f)
+{
+    const Fit fit = fitCaption(area, text, f);
+    return !fit.plate.isNull() && area.contains(fit.plate);
 }
 
 QRectF HintGlow::paintFittedCaption(QPainter& p, const QRectF& area, const QString& text, const QFont& f,

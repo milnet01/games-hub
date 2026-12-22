@@ -8,8 +8,10 @@
 #include "dealseed.h"
 #include "chess/chessai.h"
 #include "chess/chessboard.h"
+#include "chess/chesshint.h"
 #include "hearts/heartsengine.h"
 #include "draughts/draughtsboard.h"
+#include "draughts/draughtshint.h"
 #include "minesweeper/minefield.h"
 #include "holdline/holdlinefield.h"
 #include "noughts/noughtsboard.h"
@@ -23,6 +25,7 @@
 #include "sudoku/sudokugrid.h"
 #include "reversi/ai.h"
 #include "reversi/board.h"
+#include "reversi/reversihint.h"
 #include "runner/lanecourse.h"
 #include "runner/runnercourse.h"
 #include "runner/rhythm.h"
@@ -1398,6 +1401,259 @@ void chessEngine()
     std::printf("      engine won %d of %d against random play in %lld ms\n", wins, kGames,
                 (long long)ms);
     check(wins >= kGames - 1, "chess: the engine beats random play");
+}
+
+// GHUB-0443: a hint's reason has to be true of the board. Each row is a
+// position, a move in it, and the first reason that holds -- with a near miss
+// beside it where a looser rule would have claimed the same thing.
+void chessHintReasonsAreTrue()
+{
+    using W = chess::HintWhy;
+    using P = chess::PieceType;
+    const struct {
+        const char* fen;
+        const char* from;
+        const char* to;
+        W why;
+        P piece;
+        const char* at; // empty when the reason names no square
+        const char* what;
+    } rows[] = {
+        { "6k1/5ppp/8/8/8/8/8/4R1K1 w - - 0 1", "e1", "e8", W::Mate, P::None, "", "checkmate" },
+        { "4k3/8/8/8/8/8/4r3/4K3 w - - 0 1", "e1", "e2", W::EndsCheck, P::None, "", "a move out of check" },
+        { "7k/P7/8/8/8/8/8/K7 w - - 0 1", "a7", "a8", W::Promotes, P::Queen, "", "a pawn becoming a queen" },
+        { "4k3/8/8/3q4/4B3/8/8/4K3 w - - 0 1", "e4", "d5", W::WinsFree, P::Queen, "",
+          "taking a queen nothing defends" },
+        { "4k3/8/4p3/3q4/4B3/8/8/4K3 w - - 0 1", "e4", "d5", W::WinsBigger, P::Queen, "",
+          "taking a defended queen with a bishop" },
+        { "4k3/8/4p3/3n4/4B3/8/8/4K3 w - - 0 1", "e4", "d5", W::EvenSwap, P::Knight, "",
+          "a knight for a bishop is an even swap, not a win" },
+        { "4k3/8/8/8/8/2p5/8/N3K3 w - - 0 1", "a1", "b3", W::MoreSquares, P::Knight, "",
+          "a knight leaving the corner" },
+        { "4k3/8/8/1p6/N7/8/8/4K3 w - - 0 1", "a4", "c3", W::MovesToSafety, P::Knight, "a4",
+          "a knight stepping away from a pawn" },
+        { "4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "e1", "f2", W::Searched, P::None, "",
+          "a king move no rule speaks for" },
+        { "4k3/8/8/8/4r3/8/8/1B2K1N1 w - - 0 1", "g1", "e2", W::EndsCheck, P::None, "",
+          "blocking a check" },
+        { "r3k3/8/8/1N6/8/8/8/4K3 w - - 0 1", "b5", "c7", W::ChecksAndHits, P::Rook, "a8",
+          "a knight fork of king and rook" },
+        { "4k3/8/8/8/8/8/8/R3K3 w - - 0 1", "a1", "a8", W::GivesCheck, P::None, "", "a plain check" },
+        { "r5k1/5ppp/8/8/8/4K3/8/7B w - - 0 1", "h1", "g2", W::MoreSquares, P::Bishop, "",
+          "a bishop that already hit the rook claims no new threat" },
+        { "r5k1/5ppp/8/8/8/4K3/8/5B2 w - - 0 1", "f1", "g2", W::Hits, P::Rook, "a8",
+          "a bishop newly attacking a rook" },
+        { "4k3/8/8/8/8/8/PP6/4K2R w K - 0 1", "e1", "g1", W::Castles, P::None, "", "castling" },
+        { "4k3/8/8/P7/8/8/8/4K3 w - - 0 1", "a5", "a6", W::ClearRun, P::None, "", "a pawn with a clear run" },
+        { "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "e2", "e4", W::TakesCentre, P::Pawn, "",
+          "a pawn to the middle" },
+        { "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "e2", "e3", W::OpensLine, P::Bishop, "f1",
+          "a pawn that lets the bishop out" },
+        { "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "a2", "a3", W::Searched, P::None, "",
+          "a pawn that opens nothing says so" },
+    };
+    for (const auto& row : rows) {
+        const chess::Board b = fen(row.fen);
+        bool found = false;
+        chess::HintReason got;
+        for (const chess::Move& m : b.legalMoves()) {
+            if (chess::squareName(m.from) == row.from && chess::squareName(m.to) == row.to) {
+                got = chess::reasonFor(b, m);
+                found = true;
+                break; // a promotion's first choice is the queen
+            }
+        }
+        const bool right = found && got.why == row.why && (row.piece == P::None || got.piece == row.piece)
+            && (*row.at == '\0' || chess::squareName(got.at) == row.at);
+        if (!right)
+            std::printf("      %s%s: reason %d, piece %d, square %s\n", row.from, row.to, int(got.why),
+                        int(got.piece), chess::squareName(got.at).c_str());
+        check(right, (std::string("chess hint: ") + row.what).c_str());
+    }
+
+    // Guarding: the knight on e4 is attacked by a rook and
+    // has no guard until the pawn steps up.
+    const chess::Board guarded = fen("4r1k1/8/8/8/4N3/8/3P4/1K6 w - - 0 1");
+    for (const chess::Move& m : guarded.legalMoves()) {
+        if (chess::squareName(m.from) == "d2" && chess::squareName(m.to) == "d3") {
+            const chess::HintReason got = chess::reasonFor(guarded, m);
+            check(got.why == W::GuardsPiece && got.piece == P::Knight && chess::squareName(got.at) == "e4",
+                  "chess hint: a pawn that guards a threatened knight");
+        }
+    }
+    check(chess::exchangeGain(guarded, { 4, 4 }, chess::Colour::Black) == 3,
+          "chess hint: an unguarded knight is three pawns to the rook that takes it");
+
+    // Every move of a few games: a claim a player could check at a glance is
+    // checked here by other means than the rule that made it.
+    std::mt19937 rng { 443 };
+    int lies = 0;
+    int asked = 0;
+    for (int game = 0; game < 12; ++game) {
+        chess::ChessGame g;
+        while (!g.isOver() && g.history().size() < 80) {
+            const std::vector<chess::Move> moves = g.legalMoves();
+            for (const chess::Move& m : moves) {
+                const chess::HintReason r = chess::reasonFor(g.board(), m);
+                chess::Board next = g.board();
+                next.apply(m);
+                const bool mate = next.inCheck() && next.legalMoves().empty();
+                bool takenBack = false;
+                for (const chess::Move& reply : next.legalMoves())
+                    takenBack = takenBack || reply.to == m.to;
+                const bool took = !g.board().at(m.to).empty() || m.enPassant;
+                ++asked;
+                if (r.why == W::None || (r.why == W::Mate) != mate || (r.why == W::WinsFree && (!took || takenBack))
+                    || (r.why == W::GivesCheck && !next.inCheck())
+                    || (r.why == W::EndsCheck) != (g.board().inCheck() && !mate)
+                    || (r.why == W::EvenSwap && !took) || (r.why == W::MoreSquares && r.count <= r.before))
+                    ++lies;
+            }
+            g.play(moves[std::size_t(rng() % moves.size())]);
+        }
+    }
+    check(asked > 5000 && lies == 0, "chess hint: no reason in a dozen games is false of its board");
+}
+
+DraughtsBoard draughtsPosition(std::initializer_list<std::pair<Square, Piece>> pieces)
+{
+    std::vector<Piece> cells(kBoardCells, Piece::Empty);
+    for (const auto& [at, piece] : pieces)
+        cells[std::size_t(at.row * kBoardSize + at.col)] = piece;
+    DraughtsBoard b;
+    check(b.restore(cells), "draughts hint: a test position loads");
+    return b;
+}
+
+DraughtsReason draughtsReason(const DraughtsBoard& b, Square from, Square to)
+{
+    for (const DraughtsMove& m : b.legalMoves(Side::Red))
+        if (m.from == from && m.destination() == to)
+            return reasonFor(b, Side::Red, m);
+    return {};
+}
+
+void draughtsHintReasonsAreTrue()
+{
+    using W = DraughtsWhy;
+    constexpr Piece R = Piece::RedMan;
+    constexpr Piece W1 = Piece::WhiteMan;
+    // Taking one of two ways, with a white man placed to take back or not.
+    const DraughtsBoard twoWays = draughtsPosition(
+        { { { 5, 2 }, R }, { { 5, 6 }, R }, { { 6, 7 }, R }, { { 4, 3 }, W1 }, { { 4, 5 }, W1 }, { { 0, 1 }, W1 } });
+    const DraughtsReason safeTake = draughtsReason(twoWays, { 5, 2 }, { 3, 4 });
+    check(safeTake.why == W::TakesSafe && safeTake.taken == 1, "draughts hint: a capture nothing answers");
+    const DraughtsBoard onlyTake = draughtsPosition({ { { 5, 2 }, R }, { { 4, 3 }, W1 }, { { 0, 1 }, W1 } });
+    const DraughtsReason only = draughtsReason(onlyTake, { 5, 2 }, { 3, 4 });
+    check(only.why == W::OnlyMove && only.taken == 1, "draughts hint: the one legal capture");
+    check(draughtsReason(draughtsPosition({ { { 1, 2 }, R }, { { 7, 0 }, R }, { { 2, 7 }, W1 } }), { 1, 2 }, { 0, 1 })
+                  .why
+              == W::Crowns,
+          "draughts hint: a man reaching the far side");
+    check(draughtsReason(draughtsPosition({ { { 5, 2 }, R }, { { 4, 3 }, W1 } }), { 5, 2 }, { 3, 4 }).why == W::Wins,
+          "draughts hint: taking the last piece wins");
+    // White on 2,5 keeps Red from taking first. The white man on 3,4 can take the red man on 4,3 until 5,2 is filled.
+    const DraughtsBoard threatened
+        = draughtsPosition({ { { 4, 3 }, R }, { { 6, 1 }, R }, { { 3, 4 }, W1 }, { { 2, 5 }, W1 } });
+    check(draughtsReason(threatened, { 6, 1 }, { 5, 2 }).why == W::Rescues,
+          "draughts hint: a man that closes the gap behind a threatened one");
+    check(draughtsReason(threatened, { 6, 1 }, { 5, 0 }).why != W::Rescues,
+          "draughts hint: one that leaves it threatened makes no such claim");
+    const DraughtsBoard open = draughtsPosition({ { { 6, 1 }, R }, { { 7, 6 }, R }, { { 1, 6 }, W1 } });
+    check(draughtsReason(open, { 6, 1 }, { 5, 2 }).why == W::Safe, "draughts hint: a step nothing can take");
+    // White takes the offered man and lands where the red man on 6,3 takes it.
+    const DraughtsBoard swap
+        = draughtsPosition({ { { 5, 2 }, R }, { { 6, 3 }, R }, { { 7, 2 }, R }, { { 3, 2 }, W1 }, { { 0, 7 }, W1 } });
+    check(draughtsReason(swap, { 5, 2 }, { 4, 3 }).why == W::EvenSwap, "draughts hint: a man offered one for one");
+
+    // Over whole games, against a count made a second way.
+    std::mt19937 rng { 443 };
+    int lies = 0;
+    int asked = 0;
+    for (int game = 0; game < 30; ++game) {
+        DraughtsBoard b;
+        Side side = Side::Red;
+        for (int ply = 0; ply < 120 && !b.drawn() && b.hasAnyMove(side); ++ply) {
+            const std::vector<DraughtsMove> moves = b.legalMoves(side);
+            for (const DraughtsMove& m : moves) {
+                const DraughtsReason r = reasonFor(b, side, m);
+                DraughtsBoard next = b;
+                next.apply(m);
+                const std::vector<DraughtsMove> replies = next.legalMoves(other(side));
+                const bool canTake = !replies.empty() && replies.front().isCapture();
+                ++asked;
+                if (r.why == W::None || (r.why == W::Wins) != replies.empty()
+                    || ((r.why == W::TakesSafe || r.why == W::Safe || r.why == W::Rescues) && canTake)
+                    || ((r.why == W::Shot || r.why == W::EvenSwap) && !canTake)
+                    || (r.why == W::OnlyMove && moves.size() != 1) || r.taken != int(m.captured.size()))
+                    ++lies;
+            }
+            b.apply(moves[std::size_t(rng() % moves.size())]);
+            side = other(side);
+        }
+    }
+    check(asked > 5000 && lies == 0, "draughts hint: no reason in thirty games is false of its board");
+}
+
+void reversiHintReasonsAreTrue()
+{
+    using W = ReversiWhy;
+    std::mt19937 rng { 443 };
+    std::array<int, 10> seen {};
+    int lies = 0;
+    for (int game = 0; game < 60; ++game) {
+        Board b;
+        Player p = Player::Black;
+        while (!b.gameOver()) {
+            const std::vector<Move> moves = b.legalMoves(p);
+            if (moves.empty()) {
+                p = opponent(p);
+                continue;
+            }
+            const auto corners = [](const std::vector<Move>& of) {
+                return std::count_if(of.begin(), of.end(), [](Move m) {
+                    return (m.row == 0 || m.row == kSize - 1) && (m.col == 0 || m.col == kSize - 1);
+                });
+            };
+            for (const Move m : moves) {
+                const ReversiReason r = reasonFor(b, p, m);
+                ++seen[std::size_t(r.why)];
+                Board next = b;
+                const int turned = next.play(p, m);
+                const std::vector<Move> now = b.legalMoves(opponent(p));
+                const std::vector<Move> then = next.legalMoves(opponent(p));
+                bool lie = false;
+                switch (r.why) {
+                case W::None: lie = true; break;
+                case W::Corner: lie = corners({ m }) != 1; break;
+                case W::Wins: lie = !next.gameOver() || next.count(p) <= next.count(opponent(p)); break;
+                case W::OnlyMove: lie = moves.size() != 1; break;
+                case W::GoAgain: lie = !then.empty() || next.legalMoves(p).empty(); break;
+                case W::DeniesCorner: lie = corners(now) == 0 || corners(then) != 0; break;
+                case W::FewReplies:
+                    lie = r.count != int(then.size()) || r.before != int(now.size()) || r.count >= r.before;
+                    break;
+                case W::Edge:
+                    lie = corners(then) != 0
+                        || !(m.row == 0 || m.row == kSize - 1 || m.col == 0 || m.col == kSize - 1);
+                    break;
+                case W::MostDiscs:
+                    lie = r.count != turned;
+                    for (const Move other : moves)
+                        lie = lie || (!(other == m) && b.flipCount(p, other) >= turned);
+                    break;
+                case W::Searched: break;
+                }
+                lies += lie ? 1 : 0;
+            }
+            b.play(p, moves[std::size_t(rng() % moves.size())]);
+            p = opponent(p);
+        }
+    }
+    check(lies == 0, "reversi hint: no reason in sixty games is false of its board");
+    check(std::count(seen.begin() + 1, seen.end(), 0) == 0,
+          "reversi hint: and every kind of reason came up somewhere in them");
+    check(reasonFor(Board {}, Player::Black, { 0, 0 }).why == W::None, "reversi hint: an illegal move gets no reason");
 }
 
 // ---------------------------------------------------------------------------
@@ -15364,6 +15620,9 @@ int main()
     chessFenRefusesAPositionTheRulesCannotReach();
     chessEndings();
     chessEngine();
+    chessHintReasonsAreTrue();
+    draughtsHintReasonsAreTrue();
+    reversiHintReasonsAreTrue();
 
     section("Sudoku");
     sudokuGeneration();

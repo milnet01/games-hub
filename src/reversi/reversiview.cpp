@@ -2,6 +2,7 @@
 
 #include "dealseed.h"
 #include "legibility.h"
+#include "reversihint.h"
 #include "scores.h"
 #include "sound.h"
 #include "theme.h"
@@ -74,6 +75,12 @@ void ReversiView::buildActions()
     m_undoAction->setEnabled(false);
     connect(m_undoAction, &QAction::triggered, this, &ReversiView::undo);
     m_actions.append(m_undoAction);
+
+    // H, as in the solitaires.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show which move is good: which part of the board, then which square, then why (H)"));
+    connect(hint, &QAction::triggered, this, &ReversiView::showHint);
+    m_actions.append(hint);
 
     auto* separator = new QAction(this);
     separator->setSeparator(true);
@@ -171,6 +178,9 @@ QString ReversiView::rulesText() const
         "discs.</li>"
         "<li><b>Undo</b> (Ctrl+Z) takes back your last move and the computer's "
         "reply to it.</li>"
+        "<li><b>Hint</b> (H) helps a little at a time. The first press shows "
+        "which quarter of the board to look in, the second the square, and the "
+        "third says why. It is counted and costs nothing.</li>"
         "<li><b>Easy</b>, <b>Medium</b> and <b>Hard</b> set the computer's "
         "strength. You can change it in the middle of a game.</li>"
         "<li><b>Hints</b> turns the dots on or off.</li>"
@@ -181,6 +191,7 @@ void ReversiView::deactivate()
 {
     // An answer for a board the hub has left must not place a disc on it.
     m_paused = true;
+    m_hint.clear();
     abandonSearch();
     // The cross-fade freezes rather than finishing: deactivate() stops a game
     // where it stands, and both levels stay put until activate() picks them up.
@@ -214,6 +225,7 @@ void ReversiView::newGame()
     m_passNotice.clear();
     m_toMove = Player::Black;
     m_human = Player::Black;
+    m_hintsUsed = 0;
     m_lastMove.reset();
     m_history.clear();
     m_thinking = false;
@@ -249,6 +261,7 @@ void ReversiView::undo()
 
 void ReversiView::advance()
 {
+    m_hint.clear(); // every change of position comes through here
     // The pass branch below schedules advance() on a timer that nothing can
     // cancel, so it can fire inside announceResult's modal exec() and declare
     // the game over a second time -- a second dialog, and a second write to the
@@ -373,6 +386,70 @@ void ReversiView::engineMoveReady(const SearchResult& result)
     advance();
 }
 
+namespace {
+
+// A hint's reason in words. Each sentence says only what reasonFor() checked.
+QString reasonSentence(const ReversiReason& r)
+{
+    switch (r.why) {
+    case ReversiWhy::None: break;
+    case ReversiWhy::Corner: return ReversiView::tr("It takes a corner, and a corner can never be turned back.");
+    case ReversiWhy::Wins: return ReversiView::tr("It ends the game with more discs on your side. You win.");
+    case ReversiWhy::OnlyMove: return ReversiView::tr("It is the only square where you may play.");
+    case ReversiWhy::GoAgain: return ReversiView::tr("The computer will have no move, so you play again.");
+    case ReversiWhy::DeniesCorner:
+        return ReversiView::tr("The computer could take a corner now. After this it cannot.");
+    case ReversiWhy::FewReplies:
+        return ReversiView::tr("It cuts the squares the computer can play on from %1 to %2.").arg(r.before).arg(r.count);
+    case ReversiWhy::Edge:
+        return ReversiView::tr("On the edge a disc is hard to turn, and this opens no corner to the computer.");
+    case ReversiWhy::MostDiscs:
+        return ReversiView::tr("It turns over the most discs you can: %1.").arg(r.count);
+    case ReversiWhy::Searched:
+        return ReversiView::tr("Looking a few moves ahead, the computer liked this square best.");
+    }
+    return {};
+}
+
+// Reversi has no piece to pick up, so a hint starts with the quarter of the
+// board the square is in.
+QString quarterSentence(Move m)
+{
+    const bool top = m.row < kSize / 2;
+    const bool left = m.col < kSize / 2;
+    if (top)
+        return left ? ReversiView::tr("Look in the top left quarter. Press Hint again to see the square.")
+                    : ReversiView::tr("Look in the top right quarter. Press Hint again to see the square.");
+    return left ? ReversiView::tr("Look in the bottom left quarter. Press Hint again to see the square.")
+                : ReversiView::tr("Look in the bottom right quarter. Press Hint again to see the square.");
+}
+
+} // namespace
+
+void ReversiView::showHint()
+{
+    if (m_finished || m_thinking || m_toMove != m_human)
+        return;
+    // A fixed seed: asking twice about one position names one square.
+    const bool asked = m_hint.press([board = m_board, me = m_human] {
+        BoardHint::Answer a;
+        const std::optional<Move> move = chooseMove(board, me, Difficulty::Hard, 1);
+        if (!move)
+            return a;
+        const int half = kSize / 2;
+        a.which = { move->col / half * half, move->row / half * half, half, half };
+        a.where = { move->col, move->row, 1, 1 };
+        a.whichText = quarterSentence(*move);
+        a.whereText = tr("Put a disc in the ring. Press Hint again to see why.");
+        a.whyText = reasonSentence(reasonFor(board, me, *move));
+        return a;
+    });
+    if (asked) {
+        ++m_hintsUsed;
+        refresh();
+    }
+}
+
 void ReversiView::launchFlips(Move m, const Board& before)
 {
     // A reply played before the last turn finished: that one finishes now.
@@ -435,7 +512,10 @@ void ReversiView::refresh(const QString& message)
     if (!m_passNotice.isEmpty())
         state = m_passNotice + QStringLiteral("   ") + state;
 
-    Q_EMIT statusChanged(state + QStringLiteral("   ") + score);
+    QString line = state + QStringLiteral("   ") + score;
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
+    Q_EMIT statusChanged(line);
 }
 
 const char* ReversiView::jingleFor(int mine, int theirs)
@@ -647,10 +727,12 @@ void ReversiView::paintEvent(QPaintEvent*)
         p.drawEllipse(centre, cell * 0.45, cell * 0.45);
     }
 
+    m_hint.paintRings(p, QRectF(r), kSize, legible);
+
     // The keyboard cursor, over everything else on the board: it says where the
     // next Space lands, so nothing may sit on top of it.
     // Only once the keys are in use (GHUB-0219).
-    if (keyboardCursorShown())
+    if (keyboardCursorShown() && !m_hint.hidesCursor())
         Theme::paintCellCursor(p, QRectF(r.x() + m_cursorCol * cell, r.y() + m_cursorRow * cell,
                                          cell, cell),
                                legible);
@@ -659,6 +741,10 @@ void ReversiView::paintEvent(QPaintEvent*)
     // turn it is AND the score, which is the number a player checks most and
     // the one the corner counters make you add up by eye.
     paintStatusCaption(p, QRectF(rect()));
+
+    const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
+    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), kSize, surface, legible);
 }
 
 void ReversiView::mousePressEvent(QMouseEvent* event)
@@ -685,6 +771,9 @@ void ReversiView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Right: m_cursorCol = std::min(kSize - 1, m_cursorCol + 1); break;
     case Qt::Key_Up:    m_cursorRow = std::max(0, m_cursorRow - 1); break;
     case Qt::Key_Down:  m_cursorRow = std::min(kSize - 1, m_cursorRow + 1); break;
+    case Qt::Key_H:
+        showHint();
+        return;
     case Qt::Key_Space:
     case Qt::Key_Return:
     case Qt::Key_Enter:
@@ -694,6 +783,7 @@ void ReversiView::keyPressEvent(QKeyEvent* event)
         GameView::keyPressEvent(event);
         return;
     }
+    m_hint.cursorMoved();
     update();
 }
 
@@ -802,6 +892,7 @@ bool ReversiView::restoreState(const QByteArray& blob)
     m_board = board;
     m_toMove = Player(toMove);
     m_human = Player(human);
+    m_hintsUsed = 0;
     abandonSearch();
     clearFlights();
     m_difficulty = Difficulty(difficulty);

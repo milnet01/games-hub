@@ -53,6 +53,10 @@ public:
     void advanceForTest(double ms) { advance(ms); }
 
     void paintRings(QPainter& p, bool legible) const;
+    // One ring just outside `r`, at `strength` from 0 to 1 and `weight` times
+    // the usual thickness. The board games'
+    // hint draws its rings with it too (boardhint.h).
+    static void paintRing(QPainter& p, const QRectF& r, double strength, bool legible, double weight = 1.0);
     // The sentence on a plate at the foot of `area`, the felt the game keeps
     // free of piles. When the plate at `f`'s size would not fit inside the
     // area, the font steps down, never below three quarters of it.
@@ -67,6 +71,8 @@ public:
     // reach the foot of the window offers several patches of free felt. When
     // the text fits none, the first, where it then shrinks and overlaps.
     static QRectF roomiestArea(const std::vector<QRectF>& areas, const QString& text, const QFont& f);
+    // Whether paintFittedCaption() can set `text` wholly inside `area`.
+    static bool captionFits(const QRectF& area, const QString& text, const QFont& f);
     // Where the last paintSentence() put its plate, and the pixel size it
     // set the words at, for a test.
     QRectF plate() const { return m_plate; }
@@ -76,6 +82,8 @@ public:
     // Sized in pixels, so a test can compare it with a card's width.
     static QFont sentenceFont(const QFont& base, const QRectF& surface, bool legible);
 
+    // How far a caption's font may step down to fit its area.
+    static constexpr double kSmallestShare = 0.75;
     static constexpr double kCardMs = 1000.0;
     static constexpr double kTargetMs = 1000.0;
     static constexpr double kBothMs = 2500.0;

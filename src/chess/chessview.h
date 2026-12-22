@@ -1,5 +1,6 @@
 #pragma once
 
+#include "boardhint.h"
 #include "cards/cardflight.h"
 #include "chessai.h"
 #include "chessboard.h"
@@ -23,6 +24,9 @@ public:
     // How many engine searches have started, so a check can see a stale
     // think-delay timer start a second one (GHUB-0308).
     int searchesStarted() const { return m_searchesStarted; }
+    // GHUB-0443: the hint on show, and how many this game has asked for.
+    const BoardHint& hintForTest() const { return m_hint; }
+    int hintsUsed() const { return m_hintsUsed; }
 
     QList<QAction*> gameActions() override { return m_actions; }
     // How to play, as this game plays it (GHUB-0016).
@@ -92,6 +96,8 @@ private:
     // own reply needs to say; every other caller lets refresh() compose it.
     void advance(const QString& message = {});
     void playEngineMove();
+    // One press of Hint (GHUB-0443); advance() clears it.
+    void showHint();
 
     // GHUB-0047. The engine used to search inside the signal handler that
     // started it, on the thread that also paints and handles input, so the
@@ -143,6 +149,9 @@ private:
     // and so does a press: the arriving piece is hidden at its square until
     // it lands, and must never be picked up unseen.
     void clearFlights();
+
+    BoardHint m_hint { this };
+    int m_hintsUsed = 0;
 
     QList<QAction*> m_actions;
     QAction* m_undoAction = nullptr;

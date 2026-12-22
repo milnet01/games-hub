@@ -1,6 +1,7 @@
 #include "chessview.h"
 
 #include "chessart.h"
+#include "chesshint.h"
 #include "dealseed.h"
 #include "legibility.h"
 #include "scores.h"
@@ -113,6 +114,12 @@ void ChessView::buildActions()
     m_undoAction->setEnabled(false);
     connect(m_undoAction, &QAction::triggered, this, &ChessView::undo);
     m_actions.append(m_undoAction);
+
+    // H, as in the solitaires.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show which move is good: which piece, then where, then why (H)"));
+    connect(hint, &QAction::triggered, this, &ChessView::showHint);
+    m_actions.append(hint);
 
     auto* sep = new QAction(this);
     sep->setSeparator(true);
@@ -235,6 +242,9 @@ QString ChessView::rulesText() const
         "<li><b>New Game</b> (Ctrl+N) sets the pieces up again.</li>"
         "<li><b>Undo</b> (Ctrl+Z) takes back your last move and the computer's "
         "reply to it.</li>"
+        "<li><b>Hint</b> (H) helps a little at a time. The first press shows "
+        "which piece to look at, the second where it goes, and the third says "
+        "why. Hints are counted and cost nothing.</li>"
         "<li><b>Easy</b>, <b>Medium</b> and <b>Hard</b> set the computer's "
         "strength. You can change it in the middle of a game.</li>"
         "</ul>");
@@ -246,6 +256,7 @@ void ChessView::newGame()
     clearFlights();
     m_game.reset();
     m_human = Colour::White;
+    m_hintsUsed = 0;
     m_selected.reset();
     m_selectedMoves.clear();
     m_lastMove.reset();
@@ -281,6 +292,7 @@ void ChessView::undo()
 void ChessView::deactivate()
 {
     m_paused = true;
+    m_hint.clear();
     // An answer for a board the hub has left must not move a piece on it.
     // activate() starts the thinking again, so the game is not left stuck on
     // the computer's turn.
@@ -394,6 +406,7 @@ bool ChessView::restoreState(const QByteArray& blob)
     }
 
     m_game = game;
+    m_hintsUsed = 0;
     abandonSearch();
     clearFlights();
     m_level = chess::Level(level);
@@ -420,6 +433,7 @@ bool ChessView::restoreState(const QByteArray& blob)
 
 void ChessView::advance(const QString& message)
 {
+    m_hint.clear(); // every change of position comes through here
     if (m_game.isOver()) {
         m_finished = true;
         refresh();
@@ -531,6 +545,99 @@ void ChessView::engineMoveReady(const SearchResult& result)
     // the next one.
     advance(m_game.board().inCheck() ? tr("Computer played %1 — check!").arg(text)
                                      : tr("Computer played %1.").arg(text));
+}
+
+namespace {
+
+QString pieceWord(PieceType type)
+{
+    switch (type) {
+    case PieceType::Queen:  return ChessView::tr("queen");
+    case PieceType::Rook:   return ChessView::tr("rook");
+    case PieceType::Bishop: return ChessView::tr("bishop");
+    case PieceType::Knight: return ChessView::tr("knight");
+    case PieceType::King:   return ChessView::tr("king");
+    default:                return ChessView::tr("pawn");
+    }
+}
+
+QString squareWord(Square s) { return QString::fromStdString(squareName(s)); }
+
+// A hint's reason in words. Each sentence says only what reasonFor() checked.
+QString reasonSentence(const Board& board, const Move& move, const HintReason& r)
+{
+    const QString piece = pieceWord(r.piece);
+    const QString mover = pieceWord(board.at(move.from).type);
+    const QString at = squareWord(r.at);
+    const QString to = squareWord(move.to);
+    switch (r.why) {
+    case HintWhy::None: break;
+    case HintWhy::Mate: return ChessView::tr("It is checkmate. You win the game.");
+    case HintWhy::EndsCheck:
+        return r.count == 1 ? ChessView::tr("Your king is in check, and this is the only move that ends it.")
+                            : ChessView::tr("Your king is in check, and this move ends it.");
+    case HintWhy::OnlyMove: return ChessView::tr("It is the only move you are allowed to make.");
+    case HintWhy::Promotes: return ChessView::tr("Your pawn reaches the far side and becomes a %1.").arg(piece);
+    case HintWhy::WinsFree: return ChessView::tr("It takes the %1, and nothing can take back.").arg(piece);
+    case HintWhy::WinsBigger:
+        return ChessView::tr("It takes the %1, which is worth more than your %2.").arg(piece, mover);
+    case HintWhy::MovesToSafety:
+        return ChessView::tr("The computer could win your %1 on %2. On %3 it is safe.").arg(piece, at, to);
+    case HintWhy::GuardsPiece:
+        return ChessView::tr("The computer could win your %1 on %2. This keeps it safe.").arg(piece, at);
+    case HintWhy::ChecksAndHits:
+        return ChessView::tr("It gives check, and attacks the %1 on %2 as well.").arg(piece, at);
+    case HintWhy::HitsTwo:
+        return ChessView::tr("It attacks two pieces at once. One is the %1 on %2.").arg(piece, at);
+    case HintWhy::GivesCheck: return ChessView::tr("It puts the computer's king in check.");
+    case HintWhy::Hits: return ChessView::tr("It attacks the %1 on %2, and could win it next.").arg(piece, at);
+    case HintWhy::EvenSwap:
+        return ChessView::tr("It takes the %1. If the computer takes back, the swap is even.").arg(piece);
+    case HintWhy::Castles:
+        return ChessView::tr("It moves your king away from the middle and brings the rook into play.");
+    case HintWhy::ClearRun: return ChessView::tr("No enemy pawn stands in this pawn's way to the far side.");
+    case HintWhy::MoreSquares:
+        return ChessView::tr("From %1 your %2 can go to %3 squares. From %4 it has %5.")
+            .arg(to, piece)
+            .arg(r.count)
+            .arg(at)
+            .arg(r.before);
+    case HintWhy::TakesCentre: return ChessView::tr("It puts a pawn in the middle of the board.");
+    case HintWhy::OpensLine: return ChessView::tr("It clears the way for your %1 on %2.").arg(piece, at);
+    case HintWhy::Searched: return ChessView::tr("Looking a few moves ahead, the computer liked this move best.");
+    }
+    return {};
+}
+
+} // namespace
+
+void ChessView::showHint()
+{
+    clearFlights();
+    if (m_finished || m_thinking || m_game.toMove() != m_human)
+        return;
+    // A fixed seed: asking twice about one position names one move.
+    const bool asked = m_hint.press([board = m_game.board()] {
+        BoardHint::Answer a;
+        Move move;
+        if (!chooseMove(board, Level::Hard, move, 1))
+            return a;
+        a.which = { move.from.col, move.from.row, 1, 1 };
+        a.where = { move.to.col, move.to.row, 1, 1 };
+        const QString piece = pieceWord(board.at(move.from).type);
+        const QString from = squareWord(move.from);
+        const QString to = squareWord(move.to);
+        a.whichText = tr("Look at your %1 on %2. Press Hint again to see where it goes.").arg(piece, from);
+        a.whereText = move.castle
+            ? tr("Castle: move your king from %1 to %2, and the rook follows. Press Hint again to see why.").arg(from, to)
+            : tr("Move your %1 from %2 to %3. Press Hint again to see why.").arg(piece, from, to);
+        a.whyText = reasonSentence(board, move, reasonFor(board, move));
+        return a;
+    });
+    if (asked) {
+        ++m_hintsUsed;
+        refresh();
+    }
 }
 
 void ChessView::launchMove(const Move& move, const Board& before)
@@ -680,11 +787,14 @@ void ChessView::refresh(const QString& message)
         state = tr("Computer to move.");
 
     m_caption = state;
-    Q_EMIT statusChanged(tr("%1   Material %2 — %3   Won %4")
-                             .arg(state)
-                             .arg(m_game.board().material(m_human))
-                             .arg(m_game.board().material(other(m_human)))
-                             .arg(Scores::instance().best(winsKey())));
+    QString line = tr("%1   Material %2 — %3   Won %4")
+                       .arg(state)
+                       .arg(m_game.board().material(m_human))
+                       .arg(m_game.board().material(other(m_human)))
+                       .arg(Scores::instance().best(winsKey()));
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
+    Q_EMIT statusChanged(line);
 }
 
 // ---------------------------------------------------------------------------
@@ -910,15 +1020,21 @@ void ChessView::paintEvent(QPaintEvent*)
                      m_game.board().at(dest));
     }
 
+    m_hint.paintRings(p, QRectF(r), kFiles, legible);
+
     // The keyboard cursor, over the pieces: it says where the next Space lands,
     // so nothing may sit on top of it. The lifted-piece highlight above is a
     // plain line UNDER the pieces, which is what keeps the two cues apart.
     // Only once the keys are in use (GHUB-0219).
-    if (keyboardCursorShown())
+    if (keyboardCursorShown() && !m_hint.hidesCursor())
         Theme::paintCellCursor(p, squareRect({ m_cursorRow, m_cursorCol }),
                                Legibility::instance().enabled());
 
     paintStatusCaption(p, QRectF(rect()));
+
+    const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
+    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), kFiles, surface, legible);
 }
 
 void ChessView::mousePressEvent(QMouseEvent* event)
@@ -954,6 +1070,9 @@ void ChessView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Right: m_cursorCol = std::min(kFiles - 1, m_cursorCol + 1); break;
     case Qt::Key_Up:    m_cursorRow = std::max(0, m_cursorRow - 1); break;
     case Qt::Key_Down:  m_cursorRow = std::min(kRanks - 1, m_cursorRow + 1); break;
+    case Qt::Key_H:
+        showHint();
+        return;
     case Qt::Key_Space:
     case Qt::Key_Return:
     case Qt::Key_Enter:
@@ -972,6 +1091,7 @@ void ChessView::keyPressEvent(QKeyEvent* event)
         GameView::keyPressEvent(event);
         return;
     }
+    m_hint.cursorMoved();
     update();
 }
 
