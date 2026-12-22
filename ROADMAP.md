@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=462 -->
+<!-- ants-roadmap-id-high-water: GHUB=464 -->
 
 # Games Hub — Roadmap
 
@@ -12581,24 +12581,30 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0446] **Minesweeper: a no-guess board option and a hint.**
+- ✅ [GHUB-0446] **Minesweeper: a no-guess board option and a hint.**
   A human-style solver opens the board from the first click; mines
   move until it solves (Tatham). The hint uses the same solver.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-22 in 8fcabb5. No-Guess Boards is a saved choice with
+  best times of its own; the hint reads only the numbers on show.
   **Layman:** Choose boards that never need a guess, and ask for a hint that shows a safe square and why.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0447] **Sudoku: hints that name the technique, undo and redo, and automatic pencil marks.**
+- ✅ [GHUB-0447] **Sudoku: hints that name the technique, undo and redo, and automatic pencil marks.**
   Difficulty rated by the same human-style solver (Pelánek 2014).
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-22 in 2b70f84. Hard now always needs more than the
+  simplest steps and never a guess. Undo history is saved.
   **Layman:** Hints say which trick applies and highlight the cells before giving the digit; mistakes can be undone; pencil marks can fill themselves in.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0448] **Twisty Cube: a beginner guide that shows the next move on the cube.**
+- ✅ [GHUB-0448] **Twisty Cube: a beginner guide that shows the next move on the cube.**
   Layer by layer, for the 3x3 first (Ren et al., DIS 2025).
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-22 in 73e1404. The guide covers the 3x3; other shapes
+  say they have none yet.
   **Layman:** A guide shows the next turn as an arrow on the cube with one sentence saying why, step by step to a solved cube.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12725,6 +12731,23 @@ against "can this be read slowly?" before "does it look neat?".
   reproduces it on Linux. Add that run to scripts/local-ci.sh, or to
   ctest as a second uitest case.
   **Layman:** A check that only fails on the Windows test machine would be caught here, before the push.
+  Kind: test.
+  Source: in-session-2026-12-22.
+
+- 📋 [GHUB-0463] **Hint words: cover no open number where they can, and keep clear of the plate's edge.**
+  Seen in the GHUB-0446 and GHUB-0447 shots. At 4K on an Expert field the
+  plate lies across two rows of opened numbers although most of the field
+  below is unopened: src/boardhint.* should prefer the band that covers
+  the fewest opened squares. In a narrow Sudoku window the plate's text
+  touches both edges: it needs a side margin.
+  **Layman:** The box with the hint's words sometimes hides numbers you need, or its letters touch the box's edge.
+  Kind: fix.
+  Source: in-session-2026-12-22.
+
+- 📋 [GHUB-0464] **uitest "twisty: the solving turn is still turning" fails once in a while.**
+  Failed once without fonts on 2026-12-22, then passed. The scramble is
+  not pinned; find the cause rather than only pinning a seed.
+  **Layman:** One automatic check fails by chance now and then, which hides real failures.
   Kind: test.
   Source: in-session-2026-12-22.
 
