@@ -7,6 +7,9 @@ compile_commands.json
 # recomputed from committed content and never committed itself.
 .roadmap-counter
 
+# Empty lock the audit tool leaves beside its ledger; the ledger is tracked.
+.audit_cache/*.lock
+
 # Untracked scratch kept from earlier sessions (moved in 2026-10-15 from
 # the parent folder): the GHUB-0081 eyeball harness and an old scratchpad.
 .archive/
