@@ -12609,10 +12609,12 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0449] **Card, board and puzzle games: eased moves, a settle, and a glint on success.**
+- ✅ [GHUB-0449] **Card, board and puzzle games: eased moves, a settle, and a glint on success.**
   One pass per family, each a moderate amount and scaled by the
   Effects setting.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-22 in 7225e53. Shared helper src/settle.*; scaled by
+  Effects. Four-player Mahjong has none.
   **Layman:** Pieces and cards glide and settle instead of snapping, and a good move gets a small shine.
   Kind: enhancement.
   Source: user-request-2026-12-17.
@@ -12709,52 +12711,64 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: ux.
   Source: in-session-2026-12-18.
 
-- 📋 [GHUB-0459] **A hint about a buried card says "the" twice.**
+- ✅ [GHUB-0459] **A hint about a buried card says "the" twice.**
   src/cards/hintglow.cpp: "it frees the buried %1" and similar strings put "the" before cardInWords(), which already starts with "the", giving "it frees the buried the 3 of diamonds".
+  Shipped 2026-12-22 in 26dc1b0. Every hint sentence is now checked for
+  it.
   **Layman:** Some hints read "the buried the 3 of diamonds"; one "the" should go.
   Kind: fix.
   Source: in-session-2026-12-22.
 
-- 📋 [GHUB-0460] **Chess: the board's letters and numbers fall off its frame at 4K.**
+- ✅ [GHUB-0460] **Chess: the board's letters and numbers fall off its frame at 4K.**
   The frame is a fixed kFrameWidth (src/chess/chessview.cpp) while the
   label grows with the board, so at 3840x2160 each label straddles the
   frame's edge, gold on near-white. The 'files and ranks' part of the
   paint code needs a frame that grows with the square, or labels placed
   inside the squares as Draughts does. Seen in the GHUB-0444 shots.
+  Shipped 2026-12-22 in 0385903. The frame grows with the board, in
+  Draughts and Reversi too.
   **Layman:** On a big screen the a-h and 1-8 labels sit half on the wooden edge and half on the pale background; they should be easy to read.
   Kind: fix.
   Source: in-session-2026-12-22.
 
-- 📋 [GHUB-0461] **The local gate runs the UI test once without fonts, as Windows CI does.**
+- ✅ [GHUB-0461] **The local gate runs the UI test once without fonts, as Windows CI does.**
   The windows-2022 runner has no fonts, so font-dependent checks pass
   here and fail there (GHUB-0444, 2026-12-22). An empty FONTCONFIG_FILE
   reproduces it on Linux. Add that run to scripts/local-ci.sh, or to
   ctest as a second uitest case.
+  Shipped 2026-12-22 in 981ab75. uitest_nofonts runs beside uitest on
+  Linux.
   **Layman:** A check that only fails on the Windows test machine would be caught here, before the push.
   Kind: test.
   Source: in-session-2026-12-22.
 
-- 📋 [GHUB-0463] **Hint words: cover no open number where they can, and keep clear of the plate's edge.**
+- ✅ [GHUB-0463] **Hint words: cover no open number where they can, and keep clear of the plate's edge.**
   Seen in the GHUB-0446 and GHUB-0447 shots. At 4K on an Expert field the
   plate lies across two rows of opened numbers although most of the field
   below is unopened: src/boardhint.* should prefer the band that covers
   the fewest opened squares. In a narrow Sudoku window the plate's text
   touches both edges: it needs a side margin.
+  Shipped 2026-12-22 in c9d7cbd. The plate picks the place that hides
+  the fewest numbers.
   **Layman:** The box with the hint's words sometimes hides numbers you need, or its letters touch the box's edge.
   Kind: fix.
   Source: in-session-2026-12-22.
 
-- 📋 [GHUB-0464] **uitest "twisty: the solving turn is still turning" fails once in a while.**
+- ✅ [GHUB-0464] **uitest "twisty: the solving turn is still turning" fails once in a while.**
   Failed once without fonts on 2026-12-22, then passed. The scramble is
   not pinned; find the cause rather than only pinning a seed.
+  Shipped 2026-12-22 in 3a2b5d8. Cause: the game dealt scrambles that
+  passed back through solved. Fixed in the game.
   **Layman:** One automatic check fails by chance now and then, which hides real failures.
   Kind: test.
   Source: in-session-2026-12-22.
 
-- 📋 [GHUB-0465] **Twisty Cube: a solve that used the Guide sets no best time.**
+- ✅ [GHUB-0465] **Twisty Cube: a solve that used the Guide sets no best time.**
   Decided 2026-12-22: the owner left the choice to the session. The Guide
   gives every turn, so its time is not the player's. The win message says
   why. Hinted Sudoku still counts.
+  Shipped 2026-12-22 in 80d716c. The mark is saved with the cube; older
+  saves count as unguided.
   **Layman:** If the Guide showed you the turns, the solve still celebrates but does not replace your best time.
   Kind: enhancement.
   Source: in-session-2026-12-22.
