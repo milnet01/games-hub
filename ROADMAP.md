@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=458 -->
+<!-- ants-roadmap-id-high-water: GHUB=459 -->
 
 # Games Hub — Roadmap
 
@@ -12674,7 +12674,7 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: fix.
   Source: GHUB-0453 build run 2026-12-18.
 
-- 📋 [GHUB-0456] **Hearts' own hand stays about 90 pixels a card at 4K.**
+- ✅ [GHUB-0456] **Hearts' own hand stays about 90 pixels a card at 4K.**
   Seen in the GHUB-0455 Hearts 4K shot. The hand does not scale with the window; the owner reads cards by pip pattern, so it should grow.
   **Layman:** At 4K your Hearts cards stay small instead of growing with the screen.
   Kind: ux.
@@ -12689,11 +12689,17 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: test.
   Source: in-session-2026-12-18.
 
-- 📋 [GHUB-0458] **Klondike's hint words may cover cards at 4K, as FreeCell's did.**
+- ✅ [GHUB-0458] **Klondike's hint words may cover cards at 4K, as FreeCell's did.**
   GHUB-0455 fixed FreeCell only. Take a 3840x2160 shot of a Klondike hint and apply the same free-space placement if they cover a card.
   **Layman:** Check that Klondike's hint words do not sit over the cards on a 4K screen.
   Kind: ux.
   Source: in-session-2026-12-18.
+
+- 📋 [GHUB-0459] **A hint about a buried card says "the" twice.**
+  src/cards/hintglow.cpp: "it frees the buried %1" and similar strings put "the" before cardInWords(), which already starts with "the", giving "it frees the buried the 3 of diamonds".
+  **Layman:** Some hints read "the buried the 3 of diamonds"; one "the" should go.
+  Kind: fix.
+  Source: in-session-2026-12-22.
 
 ## 1.4.0 — Getting it to other people
 
