@@ -1,5 +1,6 @@
 #include "draughtsview.h"
 
+#include "boardframe.h"
 #include "dealseed.h"
 #include "draughtshint.h"
 #include "draughtsrecord.h"
@@ -27,7 +28,7 @@ constexpr QColor kDarkSquare { 0x6b, 0x46, 0x2c };
 constexpr QColor kLightSquare { 0xd9, 0xbe, 0x96 };
 constexpr QColor kRedPiece { 0xb5, 0x3a, 0x30 };
 constexpr QColor kWhitePiece { 0xef, 0xe9, 0xdd };
-constexpr int kFrameWidth = 10;
+constexpr BoardFrame kFrame { 0.12, 10 };
 constexpr int kThinkDelayMs = 340;
 
 // A function for the reason scores.h's own key helpers are: nothing is built
@@ -570,12 +571,17 @@ void DraughtsView::stepTurnLight()
     update();
 }
 
+QRectF DraughtsView::frameRect() const
+{
+    return kFrame.around(QRectF(boardRect()), kBoardSize);
+}
+
 QRectF DraughtsView::turnBand(int seat) const
 {
     const QRect r = boardRect();
     if (r.width() <= 0)
         return {};
-    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    const QRectF frame = frameRect();
     const double depth = Theme::turnBandDepth(height() - int(captionBand(QRectF(rect()))));
     // Three times the depth, positioned so exactly `depth` of it shows outside
     // the frame and the rest is hidden behind the board. The hidden part is
@@ -593,11 +599,11 @@ BoardSide::Place DraughtsView::boardPlace() const
     // the caption, and moves up by it, so the sentence never covers a piece.
     const int band = int(captionBand(QRectF(rect())));
     // Room outside the frame, top and bottom, for the two turn bands.
-    const int available = std::min(width(), height() - band - 2 * Theme::turnBandDepth(height() - band))
-        - 2 * (kFrameWidth + 4);
-    const int side = std::max(kBoardSize, (available / kBoardSize) * kBoardSize);
+    const int available = std::min(width(), height() - band - 2 * Theme::turnBandDepth(height() - band));
+    const int cell = kFrame.largestCell(available, kBoardSize);
+    const int side = cell * kBoardSize;
     const QRect natural((width() - side) / 2, (height() - band - side) / 2, side, side);
-    return m_side.place(natural, kBoardSize, kFrameWidth + 4, size());
+    return m_side.place(natural, kBoardSize, kFrame.widthFor(cell) + BoardFrame::kMargin, size());
 }
 
 std::optional<Square> DraughtsView::squareAt(QPointF pos) const
@@ -648,7 +654,8 @@ void DraughtsView::paintEvent(QPaintEvent* event)
 
     const double cell = r.width() / double(kBoardSize);
 
-    Theme::paintWoodFrame(p, r, kFrameWidth, 7);
+    const int rim = kFrame.widthFor(cell);
+    Theme::paintWoodFrame(p, r, rim, 7);
 
     for (int row = 0; row < kBoardSize; ++row) {
         for (int col = 0; col < kBoardSize; ++col) {
@@ -775,7 +782,7 @@ void DraughtsView::paintEvent(QPaintEvent* event)
     paintStatusCaption(p, QRectF(rect()));
 
     const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
-    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    const QRectF frame = frameRect();
     std::vector<QRectF> free = BoardHint::besideBoard(frame, surface);
     if (!place.column.isEmpty()) {
         // The hint's words go at the foot of the column.

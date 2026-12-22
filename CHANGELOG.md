@@ -498,6 +498,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Chess: the letters and numbers round the board stand on its frame**
+  (GHUB-0460)
+  On a large screen they hung half off a thin frame. The frame now grows with
+  the board, in Draughts and Reversi too.
+
 - **Twisty Cube: no scramble wastes turns just carrying the puzzle round**
   (GHUB-0464)
   About one 3×3 scramble in a hundred, and one 2×2 in nine, passed back

@@ -92,6 +92,8 @@ protected:
     // had nothing to do with what they assert. Same reason HeartsView exposes
     // handCardRect().
     QRect boardRect() const { return boardPlace().board; }
+    // The wooden frame's outer edge.
+    QRectF frameRect() const;
     // The board, and the column beside it for the taken pieces and the move
     // list (GHUB-0444).
     BoardSide::Place boardPlace() const;

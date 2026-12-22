@@ -1,5 +1,6 @@
 #include "reversiview.h"
 
+#include "boardframe.h"
 #include "dealseed.h"
 #include "legibility.h"
 #include "reversihint.h"
@@ -31,7 +32,7 @@ constexpr QColor kGrid { 0x0d, 0x3d, 0x27 };
 constexpr QColor kBlackDisc { 0x22, 0x24, 0x26 };
 constexpr QColor kWhiteDisc { 0xf4, 0xf3, 0xee };
 
-constexpr int kFrameWidth = 10;
+constexpr BoardFrame kFrame { 0.12, 10 };
 // More discs turned than this and the move is a good one: it sounds, and
 // yours glint.
 constexpr int kFewFlips = 2;
@@ -587,12 +588,17 @@ void ReversiView::stepTurnLight()
     update();
 }
 
+QRectF ReversiView::frameRect() const
+{
+    return kFrame.around(QRectF(boardRect()), kSize);
+}
+
 QRectF ReversiView::turnBand(int seat) const
 {
     const QRect r = boardRect();
     if (r.width() <= 0)
         return {};
-    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    const QRectF frame = frameRect();
     const double depth = Theme::turnBandDepth(height() - int(captionBand(QRectF(rect()))));
     // Three times the depth, positioned so exactly `depth` of it shows outside
     // the frame and the rest is hidden behind the board. The hidden part is
@@ -612,9 +618,9 @@ QRect ReversiView::boardRect() const
     // the caption, and moves up by it, so the sentence never covers a piece.
     const int band = int(captionBand(QRectF(rect())));
     // Room outside the frame, top and bottom, for the two turn bands.
-    const int available = std::min(width(), height() - band - 2 * Theme::turnBandDepth(height() - band))
-        - 2 * (kFrameWidth + 4);
-    const int side = std::max(kSize, (available / kSize) * kSize);
+    const int available = std::min(width(), height() - band - 2 * Theme::turnBandDepth(height() - band));
+    const int cell = kFrame.largestCell(available, kSize);
+    const int side = cell * kSize;
     return { (width() - side) / 2, (height() - band - side) / 2, side, side };
 }
 
@@ -654,7 +660,8 @@ void ReversiView::paintEvent(QPaintEvent*)
     const double cell = r.width() / double(kSize);
 
     // Wooden frame, then the felt playing surface inside it.
-    Theme::paintWoodFrame(p, r, kFrameWidth, 7);
+    const int rim = kFrame.widthFor(cell);
+    Theme::paintWoodFrame(p, r, rim, 7);
     Theme::paintFelt(p, r, Theme::kFeltGreenTop, Theme::kFeltGreenBottom);
 
     p.setPen(QPen(kGrid, 1));
@@ -759,7 +766,7 @@ void ReversiView::paintEvent(QPaintEvent*)
     paintStatusCaption(p, QRectF(rect()));
 
     const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
-    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    const QRectF frame = frameRect();
     m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), QSize(kSize, kSize), surface, legible);
 }
 

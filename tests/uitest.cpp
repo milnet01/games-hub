@@ -162,6 +162,7 @@ public:
     using ChessView::boardPlace;
     using ChessView::boardRect;
     using ChessView::cursorCell;
+    using ChessView::frameRect;
     using ChessView::slideRegion;
     using ChessView::turnLightRegion;
 };
@@ -7662,6 +7663,57 @@ void undoNeverCountsAWinTwice()
         QSettings().remove(QStringLiteral("twisty"));
         Scores::instance().clear();
     }
+}
+
+// ---- chessLabelsStandOnTheFrame (GHUB-0460) ----
+//
+// The files and ranks grew with the board while the frame stayed 18 pixels
+// thick, so at 4K they hung half off it. Their ink, painted in the frame's
+// gold, is measured on a real picture at each size.
+void chessLabelsStandOnTheFrame()
+{
+    const bool was = Legibility::instance().enabled();
+    for (const bool legible : { false, true }) {
+        Legibility::instance().setEnabled(legible);
+        for (const QSize size : { QSize(3840, 2050), QSize(1390, 1000), QSize(560, 600) }) {
+            ChessProbe view;
+            view.resize(size);
+            const QImage shot = renderOf(&view);
+            const QRect board = view.boardRect();
+            const double cell = board.width() / 8.0;
+            const QRectF frame = view.frameRect();
+            const auto gold = [&shot](const QRect& in) {
+                QRect found;
+                const QRect box = in.intersected(shot.rect());
+                for (int y = box.top(); y <= box.bottom(); ++y)
+                    for (int x = box.left(); x <= box.right(); ++x)
+                        if (std::abs(qRed(shot.pixel(x, y)) - Theme::kGold.red()) < 60
+                            && std::abs(qGreen(shot.pixel(x, y)) - Theme::kGold.green()) < 60
+                            && std::abs(qBlue(shot.pixel(x, y)) - Theme::kGold.blue()) < 60)
+                            found = found.united(QRect(x, y, 1, 1));
+                return found;
+            };
+            // Down to the frame's edge, whose own last pixels must be bare: a
+            // label that crosses them hangs off. The file is g, whose tail
+            // hangs lowest. The turn light outside is gold too.
+            const int out = board.left() - int(frame.left());
+            const QRect rank = gold(QRect(board.left() - out, board.top() + int(3 * cell), out, int(cell)));
+            const QRect fileName = gold(QRect(board.left() + int(6 * cell), board.bottom() + 1, int(cell), out));
+            const std::string at = "chess frame " + std::to_string(size.width()) + "x" + std::to_string(size.height())
+                + (legible ? " legible: " : ": ");
+            std::printf("      %sa square is %.0f px, the frame %.0f, a rank's ink %dx%d, g ends %d px down\n", at.c_str(),
+                        cell, board.left() - frame.left(), rank.width(), rank.height(),
+                        fileName.bottom() - board.bottom());
+            if (letterWidthPerEm(view.font()) >= kStubLetterWidth)
+                continue;
+            check(!rank.isEmpty() && !fileName.isEmpty(), (at + "the labels are painted").c_str());
+            check(rank.left() > board.left() - out && rank.right() < board.left() - 1
+                      && fileName.bottom() < board.bottom() + out && fileName.top() > board.bottom() + 1,
+                  (at + "the labels stand wholly on the frame").c_str());
+            check(rank.height() >= cell * (legible ? 0.22 : 0.16), (at + "and are tall enough to read").c_str());
+        }
+    }
+    Legibility::instance().setEnabled(was);
 }
 
 // ---- hintSentencesSayTheOnce (GHUB-0459) ----
@@ -15539,6 +15591,7 @@ int main(int argc, char* argv[])
     undoNeverCountsAWinTwice();
     piecesSettleAndGoodMovesGlint();
     hintSentencesSayTheOnce();
+    chessLabelsStandOnTheFrame();
 
     turnLightFollowsTheTurn();
     turnLightComesUpAndHolds();

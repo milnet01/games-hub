@@ -65,8 +65,8 @@ inline constexpr int kTurnLightFadeMs = 300;
 inline constexpr int kTurnLightTickMs = 16;
 
 // The deepest a board game's turn band gets, outside the frame. Deeper than
-// any board's own kFrameWidth — Chess draws the thickest at 18 — so the light
-// reads as a light rather than as a second frame.
+// a board's own frame in a small window, so the light reads as a light rather
+// than as a second frame.
 inline constexpr int kTurnBandDepth = 30;
 
 // How deep the band actually is, given the height the view has to play in.

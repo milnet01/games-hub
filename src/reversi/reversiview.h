@@ -76,6 +76,8 @@ protected:
     // built on it failed on geometry none of them is about. Same reason
     // HeartsView exposes handCardRect().
     QRect boardRect() const;
+    // The wooden frame's outer edge.
+    QRectF frameRect() const;
 
 private:
     void buildActions();

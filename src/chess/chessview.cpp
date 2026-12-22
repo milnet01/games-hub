@@ -1,5 +1,6 @@
 #include "chessview.h"
 
+#include "boardframe.h"
 #include "chessart.h"
 #include "chesshint.h"
 #include "dealseed.h"
@@ -27,7 +28,12 @@
 using namespace chess;
 
 namespace {
-constexpr int kFrameWidth = 18;
+// Thick enough to carry the letters and numbers, larger under the legibility
+// switch, which makes those larger too.
+BoardFrame boardFrame()
+{
+    return { Legibility::instance().enabled() ? 0.38 : 0.28, 18 };
+}
 
 // Blob version 2 adds the keyboard cursor (GHUB-0168). A version 1 save still
 // restores and leaves the cursor where a fresh game puts it -- the corpus in
@@ -861,30 +867,25 @@ QRegion ChessView::turnLightRegion() const
     return dirty;
 }
 
+QRectF ChessView::frameRect() const
+{
+    return boardFrame().around(QRectF(boardRect()), kFiles);
+}
+
 QRectF ChessView::turnBand(int seat) const
 {
     const QRect r = boardRect();
     if (r.width() <= 0)
         return {};
-    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    const QRectF frame = frameRect();
     const double depth = Theme::turnBandDepth(height() - int(captionBand(QRectF(rect()))));
-    // Your band starts a frame's width BELOW the frame, not on it. The file
-    // letters are drawn centred in a box only kFrameWidth deep with
-    // Qt::TextDontClip, so under the switch at a large board their ink runs
-    // past the frame's bottom edge -- and a gold band there would be gold on
-    // gold, on the one board he reads by its notation. kFrameWidth of
-    // clearance covers the overhang at any window this app can be opened at;
-    // it is a fixed allowance rather than a measurement, so a far larger board
-    // than a desktop offers would eventually reach it. The rank numbers are
-    // drawn to the LEFT, so the computer's band above needs no such room.
     // Three times the depth, positioned so exactly `depth` of it shows outside
     // the frame and the rest is hidden behind the board. The hidden part is
     // what does the work: it gives the visible arc the gentle curvature of a
     // big light while costing the board only the strip that shows.
     const double wide = depth;
     if (seat == 0)
-        return { frame.left() - wide, frame.bottom() + kFrameWidth - 2 * depth,
-                 frame.width() + 2 * wide, depth * 3 };
+        return { frame.left() - wide, frame.bottom() - 2 * depth, frame.width() + 2 * wide, depth * 3 };
     return { frame.left() - wide, frame.top() - depth, frame.width() + 2 * wide, depth * 3 };
 }
 
@@ -893,17 +894,12 @@ BoardSide::Place ChessView::boardPlace() const
     // Under the legibility switch the board gives up a strip at the bottom for
     // the caption, and moves up by it, so the sentence never covers a piece.
     const int band = int(captionBand(QRectF(rect())));
-    // Room outside the frame for the two turn bands, plus kFrameWidth spent
-    // BELOW only: turnBand() puts the lower band under the file letters' ink,
-    // and the rank numbers are drawn to the left, so the top needs no such
-    // room. The board moves up by half that extra to stay centred between the
-    // two bands rather than between the window's edges.
+    // Room outside the frame, top and bottom, for the two turn bands.
     const int depth = Theme::turnBandDepth(height() - band);
-    const int available = std::min(width(), height() - band - 2 * depth - kFrameWidth)
-        - 2 * (kFrameWidth + 4);
-    const int side = std::max(kFiles, (available / kFiles) * kFiles);
-    const QRect natural((width() - side) / 2, (height() - band - kFrameWidth - side) / 2, side, side);
-    return m_side.place(natural, kFiles, kFrameWidth + 4, size());
+    const int cell = boardFrame().largestCell(std::min(width(), height() - band - 2 * depth), kFiles);
+    const int side = cell * kFiles;
+    const QRect natural((width() - side) / 2, (height() - band - side) / 2, side, side);
+    return m_side.place(natural, kFiles, boardFrame().widthFor(cell) + BoardFrame::kMargin, size());
 }
 
 std::optional<Square> ChessView::squareAt(QPointF pos) const
@@ -951,29 +947,13 @@ void ChessView::paintEvent(QPaintEvent* event)
 
     const double cell = r.width() / double(kFiles);
 
-    Theme::paintWoodFrame(p, r, kFrameWidth, 7);
+    const int rim = boardFrame().widthFor(cell);
+    Theme::paintWoodFrame(p, r, rim, 7);
 
     for (int row = 0; row < kRanks; ++row)
         for (int col = 0; col < kFiles; ++col)
             p.fillRect(QRectF(r.x() + col * cell, r.y() + row * cell, cell, cell),
                        (row + col) % 2 ? ChessArt::kDarkSquare : ChessArt::kLightSquare);
-
-    // Files and ranks, engraved on the frame — the notation in the status line
-    // is unreadable without them.
-    QFont labels = font();
-    // The frame is only as thick as kFrameWidth, so the label cannot simply be
-    // scaled up — Qt::TextDontClip below is what hands over the gap between the
-    // glyph's ink and its line box, the same trick Sudoku's pencil marks need.
-    labels.setPointSizeF(std::max(6.0, cell * (Legibility::instance().enabled() ? 0.28 : 0.20)));
-    labels.setBold(true);
-    p.setFont(labels);
-    p.setPen(Theme::kGold);
-    for (int i = 0; i < kFiles; ++i) {
-        p.drawText(QRectF(r.x() + i * cell, r.bottom(), cell, kFrameWidth),
-                   Qt::AlignCenter | Qt::TextDontClip, QString(QChar('a' + i)));
-        p.drawText(QRectF(r.x() - kFrameWidth, r.y() + i * cell, kFrameWidth, cell),
-                   Qt::AlignCenter | Qt::TextDontClip, QString::number(kRanks - i));
-    }
 
     const auto squareRect = [&](Square s) {
         return QRectF(r.x() + s.col * cell, r.y() + s.row * cell, cell, cell);
@@ -1053,6 +1033,26 @@ void ChessView::paintEvent(QPaintEvent* event)
                      m_game.board().at(dest));
     }
 
+    // Files and ranks, engraved on the frame — the notation in the status line
+    // is unreadable without them.
+    // After the pieces, whose shadows reach the frame. Sized by the frame, so
+    // they stay on it. The files' baseline is set by the ink from the top of b
+    // to the tail of g; a line box would hang the tail off the edge.
+    QFont labels = font();
+    labels.setPixelSize(std::max(1, int(std::lround(rim * 0.92))));
+    labels.setBold(true);
+    p.setFont(labels);
+    p.setPen(Theme::kGold);
+    const QFontMetricsF metrics(labels);
+    const QRectF ink = metrics.tightBoundingRect(QStringLiteral("bg")); // untranslated: measured, never shown
+    const double baseline = r.y() + r.height() + (rim - ink.height()) / 2.0 - ink.top();
+    for (int i = 0; i < kFiles; ++i) {
+        const QString file(QChar('a' + i));
+        p.drawText(QPointF(r.x() + (i + 0.5) * cell - metrics.horizontalAdvance(file) / 2.0, baseline), file);
+        p.drawText(QRectF(r.x() - rim, r.y() + i * cell, rim, cell),
+                   Qt::AlignCenter | Qt::TextDontClip, QString::number(kRanks - i));
+    }
+
     m_settle.paintGlints(p);
 
     m_hint.paintRings(p, QRectF(r), QSize(kFiles, kFiles), legible);
@@ -1068,7 +1068,7 @@ void ChessView::paintEvent(QPaintEvent* event)
     paintStatusCaption(p, QRectF(rect()));
 
     const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
-    const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
+    const QRectF frame = frameRect();
     std::vector<QRectF> free = BoardHint::besideBoard(frame, surface);
     if (!place.column.isEmpty()) {
         // The hint's words go at the foot of the column. A slide's tick does
