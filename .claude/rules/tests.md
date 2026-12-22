@@ -48,9 +48,15 @@ on that platform.
 Moved from `CLAUDE.md` § Testing notes.
 
 **`uitest_nofonts` is the UI suite again with no fonts, as the Windows runner
-has none** (GHUB-0461). It is Linux only, and runs beside `uitest` through
-`ctest --parallel 2`. When it alone fails, a new check asserts a layout that
+has none** (GHUB-0461). It is Linux only. Each UI suite runs alone
+(`RUN_SERIAL`): some checks wait on the clock, and two suites side by side
+missed those waits on a busy machine. When this one alone fails, a new check asserts a layout that
 only a real typeface gives: guard it with `kStubLetterWidth`.
+
+**Linux CI sets text in DejaVu Sans, wider and taller than this machine's
+Roboto**, so a layout check can pass the gate and fail there. Run the UI suite
+with a `FONTCONFIG_FILE` that names only a folder holding `DejaVuSans.ttf` and
+`DejaVuSans-Bold.ttf` after changing how text is fitted.
 
 **`tests/saves/` is a committed corpus of real saves, one per saving game, and
 the UI test restores every one of them.** A save-format change that refuses the

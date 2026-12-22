@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=465 -->
+<!-- ants-roadmap-id-high-water: GHUB=466 -->
 
 # Games Hub — Roadmap
 
@@ -12771,6 +12771,17 @@ against "can this be read slowly?" before "does it look neat?".
   saves count as unguided.
   **Layman:** If the Guide showed you the turns, the solve still celebrates but does not replace your best time.
   Kind: enhancement.
+  Source: in-session-2026-12-22.
+
+- 📋 [GHUB-0466] **The local gate also runs the UI test in Linux CI's typeface.**
+  Linux CI sets text in DejaVu Sans, this machine in Roboto. Two layout
+  checks passed here and failed there on 2026-12-22 (GHUB-0460 and
+  GHUB-0463, fixed in e3df091). A FONTCONFIG_FILE naming only a folder
+  with DejaVuSans.ttf and DejaVuSans-Bold.ttf reproduces it. Weigh the
+  gate time: a UI run takes about three minutes, and two already run
+  side by side.
+  **Layman:** Linux CI uses a wider typeface than this machine, so a layout can pass here and fail there; this would catch it before the push.
+  Kind: test.
   Source: in-session-2026-12-22.
 
 ## 1.4.0 — Getting it to other people

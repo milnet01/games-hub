@@ -252,9 +252,8 @@ jobs:
         run: cmake --build build
 
       # CMakeLists already sets QT_QPA_PLATFORM=offscreen for the UI test, so
-      # both binaries run headless on both runners with nothing set here. Two at
-      # a time so that Linux's second UI run, the one with no fonts, goes beside
-      # the first (GHUB-0461).
+      # both binaries run headless on both runners with nothing set here.
+      # CMakeLists also makes each UI suite run alone, whatever --parallel says.
       - name: Test
         run: ctest --test-dir build --output-on-failure --parallel 2
 
