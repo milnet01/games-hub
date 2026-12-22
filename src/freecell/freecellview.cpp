@@ -295,6 +295,7 @@ bool FreeCellView::restoreState(const QByteArray& blob)
     // A dealt card in the air would land on an address that now means
     // nothing, as Spider, Klondike and Pyramid already clear (GHUB-0302).
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
 
     m_drag.clear();
     m_dragging = false;
@@ -434,6 +435,7 @@ void FreeCellView::checkWin()
     const SolitaireRecord::Win win = m_record.won();
     // The last card home lands at once: the cards leave from where it lands.
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
     m_celebration.start(celebrationPiles(),
                         WinCelebration::winPanel(tr("Every card home!"), note, win, m_record.stats()));
 }
@@ -538,9 +540,10 @@ void FreeCellView::paintEvent(QPaintEvent*)
 
     // Cards on their way home, above the table and below the hand.
     for (const cardflight::Flight& f : m_flights) {
-        const QPointF at = cardflight::positionOf(f);
+        const QPointF at = cardflight::settlingPositionOf(f, cardflight::settleReach(cardHeight()));
         CardArt::paintFace(p, QRectF(at, QSizeF(cardWidth(), cardHeight())), f.card);
     }
+    m_settle.paintGlints(p);
 
     if (m_dragging && !m_drag.empty()) {
         const double w = cardWidth();
@@ -740,6 +743,8 @@ bool FreeCellView::dropHeldOn(const Spot& target, QString* refusal)
         break;
     case PileKind::Foundation:
         placed = m_table.dropOnFoundation(m_drag, target.pile);
+        if (placed)
+            m_settle.glint(target.pile);
         break;
     case PileKind::Column: {
         int limit = 0;
@@ -825,6 +830,7 @@ void FreeCellView::launchToFoundation(const Card& card, QRectF fromRect, int fou
     f.destination = foundation;
     m_flights.push_back(f);
     startFlights();
+    m_settle.glint(foundation, 1.0 / f.speed);
 }
 
 void FreeCellView::launchDeal()
@@ -878,6 +884,7 @@ void FreeCellView::settleForChange()
     // there; putBack() also drops the snapshot the lift banked, since nothing
     // actually happened.
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
     if ((m_dragging || m_keyHolding) && !m_drag.empty())
         m_table.putBack(m_dragFrom.kind, m_dragFrom.pile, m_drag);
     m_drag.clear();

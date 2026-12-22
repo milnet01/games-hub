@@ -25,7 +25,8 @@ One line each: what the part owns, then its files.
 - **App-wide services** — legibility (`src/legibility.*`,
   `src/legiblefont.h`), sound (`src/sound.*`), best scores (`src/scores.*`),
   the donate prompt (`src/donate.*`, `src/donatedialog.*`,
-  `src/funding.h.in`) and shared colours and materials (`src/theme.*`).
+  `src/funding.h.in`), shared colours and materials (`src/theme.*`) and the
+  settle and glint (`src/settle.*`).
 - **The deal seed** — `src/dealseed.*`, the one core file no game owns.
 - **Shared card code** — `src/cards/`. § Cards says what each file does.
 - **Each game** — a rules core and a view, in its own directory under
@@ -558,6 +559,18 @@ Each of these has one home:
   flash: that flash is what still says a hit landed. A new effect, hit-stop
   included, reads this helper rather than adding a switch of its own. It is
   stored under `display/effects` as a word, and Full is the default.
+- **A piece settling and a good move glinting** — `src/settle.*` (GHUB-0449).
+  A view keys its places by number and hands over a function that says where a
+  key lies now, so a resize strands nothing. It asks `scaleAt()` as it draws a
+  piece, paints the glints itself, under any digit the player reads, and calls
+  `clear()` wherever the position is replaced or the hub leaves. Nothing waits
+  for either. A glint is for a move of yours that went well, never the
+  computer's: a capture, a card reaching home, a line completed, a field
+  cleared. Sudoku's is for a line with no digit twice, not a right one, or it
+  would give an answer away. Cards settle by their flight's own path instead,
+  in `cardflight::settlingPositionOf()`, in the time the flight already took.
+  Both read `effects::motion`, so Off plays neither. 2048, Snake, Twisty Cube
+  and Canasta have touches of their own and do not use it.
 - **Saves** — below.
 
 ### Saves

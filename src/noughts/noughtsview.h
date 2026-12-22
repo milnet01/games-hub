@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gameview.h"
+#include "settle.h"
 #include "noughtsboard.h"
 
 #include <QTimer>
@@ -34,6 +35,8 @@ public:
     bool restoreState(const QByteArray& blob) override;
     // A mark or the winning line still being drawn.
     bool hasPendingAnimation() const override;
+    // GHUB-0449: what is settling or glinting, for a test.
+    const Settle& settleForTest() const { return m_settle; }
     // The plate carries the score alone: the sentence it would otherwise
     // repeat is already under the board, in large type, switch or no switch.
     QString captionText() const override { return m_score; }
@@ -126,6 +129,10 @@ private:
     int m_newestCell = -1;
     double m_markDrawn = 1.0;
     double m_lineDrawn = 1.0;
+    // The three winning marks glint once the line is through them, unless the
+    // computer won (GHUB-0449). Keyed by cell.
+    Settle m_settle { this, [this](int cell) { return cellRect(cell); } };
+    void glintWinner();
     QTimer* m_timer = nullptr;
 
     TurnLightState m_turn;

@@ -6,6 +6,7 @@
 #include "draughtsboard.h"
 #include "draughtsrecord.h"
 #include "gameview.h"
+#include "settle.h"
 
 #include <QFutureWatcher>
 #include <QTimer>
@@ -57,7 +58,9 @@ public:
     // mover to pass over them. For the tests, for the same reason.
     int takenPiecesShown() const;
     // A piece in the air is what settle() in the UI test waits on (GHUB-0205).
-    bool hasPendingAnimation() const override { return !m_flights.empty(); }
+    bool hasPendingAnimation() const override { return !m_flights.empty() || m_settle.playing(); }
+    // GHUB-0449: what is settling or glinting, for a test.
+    const Settle& settleForTest() const { return m_settle; }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -147,6 +150,13 @@ private:
                        [this] { sideChanged(); } };
 
     BoardHint m_hint { this };
+    // GHUB-0449. Keyed by square, row * 8 + column.
+    Settle m_settle { this, [this](int key) {
+                         const QRect r = boardRect();
+                         const double cell = r.width() / 8.0;
+                         return QRectF(r.x() + key % 8 * cell, r.y() + key / 8 * cell, cell, cell)
+                             .adjusted(cell * 0.12, cell * 0.12, -cell * 0.12, -cell * 0.12);
+                     }, 1.0 };
     int m_hintsUsed = 0;
 
     QList<QAction*> m_actions;

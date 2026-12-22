@@ -771,7 +771,12 @@ void frameCost4K()
         else
             std::printf("        chess, a move sliding          (nothing slid)\n");
         regionRow("chess, turn light tick", v.turnLightRegion());
+        // One square settling or glinting (GHUB-0449).
+        regionRow("chess, a piece settling", QRegion(at(4, 4).x() - cell / 2, at(4, 4).y() - cell / 2, cell, cell));
     }
+    // The two largest glints, a whole board each (GHUB-0449).
+    { SudokuView v; row("sudoku", v); }
+    { MinesweeperView v; row("minesweeper", v); }
     { ReversiView v; feltRow("reversi", v); }
     { DraughtsView v; row("draughts", v); }
     { NoughtsView v; feltRow("noughts and crosses", v); }
@@ -6322,6 +6327,10 @@ void chessClickOffTheBoardPutsThePieceDown()
 // shows must be what a whole-window repaint would have drawn.
 void chessSlideRepaintsOnlyWhatMoves()
 {
+    // Off, because your own pawn settling while the reply slides repaints its
+    // square too, on its own tick (GHUB-0449).
+    const effects::Level was = effects::level();
+    effects::setLevel(effects::Level::Off);
     ChessProbe view;
     view.resize(1000, 700);
     view.show();
@@ -6363,6 +6372,7 @@ void chessSlideRepaintsOnlyWhatMoves()
     check(compared >= 3 && same,
           "chess slide: repainting the slide and the turn light alone draws the whole picture");
     view.deactivate();
+    effects::setLevel(was);
 }
 
 // GHUB-0443: Chess, Draughts and Reversi give a hint in three presses -- which
@@ -7647,6 +7657,219 @@ void undoNeverCountsAWinTwice()
         QSettings().remove(QStringLiteral("twisty"));
         Scores::instance().clear();
     }
+}
+
+// ---- piecesSettleAndGoodMovesGlint (GHUB-0449) ----
+//
+// A piece settles as it lands and a good move glints, in the board and puzzle
+// games. Off plays neither, a new position ends both, and the timer behind
+// them stops by itself.
+void piecesSettleAndGoodMovesGlint()
+{
+    const effects::Level was = effects::level();
+    effects::setLevel(effects::Level::Full);
+    const auto actionNamed = [](GameView& view, const char* text) {
+        QAction* found = nullptr;
+        for (QAction* a : view.gameActions())
+            if (a->text() == QLatin1String(text))
+                found = a;
+        return found;
+    };
+    {
+        // The path every card game's flights take.
+        cardflight::Flight f;
+        f.from = QPointF(0, 0);
+        f.to = QPointF(300, 0);
+        bool past = false;
+        double furthest = 0.0;
+        for (int i = 0; i <= 100; ++i) {
+            f.progress = i / 100.0;
+            const double x = cardflight::settlingPositionOf(f, 10.0).x();
+            past = past || x > 300.5;
+            furthest = std::max(furthest, x);
+            if (cardflight::settlingPositionOf(f, 0.0) != cardflight::positionOf(f))
+                furthest = 1e9;
+        }
+        check(past && furthest <= 310.001, "settle: a card runs a little past its place, never further than asked");
+        check(std::abs(cardflight::settlingPositionOf(f, 10.0).x() - 300.0) < 1e-6, "settle: and ends exactly on it");
+        check(cardflight::settleReach(200.0) > 0.0, "settle: Effects Full gives a card some reach");
+        effects::setLevel(effects::Level::Off);
+        check(cardflight::settleReach(200.0) == 0.0, "settle: Effects Off gives it none");
+        effects::setLevel(effects::Level::Full);
+    }
+    {
+        // 1. e4 d5, and White takes on d5.
+        ChessProbe v;
+        v.resize(700, 700);
+        v.show();
+        pump(20);
+        const auto square = [&v](int row, int col) {
+            const QRect r = v.boardRect();
+            const double cell = r.width() / 8.0;
+            return QPointF(r.x() + (col + 0.5) * cell, r.y() + (row + 0.5) * cell);
+        };
+        const auto position = [] {
+            QByteArray blob;
+            QDataStream out(&blob, QIODevice::WriteOnly);
+            out.setVersion(QDataStream::Qt_6_0);
+            out << quint32(1) << qint32(0) << qint32(2);
+            for (const int n : { 6, 4, 4, 4, 0, 1, 3, 3, 3, 0 })
+                out << qint8(n);
+            return blob;
+        }();
+        const auto take = [&] {
+            clickAt(&v, square(4, 4), Qt::LeftButton);
+            clickAt(&v, square(3, 3), Qt::LeftButton);
+        };
+        check(v.restoreState(position), "chess settle: the position loads");
+        check(!v.settleForTest().playing(), "chess settle: a restored board is still");
+        take();
+        check(v.settleForTest().landings() == 1 && v.settleForTest().glints() == 1,
+              "chess settle: taking a piece settles yours and glints it");
+        actionNamed(v, "Undo")->trigger();
+        check(!v.settleForTest().playing() && !v.hasPendingAnimation(), "chess settle: Undo stops both at once");
+        check(v.restoreState(position), "chess settle: and again");
+        take();
+        v.deactivate();
+        check(!v.settleForTest().playing(), "chess settle: leaving the game stops both");
+        effects::setLevel(effects::Level::Off);
+        check(v.restoreState(position), "chess settle: and with Effects Off");
+        take();
+        check(!v.settleForTest().playing(), "chess settle: Effects Off plays neither");
+        effects::setLevel(effects::Level::Full);
+    }
+    {
+        ReversiProbe v;
+        v.resize(700, 700);
+        v.show();
+        pump(20);
+        const QRect r = v.boardRect();
+        const double cell = r.width() / 8.0;
+        // Paused, so the computer never answers and only this move plays.
+        clickAt(&v, QPointF(r.x() + 3.5 * cell, r.y() + 2.5 * cell), Qt::LeftButton);
+        check(v.settleForTest().landings() == 1 && v.settleForTest().glints() == 0,
+              "reversi settle: a placed disc settles, and one disc turned is no great move");
+        const int landings = v.settleForTest().landings();
+        actionNamed(v, "New Game")->trigger();
+        check(landings == 1 && !v.settleForTest().playing(), "reversi settle: a new game stops it");
+    }
+    {
+        // A red man takes the last white one but one.
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out.setVersion(QDataStream::Qt_6_0);
+        out << quint32(3) << qint8(0) << qint8(0) << qint8(0) << qint8(0);
+        std::array<qint8, 64> board {};
+        board[5 * 8 + 2] = 1;
+        board[4 * 8 + 3] = 3;
+        board[0 * 8 + 1] = 3;
+        for (qint8 c : board)
+            out << c;
+        out << qint8(0) << qint8(5) << qint8(2);
+        DraughtsProbe v;
+        v.resize(700, 700);
+        v.show();
+        pump(20);
+        check(v.restoreState(blob), "draughts settle: the position loads");
+        const QRect r = v.boardRect();
+        const double cell = r.width() / 8.0;
+        clickAt(&v, QPointF(r.x() + 2.5 * cell, r.y() + 5.5 * cell), Qt::LeftButton);
+        clickAt(&v, QPointF(r.x() + 4.5 * cell, r.y() + 3.5 * cell), Qt::LeftButton);
+        check(v.settleForTest().landings() == 1 && v.settleForTest().glints() == 1,
+              "draughts settle: a capture settles your man and glints it");
+        v.deactivate();
+        check(!v.settleForTest().playing(), "draughts settle: leaving the game stops both");
+    }
+    {
+        SudokuView v;
+        v.resize(700, 760);
+        v.show();
+        pump(20);
+        // Something has to be written before a puzzle is worth saving, and the
+        // save is where the answer is.
+        pressKey(&v, Qt::Key_1);
+        for (int i = 0; i < 80 && v.saveState().isEmpty(); ++i) {
+            pressKey(&v, i % 9 == 8 ? Qt::Key_Down : Qt::Key_Right);
+            pressKey(&v, Qt::Key_1);
+        }
+        const QByteArray blob = v.saveState();
+        QDataStream in(blob);
+        in.setVersion(QDataStream::Qt_6_0);
+        quint32 version = 0;
+        in >> version;
+        SudokuGrid grid;
+        check(grid.load(in), "sudoku settle: the puzzle reads back out of its save");
+        for (int i = 0; i < 9; ++i) {
+            pressKey(&v, Qt::Key_Up);
+            pressKey(&v, Qt::Key_Left);
+        }
+        int written = 0;
+        int mostEarly = 0;
+        int last = 0;
+        for (int col = 0; col < 9; ++col) {
+            if (!grid.isClue(0, col)) {
+                last = 0;
+                if (v.settleForTest().glints() > mostEarly)
+                    mostEarly = v.settleForTest().glints();
+                pressKey(&v, Qt::Key(Qt::Key_0 + grid.solution(0, col)));
+                ++written;
+                last = v.settleForTest().glints();
+            }
+            pressKey(&v, Qt::Key_Right);
+        }
+        std::printf("      sudoku settle: %d written, %d glint(s) before the last, %d after\n", written, mostEarly, last);
+        check(written > 0 && last > mostEarly, "sudoku settle: the digit that completes the row glints it");
+        const QImage moving = renderOf(&v);
+        check(settle(&v, 5000), "sudoku settle: it ends by itself");
+        check(renderOf(&v) != moving || v.settleForTest().glints() == 0, "sudoku settle: and leaves nothing behind");
+        const int before = activeTimers(&v);
+        actionNamed(v, "Pause")->trigger();
+        v.deactivate();
+        check(before <= 1 && activeTimers(&v) == 0, "sudoku settle: only the clock's own timer was still running");
+    }
+    {
+        MinesweeperProbe v;
+        v.resize(700, 700);
+        v.show();
+        pump(20);
+        pressKey(&v, Qt::Key_F);
+        check(v.settleForTest().landings() == 1, "minesweeper settle: a flag settles as it is planted");
+        pressKey(&v, Qt::Key_F);
+        check(!v.settleForTest().playing(), "minesweeper settle: and taking it up stops it");
+        pressKey(&v, Qt::Key_Space);
+        const Minefield& field = v.field();
+        // Every safe square, walked to with the keys, wins the field.
+        for (int row = 0; row < field.height(); ++row)
+            for (int col = 0; col < field.width() && field.state() == Minefield::State::Playing; ++col) {
+                if (field.at(row, col).mine || field.at(row, col).revealed)
+                    continue;
+                while (v.cursorCell().x() != col)
+                    pressKey(&v, v.cursorCell().x() < col ? Qt::Key_Right : Qt::Key_Left);
+                while (v.cursorCell().y() != row)
+                    pressKey(&v, v.cursorCell().y() < row ? Qt::Key_Down : Qt::Key_Up);
+                pressKey(&v, Qt::Key_Space);
+            }
+        check(field.state() == Minefield::State::Won && v.settleForTest().glints() == 1,
+              "minesweeper settle: a cleared field glints");
+        actionNamed(v, "New Game")->trigger();
+        check(!v.settleForTest().playing(), "minesweeper settle: a new field starts still");
+    }
+    {
+        MahjongProbe v;
+        v.resize(1000, 700);
+        v.show();
+        pump(20);
+        const auto pair = v.board().hint();
+        if (pair) {
+            clickAt(&v, v.faceRect(pair->first).center(), Qt::LeftButton);
+            check(v.settleForTest().landings() == 1, "mahjong settle: a picked tile settles");
+            clickAt(&v, v.faceRect(pair->second).center(), Qt::LeftButton);
+            check(!v.settleForTest().playing() && v.hasPendingAnimation(),
+                  "mahjong settle: a taken pair lifts away and nothing settles where it lay");
+        }
+        check(settle(&v, 5000) && activeTimers(&v) == 0, "mahjong settle: and every timer stops");
+    }
+    effects::setLevel(was);
 }
 
 // ---- laneRunnerSteersAndSharesTheTable (GHUB-0241) ----
@@ -11571,7 +11794,8 @@ int main(int argc, char* argv[])
             unstarted.resize(720, 720);
             clickAt(&unstarted, QPointF(360, 360), Qt::RightButton); // a flag
             clickAt(&unstarted, QPointF(360, 360), Qt::LeftButton);  // dig on the flag
-            pump(20);
+            // The flag settles first (GHUB-0449); a clock would run on.
+            settle(&unstarted, 5000);
             std::printf("      timers running after digging a flag: %d\n", activeTimers(&unstarted));
             check(activeTimers(&unstarted) == 0,
                   "minesweeper: digging a flag before the first dig does not start the clock");
@@ -15279,6 +15503,7 @@ int main(int argc, char* argv[])
     twistyTurnsByDragAndKey();
     twistyGuideShowsTheWay();
     undoNeverCountsAWinTwice();
+    piecesSettleAndGoodMovesGlint();
 
     turnLightFollowsTheTurn();
     turnLightComesUpAndHolds();

@@ -216,6 +216,7 @@ void MahjongView::deactivate()
 {
     // Nothing to come back to half-way through a fade or a glow.
     m_fades.clear();
+    m_settle.clear();
     m_hint.reset();
     m_hintLeftMs = 0.0;
     m_timer->stop();
@@ -252,6 +253,7 @@ void MahjongView::newGame()
     m_resumed = false;
     m_hint.reset();
     m_fades.clear();
+    m_settle.clear();
     m_undoAction->setEnabled(false);
     settleCursor();
     refresh();
@@ -267,6 +269,7 @@ void MahjongView::undo()
     m_picked = -1;
     m_hint.reset();
     m_fades.clear();
+    m_settle.clear();
     m_message.clear();
     m_undoAction->setEnabled(!m_history.empty());
     settleCursor();
@@ -342,6 +345,7 @@ void MahjongView::pressAt(int slot)
         if (m_picked >= 0)
             m_message = tr("Those two do not match.");
         m_picked = slot;
+        m_settle.land(slot);
         Sound::instance().play(Sound::kClick);
     }
     refresh();
@@ -358,6 +362,8 @@ void MahjongView::take(int a, int b, bool animate)
     m_undoAction->setEnabled(true);
     m_picked = -1;
     m_hint.reset();
+    m_settle.drop(a);
+    m_settle.drop(b);
     if (animate) {
         m_fades.push_back({ a, fa, 0.0 });
         m_fades.push_back({ b, fb, 0.0 });
@@ -383,6 +389,7 @@ bool MahjongView::advanceForShot(int turns)
         take(pair->first, pair->second, false);
     }
     m_fades.clear();
+    m_settle.clear();
     m_timer->stop();
     return true;
 }
@@ -612,6 +619,11 @@ void MahjongView::paintTile(QPainter& p, int slot, Face face, double alpha, doub
     const double radius = w * 0.10;
     p.save();
     p.setOpacity(alpha);
+    if (const double scale = m_settle.scaleAt(slot); scale != 1.0) {
+        p.translate(r.center());
+        p.scale(scale, scale);
+        p.translate(-r.center());
+    }
 
     // The body: green back, then the ivory edge, then the face on top. Only
     // the right and bottom show, since the tile beside or below covers the rest.
@@ -648,6 +660,10 @@ void MahjongView::paintTile(QPainter& p, int slot, Face face, double alpha, doub
         p.setBrush(QColor(0x20, 0x18, 0x08, legible ? 40 : 60));
         p.drawRoundedRect(r, radius, radius);
     }
+
+    // A pair taken glints as it lifts away.
+    if (alpha < 1.0)
+        Settle::paintGlint(p, r, 1.0 - alpha, 0.2);
 
     if (alpha >= 1.0 && picked) {
         p.setBrush(Qt::NoBrush);
@@ -818,6 +834,7 @@ bool MahjongView::restoreState(const QByteArray& blob)
     m_resumed = true;
     m_hint.reset();
     m_fades.clear();
+    m_settle.clear();
     m_undoAction->setEnabled(false);
     settleCursor();
     refresh();

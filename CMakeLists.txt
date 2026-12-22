@@ -225,6 +225,7 @@ set(GAME_VIEW_SOURCES
     src/gameview.cpp
     src/boardhint.cpp
     src/boardside.cpp
+    src/settle.cpp
     src/hubwindow.cpp
     src/hubtiles.cpp
     src/reversi/reversiview.cpp

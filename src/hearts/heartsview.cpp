@@ -1028,7 +1028,7 @@ void HeartsView::paintEvent(QPaintEvent*)
     // Cards on their way round the table, over everything they cross.
     for (const cardflight::Flight& f : m_flights) {
         const QSizeF size = f.destination == 0 ? handCardRect(0).size() : opponentRect(f.destination).size();
-        const QRectF r(cardflight::positionOf(f), size);
+        const QRectF r(cardflight::settlingPositionOf(f, cardflight::settleReach(size.height())), size);
         if (f.card.faceUp)
             CardArt::paintFace(p, r, f.card);
         else

@@ -32,6 +32,9 @@ constexpr QColor kBlackDisc { 0x22, 0x24, 0x26 };
 constexpr QColor kWhiteDisc { 0xf4, 0xf3, 0xee };
 
 constexpr int kFrameWidth = 10;
+// More discs turned than this and the move is a good one: it sounds, and
+// yours glint.
+constexpr int kFewFlips = 2;
 
 // Blob version 2 adds the keyboard cursor (GHUB-0168). A version 1 save still
 // restores and leaves the cursor where a fresh game puts it -- the corpus in
@@ -200,6 +203,7 @@ void ReversiView::deactivate()
     // A turning disc is a QTimer too (GHUB-0046); it finishes rather than
     // freezes.
     clearFlights();
+    m_settle.clear();
 }
 
 void ReversiView::activate()
@@ -221,6 +225,7 @@ void ReversiView::newGame()
     m_resumed = false;
     abandonSearch();
     clearFlights();
+    m_settle.clear();
     m_board.reset();
     m_passNotice.clear();
     m_toMove = Player::Black;
@@ -241,6 +246,7 @@ void ReversiView::undo()
     // Undo works while the engine is thinking; the search is abandoned.
     abandonSearch();
     clearFlights();
+    m_settle.clear();
 
     // Step back to the last position where it was the player's turn, so one
     // undo rewinds both their move and the computer's reply.
@@ -454,6 +460,11 @@ void ReversiView::launchFlips(Move m, const Board& before)
 {
     // A reply played before the last turn finished: that one finishes now.
     clearFlights();
+    m_settle.hurry();
+    m_settle.land(m.row * kSize + m.col);
+    // More than a few turned by you glint as they finish, which is when the
+    // flip sound plays too.
+    const bool glints = m_board.count(m_human) - before.count(m_human) - 1 > kFewFlips;
 
     for (int row = 0; row < kSize; ++row) {
         for (int col = 0; col < kSize; ++col) {
@@ -468,6 +479,9 @@ void ReversiView::launchFlips(Move m, const Board& before)
             f.delay = (distance - 1) * 0.09;
             f.speed = 3.0;
             m_flights.push_back(f);
+            m_settle.drop(f.destination);
+            if (glints)
+                m_settle.glint(f.destination, f.delay + 1.0 / f.speed);
         }
     }
     if (m_flights.empty())
@@ -703,7 +717,7 @@ void ReversiView::paintEvent(QPaintEvent*)
             }
 
             const QColor face = (shown == Cell::Black) ? kBlackDisc : kWhiteDisc;
-            const double radius = cell * 0.40;
+            const double radius = cell * 0.40 * m_settle.scaleAt(row * kSize + col);
 
             // Contact shadow — it is what makes the counter sit on the board
             // rather than float above it.
@@ -726,6 +740,8 @@ void ReversiView::paintEvent(QPaintEvent*)
         p.setPen(QPen(QColor(0xff, 0xd5, 0x4f), std::max(2.0, cell * 0.05)));
         p.drawEllipse(centre, cell * 0.45, cell * 0.45);
     }
+
+    m_settle.paintGlints(p);
 
     m_hint.paintRings(p, QRectF(r), QSize(kSize, kSize), legible);
 
@@ -802,8 +818,8 @@ void ReversiView::playAt(Move m)
     const int flipped = m_board.play(m_human, m);
     launchFlips(m, before);
     Sound::instance().play(Sound::kDiscPlace);
-    // The flip sound joins the placement sound when more than two discs turned.
-    if (flipped > 2)
+    // The flip sound joins the placement sound when more than a few turned.
+    if (flipped > kFewFlips)
         Sound::instance().play(Sound::kDiscFlip);
     m_lastMove = m;
     m_toMove = opponent(m_toMove);
@@ -895,6 +911,7 @@ bool ReversiView::restoreState(const QByteArray& blob)
     m_hintsUsed = 0;
     abandonSearch();
     clearFlights();
+    m_settle.clear();
     m_difficulty = Difficulty(difficulty);
     m_lastMove = (hasLast == 1) ? std::optional<Move>(Move { lastRow, lastCol }) : std::nullopt;
     m_history.clear();

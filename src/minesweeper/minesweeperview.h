@@ -2,6 +2,7 @@
 
 #include "boardhint.h"
 #include "gameview.h"
+#include "settle.h"
 #include "minefield.h"
 
 #include "gameclock.h"
@@ -43,6 +44,11 @@ public:
         int mines;
     };
 
+    // GHUB-0449: what is settling or glinting, for a test.
+    const Settle& settleForTest() const { return m_settle; }
+    // A flag settling or a cleared field glinting (GHUB-0205).
+    bool hasPendingAnimation() const override { return m_settle.playing(); }
+
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -81,6 +87,18 @@ private:
     QString bestTimeKey() const;
 
     BoardHint m_hint { this };
+    // GHUB-0449. Keyed by square, row * width + column; kWholeField is the
+    // glint across a cleared field.
+    static constexpr int kWholeField = -1;
+    Settle m_settle { this, [this](int key) {
+                         const QRectF r(fieldRect());
+                         if (key == kWholeField || !m_field)
+                             return r;
+                         const double cell = cellSize();
+                         return QRectF(r.x() + key % m_field->width() * cell, r.y() + key / m_field->width() * cell,
+                                       cell, cell);
+                     } };
+    void toggleFlagAt(int row, int col);
     int m_hintsUsed = 0;
     // The player's choice for new fields; the field knows what it is itself.
     bool m_noGuess = false;

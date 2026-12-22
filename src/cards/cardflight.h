@@ -62,6 +62,13 @@ bool advance(std::vector<Flight>& flights, double dt);
 // abruptly reads as a jump rather than a journey, which is the whole point.
 QPointF positionOf(const Flight& flight);
 
+// The same journey in the same time, ending with a settle: the card runs
+// `past` beyond its place, in the flight's own units, and comes back to it
+// (GHUB-0449). With `past` zero, which is Effects Off, it is positionOf().
+QPointF settlingPositionOf(const Flight& flight, double past);
+// How far past a card of this height runs, as the Effects setting has it.
+double settleReach(double cardHeight);
+
 // True if `card` is still on its way to `destination`, in which case the
 // destination must not draw it yet -- otherwise the card is on screen twice and
 // the eye sees it arrive before it has.

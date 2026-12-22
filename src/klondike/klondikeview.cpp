@@ -346,6 +346,7 @@ bool KlondikeView::restoreState(const QByteArray& blob)
     // A card in the air would hide the restored pile's top until it landed,
     // at an address that now means nothing.
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
 
     m_drag.clear();
     m_dragging = false;
@@ -560,6 +561,7 @@ void KlondikeView::checkWin()
     const SolitaireRecord::Win win = m_record.won();
     // The last card home lands at once: the cards leave from where it lands.
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
     m_celebration.start(celebrationPiles(),
                         WinCelebration::winPanel(tr("You cleared the table!"), note, win, m_record.stats()));
 }
@@ -661,12 +663,14 @@ void KlondikeView::paintEvent(QPaintEvent*)
     // Cards on their way, above the table and below the hand. Only a waste
     // going back to the stock travels face down.
     for (const cardflight::Flight& f : m_flights) {
-        const QRectF r(cardflight::positionOf(f), QSizeF(cardWidth(), cardHeight()));
+        const QRectF r(cardflight::settlingPositionOf(f, cardflight::settleReach(cardHeight())), QSizeF(cardWidth(), cardHeight()));
         if (f.card.faceUp)
             CardArt::paintFace(p, r, f.card);
         else
             CardArt::paintBack(p, r);
     }
+
+    m_settle.paintGlints(p);
 
     // The dragged stack rides above everything else.
     if (m_dragging && !m_drag.empty()) {
@@ -836,6 +840,8 @@ void KlondikeView::mouseReleaseEvent(QMouseEvent* event)
         for (int f = 0; f < kFoundations && !placed; ++f) {
             if (pileOrigin(PileKind::Foundation, f).contains(drop))
                 placed = m_table.dropOnFoundation(f);
+            if (placed)
+                m_settle.glint(f);
         }
     }
 
@@ -932,6 +938,7 @@ void KlondikeView::launchToFoundation(const Card& card, QRectF fromRect, int fou
     f.destination = foundation;
     m_flights.push_back(f);
     startFlights();
+    m_settle.glint(foundation, 1.0 / f.speed);
 }
 
 void KlondikeView::launchFromStock(bool recycled, std::size_t wasteBefore)
@@ -1133,6 +1140,8 @@ void KlondikeView::dropAtCursor()
         return;
 
     Sound::instance().play(Sound::kCardPlace);
+    if (s.kind == PileKind::Foundation)
+        m_settle.glint(s.pile);
     // Onto the first card of the run it dropped, so Space can pick it up again.
     if (s.kind == PileKind::Tableau)
         m_cursorDepth = int(pileFor(s.kind, s.pile).size() - m_drag.size());
@@ -1222,6 +1231,7 @@ void KlondikeView::settleForChange()
     // answer to the second, and it drops the snapshot the lift banked, since
     // nothing actually happened.
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
     if (m_table.holding())
         m_table.putBack();
     m_drag.clear();

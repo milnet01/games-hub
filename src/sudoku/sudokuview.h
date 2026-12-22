@@ -2,6 +2,7 @@
 
 #include "boardhint.h"
 #include "gameview.h"
+#include "settle.h"
 #include "sudokugrid.h"
 
 #include "gameclock.h"
@@ -59,6 +60,11 @@ public:
     int hintsUsed() const { return m_hintsUsed; }
     std::uint16_t marksShownAt(int row, int col) const;
 
+    // GHUB-0449: what is settling or glinting, for a test.
+    const Settle& settleForTest() const { return m_settle; }
+    // A digit settling or a line glinting (GHUB-0205).
+    bool hasPendingAnimation() const override { return m_settle.playing(); }
+
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -99,6 +105,16 @@ private:
     void step(int square);
 
     BoardHint m_hint { this };
+    // GHUB-0449. A digit settles into its square, keyed by index(); a row,
+    // column or box just completed glints, keyed after the squares in that
+    // order, and the whole grid last of all.
+    static constexpr int kRowKey = SudokuGrid::kCells;
+    static constexpr int kColKey = kRowKey + SudokuGrid::kSize;
+    static constexpr int kBoxKey = kColKey + SudokuGrid::kSize;
+    static constexpr int kGridKey = kBoxKey + SudokuGrid::kSize;
+    QRectF settlePlace(int key) const;
+    void glintCompleted();
+    Settle m_settle { this, [this](int key) { return settlePlace(key); } };
     std::vector<HintPart> m_hintParts;
     std::size_t m_hintAt = 0;
     int m_hintsUsed = 0;

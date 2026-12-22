@@ -136,6 +136,7 @@ void SudokuView::buildActions()
     auto* restart = new QAction(tr("Restart"), this);
     connect(restart, &QAction::triggered, this, [this] {
         m_grid.restart();
+        m_settle.clear();
         clearHint();
         resetSession();
         update();
@@ -342,6 +343,7 @@ void SudokuView::newGame(SudokuGrid::Level level, bool remember)
     if (remember)
         QSettings().setValue(QStringLiteral("sudoku/level"), int(level));
     clearHint();
+    m_settle.clear();
     m_grid.generate(level);
     resetSession();
     m_row = 4;
@@ -367,6 +369,7 @@ void SudokuView::activate()
 void SudokuView::deactivate()
 {
     clearHint();
+    m_settle.clear();
     m_clock.suspend();
     m_tick->stop();
 }
@@ -533,7 +536,11 @@ void SudokuView::enter(int digit)
         }
         Sound::instance().play(digit == 0 ? Sound::kBack : Sound::kDig);
     } else {
+        const bool fresh = digit != 0 && m_grid.value(m_row, m_col) != digit;
         m_grid.set(m_row, m_col, digit);
+        m_settle.drop(SudokuGrid::index(m_row, m_col));
+        if (fresh)
+            glintCompleted();
         Sound::instance().play(digit == 0 ? Sound::kBack : Sound::kDiscPlace);
     }
 
@@ -541,6 +548,55 @@ void SudokuView::enter(int digit)
     update();
     refresh();
     checkSolved();
+}
+
+QRectF SudokuView::settlePlace(int key) const
+{
+    const QRectF r(boardRect());
+    const double cell = cellSize();
+    if (key < kRowKey)
+        return cellRect(key / SudokuGrid::kSize, key % SudokuGrid::kSize);
+    if (key < kColKey)
+        return { r.x(), r.y() + (key - kRowKey) * cell, 9 * cell, cell };
+    if (key < kBoxKey)
+        return { r.x() + (key - kColKey) * cell, r.y(), cell, 9 * cell };
+    if (key < kGridKey)
+        return { r.x() + (key - kBoxKey) % 3 * 3 * cell, r.y() + (key - kBoxKey) / 3 * 3 * cell, 3 * cell, 3 * cell };
+    return r;
+}
+
+// The digit just written settles, and each row, column and box it completed
+// glints. Completed means full with no digit twice, never "right": a glint
+// that knew the answer would give a wrong digit away with Show Errors off.
+void SudokuView::glintCompleted()
+{
+    m_settle.land(SudokuGrid::index(m_row, m_col));
+    if (m_grid.solved()) {
+        m_settle.glint(kGridKey, 0.0, 2.0 * Settle::kGlintSeconds);
+        return;
+    }
+    const int box = m_row / 3 * 3 + m_col / 3;
+    const auto complete = [this](const auto& squareAt) {
+        for (int i = 0; i < SudokuGrid::kSize; ++i) {
+            const int square = squareAt(i);
+            const int row = square / SudokuGrid::kSize;
+            const int col = square % SudokuGrid::kSize;
+            if (m_grid.value(row, col) == 0)
+                return false;
+            for (int j = 0; j < i; ++j) {
+                const int other = squareAt(j);
+                if (m_grid.value(other / SudokuGrid::kSize, other % SudokuGrid::kSize) == m_grid.value(row, col))
+                    return false;
+            }
+        }
+        return true;
+    };
+    if (complete([this](int i) { return SudokuGrid::index(m_row, i); }))
+        m_settle.glint(kRowKey + m_row);
+    if (complete([this](int i) { return SudokuGrid::index(i, m_col); }))
+        m_settle.glint(kColKey + m_col);
+    if (complete([box](int i) { return SudokuGrid::index(box / 3 * 3 + i / 3, box % 3 * 3 + i % 3); }))
+        m_settle.glint(kBoxKey + box);
 }
 
 // After an undo or a redo, which hand over the square they changed.
@@ -551,6 +607,7 @@ void SudokuView::step(int square)
     m_row = square / SudokuGrid::kSize;
     m_col = square % SudokuGrid::kSize;
     Sound::instance().play(Sound::kBack);
+    m_settle.clear();
     clearHint();
     update();
     refresh();
@@ -901,6 +958,9 @@ void SudokuView::paintEvent(QPaintEvent*)
         p.drawLine(QPointF(r.x(), r.y() + i * cell), QPointF(r.right(), r.y() + i * cell));
     }
 
+    // Under the digits, so none fades while a glint passes.
+    m_settle.paintGlints(p);
+
     QFont digitFont = font();
     digitFont.setPointSizeF(cell * kDigitRatio);
     const QFont pencilFont = markFont();
@@ -916,7 +976,8 @@ void SudokuView::paintEvent(QPaintEvent*)
                 digitFont.setBold(clue);
                 p.setFont(digitFont);
                 p.setPen(bad ? kErrorInk : (clue ? kClueInk : kOwnInk));
-                p.drawText(box, Qt::AlignCenter, QString::number(v));
+                Settle::drawTextSettled(p, box, m_settle.settled(box, SudokuGrid::index(row, col)), Qt::AlignCenter,
+                                        QString::number(v));
                 continue;
             }
 
@@ -1135,6 +1196,7 @@ bool SudokuView::restoreState(const QByteArray& blob)
         grid.loadHistory(in);
 
     clearHint();
+    m_settle.clear();
     m_hintsUsed = 0;
     m_grid = grid;
     m_level = SudokuGrid::Level(level);

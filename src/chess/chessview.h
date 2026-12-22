@@ -6,6 +6,7 @@
 #include "chessai.h"
 #include "chessboard.h"
 #include "gameview.h"
+#include "settle.h"
 
 #include <QFutureWatcher>
 #include <QRegion>
@@ -65,7 +66,9 @@ public:
     // for the taker to arrive. For the tests, for the same reason.
     bool showsTakenPiece() const { return m_taken.has_value(); }
     // A piece in the air is what settle() in the UI test waits on (GHUB-0205).
-    bool hasPendingAnimation() const override { return !m_flights.empty(); }
+    bool hasPendingAnimation() const override { return !m_flights.empty() || m_settle.playing(); }
+    // GHUB-0449: what is settling or glinting, for a test.
+    const Settle& settleForTest() const { return m_settle; }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -165,6 +168,12 @@ private:
                        [this] { sideChanged(); } };
 
     BoardHint m_hint { this };
+    // GHUB-0449. Keyed by square, row * 8 + column.
+    Settle m_settle { this, [this](int key) {
+                         const QRect r = boardRect();
+                         const double cell = r.width() / 8.0;
+                         return QRectF(r.x() + key % 8 * cell, r.y() + key / 8 * cell, cell, cell);
+                     } };
     int m_hintsUsed = 0;
 
     QList<QAction*> m_actions;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gameview.h"
+#include "settle.h"
 #include "mahjongboard.h"
 
 #include <QRegion>
@@ -32,7 +33,9 @@ public:
     QByteArray saveState() const override;
     bool restoreState(const QByteArray& blob) override;
     // A taken pair still fading out.
-    bool hasPendingAnimation() const override { return !m_fades.empty(); }
+    bool hasPendingAnimation() const override { return !m_fades.empty() || m_settle.playing(); }
+    // GHUB-0449: what is settling or glinting, for a test.
+    const Settle& settleForTest() const { return m_settle; }
     // Under the legibility switch the plate carries the sentence and the
     // counts, and the line under the heap gives way to it, so large play does
     // not cost the tiles their height.
@@ -134,5 +137,7 @@ private:
         double done;
     };
     std::vector<Fade> m_fades;
+    // A tile settles as it is picked, keyed by its slot (GHUB-0449).
+    Settle m_settle { this, [this](int slot) { return tileInk(slot); } };
     QTimer* m_timer = nullptr;
 };

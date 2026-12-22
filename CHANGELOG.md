@@ -385,6 +385,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Board, puzzle and card games: pieces settle, and a good move shines**
+  (GHUB-0449)
+  A piece, disc, flag, digit or tile settles as it lands, and cards run a
+  touch past their place and back. A short glint crosses a piece you take, a
+  card reaching its home pile, a Sudoku row, column or box you complete, a
+  cleared Minesweeper field, a pair of Mahjong tiles and a winning line in
+  Noughts and Crosses. Effects in Preferences softens both or turns them off.
+  Nothing takes longer than it did.
+
 - **Sudoku: each level is rated by how a person would solve it** (GHUB-0447)
   Hard puzzles now always need more than the simplest steps, and never a
   guess. Easy and Medium play as before. Best times are kept.

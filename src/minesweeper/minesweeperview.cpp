@@ -215,6 +215,7 @@ void MinesweeperView::newGame(int levelIndex)
     // does not write: resuming a saved game should not re-point the preference.
     QSettings().setValue(QStringLiteral("minesweeper/level"), m_level);
     const Level& l = kLevels[m_level];
+    m_settle.clear();
     m_field = std::make_unique<Minefield>(l.width, l.height, l.mines);
     m_field->askNoGuess(m_noGuess, m_noGuessTries);
     m_hint.clear();
@@ -247,6 +248,7 @@ void MinesweeperView::activate()
 void MinesweeperView::deactivate()
 {
     m_hint.clear();
+    m_settle.clear();
     m_clock.suspend();
     m_tick->stop();
 }
@@ -330,6 +332,8 @@ void MinesweeperView::refresh()
         m_tick->stop();
         if (!m_announced) {
             m_announced = true;
+            if (m_field->state() == Minefield::State::Won)
+                m_settle.glint(kWholeField, 0.0, 2.0 * Settle::kGlintSeconds);
             announceEnd(seconds);
         }
     }
@@ -396,6 +400,7 @@ void MinesweeperView::paintEvent(QPaintEvent*)
             const Minefield::Square& s = m_field->at(row, col);
             const QRectF c(r.x() + col * cell, r.y() + row * cell, cell, cell);
             const QRectF inner = c.adjusted(1, 1, -1, -1);
+            const QRectF settled = m_settle.settled(c, row * m_field->width() + col);
 
             if (!s.revealed) {
                 QLinearGradient tile(inner.topLeft(), inner.bottomRight());
@@ -421,14 +426,15 @@ void MinesweeperView::paintEvent(QPaintEvent*)
                                           inner.topRight() });
 
                 if (s.flagged) {
-                    const QPointF base(c.center().x() - cell * 0.02, c.bottom() - cell * 0.22);
-                    p.setPen(QPen(QColor(0xd0, 0xd6, 0xdc), std::max(1.5, cell * 0.07)));
-                    p.drawLine(base, QPointF(base.x(), c.top() + cell * 0.20));
+                    const double size = settled.width();
+                    const QPointF base(settled.center().x() - size * 0.02, settled.bottom() - size * 0.22);
+                    p.setPen(QPen(QColor(0xd0, 0xd6, 0xdc), std::max(1.5, size * 0.07)));
+                    p.drawLine(base, QPointF(base.x(), settled.top() + size * 0.20));
                     p.setPen(Qt::NoPen);
                     p.setBrush(QColor(0xe5, 0x3d, 0x3d));
-                    const QPointF tip(base.x(), c.top() + cell * 0.20);
-                    const QPolygonF flag { tip, tip + QPointF(cell * 0.30, cell * 0.13),
-                                           tip + QPointF(0, cell * 0.26) };
+                    const QPointF tip(base.x(), settled.top() + size * 0.20);
+                    const QPolygonF flag { tip, tip + QPointF(size * 0.30, size * 0.13),
+                                           tip + QPointF(0, size * 0.26) };
                     p.drawPolygon(flag);
                 }
                 continue;
@@ -469,10 +475,13 @@ void MinesweeperView::paintEvent(QPaintEvent*)
                 // TextDontClip: drawText clips to the rect, and a digit whose
                 // LINE box is taller than the cell loses its top otherwise —
                 // which draws a worse number, not a bigger one.
-                p.drawText(c, Qt::AlignCenter | Qt::TextDontClip, QString::number(s.neighbours));
+                Settle::drawTextSettled(p, c, settled, Qt::AlignCenter | Qt::TextDontClip,
+                                        QString::number(s.neighbours));
             }
         }
     }
+
+    m_settle.paintGlints(p);
 
     const QSize grid(m_field->width(), m_field->height());
     const bool legible = Legibility::instance().enabled();
@@ -705,10 +714,7 @@ void MinesweeperView::mousePressEvent(QMouseEvent* event)
     // A click sounds only when it changed the board (GHUB-0209), so silence
     // says the click did nothing.
     if (event->button() == Qt::RightButton) {
-        if (m_field->toggleFlag(row, col)) {
-            m_hint.clear();
-            Sound::instance().play(Sound::kFlag);
-        }
+        toggleFlagAt(row, col);
     } else if (event->button() == Qt::MiddleButton) {
         if (m_field->chord(row, col)) {
             m_hint.clear();
@@ -725,13 +731,27 @@ void MinesweeperView::mousePressEvent(QMouseEvent* event)
     refresh();
 }
 
+void MinesweeperView::toggleFlagAt(int row, int col)
+{
+    if (!m_field->toggleFlag(row, col))
+        return;
+    m_hint.clear();
+    Sound::instance().play(Sound::kFlag);
+    // A flag settles into the ground; one taken up has nothing left to settle.
+    const int key = row * m_field->width() + col;
+    if (m_field->at(row, col).flagged)
+        m_settle.land(key);
+    else
+        m_settle.drop(key);
+}
+
 void MinesweeperView::digAt(int row, int col)
 {
     // A dig on an already-open number chords, which is what most players
     // expect from a modern Minesweeper.
     const bool first = !m_field->minesPlaced();
-    const bool changed = m_field->at(row, col).revealed ? m_field->chord(row, col)
-                                                        : m_field->reveal(row, col);
+    const bool chording = m_field->at(row, col).revealed;
+    const bool changed = chording ? m_field->chord(row, col) : m_field->reveal(row, col);
     if (changed)
         m_hint.clear();
     if (changed && first && m_field->noGuessAsked() && !m_field->noGuess())
@@ -743,8 +763,13 @@ void MinesweeperView::digAt(int row, int col)
         m_clock.start();
         m_tick->start();
     }
-    if (changed && m_field->state() != Minefield::State::Lost)
+    if (changed && m_field->state() != Minefield::State::Lost) {
         Sound::instance().play(Sound::kDig);
+        // Only the number dug for: a wave over every square opened would put
+        // the whole field in motion while it is being read.
+        if (!chording)
+            m_settle.land(row * m_field->width() + col);
+    }
 }
 
 void MinesweeperView::keyPressEvent(QKeyEvent* event)
@@ -765,10 +790,7 @@ void MinesweeperView::keyPressEvent(QKeyEvent* event)
         digAt(m_cursorRow, m_cursorCol);
         break;
     case Qt::Key_F:
-        if (m_field->toggleFlag(m_cursorRow, m_cursorCol)) {
-            m_hint.clear();
-            Sound::instance().play(Sound::kFlag);
-        }
+        toggleFlagAt(m_cursorRow, m_cursorCol);
         break;
     case Qt::Key_H:
         showHint();
@@ -888,6 +910,7 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
             return false;
     }
 
+    m_settle.clear();
     m_field = std::move(field);
     m_hint.clear();
     m_hintsUsed = 0;

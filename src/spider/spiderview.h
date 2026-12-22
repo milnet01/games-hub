@@ -6,6 +6,7 @@
 #include "cards/solitairerecord.h"
 #include "cards/wincelebration.h"
 #include "gameview.h"
+#include "settle.h"
 #include "spider/spidertable.h"
 
 #include <QPoint>
@@ -52,7 +53,9 @@ public:
     // it is about ends up asserting something weaker and calling it coverage.
     int flightsInTheAir() const { return int(m_flights.size()); }
     // A card in the air is what settle() in the UI test waits on (GHUB-0205).
-    bool hasPendingAnimation() const override { return !m_flights.empty(); }
+    bool hasPendingAnimation() const override { return !m_flights.empty() || m_settle.playing(); }
+    // GHUB-0449: what is settling or glinting, for a test.
+    const Settle& settleForTest() const { return m_settle; }
 
     // Whether a run is still off the table. Exists because no picture and no
     // save answers it: saveState() patches a lifted run back onto its pile, so
@@ -203,6 +206,8 @@ private:
     // GHUB-0438: rings the card to move, then where it goes, and says why.
     void showHint();
     HintGlow m_hint { this };
+    // A finished run glints as its last card is put away (GHUB-0449).
+    Settle m_settle { this, [this](int) { return stockRect(); }, 0.15 };
 
     // GHUB-0440: the statistics, and the cards falling on a win.
     SolitaireRecord m_record { QStringLiteral("spider") }; // untranslated: settings group

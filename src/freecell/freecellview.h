@@ -7,6 +7,7 @@
 #include "cards/wincelebration.h"
 #include "freecell/freecelltable.h"
 #include "gameview.h"
+#include "settle.h"
 
 #include <QPoint>
 #include <QPointF>
@@ -57,7 +58,9 @@ public:
     // it is about ends up asserting something weaker and calling it coverage.
     int flightsInTheAir() const { return int(m_flights.size()); }
     // A card in the air is what settle() in the UI test waits on (GHUB-0205).
-    bool hasPendingAnimation() const override { return !m_flights.empty(); }
+    bool hasPendingAnimation() const override { return !m_flights.empty() || m_settle.playing(); }
+    // GHUB-0449: what is settling or glinting, for a test.
+    const Settle& settleForTest() const { return m_settle; }
 
     // Whether a run is off the table, by mouse or by keyboard. Exists because
     // no picture and no save answers it: saveState() patches a lifted run back
@@ -221,6 +224,8 @@ private:
     // GHUB-0438: rings the card to move, then where it goes, and says why.
     void showHint();
     HintGlow m_hint { this };
+    // A card reaching home glints there, keyed by its foundation (GHUB-0449).
+    Settle m_settle { this, [this](int f) { return pileOrigin(PileKind::Foundation, f); }, 0.15 };
 
     // GHUB-0440: the statistics, and the cards falling on a win.
     SolitaireRecord m_record { QStringLiteral("freecell") }; // untranslated: settings group

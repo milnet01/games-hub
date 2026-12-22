@@ -304,6 +304,7 @@ bool SpiderView::restoreState(const QByteArray& blob)
     // A dealt card in the air would hide the restored column's foot until it
     // landed, at an address that now means nothing.
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
 
     m_drag.clear();
     m_dragging = false;
@@ -485,6 +486,7 @@ void SpiderView::checkWin()
     const SolitaireRecord::Win win = m_record.won();
     // The last card home lands at once: the cards leave from where it lands.
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
     m_celebration.start(celebrationPiles(),
                         WinCelebration::winPanel(tr("All eight runs complete!"), note, win, m_record.stats()));
 }
@@ -565,7 +567,7 @@ void SpiderView::paintEvent(QPaintEvent*)
     for (const cardflight::Flight& f : m_flights) {
         if (f.delay > f.appearsWithin)
             continue;
-        const QPointF at = cardflight::positionOf(f);
+        const QPointF at = cardflight::settlingPositionOf(f, cardflight::settleReach(cardHeight()));
         // A card dealt face down flies face down (GHUB-0297).
         const QRectF r(at, QSizeF(cardWidth(), cardHeight()));
         if (f.card.faceUp)
@@ -573,6 +575,8 @@ void SpiderView::paintEvent(QPaintEvent*)
         else
             CardArt::paintBack(p, r);
     }
+
+    m_settle.paintGlints(p);
 
     if (m_dragging && !m_drag.empty()) {
         const double w = cardWidth();
@@ -1012,6 +1016,7 @@ void SpiderView::launchCompletedRun(const std::vector<Card>& run,
         m_flights.push_back(f);
     }
     startFlights();
+    m_settle.glint(0, m_flights.back().delay + 1.0 / m_flights.back().speed);
 }
 
 void SpiderView::launchDealtRow(const std::array<std::vector<Card>, kColumns>& before,
@@ -1129,6 +1134,7 @@ void SpiderView::settleForChange()
     // answer to the second, and it drops the snapshot the lift banked, since
     // nothing actually happened.
     cardflight::landFlights(m_flights, m_flightTimer);
+    m_settle.clear();
     if (m_table.holding())
         m_table.putBack();
     m_drag.clear();

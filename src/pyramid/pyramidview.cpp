@@ -666,7 +666,7 @@ void PyramidView::paintEvent(QPaintEvent*)
     // Cards in the air, above the table: taken ones on their way out, drawn
     // ones face up, and a redealt stock face down.
     for (const cardflight::Flight& f : m_flights) {
-        const QRectF r(cardflight::positionOf(f), QSizeF(cardWidth(), cardHeight()));
+        const QRectF r(cardflight::settlingPositionOf(f, cardflight::settleReach(cardHeight())), QSizeF(cardWidth(), cardHeight()));
         if (f.card.faceUp)
             CardArt::paintFace(p, r, f.card);
         else

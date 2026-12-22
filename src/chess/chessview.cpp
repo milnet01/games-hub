@@ -266,6 +266,7 @@ void ChessView::newGame()
 {
     abandonSearch();
     clearFlights();
+    m_settle.clear();
     m_game.reset();
     m_human = Colour::White;
     m_hintsUsed = 0;
@@ -287,6 +288,7 @@ void ChessView::undo()
     // be thrown away, so it is abandoned rather than waited for.
     abandonSearch();
     clearFlights();
+    m_settle.clear();
     // Step back to the player's own turn, so one undo takes back the reply too.
     while (m_game.canUndo()) {
         m_game.undo();
@@ -315,6 +317,7 @@ void ChessView::deactivate()
     m_turnTimer->stop();
     // A slide is a QTimer too (GHUB-0046); it lands rather than freezes.
     clearFlights();
+    m_settle.clear();
 }
 
 void ChessView::activate()
@@ -421,6 +424,7 @@ bool ChessView::restoreState(const QByteArray& blob)
     m_hintsUsed = 0;
     abandonSearch();
     clearFlights();
+    m_settle.clear();
     m_level = chess::Level(level);
     const QString wanted = QStringLiteral("chess-level-%1").arg(int(m_level)); // untranslated: an object name
     for (QAction* a : m_actions) {
@@ -679,6 +683,18 @@ void ChessView::launchMove(const Move& move, const Board& before)
     const Square takenAt = move.enPassant ? Square { move.from.row, move.to.col } : move.to;
     if (!before.at(takenAt).empty())
         m_taken = std::make_pair(takenAt, before.at(takenAt));
+
+    // The piece settles as it lands, and a good move of yours glints: a piece
+    // taken, a pawn promoted, a mate.
+    const int home = move.to.row * kFiles + move.to.col;
+    const double arrives = 1.0 / m_flights.front().speed;
+    m_settle.hurry();
+    m_settle.drop(move.from.row * kFiles + move.from.col);
+    m_settle.drop(home);
+    m_settle.land(home, arrives);
+    const bool good = m_taken || move.promotion != PieceType::None || m_game.result() != Result::Playing;
+    if (before.at(move.from).colour == m_human && good && m_game.result() != Result::Draw)
+        m_settle.glint(home, arrives);
 
     if (m_flightTimer == nullptr) {
         m_flightTimer = new QTimer(this);
@@ -1024,7 +1040,7 @@ void ChessView::paintEvent(QPaintEvent* event)
         for (int col = 0; col < kFiles; ++col) {
             const Piece piece = m_game.board().at(row, col);
             if (!piece.empty() && !arriving(row, col))
-                paintPieceIn(squareRect({ row, col }), piece);
+                paintPieceIn(m_settle.settled(squareRect({ row, col }), row * kFiles + col), piece);
         }
     }
     if (m_taken)
@@ -1036,6 +1052,8 @@ void ChessView::paintEvent(QPaintEvent* event)
         paintPieceIn(QRectF(r.x() + at.x() * cell, r.y() + at.y() * cell, cell, cell),
                      m_game.board().at(dest));
     }
+
+    m_settle.paintGlints(p);
 
     m_hint.paintRings(p, QRectF(r), QSize(kFiles, kFiles), legible);
 

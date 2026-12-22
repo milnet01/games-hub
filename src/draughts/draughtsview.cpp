@@ -239,6 +239,7 @@ void DraughtsView::newGame()
     m_resumed = false;
     abandonSearch();
     clearFlights();
+    m_settle.clear();
     m_board.reset();
     m_toMove = Side::Red;
     m_human = Side::Red;
@@ -264,6 +265,7 @@ void DraughtsView::undo()
     // Undo works while the engine is thinking; the search is abandoned.
     abandonSearch();
     clearFlights();
+    m_settle.clear();
     // Step back to the player's own turn, so one undo takes back the reply too.
     while (!m_history.empty()) {
         const Snapshot s = m_history.back();
@@ -297,6 +299,7 @@ void DraughtsView::deactivate()
     // A move in the air is a QTimer too (GHUB-0046); it lands rather than
     // freezes.
     clearFlights();
+    m_settle.clear();
 }
 
 void DraughtsView::activate()
@@ -724,7 +727,9 @@ void DraughtsView::paintEvent(QPaintEvent* event)
                           cell, cell));
     }
 
-    const auto paintPieceAt = [&](QPointF centre, Piece piece) { paintDraught(p, centre, cell, piece); };
+    const auto paintPieceAt = [&](QPointF centre, Piece piece, double scale = 1.0) {
+        paintDraught(p, centre, cell * scale, piece);
+    };
     const auto centreAt = [&](QPointF square) {
         return QPointF(r.x() + (square.x() + 0.5) * cell, r.y() + (square.y() + 0.5) * cell);
     };
@@ -738,7 +743,7 @@ void DraughtsView::paintEvent(QPaintEvent* event)
         for (int col = 0; col < kBoardSize; ++col) {
             const Piece piece = m_board.at(row, col);
             if (piece != Piece::Empty && !arriving(row, col))
-                paintPieceAt(centreAt(QPointF(col, row)), piece);
+                paintPieceAt(centreAt(QPointF(col, row)), piece, m_settle.scaleAt(row * kBoardSize + col));
         }
     }
     // The men a jump took, until the jumper has passed over each.
@@ -754,6 +759,8 @@ void DraughtsView::paintEvent(QPaintEvent* event)
         const Square end { f.destination / kBoardSize, f.destination % kBoardSize };
         paintPieceAt(centreAt(cardflight::positionOf(f)), m_board.at(end.row, end.col));
     }
+
+    m_settle.paintGlints(p);
 
     m_hint.paintRings(p, QRectF(r), QSize(kBoardSize, kBoardSize), legible);
 
@@ -853,6 +860,20 @@ void DraughtsView::launchMove(const DraughtsMove& m, const DraughtsBoard& before
     m_legs = int(m_flights.size());
     for (const Square& s : m.captured)
         m_taken.emplace_back(s, before.at(s.row, s.col));
+
+    // The piece settles as it lands, and glints when yours took something or
+    // was crowned.
+    const int home = end.row * kBoardSize + end.col;
+    m_settle.hurry();
+    m_settle.drop(m.from.row * kBoardSize + m.from.col);
+    m_settle.drop(home);
+    if (!m_flights.empty()) {
+        const double arrives = double(m_legs) / m_flights.front().speed;
+        const Piece mover = before.at(m.from.row, m.from.col);
+        m_settle.land(home, arrives);
+        if (belongsTo(mover, m_human) && (m.isCapture() || mover != m_board.at(end.row, end.col)))
+            m_settle.glint(home, arrives);
+    }
 
     if (m_flightTimer == nullptr) {
         m_flightTimer = new QTimer(this);
@@ -1240,6 +1261,7 @@ bool DraughtsView::restoreState(const QByteArray& blob)
     m_hintsUsed = 0;
     abandonSearch();
     clearFlights();
+    m_settle.clear();
     m_level = DraughtsLevel(level);
     m_selected.reset();
     m_selectedMoves.clear();

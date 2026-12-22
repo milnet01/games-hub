@@ -170,13 +170,14 @@ void NoughtsView::deactivate()
     m_turnFades = false;
     m_markDrawn = 1.0;
     m_lineDrawn = 1.0;
+    m_settle.clear();
     m_timer->stop();
     update();
 }
 
 bool NoughtsView::hasPendingAnimation() const
 {
-    return m_markDrawn < 1.0 || m_lineDrawn < 1.0;
+    return m_markDrawn < 1.0 || m_lineDrawn < 1.0 || m_settle.playing();
 }
 
 void NoughtsView::abandonThinking()
@@ -197,6 +198,7 @@ void NoughtsView::newGame()
     m_newestCell = -1;
     m_markDrawn = 1.0;
     m_lineDrawn = 1.0;
+    m_settle.clear();
     m_undoAction->setEnabled(false);
     advance();
 }
@@ -222,6 +224,7 @@ void NoughtsView::undo()
     // Back to the last position where a person was to move, so one Undo takes
     // back your move and the computer's reply together.
     do {
+        m_settle.clear();
         m_board = m_history.back();
         m_history.pop_back();
     } while (!m_history.empty() && againstComputer() && toMove() != Mark::Cross);
@@ -303,6 +306,7 @@ bool NoughtsView::advanceForShot(int turns)
     m_newestCell = -1;
     m_markDrawn = 1.0;
     m_lineDrawn = 1.0;
+    m_settle.clear();
     m_timer->stop();
     m_undoAction->setEnabled(!m_history.empty());
     if (m_board.over())
@@ -362,14 +366,29 @@ void NoughtsView::refresh()
     Q_EMIT statusChanged(boardSentence() + QStringLiteral("   ") + m_score);
 }
 
+void NoughtsView::glintWinner()
+{
+    const std::optional<noughts::Line> line = m_board.winningLine();
+    if (!line || (againstComputer() && m_board.winner() == Mark::Nought))
+        return;
+    double after = 0.0;
+    for (const int cell : *line) {
+        m_settle.glint(cell, after);
+        after += 0.10; // one after another, the way the line was drawn
+    }
+}
+
 void NoughtsView::step()
 {
     const bool lightMoving = m_turnFades && m_turn.step(kTickMs);
     if (m_markDrawn < 1.0)
         m_markDrawn = std::min(1.0, m_markDrawn + kTickMs / kMarkDrawMs);
-    else if (m_lineDrawn < 1.0)
+    else if (m_lineDrawn < 1.0) {
         m_lineDrawn = std::min(1.0, m_lineDrawn + kTickMs / kLineDrawMs);
-    if (!lightMoving && !hasPendingAnimation())
+        if (m_lineDrawn >= 1.0)
+            glintWinner();
+    }
+    if (!lightMoving && m_markDrawn >= 1.0 && m_lineDrawn >= 1.0)
         m_timer->stop();
     update();
 }
@@ -539,6 +558,8 @@ void NoughtsView::paintEvent(QPaintEvent*)
         p.drawLine(from, to);
     }
 
+    m_settle.paintGlints(p);
+
     // Only once the keys are in use (GHUB-0219), and over everything else.
     if (keyboardCursorShown())
         Theme::paintCellCursor(p, cellRect(m_cursor), legible);
@@ -670,6 +691,7 @@ bool NoughtsView::restoreState(const QByteArray& blob)
     m_newestCell = -1;
     m_markDrawn = 1.0;
     m_lineDrawn = 1.0;
+    m_settle.clear();
     m_undoAction->setEnabled(false);
     advance();
     return true;
