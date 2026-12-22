@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=460 -->
+<!-- ants-roadmap-id-high-water: GHUB=462 -->
 
 # Games Hub — Roadmap
 
@@ -12719,6 +12719,15 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: fix.
   Source: in-session-2026-12-22.
 
+- 📋 [GHUB-0461] **The local gate runs the UI test once without fonts, as Windows CI does.**
+  The windows-2022 runner has no fonts, so font-dependent checks pass
+  here and fail there (GHUB-0444, 2026-12-22). An empty FONTCONFIG_FILE
+  reproduces it on Linux. Add that run to scripts/local-ci.sh, or to
+  ctest as a second uitest case.
+  **Layman:** A check that only fails on the Windows test machine would be caught here, before the push.
+  Kind: test.
+  Source: in-session-2026-12-22.
+
 ## 1.4.0 — Getting it to other people
 
 Packages and updates.
@@ -13042,6 +13051,24 @@ ready does not wait for a slow one.
   Kind: audit-fix.
   Source: clang-tidy-23-local-2026-11-16.
   Lanes: hub, holdline.
+
+- 📋 [GHUB-0462] **Sea Battle: hide your fleet and hunt the computer's, square by square.**
+  The pencil-and-paper game is free to use; "Battleship" is a registered
+  trademark, so the name, box look and catchphrase stay out (see the
+  standing rules at the end of this file).
+
+  Two ten-by-ten grids and five ships each. Place ships by dragging or
+  keyboard, turn them, or let the game place them. Easy fires at random
+  and finishes a hit ship; Hard weighs where the ships left could lie.
+  The computer never reads your hidden ships, and the self-test proves
+  it. A switch gives one shot a turn, or one for each ship afloat.
+
+  Built for the owner: large squares at 4K, hit and miss told apart by
+  shape as well as colour, the last shot marked and said in words on the
+  board, ships sunk listed beside it. Saves mid-game; options kept.
+  **Layman:** The old pencil-and-paper ships game: place your ships, then take turns calling squares until one fleet is sunk.
+  Kind: feature.
+  Source: user-request-2026-12-22.
 
 ## 1.6.0 — Five more card games
 
