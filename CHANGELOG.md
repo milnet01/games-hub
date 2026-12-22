@@ -12,6 +12,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Twisty Cube: a guide that shows how to solve the 3×3** (GHUB-0448)
+  Press Guide, or the H key, and an arrow on the cube shows the next turn.
+  Drag along it to make the turn. The words beside or under the cube say what
+  the turns are for, one layer at a time, until the cube is solved. Make a
+  different turn and the guide goes on from there. The choice is kept. Other
+  shapes have no guide yet, and say so.
+
 - **Sudoku: hints that name the trick, Undo and Redo, and Auto Marks**
   (GHUB-0447)
   Press Hint, or the H key, and it names the trick to use and rings where to
@@ -481,6 +488,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   something you did before from working.
 
 ### Fixed
+
+- **Twisty Cube: a drag along the edge of a face turns the layer you meant**
+  (GHUB-0448)
+  A drag that began on a corner sticker could turn the layer crossing it.
 
 - **Sudoku: a puzzle with a pencilled 1 is no longer lost on closing**
   (GHUB-0447)

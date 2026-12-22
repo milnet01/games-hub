@@ -5135,6 +5135,110 @@ void runnerPausesAndKeepsItsTable()
     QSettings().remove(QStringLiteral("runner/best_scores"));
 }
 
+// ---- twistyGuideShowsTheWay (GHUB-0448) ----
+//
+// The arrow can be seen from any side, a drag along it makes the turn it asks
+// for, and following it solves the cube. Other shapes are told it is not for
+// them, and the choice is kept.
+void twistyGuideShowsTheWay()
+{
+    QSettings().remove(QStringLiteral("twisty"));
+    {
+        TwistyView game;
+        game.resize(1390, 1000);
+        game.show();
+        game.settle();
+        QAction* guide = nullptr;
+        for (QAction* a : game.gameActions())
+            if (a->shortcut() == QKeySequence(Qt::Key_H))
+                guide = a;
+        check(guide != nullptr && guide->isCheckable() && !guide->isChecked() && !game.guideArrow(),
+              "twisty guide: off until it is asked for, on the H key");
+        if (guide == nullptr)
+            return;
+        guide->trigger();
+        check(game.guideArrow().has_value() && !game.guideText().isEmpty(),
+              "twisty guide: the next turn has an arrow and words");
+        check(QSettings().value(QStringLiteral("twisty/guide")).toBool(), "twisty guide: the choice is kept");
+
+        // From every side the arrow is big enough to follow and inside the
+        // window, and where it lies on the cube, a drag along it is its turn.
+        int small = 0;
+        int outside = 0;
+        int offPuzzle = 0;
+        const twisty::Puzzle cube(twisty::Shape::Cube3);
+        const QRectF area = game.puzzleArea();
+        for (int yaw = -180; yaw < 180; yaw += 15) {
+            for (int pitch = -80; pitch <= 80; pitch += 20) {
+                const twisty::Camera camera = twisty::Camera::fitting(cube, area, yaw, pitch);
+                for (const int layer : { 0, 2, 3, 5, 6, 8 }) {
+                    for (const bool clockwise : { false, true }) {
+                        const twisty::TurnArrow arrow = twisty::turnArrow(cube, camera, { layer, clockwise });
+                        const QRectF box = arrow.outline.boundingRect();
+                        small += std::hypot(box.width(), box.height()) < 0.25 * area.height() ? 1 : 0;
+                        outside += QRectF(game.rect()).contains(box) ? 0 : 1;
+                        offPuzzle += arrow.onPuzzle ? 0 : 1;
+                    }
+                }
+            }
+        }
+        std::printf("      twisty guide: arrows from every side: %d small, %d outside, %d round the cube\n", small,
+                    outside, offPuzzle);
+        check(small == 0 && outside == 0, "twisty guide: from every side the arrow can be seen, whichever layer turns");
+        check(offPuzzle > 0, "twisty guide: with the layer end on it goes round the cube");
+
+        // A different turn, and one taken back, part-way there.
+        int turns = 0;
+        int missed = 0;
+        bool words = true;
+        while (!game.puzzle().solved() && turns < 200) {
+            const std::optional<twisty::TurnArrow> arrow = game.guideArrow();
+            if (!arrow)
+                break;
+            words = words && !game.guideText().isEmpty();
+            if (turns == 20) {
+                game.playTurn({ 1, true });
+                game.settle();
+                ++turns;
+                continue;
+            }
+            const twisty::Move asked = *game.guide().next();
+            missed += !arrow->onPuzzle || !game.turnFrom(game.stickerAt(arrow->from), arrow->towards - arrow->from)
+                    || game.puzzle().history().back() != asked
+                ? 1
+                : 0;
+            if (missed > 0)
+                break;
+            game.settle();
+            ++turns;
+        }
+        std::printf("      twisty guide: solved in %d turns by dragging along the arrows\n", turns);
+        check(missed == 0, "twisty guide: dragging along the arrow makes the turn it asks for");
+        check(game.puzzle().solved() && words, "twisty guide: and arrow by arrow the cube is solved");
+        check(game.guideText().isEmpty() && !game.guideArrow(), "twisty guide: a solved cube needs no more of it");
+
+        game.setShape(twisty::Shape::Cube4);
+        game.settle();
+        check(!game.guideArrow() && game.guideText().contains(QStringLiteral("only for the 3×3")),
+              "twisty guide: on another shape it says it is only for the 3x3");
+        if (letterWidthPerEm(game.font()) < kStubLetterWidth) {
+            game.setShape(twisty::Shape::Cube3);
+            game.settle();
+            for (const QSize size : { QSize(760, 680), QSize(1390, 1000), QSize(3840, 2100) }) {
+                game.resize(size);
+                renderOf(&game);
+                check(game.guideRoom().adjusted(-1, -1, 1, 1).contains(game.guidePlate()) && !game.guidePlate().isEmpty(),
+                      "twisty guide: the words keep to the room left for them");
+            }
+        }
+    }
+    TwistyView again;
+    again.setShape(twisty::Shape::Cube3);
+    again.settle();
+    check(again.guideArrow().has_value(), "twisty guide: it is still on the next time");
+    QSettings().remove(QStringLiteral("twisty"));
+}
+
 // ---- twistyTurnsByDragAndKey (GHUB-0253) ----
 //
 // A drag on a sticker turns its layer, Shift and an arrow turns the framed
@@ -15173,6 +15277,7 @@ int main(int argc, char* argv[])
     runnerSeasonsComeInTurn();
     runnerSeasonsLeavePathGrassItsColour();
     twistyTurnsByDragAndKey();
+    twistyGuideShowsTheWay();
     undoNeverCountsAWinTwice();
 
     turnLightFollowsTheTurn();

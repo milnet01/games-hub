@@ -1020,7 +1020,7 @@ platform's font, not of this codebase.
 
 ### Twisty Cube
 
-Core: `src/twisty/twistypuzzle.*`. View: `twistyview.*`, with the colours,
+Core: `src/twisty/twistypuzzle.*` and `twistyguide.*`. View: `twistyview.*`, with the colours,
 marks, camera and painting in `twistyart.*`, which the hub's tile shares.
 
 **Every shape is built one way.** `Puzzle::build()` takes a solid's faces and
@@ -1058,6 +1058,17 @@ with, and picks the one that moves it most nearly that way. A layer whose
 axis runs through the sticker's own face only spins it on the spot, so it is
 left out; where two layers move it alike, as the pyramid's tip and the tip
 with its layer do, the smaller wins.
+
+**The guide** (GHUB-0448). `twistyguide.*` in the core works out the next turns
+for the 3×3 from the position alone, layer by layer, so it can start anywhere.
+Turns come in sets, and a set carries what it is for: the view's words are
+true once the set's last turn is made. `follow()` is told every turn. The one
+asked for moves it on; a different one between sets starts it again from there;
+part-way through a set, when finished pieces are out of place, it is taken back
+first. `turnArrow()` lays the arrow on the turning layer's edge, over the faces
+in sight, so it shows for a side facing away too, and a drag along it makes the
+turn. A layer seen end on has no edge in sight, so there it curves round the
+cube. A guided solve counts for the best time, as a hinted Sudoku does.
 
 **Drawing speed.** Each mark's path is built once and cached, and each
 sticker is a filled rounded shape rather than a polygon rounded with a wide

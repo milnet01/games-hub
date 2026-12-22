@@ -40,6 +40,7 @@
 #include "klondike/klondiketable.h"
 #include "pyramid/pyramidtable.h"
 #include "twenty48/twenty48board.h"
+#include "twisty/twistyguide.h"
 #include "twisty/twistypuzzle.h"
 #include "update/ed25519.h"
 #include "update/updatelogic.h"
@@ -16087,6 +16088,163 @@ void twistyScrambleFollowsTheSeed()
 }
 
 // Undo takes back exactly the last turn, and a turn on no layer is refused.
+// The colour of the centre of the face a sticker is on.
+int twistyCentreColour(const twisty::Puzzle& p, int sticker)
+{
+    const std::vector<twisty::Sticker>& all = p.stickers();
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (all[i].face == all[std::size_t(sticker)].face && (all[i].centre - all[i].normal).length() < 0.1)
+            return p.colourAt(int(i));
+    return -1;
+}
+
+// Whether what the guide said a set of turns would do is so.
+bool twistyGuideToldTheTruth(const twisty::Puzzle& p, const twisty::Guide::Set& set, int last)
+{
+    using Goal = twisty::Guide::Goal;
+    const auto home = [&p](const std::vector<int>& piece) {
+        return !piece.empty()
+            && std::all_of(piece.begin(), piece.end(), [&p](int s) { return p.colourAt(s) == twistyCentreColour(p, s); });
+    };
+    // The last side's own stickers, and the edges and corners they are on.
+    int face = -1;
+    int showing = 0;
+    int edgesShowing = 0;
+    bool cornersHome = true;
+    for (int s = 0; s < int(p.stickers().size()); ++s)
+        if (twistyCentreColour(p, s) == last)
+            face = p.stickers()[std::size_t(s)].face;
+    for (int s = 0; s < int(p.stickers().size()); ++s) {
+        if (p.stickers()[std::size_t(s)].face != face)
+            continue;
+        // An edge is in three layers of which one is a middle one; a corner in none.
+        int middles = 0;
+        for (int l = 1; l < 9; l += 3)
+            middles += p.inLayer(l, s) ? 1 : 0;
+        const bool shows = p.colourAt(s) == last;
+        showing += shows ? 1 : 0;
+        edgesShowing += shows && middles == 1 ? 1 : 0;
+        if (middles == 0) {
+            std::vector<int> corner;
+            for (int t = 0; t < int(p.stickers().size()); ++t) {
+                bool same = true;
+                for (int l = 0; l < 9; ++l)
+                    same = same && p.inLayer(l, s) == p.inLayer(l, t);
+                if (same)
+                    corner.push_back(t);
+            }
+            cornersHome = cornersHome && corner.size() == 3 && home(corner);
+        }
+    }
+    switch (set.goal) {
+    case Goal::FirstCross:
+    case Goal::FirstCorner:
+    case Goal::MiddleEdge: return home(twisty::Guide::stickersOf(p, set.piece));
+    case Goal::LastCross: return set.setsAfter > 0 || edgesShowing == set.facing;
+    case Goal::LastFace: return set.setsAfter > 0 || showing == 9;
+    case Goal::LastCorners: return set.setsAfter > 0 || (showing == 9 && cornersHome);
+    case Goal::LastEdges: return set.setsAfter > 0 || p.solved();
+    case Goal::Solved: return p.solved();
+    }
+    return false;
+}
+
+// Followed from any scramble, the guide solves the cube, and every set of turns
+// does what it said it would (GHUB-0448).
+void twistyGuideSolvesAndTellsTheTruth()
+{
+    using twisty::Guide;
+    for (int s = 0; s < twisty::kShapeCount; ++s)
+        check(Guide::covers(twisty::Shape(s)) == (twisty::Shape(s) == twisty::Shape::Cube3),
+              twistyWhat(twisty::Shape(s), "the guide covers the 3x3 cube alone").c_str());
+
+    constexpr int kMostTurns = 260;
+    for (const bool wanders : { false, true }) {
+        int solved = 0;
+        int most = 0;
+        int sets = 0;
+        int lies = 0;
+        int backwards = 0;
+        int slices = 0;
+        std::array<int, 8> met {};
+        constexpr int kSeeds = 120;
+        for (int seed = 0; seed < kSeeds; ++seed) {
+            std::mt19937 rng { static_cast<unsigned>(seed) };
+            twisty::Puzzle p(twisty::Shape::Cube3);
+            p.scramble(rng);
+            Guide guide;
+            guide.start(p);
+            int turns = 0;
+            Guide::Goal reached = Guide::Goal::FirstCross;
+            // Wandering stops at some point, or nobody would ever finish.
+            const auto strays = [&] { return wanders && turns < 80 && rng() % 8 == 0; };
+            while (!p.solved() && turns < kMostTurns) {
+                const Guide::Set set = guide.set();
+                const std::optional<twisty::Move> next = guide.next();
+                if (!next)
+                    break;
+                twisty::Move made = *next;
+                if (strays()) {
+                    if (rng() % 3 == 0 && p.undo(&made)) {
+                        made.clockwise = !made.clockwise;
+                        guide.follow(p, made);
+                        ++turns;
+                        continue;
+                    }
+                    made = { int(rng() % 9), rng() % 2 == 0 };
+                }
+                const bool asked = made == *next;
+                const bool ends = asked && !guide.goingBack() && guide.done() + 1 == int(set.moves.size());
+                slices += asked && !guide.goingBack() && Guide::sideTurned(p, made) < 0 ? 1 : 0;
+                const int last = guide.lastColour();
+                p.turn(made);
+                guide.follow(p, made);
+                ++turns;
+                if (ends) {
+                    ++sets;
+                    ++met[std::size_t(set.goal)];
+                    lies += twistyGuideToldTheTruth(p, set, last) ? 0 : 1;
+                    if (!wanders) {
+                        backwards += set.goal < reached ? 1 : 0;
+                        reached = set.goal;
+                    }
+                }
+            }
+            solved += p.solved() && !guide.next() ? 1 : 0;
+            most = std::max(most, turns);
+        }
+        std::printf("      twisty guide%s: %d of %d solved, at most %d turns; %d sets, %d untrue\n",
+                    wanders ? ", wandering off" : "", solved, kSeeds, most, sets, lies);
+        check(solved == kSeeds, wanders ? "twisty guide: a player who turns something else still gets there"
+                                        : "twisty guide: followed, it solves every scramble within its limit");
+        check(lies == 0 && std::all_of(met.begin(), met.end() - 1, [](int n) { return n > 0; }),
+              wanders ? "twisty guide: and what it says is still true"
+                      : "twisty guide: every kind of claim is made, and every one is true");
+        check(backwards == 0 && slices == 0, "twisty guide: it never undoes a stage, nor asks for a middle slice");
+    }
+
+    // A wrong turn half-way through a set is taken straight back.
+    twisty::Puzzle p(twisty::Shape::Cube3);
+    std::mt19937 rng(5);
+    p.scramble(rng);
+    Guide guide;
+    guide.start(p);
+    while (guide.done() == 0) {
+        const twisty::Move move = *guide.next();
+        p.turn(move);
+        guide.follow(p, move);
+    }
+    const twisty::Move wanted = *guide.next();
+    const twisty::Move wrong { (wanted.layer + 1) % 9, true };
+    p.turn(wrong);
+    guide.follow(p, wrong);
+    check(guide.goingBack() && *guide.next() == twisty::Move { wrong.layer, false },
+          "twisty guide: a wrong turn part-way is taken back");
+    p.turn(*guide.next());
+    guide.follow(p, *guide.next());
+    check(!guide.goingBack() && *guide.next() == wanted, "twisty guide: and then it carries on where it was");
+}
+
 void twistyUndoAndRefusal()
 {
     std::mt19937 rng(3);
@@ -16550,6 +16708,7 @@ int main()
     twistyLayerOrderIsPinned();
     twistyScrambleFollowsTheSeed();
     twistyUndoAndRefusal();
+    twistyGuideSolvesAndTellsTheTruth();
     twistySavesReplayAndRefuse();
 
     section("Self-update");

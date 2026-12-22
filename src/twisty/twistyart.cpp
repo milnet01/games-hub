@@ -547,6 +547,124 @@ void paintPuzzle(QPainter& p, const Puzzle& puzzle, const Camera& camera, Spin s
     }
 }
 
+TurnArrow turnArrow(const Puzzle& cube, const Camera& camera, Move move)
+{
+    const Layer& layer = cube.layers()[size_t(move.layer)];
+    const Vec3 axis = cube.axes()[size_t(layer.axis)];
+    // The stickers round the layer's edge say how far out its faces are and
+    // where it sits along its axis.
+    double out = 0.0;
+    double along = 0.0;
+    Vec3 side {};
+    for (int s = 0; s < int(cube.stickers().size()); ++s) {
+        const Sticker& sticker = cube.stickers()[size_t(s)];
+        if (!cube.inLayer(move.layer, s) || std::abs(sticker.normal.dot(axis)) > 0.5)
+            continue;
+        side = sticker.normal;
+        out = sticker.centre.dot(side);
+        along = sticker.centre.dot(axis);
+    }
+    // The four faces it passes over, in the order the turn carries a sticker.
+    const double way = move.clockwise ? -1.0 : 1.0;
+    std::array<Vec3, 4> faces;
+    std::array<bool, 4> seen {};
+    for (size_t i = 0; i < faces.size(); ++i) {
+        faces[i] = rotate(side, axis, way * double(i) * std::numbers::pi / 2.0);
+        const Vec3 centre = faces[i] * out + axis * along;
+        const Vec3 look = camera.eye() - centre;
+        // A face seen nearly edge on is too thin to carry any of the arrow.
+        constexpr double kLeastFacing = 0.2;
+        seen[i] = faces[i].dot(look) > kLeastFacing * look.length();
+    }
+
+    TurnArrow arrow;
+    std::vector<Vec3> line;   // down its middle
+    std::vector<Vec3> across; // towards its left edge, one unit long
+    size_t first = 0;
+    while (first < 4 && !(seen[first] && !seen[(first + 3) % 4]))
+        ++first;
+    const int faceCount = first < 4 ? 1 + int(seen[(first + 1) % 4]) : 0;
+    constexpr double kFromEdge = 0.45; // of the half-width of a face, left bare at each end
+    if (faceCount > 0) {
+        constexpr int kSteps = 24;
+        for (int f = 0; f < faceCount; ++f) {
+            const Vec3& on = faces[(first + size_t(f)) % 4];
+            const Vec3& ahead = faces[(first + size_t(f) + 1) % 4];
+            const double start = f == 0 ? -1.0 + (faceCount == 1 ? 0.15 : kFromEdge) : -1.0;
+            const double end = f == faceCount - 1 ? 1.0 - (faceCount == 1 ? 0.15 : kFromEdge) : 1.0;
+            for (int i = 0; i <= kSteps; ++i) {
+                line.push_back(on * (out * 1.01) + ahead * (out * (start + (end - start) * i / kSteps)) + axis * along);
+                across.push_back(axis);
+            }
+        }
+    } else {
+        arrow.onPuzzle = false;
+        // Over the top of the cube as it is seen, a third of the way round.
+        const Vec3 up = camera.up();
+        const Vec3 flat = up - axis * up.dot(axis);
+        const Vec3 top = flat * (1.0 / std::max(1e-6, flat.length()));
+        constexpr int kSteps = 40;
+        for (int i = 0; i <= kSteps; ++i) {
+            const Vec3 spoke = rotate(top, axis, way * (double(i) / kSteps - 0.5) * 2.0 * std::numbers::pi / 3.0);
+            line.push_back(spoke * (out * 1.62) + axis * along);
+            across.push_back(spoke);
+        }
+    }
+
+    const double half = out * 0.085; // of the shaft
+    const double headHalf = out * 0.21;
+    const double headLength = out * 0.40;
+    size_t neck = line.size() - 1;
+    while (neck > 0 && (line[neck] - line.back()).length() < headLength)
+        --neck;
+    for (size_t i = 0; i <= neck; ++i)
+        arrow.outline << camera.project(line[i] + across[i] * half);
+    arrow.outline << camera.project(line[neck] + across[neck] * headHalf) << camera.project(line.back())
+                  << camera.project(line[neck] - across[neck] * headHalf);
+    for (size_t i = neck + 1; i-- > 0;)
+        arrow.outline << camera.project(line[i] - across[i] * half);
+    arrow.from = camera.project(line.front());
+    arrow.towards = camera.project(line[4]);
+    return arrow;
+}
+
+namespace {
+// The light blue the hints of the other games ring a square in, on a dark edge,
+// so it stands out from every sticker colour.
+const QColor kGuideFill(0x9b, 0xe7, 0xff);
+const QColor kGuideEdge(0x0a, 0x10, 0x18);
+} // namespace
+
+void paintTurnArrow(QPainter& p, const TurnArrow& arrow)
+{
+    const QRectF box = arrow.outline.boundingRect();
+    const double edge = std::max(3.0, std::max(box.width(), box.height()) * 0.022);
+    p.setBrush(kGuideEdge);
+    p.setPen(QPen(kGuideEdge, edge * 2.0, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPolygon(arrow.outline);
+    p.setBrush(kGuideFill);
+    p.setPen(Qt::NoPen);
+    p.drawPolygon(arrow.outline);
+}
+
+void paintPieceRing(QPainter& p, const Puzzle& puzzle, const Camera& camera, const std::vector<int>& stickers)
+{
+    p.setBrush(Qt::NoBrush);
+    for (const int s : stickers) {
+        const Sticker& sticker = puzzle.stickers()[size_t(s)];
+        if (sticker.normal.dot(camera.eye() - sticker.centre) <= 0.0)
+            continue;
+        QPolygonF outline;
+        for (const Vec3& c : sticker.corners)
+            outline << camera.project(c);
+        const double width = std::max(3.0, camera.scale * 0.05);
+        p.setPen(QPen(kGuideEdge, width * 1.9, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolygon(outline);
+        p.setPen(QPen(kGuideFill, width, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPolygon(outline);
+    }
+}
+
 void paintTile(QPainter& p, const QRectF& r)
 {
     QPainterPath frame;

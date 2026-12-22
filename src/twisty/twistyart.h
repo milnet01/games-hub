@@ -68,6 +68,22 @@ void paintPuzzle(QPainter& p, const Puzzle& puzzle, const Camera& camera, Spin s
 // The puzzle's soft shadow on a floor just below it, shaped by its outline.
 void paintShadow(QPainter& p, const Puzzle& puzzle, const Camera& camera);
 
+// An arrow the way a layer of a cube turns (GHUB-0448), in screen pixels. It lies
+// along the edge of the layer on the faces that can be seen, so it shows even
+// when the side being turned faces away, and dragging along it makes the turn.
+// Looking square on at a layer behind the cube nothing of it can be seen; there
+// it curves round the outside, and `onPuzzle` is false.
+struct TurnArrow {
+    QPolygonF outline;
+    QPointF from; // on the first sticker it crosses
+    QPointF towards; // a little further along
+    bool onPuzzle = true;
+};
+TurnArrow turnArrow(const Puzzle& cube, const Camera& camera, Move move);
+void paintTurnArrow(QPainter& p, const TurnArrow& arrow);
+// A bright frame round some stickers, those of them that can be seen.
+void paintPieceRing(QPainter& p, const Puzzle& puzzle, const Camera& camera, const std::vector<int>& stickers);
+
 // The hub's tile: a 3x3 cube part-way through a turn.
 void paintTile(QPainter& p, const QRectF& r);
 

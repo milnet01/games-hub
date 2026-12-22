@@ -1,8 +1,10 @@
 #pragma once
 
+#include "boardhint.h"
 #include "dealseed.h"
 #include "gameview.h"
 #include "twistyart.h"
+#include "twistyguide.h"
 #include "twistypuzzle.h"
 
 #include "gameclock.h"
@@ -51,6 +53,18 @@ public:
     // Where a sticker's centre is drawn, for a check that drags it.
     QPointF stickerCentre(int sticker) const;
     int cursorSticker() const { return m_cursor; }
+    // The guide, on or off: the next turn as an arrow, and why (GHUB-0448).
+    void setGuide(bool on);
+    // What it says, empty when it is off or has nothing to say yet.
+    QString guideText() const { return m_guideWords.sentence(); }
+    const twisty::Guide& guide() const { return m_guide; }
+    // The arrow on show, if there is one.
+    std::optional<twisty::TurnArrow> guideArrow() const;
+    // Where the words go.
+    QRectF guideRoom() const;
+    QRectF guidePlate() const { return m_guideWords.plate(); }
+    // The part of the window the puzzle is in.
+    QRectF puzzleArea() const;
     bool animating() const { return m_anim.has_value() || m_reveal.has_value(); }
     // Finishes every turn in flight at once.
     void settle();
@@ -84,9 +98,16 @@ private:
     void onSolved();
     void undo();
     void refresh();
+    // The cube is not where the guide last saw it: work it out afresh.
+    void restartGuide();
+    void showGuideWords();
+    QString guideWords() const;
+    // After the player has turned the whole puzzle round.
+    void viewTurned();
 
     const twisty::Puzzle& shown() const { return m_reveal ? *m_reveal : m_puzzle; }
-    QRectF puzzleArea() const;
+    // Everything under the clock's plate.
+    QRectF playArea() const;
     twisty::Camera camera() const;
     twisty::Spin spin() const;
     void outlines(std::vector<QPolygonF>& outline, std::vector<bool>& facing) const;
@@ -103,6 +124,7 @@ private:
     QList<QAction*> m_actions;
     QActionGroup* m_shapeGroup = nullptr;
     QAction* m_pauseAction = nullptr;
+    QAction* m_guideAction = nullptr;
 
     std::mt19937 m_rng { dealSeed() };
     twisty::Puzzle m_puzzle;
@@ -110,6 +132,10 @@ private:
     // part-way through it. The real one is already scrambled.
     std::optional<twisty::Puzzle> m_reveal;
     size_t m_revealNext = 0;
+
+    bool m_guideOn = false;
+    twisty::Guide m_guide;
+    BoardHint m_guideWords { this }; // holds the sentence, and draws its plate
 
     std::optional<Anim> m_anim;
     std::deque<twisty::Move> m_queue;

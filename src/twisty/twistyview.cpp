@@ -123,6 +123,14 @@ void TwistyView::buildActions()
     connect(undoAction, &QAction::triggered, this, &TwistyView::undo);
     m_actions.append(undoAction);
 
+    m_guideAction = new QAction(tr("Guide"), this);
+    m_guideAction->setCheckable(true);
+    m_guideAction->setShortcut(QKeySequence(Qt::Key_H));
+    m_guideOn = QSettings().value(QStringLiteral("twisty/guide"), false).toBool();
+    m_guideAction->setChecked(m_guideOn);
+    connect(m_guideAction, &QAction::triggered, this, &TwistyView::setGuide);
+    m_actions.append(m_guideAction);
+
     m_pauseAction = new QAction(tr("Pause"), this);
     m_pauseAction->setCheckable(true);
     // P is the pause key in every game that pauses on a letter; Snake uses Space
@@ -142,8 +150,7 @@ void TwistyView::buildActions()
     connect(straighten, &QAction::triggered, this, [this] {
         m_yaw = defaultYaw(m_puzzle.shape());
         m_pitch = kDefaultPitch;
-        keepCursorInSight();
-        update();
+        viewTurned();
     });
     m_actions.append(straighten);
 
@@ -208,6 +215,16 @@ QString TwistyView::rulesText() const
         "first. It stops while the game is paused or another game is on "
         "screen. Your best time is kept for each shape.</p>"
 
+        "<h3>The guide</h3>"
+        "<p>Press <b>Guide</b> on the toolbar, or the H key, and an arrow on the "
+        "cube shows the next turn. Drag along the arrow to make it. The words say "
+        "what the turns are for, and the piece they are about is ringed when it is "
+        "in sight. The cube is built one layer at a time, until it is "
+        "solved.</p>"
+        "<p>If you make a different turn, the guide goes on from where the cube "
+        "is then, or first shows how to take that turn back. Press Guide again "
+        "to put it away. It is for the 3×3 cube only.</p>"
+
         "<h3>Controls</h3>"
         "<p><b>With the mouse:</b></p>"
         "<ul>"
@@ -228,6 +245,8 @@ QString TwistyView::rulesText() const
         "<li><b>New Scramble</b> (Ctrl+N) mixes the puzzle up afresh.</li>"
         "<li><b>Undo</b> (Ctrl+Z) takes back your last turn. Undone turns still "
         "come off the move count.</li>"
+        "<li><b>Guide</b> (H) shows how to solve the 3×3 cube, one turn at a "
+        "time.</li>"
         "<li><b>Pause</b> (P) stops the clock and hides the puzzle.</li>"
         "<li><b>Straighten View</b> (Home) turns the puzzle back to where it "
         "started.</li>"
@@ -271,8 +290,130 @@ void TwistyView::newScramble(bool animate)
     m_tick->stop();
     if (m_cursor >= int(m_puzzle.stickers().size()))
         m_cursor = -1;
+    restartGuide();
     update();
     refresh();
+}
+
+void TwistyView::setGuide(bool on)
+{
+    m_guideOn = on;
+    m_guideAction->setChecked(on);
+    QSettings().setValue(QStringLiteral("twisty/guide"), on);
+    restartGuide();
+    keepCursorInSight();
+    update();
+}
+
+void TwistyView::restartGuide()
+{
+    if (m_guideOn && twisty::Guide::covers(m_puzzle.shape()))
+        m_guide.start(m_puzzle);
+    showGuideWords();
+}
+
+void TwistyView::viewTurned()
+{
+    keepCursorInSight();
+    showGuideWords();
+    update();
+}
+
+void TwistyView::showGuideWords()
+{
+    const QString words = guideWords();
+    if (words.isEmpty())
+        m_guideWords.clear();
+    else
+        m_guideWords.tell(words);
+}
+
+namespace {
+
+// The colours a cube's faces are, as the guide says them.
+QString colourName(int face)
+{
+    switch (face) {
+    case 0: return TwistyView::tr("white");
+    case 1: return TwistyView::tr("yellow");
+    case 2: return TwistyView::tr("green");
+    case 3: return TwistyView::tr("blue");
+    case 4: return TwistyView::tr("red");
+    default: return TwistyView::tr("orange");
+    }
+}
+
+// What a set of turns is for. twistyguide.cpp works the sets out so that each of
+// these is so once its last turn is made.
+QString purposeOf(const twisty::Guide& guide)
+{
+    using Goal = twisty::Guide::Goal;
+    const twisty::Guide::Set& set = guide.set();
+    const QString last = colourName(guide.lastColour());
+    const auto piece = [&set](size_t i) { return colourName(set.piece[i]); };
+    switch (set.goal) {
+    case Goal::FirstCross:
+        return TwistyView::tr("This puts the %1 and %2 edge in place, for the %1 cross.").arg(piece(0), piece(1));
+    case Goal::FirstCorner:
+        return TwistyView::tr("This puts the %1, %2 and %3 corner in place.").arg(piece(0), piece(1), piece(2));
+    case Goal::MiddleEdge:
+        return TwistyView::tr("This puts the %1 and %2 edge in place, in the middle layer.").arg(piece(0), piece(1));
+    case Goal::LastCross:
+        return set.facing == 4 ? TwistyView::tr("This makes the %1 cross on the last side.").arg(last)
+                               : TwistyView::tr("This starts the %1 cross on the last side.").arg(last);
+    case Goal::LastFace:
+        return set.setsAfter == 0 ? TwistyView::tr("This makes the whole last side %1.").arg(last)
+                                  : TwistyView::tr("This is a step towards making the whole last side %1.").arg(last);
+    case Goal::LastCorners:
+        return set.setsAfter == 0 ? TwistyView::tr("This puts the last corners in their places.")
+                                  : TwistyView::tr("This is a step towards putting the last corners in their places.");
+    case Goal::LastEdges:
+        return set.setsAfter == 0 ? TwistyView::tr("This puts the last edges in place and solves the cube!")
+                                  : TwistyView::tr("This is a step towards the last edges, and then it is solved.");
+    case Goal::Solved: break;
+    }
+    return {};
+}
+
+} // namespace
+
+QString TwistyView::guideWords() const
+{
+    if (!m_guideOn || m_solved || m_reveal)
+        return {};
+    if (!twisty::Guide::covers(m_puzzle.shape()))
+        return tr("The guide is only for the 3×3 cube. Choose 3×3 on the toolbar to use it.");
+    const std::optional<twisty::Move> next = m_guide.next();
+    if (!next)
+        return {};
+    if (m_guide.goingBack())
+        return tr("That was a different turn. The arrow takes it back, and then the guide carries on.");
+    const int left = int(m_guide.set().moves.size()) - m_guide.done();
+    const twisty::Layer& layer = m_puzzle.layers()[size_t(next->layer)];
+    // The outer layers are the first and last along each axis.
+    const twisty::Vec3 outward = m_puzzle.axes()[size_t(layer.axis)] * (next->layer % 3 == 0 ? -1.0 : 1.0);
+    QString turn;
+    if (twisty::turnArrow(m_puzzle, camera(), *next).onPuzzle)
+        turn = tr("Part %1 of 7. Turn the layer under the arrow the way it points.");
+    else if (outward.dot(camera().eye()) > 0.0)
+        turn = tr("Part %1 of 7. The side facing you turns the way the arrow points. "
+                  "To reach it, first turn the whole cube round a little.");
+    else
+        turn = tr("Part %1 of 7. The side at the back turns the way the arrow points. "
+                  "To reach it, first turn the whole cube round a little.");
+    turn = turn.arg(int(m_guide.set().goal) + 1);
+    const QString count = left == 1 ? tr("This turn does it.") : tr("%1 turns to go.").arg(left);
+    return turn + QLatin1Char('\n') + purposeOf(m_guide) + QLatin1Char('\n') + count;
+}
+
+std::optional<twisty::TurnArrow> TwistyView::guideArrow() const
+{
+    if (!m_guideOn || m_solved || m_anim || m_reveal || !twisty::Guide::covers(m_puzzle.shape()))
+        return std::nullopt;
+    const std::optional<twisty::Move> next = m_guide.next();
+    if (!next)
+        return std::nullopt;
+    return twisty::turnArrow(m_puzzle, camera(), *next);
 }
 
 void TwistyView::queueTurn(twisty::Move move)
@@ -291,6 +432,9 @@ void TwistyView::startNext()
     const twisty::Move move = m_queue.front();
     m_queue.pop_front();
     m_puzzle.turn(move);
+    if (m_guideOn && twisty::Guide::covers(m_puzzle.shape()))
+        m_guide.follow(m_puzzle, move);
+    showGuideWords();
     if (!m_clock.started()) {
         m_clock.start();
         m_tick->start();
@@ -311,6 +455,7 @@ void TwistyView::onFrame()
         if (!m_anim) {
             if (m_revealNext >= moves.size()) {
                 m_reveal.reset();
+                showGuideWords();
             } else {
                 const twisty::Move move = moves[m_revealNext++];
                 m_reveal->turn(move);
@@ -361,6 +506,7 @@ void TwistyView::settle()
             const auto& moves = m_puzzle.scrambleMoves();
             if (m_revealNext >= moves.size()) {
                 m_reveal.reset();
+                showGuideWords();
                 continue;
             }
             m_reveal->turn(moves[m_revealNext++]);
@@ -380,6 +526,7 @@ void TwistyView::settle()
 void TwistyView::onSolved()
 {
     m_solved = true;
+    showGuideWords();
     m_clock.stop();
     m_tick->stop();
     const int seconds = int(elapsedMs() / 1000);
@@ -438,6 +585,9 @@ void TwistyView::undo()
         return;
     // Shown turning back the way it came.
     m_anim = Anim { { undone.layer, !undone.clockwise }, 0.0, kTurnMs };
+    if (m_guideOn && twisty::Guide::covers(m_puzzle.shape()))
+        m_guide.follow(m_puzzle, m_anim->move);
+    showGuideWords();
     Sound::instance().play(Sound::kClick);
     m_frameClock.start();
     m_frame->start();
@@ -467,6 +617,7 @@ bool TwistyView::advanceForShot(int turns)
     settle();
     for (int i = 0; i < turns; ++i)
         m_puzzle.turn({ int(m_rng() % unsigned(m_puzzle.layers().size())), (m_rng() & 1u) != 0 });
+    restartGuide();
     update();
     refresh();
     return true;
@@ -501,12 +652,34 @@ void TwistyView::refresh()
 // Where things are
 // ---------------------------------------------------------------------------
 
-QRectF TwistyView::puzzleArea() const
+QRectF TwistyView::playArea() const
 {
     const bool legible = Legibility::instance().enabled();
     const double hud = legible ? 64.0 : 48.0;
     QRectF area = QRectF(rect()).adjusted(12, hud, -12, -12);
     area.setBottom(area.bottom() - captionBand(QRectF(rect())));
+    return area;
+}
+
+QRectF TwistyView::guideRoom() const
+{
+    // Beside the cube where the window is wide enough to leave a good column
+    // there, or else in a band kept for it underneath.
+    const QRectF area = playArea();
+    const double beside = (area.width() - area.height()) / 2.0;
+    if (beside >= area.width() * 0.2)
+        return { area.left(), area.top(), beside, area.height() };
+    const double band = area.height() * 0.24;
+    return { area.left(), area.bottom() - band, area.width(), band };
+}
+
+QRectF TwistyView::puzzleArea() const
+{
+    QRectF area = playArea();
+    // Kept for as long as the guide is on, so the cube does not jump about as
+    // the words come and go.
+    if (m_guideOn && guideRoom().width() >= area.width())
+        area.setBottom(guideRoom().top());
     return area;
 }
 
@@ -653,7 +826,11 @@ bool TwistyView::turnFrom(int sticker, const QPointF& direction)
         // A small negative angle is a clockwise step (rotate() is anticlockwise
         // for a positive one), so a positive cosine below means the drag went
         // the same way as a clockwise turn of this layer.
-        const QPointF moved = cam.project(twisty::rotate(s.centre, axis, -0.05)) - from;
+        // Only the part of it along the sticker's own face counts: a corner
+        // sticker also swings out of the face, and seen at an angle that made
+        // a drag straight along an edge pick the layer across it.
+        const twisty::Vec3 swing = twisty::rotate(s.centre, axis, -0.05) - s.centre;
+        const QPointF moved = cam.project(s.centre + swing - s.normal * swing.dot(s.normal)) - from;
         const double speed = std::hypot(moved.x(), moved.y());
         if (speed < 1e-3)
             continue;
@@ -708,8 +885,7 @@ void TwistyView::mouseMoveEvent(QMouseEvent* event)
         m_yaw += d.x() * kOrbitPerPixel;
         m_pitch = std::clamp(m_pitch + d.y() * kOrbitPerPixel, -89.0, 89.0);
         m_lastPos = at;
-        keepCursorInSight();
-        update();
+        viewTurned();
     }
 }
 
@@ -739,8 +915,7 @@ void TwistyView::keyPressEvent(QKeyEvent* event)
     if (event->modifiers() & Qt::ControlModifier) {
         m_yaw += direction.x() * kOrbitStep;
         m_pitch = std::clamp(m_pitch + direction.y() * kOrbitStep, -89.0, 89.0);
-        keepCursorInSight();
-        update();
+        viewTurned();
         return;
     }
     if (event->modifiers() & Qt::ShiftModifier) {
@@ -829,6 +1004,13 @@ void TwistyView::paintEvent(QPaintEvent*)
         const twisty::Camera cam = camera();
         twisty::paintShadow(p, shown(), cam);
         twisty::paintPuzzle(p, shown(), cam, spin(), keyboardCursorShown() ? m_cursor : -1, legible);
+        if (const std::optional<twisty::TurnArrow> arrow = guideArrow()) {
+            if (!m_guide.goingBack() && !m_guide.set().piece.empty())
+                twisty::paintPieceRing(p, m_puzzle, cam,
+                                       twisty::Guide::stickersOf(m_puzzle, m_guide.set().piece));
+            twisty::paintTurnArrow(p, *arrow);
+        }
+        m_guideWords.paintSentence(p, { guideRoom() }, guideRoom(), QSize(1, 1), QRectF(rect()), legible);
     }
     for (const Bit& b : m_confetti) {
         const twisty::Paint& paint = twisty::paintFor(m_puzzle.shape(), b.face);
@@ -926,6 +1108,7 @@ bool TwistyView::restoreState(const QByteArray& blob)
     // for activate() like any other return to the game.
     m_clock.restore(elapsed);
     m_clock.setPaused(paused == 1);
+    restartGuide();
     update();
     refresh();
     return true;

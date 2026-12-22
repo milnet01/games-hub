@@ -198,7 +198,8 @@ its remaining neighbours in one go. The first click is always safe.
 turns one step. Drag off the puzzle to turn the whole puzzle round. With the
 keyboard, the arrows move a gold frame from sticker to sticker, `Shift` and an
 arrow turns the framed sticker's layer, and `Ctrl` and an arrow turns the whole
-puzzle. `Ctrl+Z` undoes a turn and `Home` straightens the view. Every scramble
+puzzle. `Ctrl+Z` undoes a turn and `Home` straightens the view. `H` turns on a
+guide that shows how to solve the 3×3, one arrow at a time. Every scramble
 is made of real turns, so every one can be solved. The clock starts on your
 first turn, so you can look the puzzle over first.
 
