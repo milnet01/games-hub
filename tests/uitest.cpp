@@ -9713,6 +9713,14 @@ int main(int argc, char* argv[])
         // exists to report. See savesFromOlderBuildsStillLoad.
         if (std::strcmp(argv[i], "--write-saves") == 0)
             return writeSaveCorpus();
+        // `--expect-no-fonts` is how ctest runs the suite as the Windows
+        // runner does (GHUB-0461). A fontconfig that hands over a typeface
+        // after all would make this a second ordinary run.
+        if (std::strcmp(argv[i], "--expect-no-fonts") == 0) {
+            const double width = letterWidthPerEm(QApplication::font());
+            std::printf("      no fonts asked for: a letter is %.2f em wide\n", width);
+            check(width >= kStubLetterWidth, "fonts: a run asked to have none has none");
+        }
         if (std::strcmp(argv[i], "--bench") == 0) {
             frameCost();
             frameCost4K();

@@ -47,6 +47,11 @@ on that platform.
 
 Moved from `CLAUDE.md` § Testing notes.
 
+**`uitest_nofonts` is the UI suite again with no fonts, as the Windows runner
+has none** (GHUB-0461). It is Linux only, and runs beside `uitest` through
+`ctest --parallel 2`. When it alone fails, a new check asserts a layout that
+only a real typeface gives: guard it with `kStubLetterWidth`.
+
 **`tests/saves/` is a committed corpus of real saves, one per saving game, and
 the UI test restores every one of them.** A save-format change that refuses the
 old format is not a crash — the hub keeps the fresh deal it just made, the app

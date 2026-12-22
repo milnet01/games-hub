@@ -395,6 +395,23 @@ add_test(NAME uitest COMMAND gameshub_uitest)
 add_test(NAME funding
          COMMAND ${CMAKE_COMMAND} -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/funding-test.cmake)
 set_tests_properties(uitest PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+# The timing checks have the runner to themselves on Windows, where nothing
+# else is worth running beside them.
+if(WIN32)
+    set_tests_properties(uitest PROPERTIES RUN_SERIAL TRUE)
+endif()
+
+# The same suite with no fonts, as the Windows runner has none and only it could
+# say so (GHUB-0461). Linux only: fontconfig is what this takes the fonts away
+# with. The binary fails when it still finds letters, so an empty file that
+# stopped working cannot pass as a second ordinary run. COST puts the two long
+# runs first, so `ctest --parallel 2` runs them side by side.
+if(UNIX AND NOT APPLE)
+    add_test(NAME uitest_nofonts COMMAND gameshub_uitest --expect-no-fonts)
+    set_tests_properties(uitest_nofonts PROPERTIES ENVIRONMENT
+        "QT_QPA_PLATFORM=offscreen;FONTCONFIG_FILE=${CMAKE_CURRENT_SOURCE_DIR}/tests/nofonts.conf;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/nofonts-config")
+    set_tests_properties(uitest uitest_nofonts PROPERTIES COST 1000)
+endif()
 
 # --shot is how a layout question gets answered by looking rather than by
 # arithmetic, so it has to keep working. Run against the real binary because
