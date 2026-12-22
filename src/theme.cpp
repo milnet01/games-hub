@@ -339,13 +339,19 @@ Caption layoutCaption(const QRectF& area, const QString& text, const QFont& f, Q
 
     const QFontMetricsF fm(f);
     const double pad = std::max(6.0, fm.horizontalAdvance(QLatin1Char('0')) * 1.1);
+    // Slimmer sides only where the longest word needs the room, as in a narrow
+    // strip under a wide typeface.
+    double longest = 0.0;
+    for (const QString& word : text.split(QLatin1Char(' ')))
+        longest = std::max(longest, fm.horizontalAdvance(word));
+    const double side = std::clamp((area.width() * 0.94 - longest) / 2.0 - 1.0, std::min(pad, 16.0), pad);
     // Wrapped, never elided. A caption exists to be read slowly; a sentence cut
     // short at the point it was about to say what to do is worse than none.
-    const double room = std::max(40.0, area.width() * 0.94 - pad * 2.0);
+    const double room = std::max(40.0, area.width() * 0.94 - side * 2.0);
     const QString wrapped = wrapCaption(text, f, room);
     const QRectF ink = fm.boundingRect(QRectF(0, 0, room, area.height()),
                                        Qt::TextWordWrap | Qt::AlignCenter, wrapped);
-    const double w = std::min(area.width(), ink.width() + pad * 2.0);
+    const double w = std::min(area.width(), ink.width() + side * 2.0);
     const double h = ink.height() + pad * 0.9;
     const double margin = std::min(pad * 0.7, area.height() * 0.04);
     const double y = (where & Qt::AlignTop) ? area.top() + margin : area.bottom() - margin - h;

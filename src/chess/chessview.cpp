@@ -1039,12 +1039,18 @@ void ChessView::paintEvent(QPaintEvent* event)
     // they stay on it. The files' baseline is set by the ink from the top of b
     // to the tail of g; a line box would hang the tail off the edge.
     QFont labels = font();
-    labels.setPixelSize(std::max(1, int(std::lround(rim * 0.92))));
     labels.setBold(true);
+    // Smaller where a tall typeface would leave no bare wood either side.
+    QRectF ink;
+    for (int px = std::max(1, int(std::lround(rim * 0.92)));; --px) {
+        labels.setPixelSize(px);
+        ink = QFontMetricsF(labels).tightBoundingRect(QStringLiteral("bg")); // untranslated: measured, never shown
+        if (px == 1 || ink.height() <= rim - 4.0)
+            break;
+    }
     p.setFont(labels);
     p.setPen(Theme::kGold);
     const QFontMetricsF metrics(labels);
-    const QRectF ink = metrics.tightBoundingRect(QStringLiteral("bg")); // untranslated: measured, never shown
     const double baseline = r.y() + r.height() + (rim - ink.height()) / 2.0 - ink.top();
     for (int i = 0; i < kFiles; ++i) {
         const QString file(QChar('a' + i));
