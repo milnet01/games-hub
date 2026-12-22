@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=459 -->
+<!-- ants-roadmap-id-high-water: GHUB=460 -->
 
 # Games Hub — Roadmap
 
@@ -12550,25 +12550,33 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0443] **Chess, Draughts and Reversi: a hint in three steps.**
+- ✅ [GHUB-0443] **Chess, Draughts and Reversi: a hint in three steps.**
   Reversi has a hint today; it gains the steps and the reason.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-22 in 3f4eb50. Which piece, where, why; H in all three
+  games. Each reason is checked against the board.
   **Layman:** Ask for help and the game first shows which piece, then where, then a one-line reason.
   Kind: feature.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0444] **Chess and Draughts: move dots, captured pieces and a move list.**
+- ✅ [GHUB-0444] **Chess and Draughts: move dots, captured pieces and a move list.**
   Each a toggle, sized for 4K. Captured pieces drawn with the board art.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-22 in 6a123e0. Three saved switches, all on at first.
+  Draughts saves are version 4 and carry the moves; older ones still
+  load.
   **Layman:** Dots show where a picked-up piece can go, taken pieces sit beside the board, and a list shows the moves so far.
   Kind: enhancement.
   Source: user-request-2026-12-17.
 
-- 📋 [GHUB-0445] **Chess: computer levels that play like a person of that strength.**
+- ✅ [GHUB-0445] **Chess: computer levels that play like a person of that strength.**
   McIlroy-Young et al., KDD 2020. Approximate with typical-error
   choices (missed short tactics, greedy captures) rather than a trained
   model.
   Research: docs/research/game-improvements-2026-12-17.md.
+  Shipped 2026-12-22 in 169f7a0. Easy and Medium overlook far-off
+  attackers and look less far ahead; both are easier to beat than
+  before. Hard is unchanged.
   **Layman:** Easier levels make the mistakes a real player of that level would, not random blunders.
   Kind: feature.
   Source: user-request-2026-12-17.
@@ -12698,6 +12706,16 @@ against "can this be read slowly?" before "does it look neat?".
 - 📋 [GHUB-0459] **A hint about a buried card says "the" twice.**
   src/cards/hintglow.cpp: "it frees the buried %1" and similar strings put "the" before cardInWords(), which already starts with "the", giving "it frees the buried the 3 of diamonds".
   **Layman:** Some hints read "the buried the 3 of diamonds"; one "the" should go.
+  Kind: fix.
+  Source: in-session-2026-12-22.
+
+- 📋 [GHUB-0460] **Chess: the board's letters and numbers fall off its frame at 4K.**
+  The frame is a fixed kFrameWidth (src/chess/chessview.cpp) while the
+  label grows with the board, so at 3840x2160 each label straddles the
+  frame's edge, gold on near-white. The 'files and ranks' part of the
+  paint code needs a frame that grows with the square, or labels placed
+  inside the squares as Draughts does. Seen in the GHUB-0444 shots.
+  **Layman:** On a big screen the a-h and 1-8 labels sit half on the wooden edge and half on the pale background; they should be easy to read.
   Kind: fix.
   Source: in-session-2026-12-22.
 
