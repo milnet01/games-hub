@@ -6352,7 +6352,12 @@ void theBoardShowsWhatWasTakenAndPlayed(const QString& name, const QByteArray& s
             QCoreApplication::sendEvent(&view, &wheel);
         };
         turn(1);
-        check(renderOf(&view) != newest, qPrintable(say("the wheel looks back through the moves")));
+        // A font that fills its em box shrinks the rows until the whole list
+        // fits, and then there is nothing to look back through.
+        if (letterWidthPerEm(view.font()) < kStubLetterWidth)
+            check(renderOf(&view) != newest, qPrintable(say("the wheel looks back through the moves")));
+        else
+            std::printf("      %s side: looking back not asserted -- this font fills its em box\n", qPrintable(name));
         turn(-1);
         check(renderOf(&view) == newest, qPrintable(say("and forward again to the newest")));
     }
