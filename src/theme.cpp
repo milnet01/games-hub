@@ -328,6 +328,7 @@ namespace {
 struct Caption {
     QString text; // wrapped at the sentence's own joints
     QRectF plate;
+    QRectF words; // where the text is set, clear of the plate's sides
 };
 
 // One layout, so the plate that gets measured is the plate that gets drawn.
@@ -348,7 +349,8 @@ Caption layoutCaption(const QRectF& area, const QString& text, const QFont& f, Q
     const double h = ink.height() + pad * 0.9;
     const double margin = std::min(pad * 0.7, area.height() * 0.04);
     const double y = (where & Qt::AlignTop) ? area.top() + margin : area.bottom() - margin - h;
-    return { wrapped, QRectF(area.center().x() - w * 0.5, y, w, h) };
+    return { wrapped, QRectF(area.center().x() - w * 0.5, y, w, h),
+             QRectF(area.center().x() - room * 0.5, y, room, h) };
 }
 
 } // namespace
@@ -382,7 +384,9 @@ void paintCaption(QPainter& p, const QRectF& area, const QString& text, const QF
 
     p.setFont(f);
     p.setPen(kCaptionInk);
-    p.drawText(plate, Qt::TextWordWrap | Qt::AlignCenter, caption.text);
+    // In the width it was measured in: set in the whole plate, a narrow one
+    // took another word onto each line and ran it edge to edge (GHUB-0463).
+    p.drawText(caption.words, Qt::TextWordWrap | Qt::AlignCenter | Qt::TextDontClip, caption.text);
     p.restore();
 }
 

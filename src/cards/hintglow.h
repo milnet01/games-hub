@@ -66,6 +66,9 @@ public:
     // size used goes to `usedPixelSize` when given.
     static QRectF paintFittedCaption(QPainter& p, const QRectF& area, const QString& text, const QFont& f,
                                      int* usedPixelSize = nullptr);
+    // The plate paintFittedCaption() would draw, or a null one when `text` fits
+    // `area` at no size it may use.
+    static QRectF fittedCaption(const QRectF& area, const QString& text, const QFont& f, int* usedPixelSize);
     // Of `areas`, the one where `text` fits at the largest size, and at one
     // size the one where it takes the fewest lines. A game whose piles can
     // reach the foot of the window offers several patches of free felt. When

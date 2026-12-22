@@ -7665,6 +7665,92 @@ void undoNeverCountsAWinTwice()
     }
 }
 
+// ---- hintPlatesLeaveTheNumbersInView (GHUB-0463) ----
+//
+// An Expert field fills the window, so the reason stands on the squares. It
+// takes the ones not dug yet rather than the numbers the player is reading.
+void hintPlatesLeaveTheNumbersInView()
+{
+    QSettings().setValue(QStringLiteral("minesweeper/level"), 2);
+    for (const unsigned seed : { 3U, 5U, 9U }) {
+        for (const int downTo : { 2, 8, 13 }) {
+            pinDealSeed(seed);
+            MinesweeperProbe view;
+            view.resize(3840, 2050);
+            view.show();
+            view.activate();
+            drain();
+            for (int i = 0; i < downTo; ++i)
+                pressKey(&view, Qt::Key_Down);
+            for (int i = 0; i < 8; ++i)
+                pressKey(&view, Qt::Key_Right);
+            pressKey(&view, Qt::Key_Space);
+            unpinDealSeed();
+            const BoardHint& hint = view.hintForTest();
+            pressKey(&view, Qt::Key_H);
+            pumpUntil([&hint] { return hint.step() != BoardHint::Step::Thinking; }, 20000);
+            pressKey(&view, Qt::Key_H);
+            pressKey(&view, Qt::Key_H);
+            renderOf(&view);
+            const QRectF plate = hint.plate();
+            const QRect r = view.fieldRect();
+            const double cell = double(r.width()) / view.field().width();
+            int numbers = 0;
+            int hidden = 0;
+            for (int row = 0; row < view.field().height(); ++row)
+                for (int col = 0; col < view.field().width(); ++col) {
+                    if (!view.field().at(row, col).revealed || view.field().at(row, col).neighbours == 0)
+                        continue;
+                    ++numbers;
+                    hidden += plate.intersects(QRectF(r.x() + col * cell, r.y() + row * cell, cell, cell)) ? 1 : 0;
+                }
+            std::printf("      minesweeper plate, seed %u, dug at row %d: %d of %d numbers hidden, plate %.0fx%.0f at"
+                        " (%.0f, %.0f)\n",
+                        seed, downTo, hidden, numbers, plate.width(), plate.height(), plate.x(), plate.y());
+            check(!plate.isEmpty() && QRectF(view.rect()).contains(plate), "hint plate: the reason shows, inside the window");
+            if (letterWidthPerEm(view.font()) < kStubLetterWidth)
+                check(hidden == 0, "hint plate: it covers no number while there is room elsewhere");
+        }
+    }
+    QSettings().remove(QStringLiteral("minesweeper/level"));
+}
+
+// The words on a plate keep clear of its sides, a narrow one included: there
+// they ran edge to edge beside a Sudoku grid (GHUB-0463).
+void captionWordsKeepClearOfTheSides()
+{
+    QFont words = QApplication::font();
+    words.setBold(true);
+    words.setPixelSize(44);
+    if (letterWidthPerEm(words) >= kStubLetterWidth) {
+        std::printf("      caption margin: not asserted -- this font fills its em box\n");
+        return;
+    }
+    const QString text = QStringLiteral("One of those squares must be the 9, so no other square in that row can be."
+                                        " The crossed-out notes go. Press Hint again for the next step.");
+    double least = 1000.0;
+    for (int width = 190; width <= 700; width += 15) {
+        const QRectF area(10, 10, width, 1500);
+        QImage shot(width + 20, 1520, QImage::Format_RGB32);
+        shot.fill(Qt::black);
+        QPainter p(&shot);
+        const QRectF plate = HintGlow::paintFittedCaption(p, area, text, words);
+        p.end();
+        // The ink's own columns, read off the picture inside the gold edge.
+        int left = shot.width();
+        int right = 0;
+        for (int y = int(plate.top()) + 20; y < int(plate.bottom()) - 20; ++y)
+            for (int x = int(plate.left()) + 3; x < int(plate.right()) - 3; ++x)
+                if (qRed(shot.pixel(x, y)) > 150) {
+                    left = std::min(left, x);
+                    right = std::max(right, x);
+                }
+        least = std::min({ least, left - plate.left(), plate.right() - right });
+    }
+    std::printf("      caption margin: %.0f px at the narrowest, words 44 px\n", least);
+    check(least >= 14.0, "hint plate: the words keep clear of its sides");
+}
+
 // ---- chessLabelsStandOnTheFrame (GHUB-0460) ----
 //
 // The files and ranks grew with the board while the frame stayed 18 pixels
@@ -15600,6 +15686,8 @@ int main(int argc, char* argv[])
     piecesSettleAndGoodMovesGlint();
     hintSentencesSayTheOnce();
     chessLabelsStandOnTheFrame();
+    hintPlatesLeaveTheNumbersInView();
+    captionWordsKeepClearOfTheSides();
 
     turnLightFollowsTheTurn();
     turnLightComesUpAndHolds();

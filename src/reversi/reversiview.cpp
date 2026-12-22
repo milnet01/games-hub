@@ -767,7 +767,12 @@ void ReversiView::paintEvent(QPaintEvent*)
 
     const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
     const QRectF frame = frameRect();
-    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), QSize(kSize, kSize), surface, legible);
+    std::vector<int> worth;
+    if (!m_hint.sentence().isEmpty())
+        for (int i = 0; i < kCells; ++i)
+            worth.push_back(m_board.at(i / kSize, i % kSize) == Cell::Empty ? 0 : 1);
+    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), QSize(kSize, kSize), surface, legible,
+                         worth);
 }
 
 void ReversiView::mousePressEvent(QMouseEvent* event)

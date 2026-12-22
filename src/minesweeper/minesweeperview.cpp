@@ -500,8 +500,13 @@ void MinesweeperView::paintEvent(QPaintEvent*)
     paintStatusCaption(p, QRectF(rect()));
 
     const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
+    // A number and a flag are read; an opened blank says a little.
+    std::vector<int> worth;
+    if (!m_hint.sentence().isEmpty())
+        for (const Minefield::Square& s : m_field->squares())
+            worth.push_back(s.flagged || (s.revealed && s.neighbours > 0) ? 3 : s.revealed ? 1 : 0);
     m_hint.paintSentence(p, BoardHint::besideBoard(QRectF(r).adjusted(-6, -6, 6, 6), surface), QRectF(r), grid,
-                         surface, legible);
+                         surface, legible, worth);
 }
 
 QString MinesweeperView::bestTimeKey() const

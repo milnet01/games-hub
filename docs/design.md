@@ -843,8 +843,8 @@ sentence says only that the search liked the move best. A new reason needs its
 own check there; the self-test asks for reasons over whole random games and
 tests them a second way. The rings and words are not timed, unlike the
 solitaires': they stay until `advance()` clears them. The plate goes beside
-the board, or, in a window with no room there, across a part of the board
-neither ring is on.
+the board. In a window with no room there it stands on the board, where it
+hides the fewest numbers or pieces and, while there is another place, no ring.
 
 **Chess and Draughts share the column beside the board** (GHUB-0444):
 `src/boardside.*` holds the three switches (move dots, taken pieces, move

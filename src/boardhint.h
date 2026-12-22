@@ -69,9 +69,12 @@ public:
     // `grid` is the board in squares: columns, then rows.
     void paintRings(QPainter& p, const QRectF& board, QSize grid, bool legible) const;
     // The sentence on a plate: on the one of `free` where it is largest, or,
-    // when it fits none, across a part of the board neither ring is on.
+    // when it fits none, on the part of the board where it hides least. No ring
+    // is hidden while there is another place. `worth` is what each square has
+    // to read, row by row, from 0 for nothing; empty when no square matters
+    // more than another (GHUB-0463).
     void paintSentence(QPainter& p, const std::vector<QRectF>& free, const QRectF& board, QSize grid,
-                       const QRectF& surface, bool legible) const;
+                       const QRectF& surface, bool legible, const std::vector<int>& worth = {}) const;
     // The room left and right of a board whose frame is `frame`, on `surface`.
     static std::vector<QRectF> besideBoard(const QRectF& frame, const QRectF& surface);
 
@@ -80,6 +83,9 @@ public:
 
 private:
     void show(Step step);
+    // The board-high area whose foot the plate stands on when no felt has room.
+    QRectF leastHiding(const QString& text, const QFont& words, const QRectF& board, QSize grid,
+                       const std::vector<int>& worth) const;
 
     QWidget* m_owner;
     QFutureWatcher<Answer>* m_search = nullptr;

@@ -214,12 +214,23 @@ void HintGlow::paintSentence(QPainter& p, const QRectF& area, const QFont& f) co
         m_plate = paintFittedCaption(p, area, m_sentence, f, &m_platePixelSize);
 }
 
+namespace {
+
+// Inside the area with some of its width to spare: a plate as wide as the area
+// is one cut off there, with a long word running to its edge.
+bool roomFor(const QRectF& area, const QRectF& plate)
+{
+    return !plate.isNull() && area.contains(plate) && plate.width() < area.width();
+}
+
+} // namespace
+
 HintGlow::Fit HintGlow::fitCaption(const QRectF& area, const QString& text, const QFont& f)
 {
     Fit fit { f, Theme::captionRect(area, text, f) };
     if (f.pixelSize() > 0) {
         const int floor = int(f.pixelSize() * kSmallestShare);
-        while (!area.contains(fit.plate) && fit.font.pixelSize() - 2 >= floor) {
+        while (!roomFor(area, fit.plate) && fit.font.pixelSize() - 2 >= floor) {
             fit.font.setPixelSize(fit.font.pixelSize() - 2);
             fit.plate = Theme::captionRect(area, text, fit.font);
         }
@@ -230,7 +241,14 @@ HintGlow::Fit HintGlow::fitCaption(const QRectF& area, const QString& text, cons
 bool HintGlow::captionFits(const QRectF& area, const QString& text, const QFont& f)
 {
     const Fit fit = fitCaption(area, text, f);
-    return !fit.plate.isNull() && area.contains(fit.plate);
+    return roomFor(area, fit.plate);
+}
+
+QRectF HintGlow::fittedCaption(const QRectF& area, const QString& text, const QFont& f, int* usedPixelSize)
+{
+    const Fit fit = fitCaption(area, text, f);
+    *usedPixelSize = fit.font.pixelSize();
+    return roomFor(area, fit.plate) ? fit.plate : QRectF();
 }
 
 QRectF HintGlow::paintFittedCaption(QPainter& p, const QRectF& area, const QString& text, const QFont& f,
@@ -254,7 +272,7 @@ QRectF HintGlow::roomiestArea(const std::vector<QRectF>& areas, const QString& t
         if (area.isEmpty())
             continue;
         const Fit fit = fitCaption(area, text, f);
-        if (fit.plate.isNull() || !area.contains(fit.plate))
+        if (!roomFor(area, fit.plate))
             continue;
         // Larger words first; at one size, fewer lines.
         const int px = fit.font.pixelSize();

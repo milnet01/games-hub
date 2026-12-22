@@ -996,8 +996,15 @@ void SudokuView::paintEvent(QPaintEvent*)
     paintPad(p);
     const QRectF surface(rect());
     const double frame = kFrameWidth + kFrameMargin;
+    // A digit is read; an empty square may still hold notes.
+    std::vector<int> worth;
+    if (!m_hint.sentence().isEmpty())
+        for (int i = 0; i < SudokuGrid::kSize * SudokuGrid::kSize; ++i)
+            worth.push_back(m_grid.value(i / SudokuGrid::kSize, i % SudokuGrid::kSize) != 0           ? 3
+                                : marksShownAt(i / SudokuGrid::kSize, i % SudokuGrid::kSize) != 0 ? 1
+                                                                                                  : 0);
     m_hint.paintSentence(p, BoardHint::besideBoard(QRectF(r).adjusted(-frame, -frame, frame, frame), surface),
-                         QRectF(r), grid, surface, legible);
+                         QRectF(r), grid, surface, legible, worth);
 }
 
 // The digit a hint gives, in its square but not yet written there.

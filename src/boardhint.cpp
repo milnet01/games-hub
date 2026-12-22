@@ -138,7 +138,7 @@ std::vector<QRectF> BoardHint::besideBoard(const QRectF& frame, const QRectF& su
 }
 
 void BoardHint::paintSentence(QPainter& p, const std::vector<QRectF>& free, const QRectF& board, QSize grid,
-                              const QRectF& surface, bool legible) const
+                              const QRectF& surface, bool legible, const std::vector<int>& worth) const
 {
     const QString text = sentence();
     if (text.isEmpty()) {
@@ -156,21 +156,63 @@ void BoardHint::paintSentence(QPainter& p, const std::vector<QRectF>& free, cons
         return;
     }
 
-    // Three strips of the board, foot first, and the one that hides least. The
-    // two rings stand on two squares, so at least one strip holds neither.
+    m_plate = HintGlow::paintFittedCaption(p, leastHiding(text, words, board, grid, worth), text, words);
+}
+
+QRectF BoardHint::leastHiding(const QString& text, const QFont& words, const QRectF& board, QSize grid,
+                              const std::vector<int>& worth) const
+{
     const int columns = grid.width();
-    const int third = grid.height() / 3 + 1;
-    const QRect strips[3] = { { 0, grid.height() - third, columns, third },
-                              { 0, 0, columns, third },
-                              { 0, third, columns, grid.height() - 2 * third } };
-    const auto hides = [&](const QRect& strip) {
-        const bool oneSquare = m_answer.which.size() == QSize(1, 1);
-        const bool ringed = (oneSquare && strip.intersects(m_answer.which)) || strip.intersects(m_answer.where);
-        return std::count_if(m_answer.basis.begin(), m_answer.basis.end(),
-                             [&strip](const QRect& at) { return strip.intersects(at); })
-            + (ringed ? 1000 : 0);
+    const int rows = grid.height();
+    std::vector<int> cost(std::size_t(columns) * std::size_t(rows), 0);
+    if (worth.size() == cost.size())
+        cost = worth;
+    const auto add = [&](const QRect& cells, int more) {
+        const QRect on = cells.intersected(QRect(0, 0, columns, rows));
+        for (int row = on.top(); row <= on.bottom(); ++row)
+            for (int col = on.left(); col <= on.right(); ++col)
+                cost[std::size_t(row) * std::size_t(columns) + std::size_t(col)] += more;
     };
-    const QRect strip = *std::min_element(std::begin(strips), std::end(strips),
-                                          [&hides](const QRect& a, const QRect& b) { return hides(a) < hides(b); });
-    m_plate = HintGlow::paintFittedCaption(p, cellsRect(strip, board, grid), text, words);
+    // What the sentence rests on, and above all the two squares it is about.
+    for (const std::vector<QRect>* cells : { &m_answer.basis, &m_answer.behind, &m_answer.warned })
+        for (const QRect& at : *cells)
+            add(at, 100);
+    if (m_answer.which.size() == QSize(1, 1))
+        add(m_answer.which, 10000);
+    add(m_answer.where, 10000);
+
+    const double cellWidth = board.width() / columns;
+    const double cellHeight = board.height() / rows;
+    QRectF best = board;
+    int bestPx = 0;
+    int leastCost = 0;
+    // The whole width first, then narrower and deeper, but never at the price
+    // of smaller words.
+    for (const int part : { 6, 4, 3, 2 }) {
+        const int across = std::max(1, (columns * part + 5) / 6);
+        const QRectF base(board.x(), board.y(), across * cellWidth, board.height());
+        int px = 0;
+        const QRectF plate = HintGlow::fittedCaption(base, text, words, &px);
+        if (plate.isNull() || px < bestPx || base.width() < px * kNarrowestInHeights)
+            continue;
+        // From the foot up, so of two places as good the lower one wins.
+        for (int up = 0; plate.top() - up * cellHeight >= board.top(); ++up) {
+            const int top = std::max(0, int((plate.top() - board.top()) / cellHeight - up));
+            const int bottom = std::min(rows - 1, int((plate.bottom() - board.top()) / cellHeight - up));
+            for (int shift = 0; shift + across <= columns; ++shift) {
+                const int left = int((plate.left() - board.left()) / cellWidth) + shift;
+                const int right = std::min(columns - 1, int((plate.right() - board.left()) / cellWidth) + shift);
+                int hidden = 0;
+                for (int row = top; row <= bottom; ++row)
+                    for (int col = left; col <= right; ++col)
+                        hidden += cost[std::size_t(row) * std::size_t(columns) + std::size_t(col)];
+                if (bestPx == 0 || hidden < leastCost) {
+                    best = base.translated(shift * cellWidth, -up * cellHeight);
+                    bestPx = px;
+                    leastCost = hidden;
+                }
+            }
+        }
+    }
+    return best;
 }

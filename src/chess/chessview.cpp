@@ -1077,7 +1077,11 @@ void ChessView::paintEvent(QPaintEvent* event)
         if (hinting || event->rect().intersects(place.column.toAlignedRect()))
             free = { m_side.paint(p, place.column, cell, sideContent(), font(), legible, hinting) };
     }
-    m_hint.paintSentence(p, free, QRectF(r), QSize(kFiles, kFiles), surface, legible);
+    std::vector<int> worth;
+    if (!m_hint.sentence().isEmpty())
+        for (int i = 0; i < kRanks * kFiles; ++i)
+            worth.push_back(m_game.board().at(i / kFiles, i % kFiles).empty() ? 0 : 1);
+    m_hint.paintSentence(p, free, QRectF(r), QSize(kFiles, kFiles), surface, legible, worth);
 }
 
 BoardSide::Content ChessView::sideContent() const

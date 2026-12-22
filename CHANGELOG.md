@@ -498,6 +498,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Minesweeper and Sudoku: a hint's words cover as little as they can**
+  (GHUB-0463)
+  When the reason has to stand on the board, it takes the place that hides the
+  fewest numbers, and its words no longer touch the edges of their plate.
+
 - **Chess: the letters and numbers round the board stand on its frame**
   (GHUB-0460)
   On a large screen they hung half off a thin frame. The frame now grows with
