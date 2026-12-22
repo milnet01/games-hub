@@ -360,6 +360,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Chess: Easy and Medium make mistakes people make** (GHUB-0445)
+  They used to pick at random among moves close to the best. Now on some
+  turns they look less far ahead, or miss a queen, rook, bishop or knight
+  attacking from a distance, and Easy is quick to take a piece. They still
+  take what is left for nothing and never miss a checkmate they can give at
+  once. Both are easier to beat than before, Easy the most. Hard plays
+  exactly as it did.
+
 - **Solitaire: a hint's reason keeps off the cards at 4K** (GHUB-0458)
   When a column has grown to the foot of the window, a long reason used to
   shrink and sit over it. It now moves to the widest patch of free table,

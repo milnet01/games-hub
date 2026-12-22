@@ -1077,9 +1077,10 @@ void chessEnginePlaysTheRecordedGames()
 {
     // Recorded 2026-12-07 with the move generator as it stood before
     // boards-19 sped up its legality test, and Hard after boards-18 stopped
-    // it starting a pass it could not finish.
-    check(chessSelfPlayHash(chess::Level::Easy, 80) == 0xcdf375dd2f995cbbull
-              && chessSelfPlayHash(chess::Level::Medium, 80) == 0x7932f5a68656a59cull
+    // it starting a pass it could not finish. Easy and Medium recorded again
+    // for GHUB-0445, which changed how they go wrong; Hard did not move.
+    check(chessSelfPlayHash(chess::Level::Easy, 80) == 0xd73172c092b7a301ull
+              && chessSelfPlayHash(chess::Level::Medium, 80) == 0xb42d12227164c953ull
               && chessSelfPlayHash(chess::Level::Hard, 30) == 0x30c959441952ba13ull,
           "chess: the engine plays the recorded games at every level");
 }
@@ -1568,6 +1569,180 @@ void chessKeepsWhatWasTaken()
         }
     }
     check(adds, "chess taken: taken and standing always make thirty-two");
+}
+
+// How often `level` plays `wanted` in `fen`, out of `seeds` tries.
+int chessFinds(const char* fen, const char* wanted, chess::Level level, int seeds)
+{
+    chess::Board b;
+    if (!b.setFromFen(fen))
+        return -1;
+    int found = 0;
+    for (int seed = 0; seed < seeds; ++seed) {
+        chess::Move m;
+        if (chess::chooseMove(b, level, m, 900u + unsigned(seed)) && b.notation(m) == wanted)
+            ++found;
+    }
+    return found;
+}
+
+struct ChessScore {
+    int strong = 0; // half-points
+    int weak = 0;
+};
+
+// Two levels play `games` against each other, changing sides. A game not over
+// after `plies` goes to whoever is a clear piece ahead.
+ChessScore chessMatch(chess::Level strong, chess::Level weak, int games, int plies)
+{
+    ChessScore score;
+    for (int n = 0; n < games; ++n) {
+        const chess::Colour strongSide = n % 2 == 0 ? chess::Colour::White : chess::Colour::Black;
+        chess::ChessGame game;
+        for (int ply = 0; ply < plies && !game.isOver(); ++ply) {
+            chess::Move m;
+            const chess::Level level = game.toMove() == strongSide ? strong : weak;
+            if (!chess::chooseMove(game.board(), level, m, 7000u + unsigned(n * 1000 + ply)))
+                break;
+            game.play(m);
+        }
+        const chess::Board& b = game.board();
+        int lead = b.material(strongSide) - b.material(chess::other(strongSide));
+        if (game.isOver())
+            lead = b.isCheckmate() ? (b.toMove() == strongSide ? -100 : 100) : 0;
+        score.strong += lead >= 3 ? 2 : (lead > -3 ? 1 : 0);
+        score.weak += lead <= -3 ? 2 : (lead < 3 ? 1 : 0);
+    }
+    return score;
+}
+
+// GHUB-0445: Easy and Medium go wrong the way people do. They take what is
+// there to be taken and see a mate in one, but look less far ahead and miss an
+// attack from across the board.
+void chessLevelsSlipAsPeopleDo()
+{
+    constexpr int kSeeds = 60;
+    constexpr chess::Level kLevels[] = { chess::Level::Easy, chess::Level::Medium, chess::Level::Hard };
+
+    struct Known {
+        const char* what;
+        const char* fen;
+        const char* move;
+    };
+    // What nobody misses.
+    constexpr Known kPlain[] = {
+        { "a queen left for a pawn", "4k3/pp3ppp/8/3q4/4P3/8/PP3PPP/4K3 w - - 0 1", "e4xd5" },
+        { "a rook nothing defends", "6k1/pp3ppp/8/8/3r4/8/PP1Q1PPP/6K1 w - - 0 1", "Qd2xd4" },
+        { "a knight nothing defends", "6k1/pp3ppp/8/4n3/8/8/PP3PPP/4R1K1 w - - 0 1", "Re1xe5" },
+        { "a mate in one", "6k1/5ppp/8/8/8/8/5PPP/4R1K1 w - - 0 1", "Re1-e8" },
+    };
+    for (const Known& k : kPlain) {
+        bool all = true;
+        for (const chess::Level level : kLevels)
+            all = all && chessFinds(k.fen, k.move, level, level == chess::Level::Hard ? 2 : kSeeds) > 0
+                && chessFinds(k.fen, k.move, level, level == chess::Level::Hard ? 2 : kSeeds)
+                    == (level == chess::Level::Hard ? 2 : kSeeds);
+        check(all, QStringLiteral("chess levels: every level always sees %1").arg(QLatin1String(k.what)).toUtf8().constData());
+    }
+
+    // What takes looking ahead: the nearer the deeper level's reach, the more
+    // often it is found.
+    constexpr Known kDeep[] = {
+        { "a pawn fork a move ahead", "6k1/5ppp/8/2n1b3/8/8/3P1PPP/3R2K1 w - - 0 1", "d2-d4" },
+        { "a quiet mate in two", "kbK5/pp6/1P6/8/8/8/8/R7 w - - 0 1", "Ra1-a6" },
+    };
+    int found[3] = { 0, 0, 0 };
+    for (const Known& k : kDeep) {
+        const int easy = chessFinds(k.fen, k.move, chess::Level::Easy, kSeeds);
+        const int medium = chessFinds(k.fen, k.move, chess::Level::Medium, kSeeds);
+        const int hard = chessFinds(k.fen, k.move, chess::Level::Hard, 2) * kSeeds / 2;
+        std::printf("      chess levels, %s: found %d, %d and %d times in %d\n", k.what, easy, medium, hard, kSeeds);
+        found[0] += easy;
+        found[1] += medium;
+        found[2] += hard;
+        check(easy * 4 < medium * 3 && medium <= hard && hard == kSeeds,
+              QStringLiteral("chess levels: %1 is missed most by Easy and never by Hard")
+                  .arg(QLatin1String(k.what)).toUtf8().constData());
+    }
+    check(found[0] > 0 && found[1] < found[2], "chess levels: Easy finds some of them, and Medium misses some");
+
+    // A bishop in the far corner attacks a knight nothing defends.
+    int dropped[3] = { 0, 0, 0 };
+    chess::Board threatened;
+    check(threatened.setFromFen("6k1/1b3pp1/7p/8/4N3/8/5PPP/3R2K1 w - - 0 1"), "chess levels: the threat is set up");
+    for (int i = 0; i < 3; ++i) {
+        const int tries = kLevels[i] == chess::Level::Hard ? 2 : kSeeds * 2;
+        for (int seed = 0; seed < tries; ++seed) {
+            chess::Move m;
+            chess::chooseMove(threatened, kLevels[i], m, unsigned(seed));
+            chess::Board next = threatened;
+            next.apply(m);
+            dropped[i] += int(chess::exchangeGain(next, { 4, 4 }, chess::Colour::Black) > 0);
+        }
+    }
+    std::printf("      chess levels: a far-off threat missed %d and %d times in %d\n", dropped[0], dropped[1], kSeeds * 2);
+    check(dropped[0] > dropped[1] && dropped[1] > 0 && dropped[2] == 0,
+          "chess levels: Easy often misses a far-off threat, Medium now and then, Hard never");
+    check(dropped[0] < kSeeds, "chess levels: and Easy sees it more often than not");
+
+    // Over positions from real games: how often a level leaves a piece to be
+    // taken for nothing, when a move that loses nothing was there.
+    int left[3] = { 0, 0, 0 };
+    int byPawn = 0;
+    int asked = 0;
+    bool legal = true;
+    for (unsigned g = 0; g < 6; ++g) {
+        chess::ChessGame game;
+        for (int ply = 0; ply < 60 && !game.isOver(); ++ply) {
+            const chess::Board& b = game.board();
+            const std::vector<chess::Move> moves = b.legalMoves();
+            // In pawns, less what the move itself takes.
+            const auto lost = [&b](const chess::Move& m) {
+                const chess::Colour foe = chess::other(b.toMove());
+                chess::Board next = b;
+                next.apply(m);
+                int most = 0;
+                for (int s = 0; s < 64; ++s)
+                    most = std::max(most, chess::exchangeGain(next, { s / 8, s % 8 }, next.toMove()));
+                return next.isCheckmate() ? 0 : most - (b.material(foe) - next.material(foe));
+            };
+            chess::Move good;
+            chess::searchBestMove(b, 2, good);
+            if (ply >= 6 && ply % 4 == 0 && !b.inCheck() && lost(good) <= 0) {
+                ++asked;
+                for (int i = 0; i < 2; ++i) {
+                    for (unsigned seed = 0; seed < 3; ++seed) {
+                        chess::Move m;
+                        const bool any = chess::chooseMove(b, kLevels[i], m, g * 1000 + unsigned(ply) * 10 + seed);
+                        legal = legal && any && std::find(moves.begin(), moves.end(), m) != moves.end();
+                        if (lost(m) < 2)
+                            continue;
+                        ++left[i];
+                        chess::Board next = b;
+                        next.apply(m);
+                        const std::vector<chess::Move> takes = next.legalCaptures();
+                        byPawn += int(std::any_of(takes.begin(), takes.end(), [&next, &m](const chess::Move& t) {
+                            return t.to == m.to && next.at(t.from).type == chess::PieceType::Pawn
+                                && next.at(t.to).type != chess::PieceType::Pawn;
+                        }));
+                    }
+                }
+            }
+            // The game goes on by a move the levels have no part in.
+            game.play(ply < 6 ? moves[std::size_t((g * 7 + unsigned(ply) * 5) % moves.size())] : good);
+        }
+    }
+    std::printf("      chess levels: a piece left to be taken %d times by Easy, %d by Medium, in %d; %d to a pawn\n",
+                left[0], left[1], asked * 3, byPawn);
+    check(asked > 30 && legal, "chess levels: every move played was a legal one");
+    check(left[0] * 5 < asked * 3, "chess levels: even Easy mostly keeps its pieces");
+
+    const ChessScore low = chessMatch(chess::Level::Medium, chess::Level::Easy, 8, 80);
+    const ChessScore high = chessMatch(chess::Level::Hard, chess::Level::Medium, 2, 80);
+    std::printf("      chess levels: Medium %d, Easy %d; Hard %d, Medium %d, in half-points\n", low.strong, low.weak,
+                high.strong, high.weak);
+    check(low.strong > low.weak, "chess levels: Medium beats Easy over a match");
+    check(high.strong > high.weak, "chess levels: Hard beats Medium over a match");
 }
 
 DraughtsBoard draughtsPosition(std::initializer_list<std::pair<Square, Piece>> pieces)
@@ -15735,6 +15910,7 @@ int main()
     draughtsHintReasonsAreTrue();
     reversiHintReasonsAreTrue();
     chessKeepsWhatWasTaken();
+    chessLevelsSlipAsPeopleDo();
     draughtsRecordFollowsTheGame();
 
     section("Sudoku");

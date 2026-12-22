@@ -214,8 +214,11 @@ QString ChessView::rulesText() const
         "all stand on squares of one colour.</li>"
         "</ul>"
         "<p>The computer has three strengths: Easy, Medium and Hard. Easy and "
-        "Medium sometimes pick a weaker move on purpose. Hard thinks furthest "
-        "ahead and always plays the best move it finds. The game counts how many "
+        "Medium make the mistakes a person makes. Easy often looks only one "
+        "move ahead, is quick to take a piece, and can miss an attack from "
+        "across the board. Medium does so less often. Neither misses a "
+        "checkmate it can give at once. Hard thinks furthest ahead and always "
+        "plays the best move it finds. The game counts how many "
         "games you have won.</p>"
 
         "<h3>Controls</h3>"

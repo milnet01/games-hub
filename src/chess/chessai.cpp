@@ -1,6 +1,7 @@
 #include "chessai.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdlib>
 #include <random>
 #include <utility>
@@ -138,7 +139,18 @@ void orderMoves(const Board& b, std::vector<Move>& moves)
 class Search
 {
 public:
-    explicit Search(long long budget) : m_budget(budget) { }
+    explicit Search(long long budget, std::uint64_t overlooked = 0)
+        : m_budget(budget)
+        , m_overlooked(overlooked)
+    {
+    }
+
+    // The move at the root whose answers are being searched.
+    void answering(const Move& m, bool capture)
+    {
+        m_rootTo = m.to;
+        m_rootCaptured = capture;
+    }
 
     bool exhausted() const { return m_budget > 0 && m_nodes >= m_budget; }
     long long nodes() const { return m_nodes; }
@@ -160,6 +172,8 @@ public:
         if (ply >= kMaxPly || exhausted())
             return sideToMoveScore(board);
 
+        if (ply == 1 && dropOverlooked(board, moves))
+            return sideToMoveScore(board);
         orderMoves(board, moves);
 
         int best = -kMate * 2;
@@ -224,6 +238,8 @@ private:
             best = stand;
         }
 
+        if (ply == 1 && dropOverlooked(board, moves))
+            return sideToMoveScore(board);
         orderMoves(board, moves);
         for (const Move& m : moves) {
             Board next = board;
@@ -236,8 +252,28 @@ private:
         return best;
     }
 
+    // Takes out of the opponent's answers the captures this player has not
+    // noticed (GHUB-0445): those by an overlooked piece, unless it stands next
+    // to what it takes or is only taking back. Returns true when that leaves
+    // nothing to search.
+    bool dropOverlooked(const Board& board, std::vector<Move>& moves) const
+    {
+        if (m_overlooked == 0)
+            return false;
+        std::erase_if(moves, [&](const Move& m) {
+            if (((m_overlooked >> (m.from.row * kFiles + m.from.col)) & 1u) == 0 || board.at(m.to).empty())
+                return false;
+            const bool beside = std::abs(m.from.row - m.to.row) <= 1 && std::abs(m.from.col - m.to.col) <= 1;
+            return !beside && !(m_rootCaptured && m.to == m_rootTo);
+        });
+        return moves.empty();
+    }
+
     long long m_nodes = 0;
     long long m_budget = 0;
+    std::uint64_t m_overlooked = 0; // a bit for each square, row by row
+    Square m_rootTo { -1, -1 };
+    bool m_rootCaptured = false;
 };
 
 // One root pass: every legal move scored, best first.
@@ -253,7 +289,8 @@ private:
 // best move itself is tracked as it is found, so it stays right either way.
 std::vector<std::pair<Move, int>> rootScores(const Board& board, int depth, long long budget,
                                              const std::vector<Move>& preferred, bool exact = false,
-                                             bool* completed = nullptr, long long* nodes = nullptr)
+                                             bool* completed = nullptr, long long* nodes = nullptr,
+                                             std::uint64_t overlooked = 0)
 {
     std::vector<Move> moves = board.legalMoves();
     if (moves.empty())
@@ -272,7 +309,7 @@ std::vector<std::pair<Move, int>> rootScores(const Board& board, int depth, long
         });
     }
 
-    Search search(budget);
+    Search search(budget, overlooked);
     std::vector<std::pair<Move, int>> scored;
     scored.reserve(moves.size());
 
@@ -281,6 +318,7 @@ std::vector<std::pair<Move, int>> rootScores(const Board& board, int depth, long
     for (const Move& m : moves) {
         Board next = board;
         next.apply(m);
+        search.answering(m, m.enPassant || !board.at(m.to).empty());
         const int childBeta = exact ? kMate * 2 : -alpha;
         const int score = -search.negamax(next, depth - 1, -kMate * 2, childBeta, 1);
         scored.emplace_back(m, score);
@@ -310,6 +348,11 @@ struct LevelPlan {
     int depth;
     long long budget;
     int slack;   // how far below the best move the engine will still play
+    // The mistakes of a person of this strength (GHUB-0445), in percent.
+    int shallow = 0;    // of turns, looks one move less far ahead
+    int missesLine = 0; // of enemy queens, rooks and bishops, not noticed that turn
+    int missesKnight = 0;
+    int greed = 0; // of a piece's worth, what taking it seems worth on top
 };
 
 LevelPlan planFor(Level level)
@@ -320,11 +363,27 @@ LevelPlan planFor(Level level)
     // GHUB-0047, so overrunning no longer stops the window repainting -- what
     // it costs is the player sitting waiting for a reply, which is the thing
     // these numbers are protecting.
-    case Level::Easy:   return { 2, 30000, 70 };
-    case Level::Medium: return { 3, 120000, 20 };
+    case Level::Easy:   return { 2, 30000, 30, 60, 50, 35, 35 };
+    case Level::Medium: return { 3, 120000, 15, 35, 8, 5, 0 };
     case Level::Hard:   return { 5, 200000, 0 };
     }
-    return { 3, 120000, 20 };
+    return { 3, 120000, 15 };
+}
+
+// The enemy pieces this turn's player does not notice attacking from a
+// distance, as a bit for each square. Pawns are always noticed.
+std::uint64_t overlookedPieces(const Board& board, const LevelPlan& plan, std::mt19937& rng)
+{
+    std::uint64_t out = 0;
+    for (int s = 0; s < kSquares; ++s) {
+        const Piece p = board.at(s / kFiles, s % kFiles);
+        if (!p.is(other(board.toMove())) || p.type == PieceType::Pawn || p.type == PieceType::King)
+            continue;
+        const int chance = p.type == PieceType::Knight ? plan.missesKnight : plan.missesLine;
+        if (int(rng() % 100) < chance)
+            out |= std::uint64_t(1) << s;
+    }
+    return out;
 }
 
 } // namespace
@@ -398,7 +457,15 @@ bool chooseMove(const Board& board, Level level, Move& out, unsigned seed)
     // maps one seed to different picks under different compilers
     // (code-traps.md).
     std::mt19937 rng { seed };
-    const LevelPlan plan = planFor(level);
+    LevelPlan plan = planFor(level);
+    // A person's slips, settled before the search so it is wrong the way a
+    // person is: it plays the best move it can see. Hard draws nothing here.
+    std::uint64_t overlooked = 0;
+    if (plan.shallow > 0) {
+        if (int(rng() % 100) < plan.shallow)
+            --plan.depth;
+        overlooked = overlookedPieces(board, plan, rng);
+    }
     // Only a level that plays something other than the top move needs every
     // score to be trustworthy, and those levels are the shallow ones, so the
     // wider window costs nothing that matters.
@@ -419,7 +486,7 @@ bool chooseMove(const Board& board, Level level, Move& out, unsigned seed)
         bool completed = false;
         long long nodes = 0;
         std::vector<std::pair<Move, int>> scored =
-            rootScores(board, depth, plan.budget, preferred, exact, &completed, &nodes);
+            rootScores(board, depth, plan.budget, preferred, exact, &completed, &nodes, overlooked);
         if (scored.empty())
             return false;
         if (!completed && !best.empty())
@@ -440,6 +507,16 @@ bool chooseMove(const Board& board, Level level, Move& out, unsigned seed)
     }
     if (best.empty())
         return false;
+
+    if (plan.greed > 0) {
+        for (auto& [move, score] : best) {
+            const PieceType victim = move.enPassant ? PieceType::Pawn : board.at(move.to).type;
+            if (std::abs(score) < kMate - kMaxPly)
+                score += value(victim) * plan.greed / 100;
+        }
+        std::stable_sort(best.begin(), best.end(),
+                         [](const auto& a, const auto& b) { return a.second > b.second; });
+    }
 
     // Everything within the level's slack of the best move is playable, and
     // choosing among them keeps openings from repeating game after game.

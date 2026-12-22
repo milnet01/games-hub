@@ -20,9 +20,11 @@ int evaluate(const Board& board);
 bool searchBestMove(const Board& board, int depth, Move& out, int* score = nullptr);
 
 // Picks the move actually played in the game. Deepens until it runs out of its
-// node budget, then chooses among the moves the level treats as good enough —
-// Easy tolerates a real mistake, Hard takes the best it found. `seed` breaks
-// ties; the view draws it from dealSeed() as the search starts.
+// node budget, then chooses among the moves the level treats as good enough.
+// Easy and Medium go wrong as a person does (GHUB-0445): on some turns they
+// look less far ahead, or do not notice a piece attacking from a distance, and
+// Easy is quick to take. They then play the best move they can see. Hard has
+// none of that. `seed` settles the slips and breaks ties; the view draws it from dealSeed() as the search starts.
 bool chooseMove(const Board& board, Level level, Move& out, unsigned seed);
 
 } // namespace chess

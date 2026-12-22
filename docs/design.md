@@ -792,6 +792,16 @@ opening because a fail-low tie sorted to the front. The
 observable symptom is an engine that is strong in tactics and absurd in quiet
 positions, which reads as a bad evaluation rather than a bad window.
 
+**Easy and Medium slip the way people do, and never by playing a move they can
+see is bad** (GHUB-0445). `planFor()` holds each level's chances. Before a
+search the seed settles whether this turn looks a move less far ahead, and
+which enemy pieces are overlooked: the search then leaves out that piece's
+captures in answer to the move, unless it stands next to what it would take or
+is only taking back. Pawns are never overlooked. Easy also counts a capture
+for more than it is worth. Own captures and a mate in one are always seen,
+because the slips touch only the look-ahead and the opponent's answers. Hard
+takes none of this path, and the recorded-games check holds it to that.
+
 **A chess move generator is proved by perft, not by eyeballing.** Counting
 every leaf to a fixed depth and matching the published totals for a handful of
 reference positions catches castling-through-check, en-passant and pin bugs
