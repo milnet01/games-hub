@@ -100,7 +100,7 @@ the **Sound** switch, at the left of the toolbar, mutes the lot.
 
 Best scores are kept between sessions: games won at Chess and Draughts, discs
 won at each Reversi level, fastest Minesweeper and Sudoku clears, the fastest
-solve of each Twisty Cube shape, top Klondike
+solve of each Twisty Cube shape without the guide, top Klondike
 score, fewest Spider and FreeCell moves, most Pyramid pairs cleared, lowest
 winning Hearts total, highest winning Canasta score, the Snake, 2048 and
 Pinball high scores, and the five best scores of Hold the Line and of Ruin Runner, a table both Ruin Runners share.

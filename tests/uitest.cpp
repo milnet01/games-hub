@@ -5221,7 +5221,7 @@ void twistyGuideShowsTheWay()
         std::printf("      twisty guide: solved in %d turns by dragging along the arrows\n", turns);
         check(missed == 0, "twisty guide: dragging along the arrow makes the turn it asks for");
         check(game.puzzle().solved() && words, "twisty guide: and arrow by arrow the cube is solved");
-        check(game.guideText().isEmpty() && !game.guideArrow(), "twisty guide: a solved cube needs no more of it");
+        check(!game.guideArrow(), "twisty guide: a solved cube needs no more arrows");
 
         game.setShape(twisty::Shape::Cube4);
         game.settle();
@@ -5243,6 +5243,112 @@ void twistyGuideShowsTheWay()
     again.settle();
     check(again.guideArrow().has_value(), "twisty guide: it is still on the next time");
     QSettings().remove(QStringLiteral("twisty"));
+}
+
+// ---- twistyGuidedSolveSetsNoBestTime (GHUB-0465) ----
+//
+// A solve the guide helped with is no record. One arrow is enough, however soon
+// it is put away, and the save remembers it; the next scramble starts clean.
+void twistyGuidedSolveSetsNoBestTime()
+{
+    const QString key = QStringLiteral("twisty/best_time_3x3");
+    const auto forget = [] {
+        QSettings().remove(QStringLiteral("twisty"));
+        Scores::instance().clear();
+    };
+    // Undoes the scramble, with one extra turn and its reverse first, so there
+    // is always a turn already made when `midway` runs.
+    const auto solve = [](TwistyView& game, const std::function<void()>& midway) {
+        game.playTurn({ 0, true });
+        game.settle();
+        midway();
+        game.playTurn({ 0, false });
+        const std::vector<twisty::Move> scramble = game.puzzle().scrambleMoves();
+        for (auto it = scramble.rbegin(); it != scramble.rend(); ++it)
+            game.playTurn({ it->layer, !it->clockwise });
+        game.settle();
+    };
+    const auto start = [](TwistyView& game) {
+        game.resize(1390, 1000);
+        game.show();
+        game.activate();
+        game.settle();
+    };
+
+    forget();
+    {
+        TwistyView game;
+        start(game);
+        solve(game, [&game] {
+            game.setGuide(true);
+            game.setGuide(false);
+        });
+        check(game.puzzle().solved() && !Scores::instance().has(key), "twisty guided: one arrow, and no best time is kept");
+        check(game.guideText().contains(QLatin1String("without the guide")) && !game.guideArrow(),
+              "twisty guided: the words on the cube say why");
+        renderOf(&game);
+        check(!game.guidePlate().isEmpty() && QRectF(game.rect()).contains(game.guidePlate()),
+              "twisty guided: and they are painted");
+        game.setShape(twisty::Shape::Cube3);
+        game.settle();
+        check(game.guideText().isEmpty(), "twisty guided: a new scramble clears them");
+        solve(game, [] {});
+        check(game.puzzle().solved() && Scores::instance().has(key), "twisty guided: and its solve sets a best time again");
+        check(game.guideText().isEmpty(), "twisty guided: with nothing to explain");
+        game.hide();
+    }
+    forget();
+    for (const bool guided : { true, false }) {
+        QByteArray kept;
+        std::vector<twisty::Move> scramble;
+        {
+            TwistyView game;
+            start(game);
+            if (guided) {
+                game.setGuide(true);
+                game.setGuide(false);
+            }
+            game.playTurn({ 0, true });
+            game.settle();
+            kept = game.saveState();
+        }
+        TwistyView back;
+        start(back);
+        check(back.restoreState(kept), "twisty guided: the half-solved cube comes back");
+        solve(back, [&back] {
+            back.playTurn({ 0, false });
+            back.settle();
+        });
+        check(back.puzzle().solved() && Scores::instance().has(key) == !guided,
+              guided ? "twisty guided: closing and reopening does not hide the guide's help"
+                     : "twisty guided: an unguided one still sets a best time");
+        back.hide();
+    }
+    forget();
+    {
+        // A save from before the guide was counted has no mark: unguided. The
+        // same save as version 1 wrote it, a byte shorter.
+        QByteArray old;
+        {
+            TwistyView game;
+            start(game);
+            game.playTurn({ 0, true });
+            game.settle();
+            old = game.saveState();
+        }
+        old.chop(1);
+        old[3] = 1;
+        TwistyView back;
+        start(back);
+        check(back.restoreState(old), "twisty guided: a save from before the mark still loads");
+        solve(back, [&back] {
+            back.playTurn({ 0, false });
+            back.settle();
+        });
+        check(back.puzzle().solved() && Scores::instance().has(key), "twisty guided: and counts as unguided");
+        back.hide();
+    }
+    forget();
 }
 
 // ---- twistyTurnsByDragAndKey (GHUB-0253) ----
@@ -15682,6 +15788,7 @@ int main(int argc, char* argv[])
     runnerSeasonsLeavePathGrassItsColour();
     twistyTurnsByDragAndKey();
     twistyGuideShowsTheWay();
+    twistyGuidedSolveSetsNoBestTime();
     undoNeverCountsAWinTwice();
     piecesSettleAndGoodMovesGlint();
     hintSentencesSayTheOnce();

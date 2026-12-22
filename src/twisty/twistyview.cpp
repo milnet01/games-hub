@@ -140,6 +140,7 @@ void TwistyView::buildActions()
         if (on == m_clock.paused())
             return;
         m_clock.setPaused(on);
+        showGuideWords();
         update();
         refresh();
     });
@@ -213,7 +214,8 @@ QString TwistyView::rulesText() const
         "</ul>"
         "<p>The clock starts on your first turn, so you can look the puzzle over "
         "first. It stops while the game is paused or another game is on "
-        "screen. Your best time is kept for each shape.</p>"
+        "screen. Your best time is kept for each shape, "
+        "but not for a cube the guide helped with.</p>"
 
         "<h3>The guide</h3>"
         "<p>Press <b>Guide</b> on the toolbar, or the H key, and an arrow on the "
@@ -285,6 +287,7 @@ void TwistyView::newScramble(bool animate)
     }
     m_clock.reset();
     m_solved = false;
+    m_guided = false;
     if (m_pauseAction != nullptr)
         m_pauseAction->setChecked(false);
     m_tick->stop();
@@ -321,6 +324,10 @@ void TwistyView::viewTurned()
 
 void TwistyView::showGuideWords()
 {
+    // A paused puzzle is hidden, and its arrow with it.
+    if (m_guideOn && !m_solved && !m_reveal && !m_clock.paused() && twisty::Guide::covers(m_puzzle.shape())
+        && m_guide.next())
+        m_guided = true;
     const QString words = guideWords();
     if (words.isEmpty())
         m_guideWords.clear();
@@ -379,6 +386,9 @@ QString purposeOf(const twisty::Guide& guide)
 
 QString TwistyView::guideWords() const
 {
+    if (m_solved && m_guided)
+        return tr("Solved with the guide's help, so this time is not kept. "
+                  "A solve without the guide sets a best time.");
     if (!m_guideOn || m_solved || m_reveal)
         return {};
     if (!twisty::Guide::covers(m_puzzle.shape()))
@@ -531,19 +541,24 @@ void TwistyView::onSolved()
     m_tick->stop();
     const int seconds = int(elapsedMs() / 1000);
     const int moves = m_puzzle.moveCount();
-    const bool newBest = Scores::instance().recordLow(bestKey(), seconds);
+    const bool guided = m_guided;
+    const bool newBest = !guided && Scores::instance().recordLow(bestKey(), seconds);
     Sound::instance().play(Sound::kWin);
     m_celebrate = 0.0;
     throwConfetti();
     m_frameClock.start();
     m_frame->start();
     refresh();
-    announceLater(int(kCelebrateMs) + 200, [this, seconds, moves, newBest] {
+    announceLater(int(kCelebrateMs) + 200, [this, seconds, moves, newBest, guided] {
         QMessageBox box(this);
         box.setWindowTitle(tr("Solved"));
         box.setText(tr("Every face is one colour!"));
         const QString time = timeText(qint64(seconds) * 1000);
-        box.setInformativeText(newBest
+        if (guided)
+            box.setInformativeText(tr("%1 in %n turns, with the guide's help, so this time is not kept. "
+                                      "A solve without the guide sets a best time.", nullptr, moves).arg(time));
+        else
+            box.setInformativeText(newBest
             ? tr("%1 in %n turns, a new best time.", nullptr, moves).arg(time)
             : tr("%1 in %n turns. Best time: %2.", nullptr, moves)
                   .arg(time, timeText(qint64(Scores::instance().best(bestKey(), seconds)) * 1000)));
@@ -677,8 +692,8 @@ QRectF TwistyView::puzzleArea() const
 {
     QRectF area = playArea();
     // Kept for as long as the guide is on, so the cube does not jump about as
-    // the words come and go.
-    if (m_guideOn && guideRoom().width() >= area.width())
+    // the words come and go, and for the words a guided solve ends on.
+    if ((m_guideOn || (m_solved && m_guided)) && guideRoom().width() >= area.width())
         area.setBottom(guideRoom().top());
     return area;
 }
@@ -1057,8 +1072,8 @@ QByteArray TwistyView::saveState() const
     QByteArray blob;
     QDataStream out(&blob, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
-    out << quint32(1) << m_puzzle.encode() << qint64(elapsedMs()) << qint8(m_clock.paused() ? 1 : 0)
-        << m_yaw << m_pitch << qint32(m_cursor);
+    out << quint32(2) << m_puzzle.encode() << qint64(elapsedMs()) << qint8(m_clock.paused() ? 1 : 0)
+        << m_yaw << m_pitch << qint32(m_cursor) << qint8(m_guided ? 1 : 0);
     return blob;
 }
 
@@ -1074,9 +1089,13 @@ bool TwistyView::restoreState(const QByteArray& blob)
     double pitch = 0.0;
     qint32 cursor = -1;
     in >> version;
-    if (in.status() != QDataStream::Ok || version != 1)
+    if (in.status() != QDataStream::Ok || (version != 1 && version != 2))
         return false;
     in >> puzzleBlob >> elapsed >> paused >> yaw >> pitch >> cursor;
+    // Version 1 did not say whether the guide had helped (GHUB-0465).
+    qint8 guided = 0;
+    if (version == 2)
+        in >> guided;
     if (in.status() != QDataStream::Ok || !in.atEnd())
         return false;
 
@@ -1086,7 +1105,8 @@ bool TwistyView::restoreState(const QByteArray& blob)
     // saveState() writes neither a solved puzzle nor an untouched one.
     if (puzzle.solved() || puzzle.moveCount() == 0)
         return false;
-    if (elapsed < 0 || elapsed > kMaxPlayedMs || (paused != 0 && paused != 1))
+    if (elapsed < 0 || elapsed > kMaxPlayedMs || (paused != 0 && paused != 1)
+        || (guided != 0 && guided != 1))
         return false;
     if (!std::isfinite(yaw) || !std::isfinite(pitch) || std::abs(yaw) > 1e6 || std::abs(pitch) > 89.0)
         return false;
@@ -1108,6 +1128,7 @@ bool TwistyView::restoreState(const QByteArray& blob)
     // for activate() like any other return to the game.
     m_clock.restore(elapsed);
     m_clock.setPaused(paused == 1);
+    m_guided = guided == 1;
     restartGuide();
     update();
     refresh();

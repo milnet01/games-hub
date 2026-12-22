@@ -17,7 +17,8 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   Drag along it to make the turn. The words beside or under the cube say what
   the turns are for, one layer at a time, until the cube is solved. Make a
   different turn and the guide goes on from there. The choice is kept. Other
-  shapes have no guide yet, and say so.
+  shapes have no guide yet, and say so. A solve the guide helped with sets no
+  best time, and the cube says so (GHUB-0465).
 
 - **Sudoku: hints that name the trick, Undo and Redo, and Auto Marks**
   (GHUB-0447)

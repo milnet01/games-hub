@@ -1081,7 +1081,9 @@ part-way through a set, when finished pieces are out of place, it is taken back
 first. `turnArrow()` lays the arrow on the turning layer's edge, over the faces
 in sight, so it shows for a side facing away too, and a drag along it makes the
 turn. A layer seen end on has no edge in sight, so there it curves round the
-cube. A guided solve counts for the best time, as a hinted Sudoku does.
+cube. A solve the guide has shown one arrow in sets
+no best time (GHUB-0465): `showGuideWords()` marks it, the save carries the
+mark, and a new scramble clears it.
 
 **Drawing speed.** Each mark's path is built once and cached, and each
 sticker is a filled rounded shape rather than a polygon rounded with a wide

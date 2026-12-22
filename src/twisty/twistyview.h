@@ -134,6 +134,9 @@ private:
     size_t m_revealNext = 0;
 
     bool m_guideOn = false;
+    // The guide has shown an arrow since the scramble, so this solve sets no
+    // best time (GHUB-0465).
+    bool m_guided = false;
     twisty::Guide m_guide;
     BoardHint m_guideWords { this }; // holds the sentence, and draws its plate
 
