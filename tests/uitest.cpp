@@ -7634,7 +7634,12 @@ void undoNeverCountsAWinTwice()
 
     {
         QSettings().remove(QStringLiteral("twisty"));
+        // Seed 33's scramble opened with three turns that only carried the
+        // cube round, so it counted as solved with two still to undo, and this
+        // failed (GHUB-0464).
+        pinDealSeed(33);
         TwistyView game;
+        unpinDealSeed();
         game.resize(800, 700);
         game.show();
         pump(20);

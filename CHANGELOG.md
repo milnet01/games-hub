@@ -498,6 +498,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Fixed
 
+- **Twisty Cube: no scramble wastes turns just carrying the puzzle round**
+  (GHUB-0464)
+  About one 3×3 scramble in a hundred, and one 2×2 in nine, passed back
+  through solved on the way, so it was shorter than it looked.
+
 - **Solitaire and FreeCell: a hint about a buried card says "the" once**
   (GHUB-0459)
   It read "it frees the buried the 3 of diamonds".

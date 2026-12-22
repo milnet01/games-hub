@@ -16076,6 +16076,36 @@ void twistyEveryScrambleSolves()
 }
 
 // One seed scrambles alike every time, so --seed can pin a picture.
+// GHUB-0464. Turns that carry the whole puzzle round leave every face one
+// colour, so a scramble opening with them was solved again part-way. Playing it
+// back then locked the puzzle as solved with those turns still to go.
+void twistyScrambleNeverPassesThroughSolved()
+{
+    for (int s = 0; s < twisty::kShapeCount; ++s) {
+        const auto shape = twisty::Shape(s);
+        int bad = 0;
+        unsigned first = 0;
+        constexpr unsigned kSeeds = 1000;
+        for (unsigned seed = 1; seed <= kSeeds; ++seed) {
+            std::mt19937 rng(seed);
+            twisty::Puzzle p(shape);
+            p.scramble(rng);
+            twisty::Puzzle replay(shape);
+            bool early = false;
+            for (const twisty::Move& m : p.scrambleMoves()) {
+                replay.turn(m);
+                early = early || replay.solved();
+            }
+            if (early && bad++ == 0)
+                first = seed;
+        }
+        if (bad > 0)
+            std::printf("      %s: %d of %u scrambles pass through solved, seed %u first\n", twistyName(shape), bad,
+                        kSeeds, first);
+        check(bad == 0, twistyWhat(shape, "no scramble passes through solved on the way").c_str());
+    }
+}
+
 void twistyScrambleFollowsTheSeed()
 {
     std::mt19937 a(7);
@@ -16706,6 +16736,7 @@ int main()
     twistyShapesAreCutRight();
     twistyEveryScrambleSolves();
     twistyLayerOrderIsPinned();
+    twistyScrambleNeverPassesThroughSolved();
     twistyScrambleFollowsTheSeed();
     twistyUndoAndRefusal();
     twistyGuideSolvesAndTellsTheTruth();

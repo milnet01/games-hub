@@ -366,12 +366,16 @@ void Puzzle::scramble(std::mt19937& rng)
             && m_scramble.back().clockwise != move.clockwise)
             continue;
         apply(move);
+        // Nor one that leaves it solved: turning every layer of one axis the
+        // same way only carries the puzzle round, so the turns so far would be
+        // wasted, and the player would be done with them still to undo
+        // (GHUB-0464).
+        if (solved()) {
+            apply({ move.layer, !move.clockwise });
+            continue;
+        }
         m_scramble.push_back(move);
     }
-    // A scramble that happens to land solved is no puzzle. Cannot happen in
-    // practice, but a 2x2 with a short scramble is the place it would.
-    if (solved())
-        scramble(rng);
 }
 
 bool Puzzle::turn(Move move)
