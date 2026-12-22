@@ -187,6 +187,7 @@ set(GAME_CORE_SOURCES
     src/chess/chessai.cpp
     src/chess/chesshint.cpp
     src/sudoku/sudokugrid.cpp
+    src/sudoku/sudokusolver.cpp
     src/cards/card.cpp
     src/cards/cardcodec.cpp
     src/hearts/heartsengine.cpp

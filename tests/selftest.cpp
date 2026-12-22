@@ -25,6 +25,7 @@
 #include "pinball/pinballtable.h"
 #include "spider/spidertable.h"
 #include "sudoku/sudokugrid.h"
+#include "sudoku/sudokusolver.h"
 #include "reversi/ai.h"
 #include "reversi/board.h"
 #include "reversi/reversihint.h"
@@ -12566,6 +12567,188 @@ void canastaHandSort()
 // Saved boards
 // ---------------------------------------------------------------------------
 
+// GHUB-0447: every technique, asked for at every position on the way through
+// seeded puzzles, only ever says what the one answer bears out, and each hint's
+// chain of steps ends on a right digit.
+void sudokuTechniquesHold()
+{
+    using sudoku::Technique;
+    std::array<int, sudoku::kTechniques> seen {};
+    int wrong = 0;
+    int unfounded = 0;
+    int trusting = 0;
+    int badChain = 0;
+    int unfinished = 0;
+    int longest = 0;
+    for (int seed = 1; seed <= 150; ++seed) {
+        const SeedPin pin(static_cast<unsigned>(seed));
+        SudokuGrid grid;
+        grid.generate(SudokuGrid::Level::Hard);
+        const auto answer = [&grid](int square) { return grid.solution(square / 9, square % 9); };
+        sudoku::Digits digits = grid.digits();
+        sudoku::Notes notes = sudoku::notesFor(digits);
+        while (std::optional<sudoku::Step> next = sudoku::nextStep(digits, notes)) {
+            for (int t = 0; t < int(Technique::Trial); ++t) {
+                std::optional<sudoku::Step> step = sudoku::find(Technique(t), digits, notes);
+                if (!step)
+                    continue;
+                ++seen[std::size_t(t)];
+                unfounded += !sudoku::holds(*step, digits, notes);
+                wrong += step->places() && step->digit != answer(step->square);
+                for (const auto& [square, out] : step->removed)
+                    wrong += (out >> unsigned(answer(square) - 1) & 1u) != 0 || (out & ~notes[std::size_t(square)]) != 0;
+                // The check itself: a step claiming more than its pattern gives.
+                if (step->places()) {
+                    step->digit = step->digit % 9 + 1;
+                    step->digits = std::uint16_t(1u << unsigned(step->digit - 1));
+                } else {
+                    const int square = step->removed[0].first;
+                    step->removed[0].second = std::uint16_t(1u << unsigned(answer(square) - 1));
+                }
+                trusting += sudoku::holds(*step, digits, notes);
+            }
+            const std::vector<sudoku::Step> chain = sudoku::stepsToNextDigit(digits, notes);
+            sudoku::Digits d = digits;
+            sudoku::Notes n = notes;
+            for (const sudoku::Step& step : chain) {
+                badChain += !sudoku::holds(step, d, n) || step.places() != (&step == &chain.back());
+                sudoku::apply(step, d, n);
+            }
+            badChain += chain.empty() || chain.back().digit != answer(chain.back().square);
+            longest = std::max(longest, int(chain.size()));
+            sudoku::apply(*next, digits, notes);
+        }
+        for (int i = 0; i < sudoku::kSquares; ++i)
+            unfinished += digits[std::size_t(i)] != answer(i);
+    }
+    std::printf("      sudoku techniques met:");
+    for (const int n : seen)
+        std::printf(" %d", n);
+    std::printf("; longest chain %d\n", longest);
+    check(std::all_of(seen.begin(), seen.end() - 1, [](int n) { return n > 0; }),
+          "sudoku solver: the seeded puzzles meet every technique");
+    check(wrong == 0, "sudoku solver: no technique places a wrong digit or rules out a right one");
+    check(unfounded == 0, "sudoku solver: every pattern named is really on the grid");
+    check(trusting == 0, "sudoku solver: and a step claiming the opposite is caught");
+    check(badChain == 0, "sudoku solver: every hint's steps hold one after another, and end on a right digit");
+    check(unfinished == 0, "sudoku solver: the techniques alone finish every Hard puzzle");
+}
+
+void sudokuLevelsAreRated()
+{
+    const struct { const char* name; SudokuGrid::Level level; } kLevels[] = {
+        { "easy", SudokuGrid::Level::Easy }, { "medium", SudokuGrid::Level::Medium }, { "hard", SudokuGrid::Level::Hard },
+    };
+    for (const auto& entry : kLevels) {
+        int fits = 0;
+        int unique = 0;
+        for (int seed = 1; seed <= 60; ++seed) {
+            const SeedPin pin(static_cast<unsigned>(seed));
+            SudokuGrid grid;
+            grid.generate(entry.level);
+            fits += SudokuGrid::fitsLevel(sudoku::hardest(grid.digits()), entry.level);
+            unique += SudokuGrid::countSolutions(grid.digits(), 2) == 1;
+        }
+        std::printf("      sudoku %s: %d of 60 fit the level, %d have one answer\n", entry.name, fits, unique);
+        check(fits == 60 && unique == 60, "sudoku: every puzzle fits its level and has one answer");
+    }
+}
+
+// GHUB-0447: Undo and Redo go back and forth exactly, pencil marks and
+// struck-out marks included, and a save keeps both or drops both.
+void sudokuUndoGoesBackExactly()
+{
+    const SeedPin pin(7);
+    std::mt19937 rng(447);
+    SudokuGrid grid;
+    grid.generate(SudokuGrid::Level::Medium);
+    using Picture = std::tuple<std::array<int, SudokuGrid::kCells>, sudoku::Notes, sudoku::Notes>;
+    const auto picture = [](const SudokuGrid& g) {
+        sudoku::Notes marks {};
+        for (int i = 0; i < SudokuGrid::kCells; ++i)
+            marks[std::size_t(i)] = g.marks(i / 9, i % 9);
+        return Picture { g.digits(), marks, g.autoMarks() };
+    };
+    check(!grid.canUndo() && grid.undo() == -1 && grid.redo() == -1, "sudoku undo: a new puzzle has nothing to undo");
+    std::vector<Picture> seen { picture(grid) };
+    for (int i = 0; i < 1500; ++i) {
+        const int row = int(rng() % 9);
+        const int col = int(rng() % 9);
+        const int digit = int(rng() % 10);
+        switch (rng() % 5) {
+        case 0: grid.set(row, col, digit); break;
+        case 1: grid.toggleMark(row, col, digit); break;
+        case 2: grid.toggleStruck(row, col, digit); break;
+        case 3: grid.clearMarks(row, col); break;
+        default: grid.set(row, col, 0); break;
+        }
+        const Picture now = picture(grid);
+        if (now != seen.back())
+            seen.push_back(now);
+    }
+    int astray = 0;
+    int back = 0;
+    for (std::size_t i = seen.size(); i-- > 1; ++back)
+        astray += grid.undo() < 0 || picture(grid) != seen[i - 1];
+    std::printf("      sudoku undo: %d changes taken back, %d astray\n", back, astray);
+    check(!grid.canUndo(), "sudoku undo: only what changed the grid can be undone");
+    check(back > 200 && astray == 0 && picture(grid) == seen.front(), "sudoku undo: every change is taken back exactly");
+    for (int i = 0; i < back / 2; ++i)
+        grid.redo();
+
+    QByteArray blob;
+    {
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        grid.save(out);
+        grid.saveHistory(out);
+    }
+    const auto reload = [](const QByteArray& from, SudokuGrid& into) {
+        QDataStream in(from);
+        return std::pair { into.load(in), into.loadHistory(in) };
+    };
+    SudokuGrid kept;
+    check(reload(blob, kept) == std::pair { true, true } && picture(kept) == picture(grid), "sudoku undo: the history is saved");
+    int forward = 0;
+    while (grid.redo() >= 0 && kept.redo() >= 0)
+        forward += picture(kept) == picture(grid);
+    check(forward == back - back / 2 && picture(grid) == seen.back(), "sudoku undo: and Redo goes on from there to the end");
+    while (kept.undo() >= 0) { }
+    check(picture(kept) == seen.front(), "sudoku undo: and Undo all the way back to the start");
+
+    const int gridBytes = 81 * 3 + 81 * 2;
+    int refused = 0;
+    int lost = 0;
+    for (int i = 0; i < 300; ++i) {
+        QByteArray damaged = blob;
+        if (i % 2 == 0)
+            damaged.truncate(gridBytes + int(rng() % unsigned(blob.size() - gridBytes)));
+        else
+            damaged[gridBytes + 162 + 4 + int(rng() % 400)] = char(rng());
+        SudokuGrid other;
+        const auto [puzzle, history] = reload(damaged, other);
+        lost += !puzzle;
+        refused += !history;
+        if (!history && (other.canUndo() || other.canRedo()))
+            check(false, "sudoku undo: a refused history leaves nothing to undo");
+    }
+    check(lost == 0, "sudoku undo: a damaged history still leaves the puzzle");
+    check(refused > 150, "sudoku undo: a history that does not lead to the grid is dropped");
+
+    SudokuGrid ones;
+    ones.generate(SudokuGrid::Level::Hard);
+    for (int i = 0; i < SudokuGrid::kCells; ++i)
+        for (const int digit : { 1, 9 })
+            ones.toggleMark(i / 9, i % 9, digit);
+    QByteArray marked;
+    {
+        QDataStream out(&marked, QIODevice::WriteOnly);
+        ones.save(out);
+    }
+    QDataStream in(marked);
+    SudokuGrid read;
+    check(read.load(in) && picture(read) == picture(ones), "sudoku load: a pencilled 1 comes back, and so does a 9");
+}
+
 // GHUB-0283 (puzzles-arcade-08, puzzles-arcade-09). Builds a Sudoku blob by
 // hand from a patterned solved grid, so each case changes one thing.
 void sudokuLoadRefusesWhatTheGameCannotMake()
@@ -16116,6 +16299,9 @@ int main()
 
     section("Sudoku");
     sudokuGeneration();
+    sudokuTechniquesHold();
+    sudokuLevelsAreRated();
+    sudokuUndoGoesBackExactly();
 
     section("Pinball");
     pinballLaunch();

@@ -16,6 +16,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
 
 namespace {
@@ -27,6 +28,8 @@ constexpr QColor kErrorInk { 0xc2, 0x39, 0x39 };
 // Pencil marks. Named rather than written inline at the call site so
 // scripts/legibility-check.py can read the value it measures out of the source.
 constexpr QColor kPencilInk { 0x6d, 0x6a, 0x5e };
+// A hint's own inks: the notes its pattern rests on, and the ones it crosses out.
+constexpr QColor kHintInk { 0x0b, 0x5d, 0x4a };
 constexpr QColor kGridLine { 0x9a, 0x93, 0x82 };
 constexpr QColor kGridHeavy { 0x3c, 0x38, 0x30 };
 constexpr int kFrameWidth = 9;
@@ -117,6 +120,8 @@ SudokuView::SudokuView(QWidget* parent)
         QSettings().value(QStringLiteral("sudoku/level"), int(m_level)).toInt(),
         int(SudokuGrid::Level::Easy), int(SudokuGrid::Level::Hard)));
 
+    m_autoMarks = QSettings().value(QStringLiteral("sudoku/autoMarks"), false).toBool();
+
     buildActions();
     newGame(m_level, false);
 }
@@ -131,11 +136,35 @@ void SudokuView::buildActions()
     auto* restart = new QAction(tr("Restart"), this);
     connect(restart, &QAction::triggered, this, [this] {
         m_grid.restart();
+        clearHint();
         resetSession();
         update();
         refresh();
     });
     m_actions.append(restart);
+
+    auto* undo = new QAction(tr("Undo"), this);
+    undo->setShortcut(QKeySequence::Undo);
+    connect(undo, &QAction::triggered, this, [this] {
+        if (!m_clock.paused() && !m_solved)
+            step(m_grid.undo());
+    });
+    m_actions.append(undo);
+
+    auto* redo = new QAction(tr("Redo"), this);
+    // Both of the usual keys, whichever one the desktop would pick.
+    redo->setShortcuts({ QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_Z), QKeySequence(Qt::CTRL | Qt::Key_Y) });
+    connect(redo, &QAction::triggered, this, [this] {
+        if (!m_clock.paused() && !m_solved)
+            step(m_grid.redo());
+    });
+    m_actions.append(redo);
+
+    // H, as in the other games.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show the next step: where to look, then what to see, then the digit (H)"));
+    connect(hint, &QAction::triggered, this, &SudokuView::showHint);
+    m_actions.append(hint);
 
     m_pauseAction = new QAction(tr("Pause"), this);
     m_pauseAction->setCheckable(true);
@@ -145,6 +174,7 @@ void SudokuView::buildActions()
         if (on == m_clock.paused())
             return;
         m_clock.setPaused(on);
+        clearHint();
         update();
         refresh();
     });
@@ -158,6 +188,18 @@ void SudokuView::buildActions()
         refresh();
     });
     m_actions.append(m_pencilAction);
+
+    auto* autoMarks = new QAction(tr("Auto Marks"), this);
+    autoMarks->setCheckable(true);
+    autoMarks->setChecked(m_autoMarks);
+    autoMarks->setToolTip(tr("Keep the pencil marks up to date for you, with every digit that still fits each square"));
+    connect(autoMarks, &QAction::toggled, this, [this](bool on) {
+        m_autoMarks = on;
+        QSettings().setValue(QStringLiteral("sudoku/autoMarks"), on);
+        clearHint();
+        update();
+    });
+    m_actions.append(autoMarks);
 
     m_errorsAction = new QAction(tr("Show Errors"), this);
     m_errorsAction->setCheckable(true);
@@ -208,7 +250,10 @@ QString SudokuView::rulesText() const
         "they cannot be changed. Every puzzle has exactly one answer, so it can be "
         "worked out step by step, with no guessing.</p>"
         "<p>There are three levels: Easy, Medium and Hard. Easy starts with the "
-        "most digits filled in, Hard with the fewest.</p>"
+        "most digits filled in, Hard with the fewest. The game solves each new "
+        "puzzle the way a person would. Easy needs only squares or digits with "
+        "one place left, Medium nothing harder than a pair, and Hard always "
+        "something past the simplest steps, but never a guess.</p>"
         "<ul>"
         "<li>The square you have selected is framed. Its row, its column and its "
         "box are lit up.</li>"
@@ -220,6 +265,10 @@ QString SudokuView::rulesText() const
         "<li><b>Pencil marks</b> are small notes of the digits that might fit a "
         "square. A square can hold up to nine of them. Writing a real digit in the "
         "square clears its notes, and a square holding a digit takes no notes.</li>"
+        "<li>With <b>Auto Marks</b> on, the game writes the notes and keeps them up "
+        "to date: every digit that its row, column and box still allow. In pencil "
+        "mode you can then strike out a note you have ruled out, or bring it back. "
+        "Your own notes are kept, and come back when you turn it off.</li>"
         "</ul>"
         "<p>The puzzle is solved when every square holds the right digit. The "
         "clock runs from the start of the puzzle. Your best time is kept for each "
@@ -248,10 +297,22 @@ QString SudokuView::rulesText() const
         "<li><b>New Puzzle</b> (Ctrl+N) makes a fresh puzzle at the same "
         "level.</li>"
         "<li><b>Restart</b> clears everything you wrote, notes too, and sets the "
-        "clock back to zero. The puzzle stays the same.</li>"
+        "clock back to zero. The puzzle stays the same. This cannot be "
+        "undone.</li>"
+        "<li><b>Undo</b> (Ctrl+Z) takes back your last change, pencil marks "
+        "included, as far back as you like. <b>Redo</b> (Ctrl+Y or Ctrl+Shift+Z) "
+        "makes it again.</li>"
+        "<li><b>Hint</b> (H) helps a little at a time. The first press names the "
+        "trick to use and puts a ring round where to look, the second shows what "
+        "to see there, and the third gives the digit and the reason. Some digits "
+        "take several steps: keep pressing for the next one. If a digit you wrote "
+        "is wrong, the hint shows you that first. Hints are counted and cost "
+        "nothing.</li>"
         "<li><b>Pause</b> (P) stops the clock and covers the grid. Press it again to "
         "carry on.</li>"
         "<li><b>Pencil</b> (N, for Notes) turns pencil mode on or off.</li>"
+        "<li><b>Auto Marks</b> turns the automatic notes on or off. The choice is "
+        "kept.</li>"
         "<li><b>Show Errors</b> turns the repeat warning on or off.</li>"
         "<li><b>Easy</b>, <b>Medium</b> and <b>Hard</b> choose the level. Choosing "
         "one makes a new puzzle straight away.</li>"
@@ -265,6 +326,7 @@ void SudokuView::resetSession()
 {
     m_solved = false;
     m_announced = false;
+    m_hintsUsed = 0;
     if (m_pauseAction != nullptr)
         m_pauseAction->setChecked(false);
     m_clock.reset();
@@ -279,6 +341,7 @@ void SudokuView::newGame(SudokuGrid::Level level, bool remember)
     // was lost every session (GHUB-0160). Same key shape as that game's.
     if (remember)
         QSettings().setValue(QStringLiteral("sudoku/level"), int(level));
+    clearHint();
     m_grid.generate(level);
     resetSession();
     m_row = 4;
@@ -303,6 +366,7 @@ void SudokuView::activate()
 
 void SudokuView::deactivate()
 {
+    clearHint();
     m_clock.suspend();
     m_tick->stop();
 }
@@ -457,19 +521,273 @@ void SudokuView::enter(int digit)
         // through to set(row, col, 0), which writes a zero already there and
         // deliberately does NOT clear marks -- a visible no-op that still made
         // a noise, so the board said something had happened (GHUB-0160).
-        if (digit == 0)
+        if (m_autoMarks) {
+            if (digit == 0)
+                m_grid.clearStruck(m_row, m_col);
+            else if (!m_grid.toggleStruck(m_row, m_col, digit))
+                return;
+        } else if (digit == 0) {
             m_grid.clearMarks(m_row, m_col);
-        else
+        } else {
             m_grid.toggleMark(m_row, m_col, digit);
+        }
         Sound::instance().play(digit == 0 ? Sound::kBack : Sound::kDig);
     } else {
         m_grid.set(m_row, m_col, digit);
         Sound::instance().play(digit == 0 ? Sound::kBack : Sound::kDiscPlace);
     }
 
+    clearHint();
     update();
     refresh();
     checkSolved();
+}
+
+// After an undo or a redo, which hand over the square they changed.
+void SudokuView::step(int square)
+{
+    if (square < 0)
+        return;
+    m_row = square / SudokuGrid::kSize;
+    m_col = square % SudokuGrid::kSize;
+    Sound::instance().play(Sound::kBack);
+    clearHint();
+    update();
+    refresh();
+    checkSolved();
+}
+
+void SudokuView::clearHint()
+{
+    m_hint.clear();
+    m_hintParts.clear();
+    m_hintAt = 0;
+}
+
+const SudokuView::HintPart* SudokuView::hintPart() const
+{
+    return m_hint.step() == BoardHint::Step::Off || m_hintParts.empty() ? nullptr : &m_hintParts[m_hintAt];
+}
+
+std::uint16_t SudokuView::marksShownAt(int row, int col) const
+{
+    if (m_grid.value(row, col) != 0)
+        return 0;
+    // A hint that rules notes out has to show every note it reasons from.
+    if (hintPart() != nullptr && m_hintParts.size() > 1)
+        return m_hintParts[m_hintAt].notes[std::size_t(SudokuGrid::index(row, col))];
+    return m_autoMarks ? m_grid.autoMarks()[std::size_t(SudokuGrid::index(row, col))] : m_grid.marks(row, col);
+}
+
+namespace {
+
+QString unitWord(int unit)
+{
+    return unit < 9 ? SudokuView::tr("row") : unit < 18 ? SudokuView::tr("column") : SudokuView::tr("box");
+}
+
+QString digitsWord(std::uint16_t digits)
+{
+    QStringList list;
+    for (int d = 1; d <= 9; ++d)
+        if (digits >> unsigned(d - 1) & 1u)
+            list << QString::number(d);
+    if (list.size() < 2)
+        return list.join(QString());
+    const QString last = list.takeLast();
+    return SudokuView::tr("%1 and %2").arg(list.join(QStringLiteral(", ")), last);
+}
+
+QRect unitRect(int unit)
+{
+    if (unit < 9)
+        return { 0, unit, 9, 1 };
+    if (unit < 18)
+        return { unit - 9, 0, 1, 9 };
+    return { (unit - 18) % 3 * 3, (unit - 18) / 3 * 3, 3, 3 };
+}
+
+QRect squareRect(int square) { return { square % 9, square / 9, 1, 1 }; }
+
+// One step in words. Each sentence says only what the step's technique means,
+// and holds() checks every technique against the grid.
+BoardHint::Answer answerFor(const sudoku::Step& step, const sudoku::Notes& notes, const sudoku::Digits& written)
+{
+    using sudoku::Technique;
+    BoardHint::Answer a;
+    const QString digits = digitsWord(step.digits);
+    const QString digit = QString::number(step.digit);
+    const QString unit = step.units.empty() ? QString() : unitWord(step.units[0]);
+    if (step.places())
+        a.where = squareRect(step.square);
+
+    // Where to look: whole rows, columns or boxes, or the squares of a pattern.
+    const bool wing = step.technique == Technique::XWing || step.technique == Technique::Swordfish;
+    const bool squaresFirst = step.technique == Technique::NakedPair || step.technique == Technique::NakedTriple
+        || step.technique == Technique::YWing || step.technique == Technique::NakedSingle;
+    if (squaresFirst) {
+        for (const int square : step.squares)
+            a.basis.push_back(squareRect(square));
+    } else {
+        const std::size_t lines = wing ? step.units.size() / 2 : std::min<std::size_t>(1, step.units.size());
+        for (std::size_t i = 0; i < lines; ++i)
+            a.basis.push_back(unitRect(step.units[i]));
+    }
+
+    switch (step.technique) {
+    case Technique::LastSquare:
+        a.whichText = SudokuView::tr("Last square. The ringed %1 has only one gap left.").arg(unit);
+        a.whereText = SudokuView::tr("It is this square. Which digit does the %1 not have yet?").arg(unit);
+        a.whyText = SudokuView::tr("The %1 has every digit but %2, so %2 goes here.").arg(unit, digit);
+        break;
+    case Technique::HiddenSingle:
+        a.whichText = SudokuView::tr("Hidden single. In the ringed %1, one digit has only one place to go.").arg(unit);
+        a.whereText = SudokuView::tr("Its only place is this square.");
+        a.whyText = SudokuView::tr("Every other empty square in this %1 is closed to %2, so %2 goes here.").arg(unit, digit);
+        break;
+    case Technique::NakedSingle:
+        a.whichText = SudokuView::tr("Naked single. The ringed square can take only one digit.");
+        a.whereText = std::popcount(sudoku::notesFor(written)[std::size_t(step.square)]) == 1
+            ? SudokuView::tr("Look along its row and its column, and round its box. Eight digits are there already.")
+            : SudokuView::tr("Every other digit is there already, or its note has been crossed out.");
+        a.whyText = SudokuView::tr("Only %1 is left, so %1 goes here.").arg(digit);
+        break;
+    case Technique::LockedDigit:
+        a.whichText = SudokuView::tr("Locked digit. Look for %1 in the ringed %2.").arg(digits, unit);
+        a.whereText = SudokuView::tr("Every place it can go there is in the same %1.").arg(unitWord(step.units[1]));
+        a.whyText = SudokuView::tr("One of those squares must be the %1, so no other square in that %2 can be. The "
+                                   "crossed-out notes go.").arg(digits, unitWord(step.units[1]));
+        break;
+    case Technique::NakedPair:
+        a.whichText = SudokuView::tr("Naked pair. Look at the two ringed squares.");
+        a.whereText = SudokuView::tr("Between them they can only hold %1.").arg(digits);
+        a.whyText = SudokuView::tr("Those two squares use up %1, so no other square in their %2 can take them. The "
+                                   "crossed-out notes go.").arg(digits, unit);
+        break;
+    case Technique::NakedTriple:
+        a.whichText = SudokuView::tr("Naked triple. Look at the three ringed squares.");
+        a.whereText = SudokuView::tr("Between them they can only hold %1.").arg(digits);
+        a.whyText = SudokuView::tr("Those three squares use up %1, so no other square in their %2 can take them. The "
+                                   "crossed-out notes go.").arg(digits, unit);
+        break;
+    case Technique::HiddenPair:
+        a.whichText = SudokuView::tr("Hidden pair. Look for %1 in the ringed %2.").arg(digits, unit);
+        a.whereText = SudokuView::tr("They have only two squares to go in there.");
+        a.whyText = SudokuView::tr("Those two squares must hold %1, so nothing else can go in them. The crossed-out "
+                                   "notes go.").arg(digits);
+        break;
+    case Technique::HiddenTriple:
+        a.whichText = SudokuView::tr("Hidden triple. Look for %1 in the ringed %2.").arg(digits, unit);
+        a.whereText = SudokuView::tr("They have only three squares to go in there.");
+        a.whyText = SudokuView::tr("Those three squares must hold %1, so nothing else can go in them. The crossed-out "
+                                   "notes go.").arg(digits);
+        break;
+    case Technique::XWing:
+        a.whichText = step.units[0] < 9 ? SudokuView::tr("X-wing. Look for %1 in the two ringed rows.").arg(digits)
+                                        : SudokuView::tr("X-wing. Look for %1 in the two ringed columns.").arg(digits);
+        a.whereText = step.units[0] < 9 ? SudokuView::tr("In both rows it can only go in the same two columns.")
+                                        : SudokuView::tr("In both columns it can only go in the same two rows.");
+        a.whyText = step.units[0] < 9
+            ? SudokuView::tr("Those two rows fill the %1 of both columns, so the columns have no other %1. The "
+                             "crossed-out notes go.").arg(digits)
+            : SudokuView::tr("Those two columns fill the %1 of both rows, so the rows have no other %1. The "
+                             "crossed-out notes go.").arg(digits);
+        break;
+    case Technique::Swordfish:
+        a.whichText = step.units[0] < 9 ? SudokuView::tr("Swordfish. Look for %1 in the three ringed rows.").arg(digits)
+                                        : SudokuView::tr("Swordfish. Look for %1 in the three ringed columns.").arg(digits);
+        a.whereText = step.units[0] < 9 ? SudokuView::tr("In all three rows it can only go in the same three columns.")
+                                        : SudokuView::tr("In all three columns it can only go in the same three rows.");
+        a.whyText = step.units[0] < 9
+            ? SudokuView::tr("Those three rows fill the %1 of all three columns, so the columns have no other %1. The "
+                             "crossed-out notes go.").arg(digits)
+            : SudokuView::tr("Those three columns fill the %1 of all three rows, so the rows have no other %1. The "
+                             "crossed-out notes go.").arg(digits);
+        break;
+    case Technique::YWing:
+        a.where = squareRect(step.squares[0]);
+        a.whichText = SudokuView::tr("Y-wing. Look at the three ringed squares.");
+        a.whereText = SudokuView::tr("The one with the heavy ring is one of %1. Either way, one of the other two must be %2.")
+                          .arg(digitsWord(notes[std::size_t(step.squares[0])]), digits);
+        a.whyText = SudokuView::tr("So a square that shares a line or a box with both of those cannot be %1. The "
+                                   "crossed-out notes go.").arg(digits);
+        break;
+    case Technique::Trial:
+        a.whichText = SudokuView::tr("None of the usual tricks settles a digit here. One square is worth trying.");
+        a.whereText = SudokuView::tr("Try each of its notes in this square, and see which one lets you finish.");
+        a.whyText = SudokuView::tr("Only %1 lets the puzzle be finished, so %1 goes here.").arg(digit);
+        break;
+    }
+    const QString more = SudokuView::tr("%1 Press Hint again.");
+    a.whichText = more.arg(a.whichText);
+    a.whereText = more.arg(a.whereText);
+    if (!step.places())
+        a.whyText = SudokuView::tr("%1 Press Hint again for the next step.").arg(a.whyText);
+    return a;
+}
+
+} // namespace
+
+std::vector<SudokuView::HintPart> SudokuView::hintParts() const
+{
+    // What the player has struck out counts as ruled out, unless it is wrong.
+    const bool trusted = m_autoMarks && m_grid.struckAreRight();
+    sudoku::Digits digits = m_grid.digits();
+    sudoku::Notes notes = trusted ? m_grid.autoMarks() : sudoku::notesFor(digits);
+    std::vector<sudoku::Step> steps = sudoku::stepsToNextDigit(digits, notes);
+    if (steps.empty()) {
+        // The square with the fewest notes. The puzzle has one answer, so every
+        // other digit there leads to a grid that cannot be finished.
+        int square = -1;
+        for (int i = 0; i < SudokuGrid::kCells; ++i)
+            if (digits[std::size_t(i)] == 0
+                && (square < 0
+                    || std::popcount(notes[std::size_t(i)]) < std::popcount(notes[std::size_t(square)])))
+                square = i;
+        sudoku::Step step;
+        step.technique = sudoku::Technique::Trial;
+        step.square = square;
+        step.digit = m_grid.solution(square / SudokuGrid::kSize, square % SudokuGrid::kSize);
+        step.digits = notes[std::size_t(square)];
+        steps.push_back(step);
+    }
+    std::vector<HintPart> parts;
+    for (const sudoku::Step& step : steps) {
+        parts.push_back({ step, notes, answerFor(step, notes, digits) });
+        sudoku::apply(step, digits, notes);
+    }
+    return parts;
+}
+
+void SudokuView::showHint()
+{
+    if (m_solved || m_clock.paused())
+        return;
+    if (m_hint.step() == BoardHint::Step::Why && m_hintAt + 1 < m_hintParts.size()) {
+        ++m_hintAt;
+        m_hint.begin(m_hintParts[m_hintAt].answer);
+        return;
+    }
+    if (m_hint.step() != BoardHint::Step::Off) {
+        m_hint.press({});
+        return;
+    }
+    ++m_hintsUsed;
+    if (const int wrong = m_grid.wrongSquare(); wrong >= 0) {
+        // Every step after a wrong digit would be wrong as well.
+        const QString digit = QString::number(m_grid.digits()[std::size_t(wrong)]);
+        BoardHint::Answer a;
+        a.where = squareRect(wrong);
+        a.whichText = tr("One of the digits you wrote is not right. Press Hint again to see which.");
+        a.whereText = tr("It is the ringed %1. Press Hint again to see why.").arg(digit);
+        a.whyText = tr("With %1 in this square the puzzle cannot be finished. Take it out and carry on.").arg(digit);
+        m_hint.begin(a);
+    } else {
+        m_hintParts = hintParts();
+        m_hintAt = 0;
+        m_hint.begin(m_hintParts.front().answer);
+    }
+    refresh();
 }
 
 void SudokuView::checkSolved()
@@ -508,6 +826,8 @@ void SudokuView::refresh(const QString& message)
               .arg(seconds)
               .arg(m_pencil ? tr("   Pencil mode") : QString())
         : message;
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
     if (Scores::instance().has(levelKey(m_level)))
         line = tr("%1   Best %2s").arg(line).arg(Scores::instance().best(levelKey(m_level)));
     Q_EMIT statusChanged(line);
@@ -600,27 +920,79 @@ void SudokuView::paintEvent(QPaintEvent*)
                 continue;
             }
 
-            const std::uint16_t marks = m_grid.marks(row, col);
+            const std::uint16_t marks = marksShownAt(row, col);
             if (marks == 0)
                 continue;
             p.setFont(pencilFont);
-            p.setPen(kPencilInk);
-            for (int d = 1; d <= 9; ++d) {
-                if (!(marks & (1u << unsigned(d - 1))))
-                    continue;
-                const int mr = (d - 1) / 3;
-                const int mc = (d - 1) % 3;
-                // TextDontClip: the mark is centred on its third but allowed to
-                // paint outside it, because the font's line box is taller than
-                // the digit's ink. Without this the legible size is clipped to
-                // the third and loses the top of every mark.
-                p.drawText(QRectF(box.x() + mc * cell / 3, box.y() + mr * cell / 3, cell / 3, cell / 3),
-                           Qt::AlignCenter | Qt::TextDontClip, QString::number(d));
-            }
+            paintMarks(p, box, SudokuGrid::index(row, col), marks);
         }
     }
 
+    const bool legible = Legibility::instance().enabled();
+    const QSize grid(SudokuGrid::kSize, SudokuGrid::kSize);
+    paintHintDigit(p, digitFont);
+    m_hint.paintRings(p, QRectF(r), grid, legible);
     paintPad(p);
+    const QRectF surface(rect());
+    const double frame = kFrameWidth + kFrameMargin;
+    m_hint.paintSentence(p, BoardHint::besideBoard(QRectF(r).adjusted(-frame, -frame, frame, frame), surface),
+                         QRectF(r), grid, surface, legible);
+}
+
+// The digit a hint gives, in its square but not yet written there.
+void SudokuView::paintHintDigit(QPainter& p, const QFont& digitFont) const
+{
+    const HintPart* part = hintPart();
+    if (part == nullptr || !part->step.places() || m_hint.step() != BoardHint::Step::Why)
+        return;
+    const QRectF box = cellRect(part->step.square / SudokuGrid::kSize, part->step.square % SudokuGrid::kSize);
+    p.fillRect(box.adjusted(2, 2, -2, -2), QColor(0xd3, 0xee, 0xe2));
+    QFont f = digitFont;
+    f.setBold(true);
+    p.setFont(f);
+    p.setPen(kHintInk);
+    p.drawText(box, Qt::AlignCenter, QString::number(part->step.digit));
+}
+
+void SudokuView::paintMarks(QPainter& p, const QRectF& box, int square, std::uint16_t marks) const
+{
+    const double third = box.width() / 3;
+    // From a hint's second step on: the notes its pattern is made of are
+    // tinted, and the ones it rules out are crossed out.
+    std::uint16_t pattern = 0;
+    std::uint16_t gone = 0;
+    const HintPart* part = hintPart();
+    if (part != nullptr && !part->step.places() && m_hint.step() != BoardHint::Step::Which) {
+        const std::vector<int>& squares = part->step.squares;
+        if (std::find(squares.begin(), squares.end(), square) != squares.end())
+            pattern = part->step.technique == sudoku::Technique::YWing ? marks : part->step.digits;
+        for (const auto& [at, out] : part->step.removed)
+            if (at == square)
+                gone = out;
+    }
+    for (int d = 1; d <= 9; ++d) {
+        const auto bit = std::uint16_t(1u << unsigned(d - 1));
+        if (!(marks & bit))
+            continue;
+        const int mr = (d - 1) / 3;
+        const int mc = (d - 1) % 3;
+        const QRectF at(box.x() + mc * third, box.y() + mr * third, third, third);
+        const bool lit = (pattern & bit) != 0;
+        if (lit)
+            p.fillRect(at.adjusted(1, 1, -1, -1), QColor(0xb9, 0xe6, 0xd4));
+        p.setPen((gone & bit) != 0 ? kErrorInk : lit ? kHintInk : kPencilInk);
+        // TextDontClip: the mark is centred on its third but allowed to
+        // paint outside it, because the font's line box is taller than
+        // the digit's ink. Without this the legible size is clipped to
+        // the third and loses the top of every mark.
+        p.drawText(at, Qt::AlignCenter | Qt::TextDontClip, QString::number(d));
+        if ((gone & bit) != 0) {
+            p.setPen(QPen(kErrorInk, std::max(1.5, box.width() * 0.03), Qt::SolidLine, Qt::RoundCap));
+            const double in = third * 0.18;
+            // One stroke, so the digit under it can still be read.
+            p.drawLine(at.topRight() + QPointF(-in, in), at.bottomLeft() + QPointF(in, -in));
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -631,6 +1003,12 @@ void SudokuView::mousePressEvent(QMouseEvent* event)
 {
     if (m_clock.paused())
         return;
+    // In a narrow window the hint's words lie over some squares: a click on
+    // them only puts them away.
+    if (m_hint.step() != BoardHint::Step::Off && m_hint.plate().contains(event->position())) {
+        clearHint();
+        return;
+    }
     for (int d = 0; d <= 9; ++d) {
         if (padKeyRect(d).contains(event->position())) {
             setFocus();
@@ -660,6 +1038,9 @@ void SudokuView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Right: m_col = std::min(SudokuGrid::kSize - 1, m_col + 1); break;
     case Qt::Key_Up:    m_row = std::max(0, m_row - 1); break;
     case Qt::Key_Down:  m_row = std::min(SudokuGrid::kSize - 1, m_row + 1); break;
+    case Qt::Key_H:
+        showHint();
+        return;
     case Qt::Key_Backspace:
     case Qt::Key_Delete:
     case Qt::Key_0:
@@ -691,7 +1072,7 @@ QByteArray SudokuView::saveState() const
     QByteArray blob;
     QDataStream out(&blob, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
-    out << quint32(1);
+    out << quint32(2);
     m_grid.save(out);
     out << qint8(m_level) << qint8(m_row) << qint8(m_col) << qint8(m_pencil ? 1 : 0)
         << qint8(m_highlightErrors ? 1 : 0) << qint8(m_announced ? 1 : 0)
@@ -700,6 +1081,8 @@ QByteArray SudokuView::saveState() const
     // the clock has run since it was banked, so saving it would give the
     // player back time they had already spent.
     out << qint64(elapsedMs());
+    // Version 2 (GHUB-0447): struck-out marks, and what Undo and Redo can reach.
+    m_grid.saveHistory(out);
     return blob;
 }
 
@@ -709,7 +1092,7 @@ bool SudokuView::restoreState(const QByteArray& blob)
     in.setVersion(QDataStream::Qt_6_0);
     quint32 version = 0;
     in >> version;
-    if (version != 1 || in.status() != QDataStream::Ok)
+    if (version < 1 || version > 2 || in.status() != QDataStream::Ok)
         return false;
 
     SudokuGrid grid;
@@ -747,7 +1130,12 @@ bool SudokuView::restoreState(const QByteArray& blob)
     // holding one did not come from saveState().
     if (grid.solved())
         return false;
+    // Damage to the history costs the history alone.
+    if (version >= 2)
+        grid.loadHistory(in);
 
+    clearHint();
+    m_hintsUsed = 0;
     m_grid = grid;
     m_level = SudokuGrid::Level(level);
     m_row = row;

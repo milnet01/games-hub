@@ -91,6 +91,7 @@
 #include <QTranslator>
 
 #include <algorithm>
+#include <bit>
 #include <array>
 #include <memory>
 #include <vector>
@@ -6031,6 +6032,131 @@ void solveSudokuByKeys(SudokuView& view)
 
 // GHUB-0307. The clock stops on the solving move, so the time shown later
 // is the time recorded.
+// GHUB-0447: the hint names a technique, shows where, and gives the digit last;
+// Undo and Redo reach the toolbar; Auto Marks is kept and follows the grid.
+void sudokuHintUndoAndAutoMarks()
+{
+    QSettings().remove(QStringLiteral("sudoku/autoMarks"));
+    const auto action = [](SudokuView& view, const char* text) -> QAction* {
+        for (QAction* a : view.gameActions())
+            if (a->text() == QLatin1String(text))
+                return a;
+        return nullptr;
+    };
+    SudokuView view;
+    view.resize(1390, 1000);
+    view.show();
+    view.activate();
+    action(view, "Hard")->trigger();
+    drain();
+    const BoardHint& hint = view.hintForTest();
+    const QImage plain = renderOf(&view);
+    int digits = 0;
+    int rounds = 0;
+    bool secret = true;
+    bool ordered = true;
+    // Follow the hints to the end of a Hard puzzle: the digit is never given
+    // before the third press, and is right every time.
+    while (rounds < 400 && !view.lastStatus().contains(QLatin1String("Solved"))) {
+        ++rounds;
+        pressKey(&view, Qt::Key_H);
+        const QString which = hint.sentence();
+        ordered = ordered && hint.step() == BoardHint::Step::Which;
+        pressKey(&view, Qt::Key_H);
+        const QString where = hint.sentence();
+        pressKey(&view, Qt::Key_H);
+        const QString why = hint.sentence();
+        ordered = ordered && hint.step() == BoardHint::Step::Why && which != where && where != why;
+        if (rounds == 1)
+            std::printf("      sudoku hint: \"%s\" / \"%s\" / \"%s\"\n", qPrintable(which), qPrintable(where),
+                        qPrintable(why));
+        const QLatin1String end(" goes here.");
+        if (!why.endsWith(end))
+            continue; // a step on the way; the next press goes on
+        const int digit = why.at(why.size() - end.size() - 1).digitValue();
+        secret = secret && !which.contains(QString::number(digit)) && !where.contains(QString::number(digit));
+        const QRect at = hint.answer().where;
+        clickAt(&view, view.cellRect(at.y(), at.x()).center(), Qt::LeftButton);
+        pressKey(&view, Qt::Key(Qt::Key_0 + digit));
+        check(hint.step() == BoardHint::Step::Off, "sudoku hint: a digit puts it away");
+        ++digits;
+    }
+    std::printf("      sudoku hint: %d digits in %d steps\n", digits, rounds);
+    check(ordered, "sudoku hint: where to look, then what to see, then why");
+    check(secret, "sudoku hint: the digit comes last");
+    check(view.lastStatus().contains(QLatin1String("Solved")), "sudoku hint: following it solves a Hard puzzle");
+    check(view.hintsUsed() == digits, "sudoku hint: each digit counts as one hint, however many steps it took");
+
+    action(view, "New Puzzle")->trigger();
+    int free = 0;
+    while (view.isClueAt(free / 9, free % 9))
+        ++free;
+    const int row = free / 9;
+    const int col = free % 9;
+    clickAt(&view, view.cellRect(row, col).center(), Qt::LeftButton);
+    action(view, "Pencil")->setChecked(true);
+    pressKey(&view, Qt::Key_1);
+    pressKey(&view, Qt::Key_4);
+    action(view, "Pencil")->setChecked(false);
+    pressKey(&view, Qt::Key_7);
+    check(view.valueAt(row, col) == 7 && view.marksShownAt(row, col) == 0, "sudoku undo: a digit covers its marks");
+    action(view, "Undo")->trigger();
+    check(view.valueAt(row, col) == 0 && view.marksShownAt(row, col) == 0b1001, "sudoku undo: Undo brings the marks back");
+    SudokuView resumed;
+    check(resumed.restoreState(view.saveState()), "sudoku undo: the puzzle is saved");
+    action(resumed, "Redo")->trigger();
+    check(resumed.valueAt(row, col) == 7, "sudoku undo: Redo still works after a restart");
+    action(view, "Undo")->trigger();
+    check(view.marksShownAt(row, col) == 1, "sudoku undo: a mark is one step");
+    check(action(view, "Undo")->shortcut() == QKeySequence(QKeySequence::Undo) && action(view, "Redo")->shortcuts().size() == 2,
+          "sudoku undo: the usual keys");
+
+    action(view, "Auto Marks")->setChecked(true);
+    bool all = true;
+    for (int i = 0; i < SudokuGrid::kCells; ++i)
+        all = all && (view.valueAt(i / 9, i % 9) != 0) == (view.marksShownAt(i / 9, i % 9) == 0);
+    check(all, "sudoku auto marks: every empty square has its marks");
+    const std::uint16_t before = view.marksShownAt(row, col);
+    const int first = std::countr_zero(before) + 1;
+    clickAt(&view, view.cellRect(row, col).center(), Qt::LeftButton);
+    action(view, "Pencil")->setChecked(true);
+    pressKey(&view, Qt::Key(Qt::Key_0 + first));
+    check(view.marksShownAt(row, col) == (before & (before - 1)), "sudoku auto marks: pencil mode strikes one out");
+    action(view, "Undo")->trigger();
+    check(view.marksShownAt(row, col) == before, "sudoku auto marks: and Undo brings it back");
+    action(view, "Pencil")->setChecked(false);
+    SudokuView again;
+    check(action(again, "Auto Marks")->isChecked(), "sudoku auto marks: the choice is kept");
+    action(view, "Auto Marks")->setChecked(false);
+    check(view.marksShownAt(row, col) == 1, "sudoku auto marks: turning them off brings your own back");
+
+    // A digit that clashes with nothing and is still wrong.
+    pressKey(&view, Qt::Key_H);
+    pressKey(&view, Qt::Key_H);
+    pressKey(&view, Qt::Key_H);
+    for (int i = 0; i < 40 && !hint.sentence().endsWith(QLatin1String("goes here.")); ++i)
+        pressKey(&view, Qt::Key_H);
+    const QRect at = hint.answer().where;
+    for (const QSize size : { QSize(1390, 1000), QSize(3840, 2050), view.minimumSize() }) {
+        view.resize(size);
+        check(renderOf(&view) != plain && !hint.plate().isEmpty(), "sudoku hint: the words are on the play surface");
+        if (letterWidthPerEm(view.font()) < kStubLetterWidth)
+            check(!hint.plate().intersects(view.cellRect(at.y(), at.x())), "sudoku hint: and off the square they speak of");
+    }
+    view.resize(1390, 1000);
+    const QString sentence = hint.sentence();
+    const int right = sentence.at(sentence.size() - 12).digitValue();
+    clickAt(&view, view.cellRect(at.y(), at.x()).center(), Qt::LeftButton);
+    pressKey(&view, Qt::Key(Qt::Key_0 + right % 9 + 1));
+    pressKey(&view, Qt::Key_H);
+    pressKey(&view, Qt::Key_H);
+    check(hint.answer().where == at && hint.sentence().contains(QLatin1String("ringed")),
+          "sudoku hint: a wrong digit is shown before anything else");
+    view.deactivate();
+    QSettings().remove(QStringLiteral("sudoku/autoMarks"));
+    QSettings().remove(QStringLiteral("sudoku/level"));
+}
+
 void sudokuClockStopsWhenSolved()
 {
     SudokuView view;
@@ -15095,6 +15221,7 @@ int main(int argc, char* argv[])
     canastaRestoreChecksTheTarget();
     solitaireSmallFixes();
     sudokuClockStopsWhenSolved();
+    sudokuHintUndoAndAutoMarks();
     minesweeperClockStopsAtTheEnd();
     gameClockCounts();
     gameClockRestoreAndCap();

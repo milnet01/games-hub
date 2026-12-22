@@ -47,6 +47,8 @@ public:
     // hold copies and nothing else; later ones show the next step. Returns
     // whether this press asked a new question.
     bool press(std::function<Answer()> work);
+    // Shows an answer that needed no search, from its first step.
+    void begin(Answer answer);
     // Puts one sentence up at once, with no rings, until clear(): something the
     // player has to be told where they are looking.
     void tell(const QString& text);

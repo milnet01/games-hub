@@ -59,6 +59,13 @@ bool BoardHint::press(std::function<Answer()> work)
     return true;
 }
 
+void BoardHint::begin(Answer answer)
+{
+    clear();
+    m_answer = std::move(answer);
+    show(Step::Which);
+}
+
 void BoardHint::tell(const QString& text)
 {
     clear();
@@ -108,8 +115,9 @@ void BoardHint::paintRings(QPainter& p, const QRectF& board, QSize grid, bool le
         if (!at.isEmpty())
             HintGlow::paintRing(p, cellsRect(at, board, grid).adjusted(in, in, -in, -in), 1.0, legible, weight);
     };
+    // A ring round a whole row or box is no heavier than one round a square.
     for (const QRect& at : m_answer.basis)
-        ring(at, 1.4);
+        ring(at, 1.4 / std::max(1, std::min(at.width(), at.height())));
     if (m_step == Step::Why)
         for (const QRect& at : m_answer.behind)
             ring(at, 0.5);

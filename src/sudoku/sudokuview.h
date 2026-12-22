@@ -1,10 +1,13 @@
 #pragma once
 
+#include "boardhint.h"
 #include "gameview.h"
 #include "sudokugrid.h"
 
 #include "gameclock.h"
 #include <QFont>
+
+#include <vector>
 
 class QPainter;
 class QTimer;
@@ -50,6 +53,11 @@ public:
     QRectF padKeyRect(int digit) const;
     int valueAt(int row, int col) const { return m_grid.value(row, col); }
     bool isClueAt(int row, int col) const { return m_grid.isClue(row, col); }
+    // GHUB-0447: the hint on show, how many this puzzle has asked for, and the
+    // pencil marks drawn in a square.
+    const BoardHint& hintForTest() const { return m_hint; }
+    int hintsUsed() const { return m_hintsUsed; }
+    std::uint16_t marksShownAt(int row, int col) const;
 
 protected:
     void paintEvent(QPaintEvent* event) override;
@@ -73,6 +81,29 @@ private:
     double cellSize() const;
     QFont markFont() const;
     void paintPad(QPainter& p) const;
+    void paintMarks(QPainter& p, const QRectF& box, int square, std::uint16_t marks) const;
+    void paintHintDigit(QPainter& p, const QFont& digitFont) const;
+
+    // GHUB-0447. A hint may need several steps before a digit is certain; each
+    // is shown in three presses, and the next press goes on to the step after.
+    struct HintPart {
+        sudoku::Step step;
+        sudoku::Notes notes {}; // what each square can still take, before it
+        BoardHint::Answer answer;
+    };
+    void showHint();
+    std::vector<HintPart> hintParts() const;
+    // The step on show, or null when the hint is off or is words alone.
+    const HintPart* hintPart() const;
+    void clearHint();
+    void step(int square);
+
+    BoardHint m_hint { this };
+    std::vector<HintPart> m_hintParts;
+    std::size_t m_hintAt = 0;
+    int m_hintsUsed = 0;
+    // The game keeps the pencil marks itself (sudoku/autoMarks).
+    bool m_autoMarks = false;
 
     QList<QAction*> m_actions;
     SudokuGrid m_grid;

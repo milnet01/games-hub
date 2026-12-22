@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Sudoku: hints that name the trick, Undo and Redo, and Auto Marks**
+  (GHUB-0447)
+  Press Hint, or the H key, and it names the trick to use and rings where to
+  look; press again to see what to notice; press again for the digit and the
+  reason. Where a digit takes several steps, keep pressing. A wrong digit is
+  shown first. Undo (Ctrl+Z) and Redo (Ctrl+Y) go back and forth through every
+  change, pencil marks included, even after closing the game. Auto Marks
+  writes the pencil marks and keeps them up to date, and the choice is kept.
+
 - **Minesweeper: No-Guess Boards, and a Hint that says why** (GHUB-0446)
   Turn on No-Guess Boards and every new field can be cleared by thinking
   alone, with the same number of mines. The choice is kept, and best times
@@ -369,6 +378,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Sudoku: each level is rated by how a person would solve it** (GHUB-0447)
+  Hard puzzles now always need more than the simplest steps, and never a
+  guess. Easy and Medium play as before. Best times are kept.
+
 - **Chess: Easy and Medium make mistakes people make** (GHUB-0445)
   They used to pick at random among moves close to the best. Now on some
   turns they look less far ahead, or miss a queen, rook, bishop or knight
@@ -468,6 +481,11 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
   something you did before from working.
 
 ### Fixed
+
+- **Sudoku: a puzzle with a pencilled 1 is no longer lost on closing**
+  (GHUB-0447)
+  A saved puzzle with a 1 among its pencil marks was refused when the game
+  was opened again, and a new puzzle took its place.
 
 - **FreeCell at full screen: a hint's reason no longer covers the longest column** (GHUB-0455)
   On a large screen the columns reach the foot of the window. The sentence

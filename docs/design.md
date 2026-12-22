@@ -954,7 +954,26 @@ Core: `pyramidtable.*`. View: `pyramidview.*`. Both in `src/pyramid/`.
 
 ### Sudoku
 
-Core: `sudokugrid.*`. View: `sudokuview.*`. Both in `src/sudoku/`.
+Core: `sudokugrid.*`, `sudokusolver.*`. View: `sudokuview.*`. All in
+`src/sudoku/`.
+
+**One solver rates the puzzles and gives the hints** (GHUB-0447).
+`sudokusolver.*` knows the techniques a person uses, in the order of the
+`Technique` enum, and never sees the answer. `generate()` digs puzzles until
+`fitsLevel()` accepts the hardest technique one needs, for a counted number of
+tries. `holds()` checks a step against the grid from scratch, and the self-test
+asks for every technique at every position of seeded puzzles. A hint is the
+steps to the next digit, less those the digit does not need. When a hint rules
+notes out, the grid shows the notes it reasons from until it is put away. An old
+save can hold a puzzle past these techniques; there the hint names the one digit
+that lets it be finished, and says no technique settled it.
+
+**Every change goes through `SudokuGrid::change()`**, which is what Undo and
+Redo walk: one square's digit, marks and struck-out marks together. Automatic
+marks are worked out from the grid, less what the player struck out, so nothing
+has to be put back when a digit goes. The player's own marks are kept apart. The
+save's history is its tail, and a tail that does not lead to the grid is dropped
+without the puzzle.
 
 **A row of digit keys under the grid makes the puzzle playable with the mouse
 alone** (GHUB-0223). `cellSize()` takes the row out of the height, and
