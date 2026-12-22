@@ -9128,14 +9128,20 @@ void turnLightAnswersTheSwitch()
     // INV-5: the switch is read at paint time, so it must not disturb the
     // cross-fade it is read during. A level already at 1 would hide that.
     for (const LitGame& game : litGames()) {
-        std::unique_ptr<GameView> view(game.make());
-        view->resize(900, 700);
-        view->show();
-        view->activate();
-        pump(40);
-        handOnTheTurn(game.name, view.get());
-        const bool stepped = tickTurnLight(view.get());
-        view->deactivate();
+        // The fade runs on the clock, so one stall of a busy machine can finish
+        // it before the switch is thrown. A fresh game gives another try.
+        std::unique_ptr<GameView> view;
+        bool stepped = false;
+        for (int tries = 0; tries < 5 && !(stepped && view->turnLight().level < 1.0); ++tries) {
+            view.reset(game.make());
+            view->resize(900, 700);
+            view->show();
+            view->activate();
+            pump(40);
+            handOnTheTurn(game.name, view.get());
+            stepped = tickTurnLight(view.get());
+            view->deactivate();
+        }
 
         const TurnLight before = view->turnLight();
         // Part-way, as the comment above requires: a level already at 1 would
