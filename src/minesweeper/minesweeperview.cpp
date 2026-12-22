@@ -1,6 +1,7 @@
 #include "minesweeperview.h"
 
 #include "legibility.h"
+#include "minesolver.h"
 #include "scores.h"
 #include "sound.h"
 #include "theme.h"
@@ -32,8 +33,9 @@ const QColor kNumberColours[9] = {
 
 // Blob version 2 adds the keyboard cursor (GHUB-0168). A version 1 save still
 // restores and leaves the cursor where a fresh field puts it -- the corpus in
-// tests/saves/ is version 1, and this is what keeps it readable.
-constexpr quint32 kBlobVersion = 2;
+// tests/saves/ is version 1, and this is what keeps it readable. Version 3 adds
+// whether the board is a no-guess one (GHUB-0446); an older save is not.
+constexpr quint32 kBlobVersion = 3;
 
 constexpr QColor kCovered { 0x6b, 0x74, 0x7d };
 constexpr QColor kCoveredEdge { 0x92, 0x9d, 0xa7 };
@@ -73,6 +75,8 @@ MinesweeperView::MinesweeperView(QWidget* parent)
     m_level = std::clamp(QSettings().value(QStringLiteral("minesweeper/level"), m_level).toInt(),
                          0, int(std::size(kLevels)) - 1);
 
+    m_noGuess = QSettings().value(QStringLiteral("minesweeper/noGuess"), false).toBool();
+
     buildActions();
     newGame(m_level);
 }
@@ -91,6 +95,7 @@ void MinesweeperView::buildActions()
         if (on == m_clock.paused())
             return;
         m_clock.setPaused(on);
+        m_hint.clear();
         if (on)
             m_tick->stop();
         else if (m_clock.started())
@@ -99,6 +104,19 @@ void MinesweeperView::buildActions()
         refresh();
     });
     m_actions.append(m_pauseAction);
+
+    // H, as in the other games.
+    auto* hint = new QAction(tr("Hint"), this);
+    hint->setToolTip(tr("Show a square that is certain: which numbers to read, then the square, then why (H)"));
+    connect(hint, &QAction::triggered, this, &MinesweeperView::showHint);
+    m_actions.append(hint);
+
+    m_noGuessAction = new QAction(tr("No-Guess Boards"), this);
+    m_noGuessAction->setCheckable(true);
+    m_noGuessAction->setChecked(m_noGuess);
+    m_noGuessAction->setToolTip(tr("Every new field can be cleared by thinking alone, with no guess"));
+    connect(m_noGuessAction, &QAction::toggled, this, &MinesweeperView::setNoGuess);
+    m_actions.append(m_noGuessAction);
 
     auto* separator = new QAction(this);
     separator->setSeparator(true);
@@ -151,6 +169,10 @@ QString MinesweeperView::rulesText() const
         "the mines are then shown.</p>"
         "<p>The clock starts with your first dig. Your best time is kept for each "
         "size. The size you last chose is remembered next time.</p>"
+        "<p>On most fields you sometimes have to guess. Turn on <b>No-Guess "
+        "Boards</b> and every new field can be cleared by thinking alone, "
+        "from your first dig to the last square. The number of mines stays the "
+        "same. Best times on those fields are kept apart from the others.</p>"
 
         "<h3>Controls</h3>"
         "<p><b>With the mouse:</b></p>"
@@ -173,6 +195,13 @@ QString MinesweeperView::rulesText() const
         "<li><b>New Game</b> (Ctrl+N) starts a fresh field of the same size.</li>"
         "<li><b>Pause</b> (P) stops the clock and covers the field. Press it again "
         "to carry on.</li>"
+        "<li><b>Hint</b> (H) helps a little at a time. The first press puts a ring "
+        "round the numbers to read, the second shows a square they settle, with a "
+        "tick if it is safe or a cross if it is a mine, and the third says why. It "
+        "reads only the numbers you can see. Hints are counted and cost "
+        "nothing.</li>"
+        "<li><b>No-Guess Boards</b> is on or off for every new field, and the "
+        "choice is kept.</li>"
         "<li><b>Beginner</b>, <b>Intermediate</b> and <b>Expert</b> choose the "
         "size. Choosing one starts a new field straight away.</li>"
         "</ul>");
@@ -187,6 +216,9 @@ void MinesweeperView::newGame(int levelIndex)
     QSettings().setValue(QStringLiteral("minesweeper/level"), m_level);
     const Level& l = kLevels[m_level];
     m_field = std::make_unique<Minefield>(l.width, l.height, l.mines);
+    m_field->askNoGuess(m_noGuess, m_noGuessTries);
+    m_hint.clear();
+    m_hintsUsed = 0;
     // The levels are different sizes, so a cursor left where Expert had it
     // would sit off the edge of Beginner's board.
     m_cursorRow = std::clamp(m_cursorRow, 0, l.height - 1);
@@ -214,6 +246,7 @@ void MinesweeperView::activate()
 
 void MinesweeperView::deactivate()
 {
+    m_hint.clear();
     m_clock.suspend();
     m_tick->stop();
 }
@@ -285,10 +318,12 @@ void MinesweeperView::refresh()
                        .arg(state)
                        .arg(m_field->minesRemaining())
                        .arg(seconds);
-    if (Scores::instance().has(Scores::minesweeperBestTime(m_level)))
-        line = tr("%1   Best %2s")
-                   .arg(line)
-                   .arg(Scores::instance().best(Scores::minesweeperBestTime(m_level)));
+    if (Scores::instance().has(bestTimeKey()))
+        line = tr("%1   Best %2s").arg(line).arg(Scores::instance().best(bestTimeKey()));
+    if (m_field->minesPlaced() ? m_field->noGuess() : m_field->noGuessAsked())
+        line = tr("%1   No-guess board").arg(line);
+    if (m_hintsUsed > 0)
+        line = tr("%1   Hints %2").arg(line).arg(m_hintsUsed);
     Q_EMIT statusChanged(line);
 
     if (m_field->state() != Minefield::State::Playing) {
@@ -306,7 +341,7 @@ void MinesweeperView::announceEnd(int seconds)
     const bool won = m_field->state() == Minefield::State::Won;
     Sound::instance().play(won ? Sound::kWin : Sound::kBoom);
     const bool newBest =
-        won && Scores::instance().recordLow(Scores::minesweeperBestTime(m_level), seconds);
+        won && Scores::instance().recordLow(bestTimeKey(), seconds);
     // Queued so the final board paints before the dialog covers it.
     announceEndLater(
         won ? 250 : 600, won ? tr("Cleared") : tr("Boom"),
@@ -314,8 +349,7 @@ void MinesweeperView::announceEnd(int seconds)
         [this, won, seconds, newBest]() -> QString {
             if (!won)
                 return {};
-            const int record = Scores::instance().best(
-                Scores::minesweeperBestTime(m_level), seconds);
+            const int record = Scores::instance().best(bestTimeKey(), seconds);
             return newBest ? tr("Time: %n seconds — a new best!", nullptr, seconds)
                            : tr("Time: %n seconds.   Best: %1.", nullptr, seconds).arg(record);
         },
@@ -440,22 +474,223 @@ void MinesweeperView::paintEvent(QPaintEvent*)
         }
     }
 
+    const QSize grid(m_field->width(), m_field->height());
+    const bool legible = Legibility::instance().enabled();
+    m_hint.paintRings(p, QRectF(r), grid, legible);
+    paintHintMarks(p, QRectF(r), cell);
+
     // The keyboard cursor, over the squares: it says where the next Space digs,
     // so nothing may sit on top of it. Nothing is drawn while the field is
     // covered -- the paused branch above has already returned.
     // Only once the keys are in use (GHUB-0219).
-    if (keyboardCursorShown())
+    if (keyboardCursorShown() && !m_hint.hidesCursor())
         Theme::paintCellCursor(p, QRectF(r.x() + m_cursorCol * cell, r.y() + m_cursorRow * cell,
                                          cell, cell),
-                               Legibility::instance().enabled());
+                               legible);
 
     paintStatusCaption(p, QRectF(rect()));
+
+    const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
+    m_hint.paintSentence(p, BoardHint::besideBoard(QRectF(r).adjusted(-6, -6, 6, 6), surface), QRectF(r), grid,
+                         surface, legible);
+}
+
+QString MinesweeperView::bestTimeKey() const
+{
+    return Scores::minesweeperBestTime(m_level,
+                                       m_field->minesPlaced() ? m_field->noGuess() : m_field->noGuessAsked());
+}
+
+void MinesweeperView::setNoGuess(bool on)
+{
+    m_noGuess = on;
+    QSettings().setValue(QStringLiteral("minesweeper/noGuess"), on);
+    if (m_field->minesPlaced())
+        // The mines are down: this field stays what it is.
+        m_hint.tell(on ? tr("Your next new game will be a no-guess board. This one stays as it is.")
+                       : tr("Your next new game will be an ordinary board. This one stays as it is."));
+    else
+        m_field->askNoGuess(on, m_noGuessTries);
+    refresh();
+}
+
+namespace {
+
+// A hint in words. Each sentence says only what the solver proved.
+BoardHint::Answer hintAnswer(const minesolver::Sight& sight, const std::vector<bool>& flagged)
+{
+    using minesolver::Why;
+    const minesolver::Hint hint = minesolver::hintFor(sight, flagged);
+    BoardHint::Answer a;
+    const auto saysOnly = [&a](const QString& text) { a.whichText = a.whereText = a.whyText = text; };
+    if (hint.nothingDug) {
+        saysOnly(MinesweeperView::tr("Dig any square you like. The first dig is always safe."));
+        return a;
+    }
+    if (hint.cell < 0) {
+        saysOnly(hint.mustGuess
+                     ? MinesweeperView::tr("Nothing is certain here. The numbers you can see do not settle any square, "
+                                           "so you have to guess.")
+                     : MinesweeperView::tr("I could not find a square that is certain here."));
+        return a;
+    }
+
+    const auto at = [&sight](int cell) { return QRect(cell % sight.width, cell / sight.width, 1, 1); };
+    const minesolver::Certain& step = hint.step;
+    a.where = at(hint.cell);
+    a.avoid = step.mine;
+    for (const int cell : step.numbers)
+        a.basis.push_back(at(cell));
+    for (const int cell : hint.behind)
+        a.behind.push_back(at(cell));
+    for (const int cell : step.mines)
+        a.warned.push_back(at(cell));
+
+    const auto number = [&](std::size_t i) { return QString::number(sight.shown[std::size_t(step.numbers[i])]); };
+    const bool one = step.numbers.size() == 1;
+    const bool twins = step.numbers.size() == 2 && number(0) == number(1);
+    switch (step.why) {
+    case Why::AllMinesFound:
+        a.whichText = MinesweeperView::tr("Count the mines that are left. Press Hint again to see what that settles.");
+        break;
+    case Why::EveryLayoutCounting:
+        a.whichText = MinesweeperView::tr(
+            "Count the mines that are left, and read the ringed numbers. Press Hint again to see what they settle.");
+        break;
+    default:
+        if (one)
+            a.whichText = MinesweeperView::tr("Look at the ringed %1. Press Hint again to see what it settles.").arg(number(0));
+        else if (twins)
+            a.whichText = MinesweeperView::tr("Compare the two ringed %1s. Press Hint again to see what they settle.").arg(number(0));
+        else if (step.numbers.size() == 2)
+            a.whichText = MinesweeperView::tr("Compare the ringed %1 and %2. Press Hint again to see what they settle.")
+                              .arg(number(0), number(1));
+        else
+            a.whichText = MinesweeperView::tr("Read the ringed numbers together. Press Hint again to see what they settle.");
+        break;
+    }
+    if (step.mine)
+        a.whereText = MinesweeperView::tr("The square with the cross is a mine. Press Hint again to see why.");
+    else if (flagged[std::size_t(hint.cell)])
+        a.whereText = MinesweeperView::tr("The square with the tick is safe, so its flag is wrong. Press Hint again to see why.");
+    else
+        a.whereText = MinesweeperView::tr("The square with the tick is safe. Press Hint again to see why.");
+
+    switch (step.why) {
+    case Why::None:
+        break;
+    case Why::NumberFull:
+        a.whyText = number(0) == QLatin1String("1")
+            ? MinesweeperView::tr("The 1 has its mine already, at the cross, so every other square it touches is safe.")
+            : MinesweeperView::tr("The %1 has all its %1 mines already, at the crosses, so every other square it touches is safe.").arg(number(0));
+        break;
+    case Why::NumberNeedsAll:
+        a.whyText = number(0) == QLatin1String("1")
+            ? MinesweeperView::tr("The 1 touches only one square that can be a mine, so that one is.")
+            : MinesweeperView::tr("The %1 touches only %1 squares that can be mines, so all of them are.").arg(number(0));
+        break;
+    case Why::SharedSafe:
+        a.whyText = twins
+            ? MinesweeperView::tr("One ringed %1 shares every mine it still needs with the other. So the squares it does "
+                                  "not share are safe.").arg(number(0))
+            : MinesweeperView::tr("The %1 shares every mine it still needs with the %2. So the squares it does not share "
+                                  "are safe.").arg(number(0), number(1));
+        break;
+    case Why::SharedMine:
+        a.whyText = twins
+            ? MinesweeperView::tr("One ringed %1 needs more mines than it can share with the other. So every square it "
+                                  "does not share is a mine.").arg(number(0))
+            : MinesweeperView::tr("The %1 needs more mines than it can share with the %2. So every square it does not "
+                                  "share is a mine.").arg(number(0), number(1));
+        break;
+    case Why::AllMinesFound:
+        a.whyText = MinesweeperView::tr("The numbers settle where every mine is, so all the other squares are safe.");
+        break;
+    case Why::EveryLayout:
+        a.whyText = step.mine
+            ? MinesweeperView::tr("However you lay mines round the ringed numbers, this square always holds one.")
+            : MinesweeperView::tr("However you lay mines round the ringed numbers, this square never holds one.");
+        break;
+    case Why::EveryLayoutCounting:
+        a.whyText = step.mine
+            ? MinesweeperView::tr("Counting every mine on the board as well, no layout that fits leaves this square empty.")
+            : MinesweeperView::tr("Counting every mine on the board as well, no layout that fits puts a mine on this square.");
+        break;
+    }
+    if (!a.behind.empty())
+        a.whyText = MinesweeperView::tr("%1 The finer rings are the numbers that settle the crosses.").arg(a.whyText);
+    return a;
+}
+
+void paintMark(QPainter& p, const QPointF& c, double cell, bool cross)
+{
+    QPainterPath mark;
+    if (cross) {
+        mark.moveTo(c + QPointF(-0.2, -0.2) * cell);
+        mark.lineTo(c + QPointF(0.2, 0.2) * cell);
+        mark.moveTo(c + QPointF(0.2, -0.2) * cell);
+        mark.lineTo(c + QPointF(-0.2, 0.2) * cell);
+    } else {
+        mark.moveTo(c + QPointF(-0.22, 0.02) * cell);
+        mark.lineTo(c + QPointF(-0.06, 0.19) * cell);
+        mark.lineTo(c + QPointF(0.23, -0.19) * cell);
+    }
+    p.save();
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(QColor(0x10, 0x14, 0x18), std::max(4.0, cell * 0.2), Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(mark);
+    p.setPen(QPen(cross ? QColor(0xff, 0x9b, 0x90) : QColor(0xa8, 0xf5, 0xb0), std::max(2.0, cell * 0.11),
+                  Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(mark);
+    p.restore();
+}
+
+} // namespace
+
+void MinesweeperView::showHint()
+{
+    if (!m_field || m_clock.paused() || m_field->state() != Minefield::State::Playing)
+        return;
+    std::vector<bool> flagged;
+    flagged.reserve(m_field->squares().size());
+    for (const Minefield::Square& s : m_field->squares())
+        flagged.push_back(s.flagged);
+    // The worker is given what the player can see, and no more.
+    if (m_hint.press([sight = minesolver::Sight::of(*m_field), flagged] { return hintAnswer(sight, flagged); })) {
+        ++m_hintsUsed;
+        refresh();
+    }
+}
+
+// The square a hint is about: a tick on a safe one, a cross on a mine, so the
+// answer is a shape and not only a colour. Beside the reason, a cross on every
+// mine it counts as well.
+void MinesweeperView::paintHintMarks(QPainter& p, const QRectF& r, double cell) const
+{
+    if (m_hint.step() != BoardHint::Step::Where && m_hint.step() != BoardHint::Step::Why)
+        return;
+    const auto mark = [&](const QRect& at, bool cross) {
+        paintMark(p, QPointF(r.x() + (at.x() + 0.5) * cell, r.y() + (at.y() + 0.5) * cell), cell, cross);
+    };
+    const BoardHint::Answer& answer = m_hint.answer();
+    if (m_hint.step() == BoardHint::Step::Why)
+        for (const QRect& at : answer.warned)
+            mark(at, true);
+    if (!answer.where.isEmpty())
+        mark(answer.where, answer.avoid);
 }
 
 void MinesweeperView::mousePressEvent(QMouseEvent* event)
 {
     if (!m_field || m_clock.paused() || m_field->state() != Minefield::State::Playing)
         return;
+
+    // On a field that fills the window the hint's words lie over some squares.
+    // A click on them puts the words away; it never digs a square unseen.
+    if (m_hint.step() != BoardHint::Step::Off && m_hint.plate().contains(event->position())) {
+        m_hint.clear();
+        return;
+    }
 
     int row = 0;
     int col = 0;
@@ -470,11 +705,16 @@ void MinesweeperView::mousePressEvent(QMouseEvent* event)
     // A click sounds only when it changed the board (GHUB-0209), so silence
     // says the click did nothing.
     if (event->button() == Qt::RightButton) {
-        if (m_field->toggleFlag(row, col))
+        if (m_field->toggleFlag(row, col)) {
+            m_hint.clear();
             Sound::instance().play(Sound::kFlag);
+        }
     } else if (event->button() == Qt::MiddleButton) {
-        if (m_field->chord(row, col) && m_field->state() != Minefield::State::Lost)
-            Sound::instance().play(Sound::kDig);
+        if (m_field->chord(row, col)) {
+            m_hint.clear();
+            if (m_field->state() != Minefield::State::Lost)
+                Sound::instance().play(Sound::kDig);
+        }
     } else if (event->button() == Qt::LeftButton) {
         digAt(row, col);
     } else {
@@ -489,8 +729,13 @@ void MinesweeperView::digAt(int row, int col)
 {
     // A dig on an already-open number chords, which is what most players
     // expect from a modern Minesweeper.
+    const bool first = !m_field->minesPlaced();
     const bool changed = m_field->at(row, col).revealed ? m_field->chord(row, col)
                                                         : m_field->reveal(row, col);
+    if (changed)
+        m_hint.clear();
+    if (changed && first && m_field->noGuessAsked() && !m_field->noGuess())
+        m_hint.tell(tr("No board without a guess turned up this time. This one may need a guess."));
     // The clock starts with the first dig that opens something. A dig on a
     // flag does nothing, and used to start timing a field whose mines were
     // not yet laid (GHUB-0225).
@@ -520,14 +765,20 @@ void MinesweeperView::keyPressEvent(QKeyEvent* event)
         digAt(m_cursorRow, m_cursorCol);
         break;
     case Qt::Key_F:
-        if (m_field->toggleFlag(m_cursorRow, m_cursorCol))
+        if (m_field->toggleFlag(m_cursorRow, m_cursorCol)) {
+            m_hint.clear();
             Sound::instance().play(Sound::kFlag);
+        }
         break;
+    case Qt::Key_H:
+        showHint();
+        return;
     default:
         GameView::keyPressEvent(event);
         return;
     }
 
+    m_hint.cursorMoved();
     update();
     refresh();
 }
@@ -565,7 +816,7 @@ QByteArray MinesweeperView::saveState() const
     out << quint32(squares.size());
     for (const Minefield::Square& s : squares)
         out << quint8((s.mine ? 1u : 0u) | (s.revealed ? 2u : 0u) | (s.flagged ? 4u : 0u));
-    out << qint16(m_cursorRow) << qint16(m_cursorCol);
+    out << qint16(m_cursorRow) << qint16(m_cursorCol) << m_field->noGuess();
     return blob;
 }
 
@@ -609,7 +860,7 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
     // Built to one side, so a blob that turns out to be nonsense leaves the
     // field already on screen alone.
     auto field = std::make_unique<Minefield>(l.width, l.height, l.mines);
-    if (!field->restore(std::move(squares)) || field->state() != Minefield::State::Playing)
+    if (!field->restore(squares) || field->state() != Minefield::State::Playing)
         return false;
 
     // The cursor, where the save carries one. Read after the squares so a
@@ -630,8 +881,16 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
         m_cursorRow = std::clamp(m_cursorRow, 0, l.height - 1);
         m_cursorCol = std::clamp(m_cursorCol, 0, l.width - 1);
     }
+    if (version >= 3) {
+        bool noGuess = false;
+        in >> noGuess;
+        if (in.status() != QDataStream::Ok || !field->restore(std::move(squares), noGuess))
+            return false;
+    }
 
     m_field = std::move(field);
+    m_hint.clear();
+    m_hintsUsed = 0;
     m_level = level;
     // The clock picks up in activate(), exactly the way it does when the player
     // comes back from another game.

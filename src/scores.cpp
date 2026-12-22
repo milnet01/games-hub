@@ -40,8 +40,10 @@ QString Scores::reversiBest(int difficulty)
         .arg(QString::fromUtf8(names[difficulty]));
 }
 
-QString Scores::minesweeperBestTime(int level)
+QString Scores::minesweeperBestTime(int level, bool noGuess)
 {
+    if (noGuess)
+        return minesweeperBestTime(level) + QStringLiteral("_no_guess"); // untranslated: settings key
     static const char* names[] = {
         "beginner",     // untranslated: settings key
         "intermediate", // untranslated: settings key

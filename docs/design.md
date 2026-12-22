@@ -898,6 +898,17 @@ Mines are laid on the *first reveal*, excluding that square and its neighbours, 
 always safe and always opens a blank area. The flood fill is iterative; a
 recursive one overflows the stack on an Expert-sized blank.
 
+**One solver lays the no-guess boards and gives the hints** (GHUB-0446):
+`minesolver.*`. It is handed a `Sight`, the numbers on show, and has no way to
+be given a mine. Its rules go from one number, to two that share squares, to
+every mine being found; those are all a no-guess board needs. A hint tries every
+layout as well before it says a guess is needed. `noGuessLayout()` moves the
+mines the solver sticks on until it does not, for a counted number of tries. If
+none works, the board is an ordinary one, `noGuess()` is false, and the view
+says so on the field. No-guess times have keys of their own. Each reason carries
+the numbers and mines it rests on, and the self-test checks them against the
+field over whole games.
+
 ### Klondike, Spider and FreeCell
 
 Klondike is the tile named Solitaire. Cores: `src/klondike/klondiketable.*`,

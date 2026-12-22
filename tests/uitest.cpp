@@ -217,6 +217,8 @@ class MinesweeperProbe : public MinesweeperView
 {
 public:
     using MinesweeperView::cursorCell;
+    using MinesweeperView::field;
+    using MinesweeperView::fieldRect;
 };
 
 void check(bool ok, const char* what)
@@ -7094,6 +7096,115 @@ void minesweeperV1RestoreKeepsTheCursorOnTheField()
     const QPoint at = expert.cursorCell();
     check(at.x() >= 0 && at.x() < 9 && at.y() >= 0 && at.y() < 9,
           "minesweeper: and the cursor is on the restored Beginner field");
+    QSettings().remove(QStringLiteral("minesweeper/level"));
+}
+
+// GHUB-0446: the No-Guess choice is kept, a board says what it really is, its
+// times stay apart, and the hint takes three presses, rests on numbers that are
+// showing and is never dug through.
+void minesweeperNoGuessAndHint()
+{
+    const auto action = [](MinesweeperView& view, const char* text) -> QAction* {
+        for (QAction* a : view.gameActions())
+            if (a->text() == QLatin1String(text))
+                return a;
+        return nullptr;
+    };
+    QSettings().remove(QStringLiteral("minesweeper/noGuess"));
+    {
+        MinesweeperProbe view;
+        check(action(view, "No-Guess Boards") != nullptr && !action(view, "No-Guess Boards")->isChecked(),
+              "minesweeper: No-Guess Boards is there, and off to begin with");
+        action(view, "No-Guess Boards")->setChecked(true);
+        action(view, "Expert")->trigger();
+    }
+    MinesweeperProbe view;
+    view.resize(1390, 1000);
+    view.show();
+    view.activate();
+    drain();
+    check(action(view, "No-Guess Boards")->isChecked(), "minesweeper: the No-Guess choice is kept");
+
+    const BoardHint& hint = view.hintForTest();
+    const auto ask = [&] {
+        pressKey(&view, Qt::Key_H);
+        return pumpUntil([&hint] { return hint.step() != BoardHint::Step::Thinking; }, 20000);
+    };
+    check(ask() && hint.sentence().contains(QLatin1String("first dig")), "minesweeper hint: any first dig will do");
+    for (int i = 0; i < 8; ++i) {
+        pressKey(&view, Qt::Key_Down);
+        pressKey(&view, Qt::Key_Right);
+    }
+    pressKey(&view, Qt::Key_Space);
+    check(view.field().noGuess() && view.lastStatus().contains(QLatin1String("No-guess board")),
+          "minesweeper: the first dig lays a no-guess board and the game says so");
+    check(hint.step() == BoardHint::Step::Off, "minesweeper hint: a dig puts it away");
+
+    const QImage plain = renderOf(&view);
+    check(ask() && hint.step() == BoardHint::Step::Which && !hint.answer().basis.empty(),
+          "minesweeper hint: the first press rings the numbers to read");
+    bool showing = true;
+    for (const QRect& at : hint.answer().basis)
+        showing = showing && view.field().at(at.y(), at.x()).revealed;
+    check(showing, "minesweeper hint: every ringed number is one on show");
+    const QString which = hint.sentence();
+    const QImage one = renderOf(&view);
+    pressKey(&view, Qt::Key_H);
+    const QString where = hint.sentence();
+    const QImage two = renderOf(&view);
+    pressKey(&view, Qt::Key_H);
+    const QString why = hint.sentence();
+    std::printf("      minesweeper hint: \"%s\" / \"%s\" / \"%s\"\n", qPrintable(which), qPrintable(where), qPrintable(why));
+    check(hint.step() == BoardHint::Step::Why && which != where && where != why && one != plain && two != one,
+          "minesweeper hint: then the square, then the reason");
+    const QRect at = hint.answer().where;
+    check(view.field().at(at.y(), at.x()).mine == hint.answer().avoid, "minesweeper hint: and it is right");
+
+    for (const QSize size : { QSize(1390, 1000), QSize(3840, 2050), view.minimumSize() }) {
+        view.resize(size);
+        renderOf(&view);
+        const QRectF plate = hint.plate();
+        const QRect r = view.fieldRect();
+        const double cell = double(r.width()) / view.field().width();
+        std::printf("      minesweeper hint at %dx%d: plate %.0fx%.0f at (%.0f, %.0f)\n", size.width(), size.height(),
+                    plate.width(), plate.height(), plate.x(), plate.y());
+        check(!plate.isEmpty(), "minesweeper hint: the words are on the play surface at every size");
+        if (letterWidthPerEm(view.font()) < kStubLetterWidth && size.width() > 1000)
+            check(!plate.intersects(QRectF(r.x() + at.x() * cell, r.y() + at.y() * cell, cell, cell)),
+                  "minesweeper hint: the words are off the square they speak of");
+    }
+    view.resize(1390, 1000);
+    renderOf(&view);
+    const std::vector<Minefield::Square> before = view.field().squares();
+    clickAt(&view, hint.plate().center(), Qt::LeftButton);
+    const auto sameDug = [&before](const std::vector<Minefield::Square>& now) {
+        return std::equal(before.begin(), before.end(), now.begin(), [](const auto& a, const auto& b) {
+            return a.revealed == b.revealed && a.flagged == b.flagged;
+        });
+    };
+    check(hint.step() == BoardHint::Step::Off && sameDug(view.field().squares()),
+          "minesweeper hint: a click on the words puts them away and digs nothing");
+
+    MinesweeperProbe back;
+    check(back.restoreState(view.saveState()) && back.field().noGuess(), "minesweeper: a no-guess board is still one after a save");
+    action(view, "No-Guess Boards")->setChecked(false);
+    check(view.field().noGuess() && hint.sentence().contains(QLatin1String("next new game")),
+          "minesweeper: switching it off leaves the board in play, and says so");
+    action(view, "New Game")->trigger();
+    check(!view.field().noGuessAsked(), "minesweeper: and the next field is an ordinary one");
+    check(Scores::minesweeperBestTime(2, true) != Scores::minesweeperBestTime(2),
+          "minesweeper: no-guess times are kept apart");
+
+    action(view, "No-Guess Boards")->setChecked(true);
+    view.setNoGuessTriesForTest(0);
+    action(view, "New Game")->trigger();
+    pressKey(&view, Qt::Key_Space);
+    check(view.field().minesPlaced() && !view.field().noGuess()
+              && hint.sentence().contains(QLatin1String("may need a guess"))
+              && !view.lastStatus().contains(QLatin1String("No-guess board")),
+          "minesweeper: when no such board is found the game says so on the field");
+    view.deactivate();
+    QSettings().remove(QStringLiteral("minesweeper/noGuess"));
     QSettings().remove(QStringLiteral("minesweeper/level"));
 }
 
@@ -14988,6 +15099,7 @@ int main(int argc, char* argv[])
     gameClockCounts();
     gameClockRestoreAndCap();
     minesweeperV1RestoreKeepsTheCursorOnTheField();
+    minesweeperNoGuessAndHint();
     pinballLeavingDropsThePlunger();
     pinballEffectsOnTheTable();
     pinballRepeatHitsShareOnePopup();

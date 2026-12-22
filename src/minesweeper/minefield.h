@@ -18,6 +18,15 @@ public:
 
     Minefield(int width, int height, int mines);
 
+    // Asks for a board that never needs a guess (GHUB-0446). It counts until
+    // the first dig, which is what lays the mines. `tries` is for a test.
+    void askNoGuess(bool on, int tries = -1);
+    bool noGuessAsked() const { return m_noGuessAsked; }
+    // Whether this board is one: always false before the mines are laid, and
+    // false after when none was found within the search's limit.
+    bool noGuess() const { return m_noGuess; }
+    bool minesPlaced() const { return m_minesPlaced; }
+
     int width() const { return m_width; }
     int height() const { return m_height; }
     int mines() const { return m_mines; }
@@ -56,7 +65,8 @@ public:
     // size, carries the wrong number of mines, holds a square that is both dug
     // and flagged; this field is left untouched when it does. A board with
     // nothing left to dig is accepted as Won, and the caller checks state().
-    bool restore(std::vector<Square> squares);
+    // `noGuess` is what noGuess() said when it was saved.
+    bool restore(std::vector<Square> squares, bool noGuess = false);
 
 private:
     void placeMines(int safeRow, int safeCol);
@@ -70,6 +80,9 @@ private:
     int m_height;
     int m_mines;
     bool m_minesPlaced = false;
+    bool m_noGuessAsked = false;
+    bool m_noGuess = false;
+    int m_noGuessTries = -1;
     State m_state = State::Playing;
     std::vector<Square> m_squares;
     std::uint32_t m_seed;

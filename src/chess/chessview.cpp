@@ -1037,7 +1037,7 @@ void ChessView::paintEvent(QPaintEvent* event)
                      m_game.board().at(dest));
     }
 
-    m_hint.paintRings(p, QRectF(r), kFiles, legible);
+    m_hint.paintRings(p, QRectF(r), QSize(kFiles, kFiles), legible);
 
     // The keyboard cursor, over the pieces: it says where the next Space lands,
     // so nothing may sit on top of it. The lifted-piece highlight above is a
@@ -1059,7 +1059,7 @@ void ChessView::paintEvent(QPaintEvent* event)
         if (hinting || event->rect().intersects(place.column.toAlignedRect()))
             free = { m_side.paint(p, place.column, cell, sideContent(), font(), legible, hinting) };
     }
-    m_hint.paintSentence(p, free, QRectF(r), kFiles, surface, legible);
+    m_hint.paintSentence(p, free, QRectF(r), QSize(kFiles, kFiles), surface, legible);
 }
 
 BoardSide::Content ChessView::sideContent() const

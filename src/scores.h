@@ -10,7 +10,8 @@ class Scores
 public:
     // Keys. Grouped by game so the settings file stays readable by hand.
     static QString reversiBest(int difficulty);
-    static QString minesweeperBestTime(int level);
+    // A no-guess board is an easier one, so its times are kept apart.
+    static QString minesweeperBestTime(int level, bool noGuess = false);
     static QString klondikeBestScore() { return QStringLiteral("klondike/best_score"); } // untranslated: settings key
     static QString spiderBestMoves(int suits);
     static QString heartsBestScore() { return QStringLiteral("hearts/best_score"); }     // untranslated: settings key

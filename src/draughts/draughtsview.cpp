@@ -755,7 +755,7 @@ void DraughtsView::paintEvent(QPaintEvent* event)
         paintPieceAt(centreAt(cardflight::positionOf(f)), m_board.at(end.row, end.col));
     }
 
-    m_hint.paintRings(p, QRectF(r), kBoardSize, legible);
+    m_hint.paintRings(p, QRectF(r), QSize(kBoardSize, kBoardSize), legible);
 
     // The keyboard cursor, over the pieces: it says where the next Space lands,
     // so nothing may sit on top of it.
@@ -776,7 +776,7 @@ void DraughtsView::paintEvent(QPaintEvent* event)
         if (hinting || event->rect().intersects(place.column.toAlignedRect()))
             free = { m_side.paint(p, place.column, cell, sideContent(), font(), legible, hinting) };
     }
-    m_hint.paintSentence(p, free, QRectF(r), kBoardSize, surface, legible);
+    m_hint.paintSentence(p, free, QRectF(r), QSize(kBoardSize, kBoardSize), surface, legible);
 }
 
 namespace {

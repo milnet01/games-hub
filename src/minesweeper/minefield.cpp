@@ -1,6 +1,7 @@
 #include "dealseed.h"
 
 #include "minefield.h"
+#include "minesolver.h"
 
 #include <algorithm>
 #include <random>
@@ -15,7 +16,13 @@ Minefield::Minefield(int width, int height, int mines)
     m_squares.resize(std::size_t(width) * height);
 }
 
-bool Minefield::restore(std::vector<Square> squares)
+void Minefield::askNoGuess(bool on, int tries)
+{
+    m_noGuessAsked = on;
+    m_noGuessTries = tries;
+}
+
+bool Minefield::restore(std::vector<Square> squares, bool noGuess)
 {
     if (squares.size() != m_squares.size())
         return false;
@@ -35,6 +42,8 @@ bool Minefield::restore(std::vector<Square> squares)
 
     m_squares = std::move(squares);
     m_minesPlaced = true;
+    m_noGuess = noGuess;
+    m_noGuessAsked = noGuess;
     m_state = State::Playing;
     countNeighbours();
     // A board with nothing left to dig is finished rather than in progress, and
@@ -51,6 +60,21 @@ int Minefield::flagCount() const
 
 void Minefield::placeMines(int safeRow, int safeCol)
 {
+    if (m_noGuessAsked) {
+        std::mt19937 rng { m_seed };
+        const auto layout = minesolver::noGuessLayout(m_width, m_height, m_mines, safeRow * m_width + safeCol, rng,
+                                                      m_noGuessTries < 0 ? minesolver::kLayoutTries : m_noGuessTries);
+        if (layout) {
+            for (std::size_t i = 0; i < m_squares.size(); ++i)
+                m_squares[i].mine = (*layout)[i];
+            m_minesPlaced = true;
+            m_noGuess = true;
+            countNeighbours();
+            return;
+        }
+        // None found: an ordinary board, and noGuess() says so.
+    }
+
     // Every square except the opening click and its neighbours is a candidate,
     // which guarantees the first reveal opens a blank area rather than a 1.
     std::vector<int> candidates;

@@ -3,6 +3,7 @@
 #include <QFutureWatcher>
 #include <QRect>
 #include <QRectF>
+#include <QSize>
 #include <QString>
 
 #include <functional>
@@ -30,6 +31,14 @@ public:
         QString whichText;
         QString whereText;
         QString whyText;
+        // Squares the reason rests on, ringed more finely at every step, and
+        // what proves those in turn, finer still and only beside the reason.
+        std::vector<QRect> basis;
+        std::vector<QRect> behind;
+        // For the view to mark: squares the reason warns of, and whether
+        // `where` is one more of them rather than the place to go.
+        std::vector<QRect> warned;
+        bool avoid = false;
     };
 
     explicit BoardHint(QWidget* owner);
@@ -38,6 +47,9 @@ public:
     // hold copies and nothing else; later ones show the next step. Returns
     // whether this press asked a new question.
     bool press(std::function<Answer()> work);
+    // Puts one sentence up at once, with no rings, until clear(): something the
+    // player has to be told where they are looking.
+    void tell(const QString& text);
     // The position changed or the game was left: puts everything away, and
     // drops an answer still being worked out.
     void clear();
@@ -52,10 +64,11 @@ public:
     bool hidesCursor() const { return m_hidesCursor; }
     void cursorMoved() { m_hidesCursor = false; }
 
-    void paintRings(QPainter& p, const QRectF& board, int cells, bool legible) const;
+    // `grid` is the board in squares: columns, then rows.
+    void paintRings(QPainter& p, const QRectF& board, QSize grid, bool legible) const;
     // The sentence on a plate: on the one of `free` where it is largest, or,
     // when it fits none, across a part of the board neither ring is on.
-    void paintSentence(QPainter& p, const std::vector<QRectF>& free, const QRectF& board, int cells,
+    void paintSentence(QPainter& p, const std::vector<QRectF>& free, const QRectF& board, QSize grid,
                        const QRectF& surface, bool legible) const;
     // The room left and right of a board whose frame is `frame`, on `surface`.
     static std::vector<QRectF> besideBoard(const QRectF& frame, const QRectF& surface);

@@ -727,7 +727,7 @@ void ReversiView::paintEvent(QPaintEvent*)
         p.drawEllipse(centre, cell * 0.45, cell * 0.45);
     }
 
-    m_hint.paintRings(p, QRectF(r), kSize, legible);
+    m_hint.paintRings(p, QRectF(r), QSize(kSize, kSize), legible);
 
     // The keyboard cursor, over everything else on the board: it says where the
     // next Space lands, so nothing may sit on top of it.
@@ -744,7 +744,7 @@ void ReversiView::paintEvent(QPaintEvent*)
 
     const QRectF surface(0, 0, width(), height() - captionBand(QRectF(rect())));
     const QRectF frame = QRectF(r).adjusted(-kFrameWidth, -kFrameWidth, kFrameWidth, kFrameWidth);
-    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), kSize, surface, legible);
+    m_hint.paintSentence(p, BoardHint::besideBoard(frame, surface), QRectF(r), QSize(kSize, kSize), surface, legible);
 }
 
 void ReversiView::mousePressEvent(QMouseEvent* event)

@@ -12,6 +12,15 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Minesweeper: No-Guess Boards, and a Hint that says why** (GHUB-0446)
+  Turn on No-Guess Boards and every new field can be cleared by thinking
+  alone, with the same number of mines. The choice is kept, and best times
+  on those fields are kept apart. If the game ever fails to find such a
+  board it says so. Press Hint, or the H key, to see which numbers to read;
+  press again for a square they settle, with a tick if it is safe or a
+  cross if it is a mine; press again to read why. When nothing is certain
+  the hint says you have to guess.
+
 - **Chess and Draughts: taken pieces and a move list beside the board**
   (GHUB-0444)
   The pieces each side has taken stand beside the board, drawn as they are on

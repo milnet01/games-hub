@@ -14,6 +14,7 @@
 #include "draughts/draughtshint.h"
 #include "draughts/draughtsrecord.h"
 #include "minesweeper/minefield.h"
+#include "minesweeper/minesolver.h"
 #include "holdline/holdlinefield.h"
 #include "noughts/noughtsboard.h"
 #include "mahjong/mahjongboard.h"
@@ -54,6 +55,7 @@
 #include <algorithm>
 #include <numbers>
 #include <array>
+#include <bit>
 #include <optional>
 #include <map>
 
@@ -279,6 +281,203 @@ void minesweeperClicksSayWhetherTheyChangedTheBoard()
           "minesweeper sound: the walled-in corner keeps the game in play");
     check(!f.chord(1, 1), "minesweeper sound: a number with nothing left to open opens nothing");
     check(!f.chord(2, 2), "minesweeper sound: a number whose mine is unflagged opens nothing");
+}
+
+// GHUB-0446: a no-guess board of every size opens whole from its first dig,
+// played on the real field by nothing but the hints, which never miss and never
+// need a guess. The first dig is in the middle, a corner or anywhere.
+void minesweeperNoGuessBoardsNeedNoGuess()
+{
+    struct Size { int width, height, mines, boards; };
+    for (const Size size : { Size { 9, 9, 10, 200 }, Size { 16, 16, 40, 100 }, Size { 30, 16, 99, 60 } }) {
+        int won = 0;
+        int laid = 0;
+        int rightCount = 0;
+        for (int i = 0; i < size.boards; ++i) {
+            const SeedPin pin(unsigned(1000 + i));
+            std::mt19937 rng { unsigned(i) };
+            Minefield field(size.width, size.height, size.mines);
+            field.askNoGuess(true);
+            int row = i % 3 == 0 ? size.height / 2 : 0;
+            int col = i % 3 == 0 ? size.width / 2 : 0;
+            if (i % 3 == 2) {
+                row = int(rng() % unsigned(size.height));
+                col = int(rng() % unsigned(size.width));
+            }
+            field.reveal(row, col);
+            laid += field.noGuess() && firstClickSafe(field, row, col) && field.at(row, col).neighbours == 0;
+            rightCount += std::count_if(field.squares().begin(), field.squares().end(),
+                                        [](const Minefield::Square& s) { return s.mine; }) == size.mines;
+            for (int turn = 0; turn < 2000 && field.state() == Minefield::State::Playing; ++turn) {
+                std::vector<bool> flagged;
+                for (const Minefield::Square& s : field.squares())
+                    flagged.push_back(s.flagged);
+                const minesolver::Hint hint = minesolver::hintFor(minesolver::Sight::of(field), flagged);
+                if (hint.cell < 0)
+                    break;
+                if (hint.step.mine)
+                    field.toggleFlag(hint.cell / size.width, hint.cell % size.width);
+                else
+                    field.reveal(hint.cell / size.width, hint.cell % size.width);
+            }
+            won += field.state() == Minefield::State::Won;
+        }
+        std::printf("      no-guess %dx%d with %d mines: %d of %d cleared by hints alone\n", size.width, size.height,
+                    size.mines, won, size.boards);
+        check(laid == size.boards, "minesweeper no-guess: every seed lays a board that promises no guess");
+        check(rightCount == size.boards, "minesweeper no-guess: the number of mines is unchanged");
+        check(won == size.boards, "minesweeper no-guess: certain squares alone clear every board");
+    }
+
+    const SeedPin pin(4);
+    Minefield refused(30, 16, 99);
+    refused.askNoGuess(true, 0);
+    refused.reveal(8, 15);
+    check(refused.minesPlaced() && !refused.noGuess() && refused.state() == Minefield::State::Playing,
+          "minesweeper no-guess: when the search gives up the board still plays, and does not claim to be one");
+}
+
+// Ordinary boards, dug at random where nothing is certain: every square a hint
+// calls safe is, every one it calls a mine is, and what its sentence claims of
+// the numbers holds on the real field. "Nothing is certain" is checked against
+// a brute force over every layout.
+void minesweeperHintsAreNeverWrong()
+{
+    using minesolver::Why;
+    std::mt19937 rng(446);
+    std::array<int, 8> seen {};
+    int wrong = 0;
+    int falseReason = 0;
+    int hints = 0;
+    int repeatedFlag = 0;
+    int falseGuess = 0;
+    int guesses = 0;
+    for (int game = 0; game < 700; ++game) {
+        const SeedPin pin(unsigned(9000 + game));
+        const bool small = game % 2 == 0;
+        const int width = small ? 5 : 16;
+        const int height = small ? 5 : 16;
+        Minefield field(width, height, small ? 6 : 48);
+        field.reveal(int(rng() % unsigned(height)), int(rng() % unsigned(width)));
+        while (field.state() == Minefield::State::Playing) {
+            std::vector<bool> flagged;
+            for (const Minefield::Square& s : field.squares())
+                flagged.push_back(s.flagged);
+            const minesolver::Sight sight = minesolver::Sight::of(field);
+            const minesolver::Hint hint = minesolver::hintFor(sight, flagged);
+            const auto mineAt = [&](int cell) { return field.at(cell / width, cell % width).mine; };
+            if (hint.cell < 0) {
+                ++guesses;
+                std::vector<int> covered;
+                for (int i = 0; i < width * height; ++i)
+                    if (sight.shown[std::size_t(i)] == minesolver::Sight::kCovered)
+                        covered.push_back(i);
+                if (small && hint.mustGuess && covered.size() <= 16) {
+                    // Every layout of the mines on the covered squares that
+                    // gives the numbers on show.
+                    unsigned ever = 0;
+                    unsigned always = ~0u;
+                    for (unsigned set = 0; set < 1u << covered.size(); ++set) {
+                        if (std::popcount(set) != field.mines())
+                            continue;
+                        std::vector<int> count(std::size_t(width * height), 0);
+                        for (std::size_t b = 0; b < covered.size(); ++b)
+                            if (set >> b & 1u)
+                                for (int r = covered[b] / width - 1; r <= covered[b] / width + 1; ++r)
+                                    for (int c = covered[b] % width - 1; c <= covered[b] % width + 1; ++c)
+                                        if (field.inBounds(r, c))
+                                            ++count[std::size_t(r * width + c)];
+                        bool fits = true;
+                        for (int i = 0; i < width * height && fits; ++i)
+                            fits = sight.shown[std::size_t(i)] == minesolver::Sight::kCovered
+                                || sight.shown[std::size_t(i)] == count[std::size_t(i)];
+                        if (fits) {
+                            ever |= set;
+                            always &= set;
+                        }
+                    }
+                    // The player may have flagged a certain mine already.
+                    for (std::size_t b = 0; b < covered.size(); ++b)
+                        if (!(ever >> b & 1u) || ((always >> b & 1u) && !flagged[std::size_t(covered[b])]))
+                            ++falseGuess;
+                }
+                // Guess somewhere safe, so the game goes on to later positions.
+                std::vector<int> safe;
+                for (const int cell : covered)
+                    if (!mineAt(cell))
+                        safe.push_back(cell);
+                const int cell = safe[rng() % safe.size()];
+                if (field.at(cell / width, cell % width).flagged)
+                    field.toggleFlag(cell / width, cell % width);
+                field.reveal(cell / width, cell % width);
+                continue;
+            }
+            ++hints;
+            ++seen[std::size_t(hint.step.why)];
+            const int main = hint.step.numbers.empty() ? 0 : hint.step.numbers[0];
+            const auto beside = [width](int a, int b) {
+                return a != b && std::abs(a / width - b / width) <= 1 && std::abs(a % width - b % width) <= 1;
+            };
+            for (const int cell : hint.step.cells)
+                wrong += mineAt(cell) != hint.step.mine;
+            for (const int cell : hint.step.mines)
+                wrong += !mineAt(cell);
+            for (const int cell : hint.step.numbers)
+                falseReason += sight.shown[std::size_t(cell)] == minesolver::Sight::kCovered;
+            int covered = 0;
+            int mines = 0;
+            int alone = 0;
+            int aloneMines = 0;
+            for (int i = 0; i < width * height; ++i) {
+                if (!beside(i, main) || sight.shown[std::size_t(i)] != minesolver::Sight::kCovered)
+                    continue;
+                ++covered;
+                const bool known = std::find(hint.step.mines.begin(), hint.step.mines.end(), i) != hint.step.mines.end();
+                mines += known;
+                if (hint.step.numbers.size() == 2 && !known && !beside(i, hint.step.numbers[1])) {
+                    ++alone;
+                    aloneMines += mineAt(i);
+                }
+            }
+            const int shown = sight.shown[std::size_t(main)];
+            if (hint.step.why == Why::NumberFull)
+                falseReason += mines != shown;
+            if (hint.step.why == Why::NumberNeedsAll)
+                falseReason += covered != shown;
+            if (hint.step.why == Why::SharedSafe)
+                falseReason += alone == 0 || aloneMines != 0;
+            if (hint.step.why == Why::SharedMine)
+                falseReason += alone == 0 || aloneMines != alone;
+            if (hint.step.mine)
+                repeatedFlag += flagged[std::size_t(hint.cell)];
+            // Now and then a wrong flag, which must mislead the hint no more
+            // than it misleads the numbers.
+            if (hint.step.mine || rng() % 40 == 0) {
+                field.toggleFlag(hint.cell / width, hint.cell % width);
+            } else {
+                if (flagged[std::size_t(hint.cell)])
+                    field.toggleFlag(hint.cell / width, hint.cell % width);
+                field.reveal(hint.cell / width, hint.cell % width);
+            }
+        }
+    }
+    std::printf("      %d hints, %d guesses; by reason:", hints, guesses);
+    for (const int n : seen)
+        std::printf(" %d", n);
+    std::printf("\n");
+    check(hints > 5000 && wrong == 0, "minesweeper hint: no square called safe or a mine is anything else");
+    check(falseReason == 0, "minesweeper hint: every reason holds on the real field");
+    check(repeatedFlag == 0, "minesweeper hint: a mine already flagged is not pointed out again");
+    check(guesses > 50 && falseGuess == 0, "minesweeper hint: it says to guess only when no square is certain");
+    check(std::all_of(seen.begin() + 1, seen.end(), [](int n) { return n > 0; }),
+          "minesweeper hint: random play meets every kind of reason");
+
+    // Only what is on show can reach the solver: moving the hidden mines
+    // changes nothing it is given.
+    const SeedPin pin(12);
+    Minefield field(9, 9, 10);
+    check(minesolver::hintFor(minesolver::Sight::of(field), std::vector<bool>(81)).nothingDug,
+          "minesweeper hint: before the first dig it says any square will do");
 }
 
 void minesweeperWinAndLoss()
@@ -15872,6 +16071,8 @@ int main()
     minesweeperRules();
     minesweeperClicksSayWhetherTheyChangedTheBoard();
     minesweeperWinAndLoss();
+    minesweeperNoGuessBoardsNeedNoGuess();
+    minesweeperHintsAreNeverWrong();
 
     section("Draughts");
     draughtsRules();

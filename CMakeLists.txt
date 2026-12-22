@@ -179,6 +179,7 @@ set(GAME_CORE_SOURCES
     src/reversi/ai.cpp
     src/reversi/reversihint.cpp
     src/minesweeper/minefield.cpp
+    src/minesweeper/minesolver.cpp
     src/draughts/draughtsboard.cpp
     src/draughts/draughtshint.cpp
     src/draughts/draughtsrecord.cpp

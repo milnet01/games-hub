@@ -1,5 +1,6 @@
 #pragma once
 
+#include "boardhint.h"
 #include "gameview.h"
 #include "minefield.h"
 
@@ -24,6 +25,12 @@ public:
     // -1 for "nobody answered", so a game that simply forgot is no longer
     // indistinguishable from one with nothing to measure.
     double smallestCardWidth() const override { return 0.0; }
+    // GHUB-0446: the hint on show, and how many this field has asked for.
+    const BoardHint& hintForTest() const { return m_hint; }
+    int hintsUsed() const { return m_hintsUsed; }
+    // How many layouts a no-guess board may try, so a check can have none found.
+    void setNoGuessTriesForTest(int tries) { m_noGuessTries = tries; }
+
     void activate() override;
     void deactivate() override;
     QByteArray saveState() const override;
@@ -53,19 +60,32 @@ protected:
     // read it without a copy of the geometry, the same reason the board games
     // expose boardRect().
     QPoint cursorCell() const { return { m_cursorCol, m_cursorRow }; }
+    const Minefield& field() const { return *m_field; }
+    QRect fieldRect() const;
 
 private:
     void buildActions();
     void newGame(int levelIndex);
     void refresh();
     void announceEnd(int seconds);
-    QRect fieldRect() const;
     double cellSize() const;
     bool cellAt(QPointF pos, int& row, int& col) const;
     // What a dig on one cell does -- reveal, or chord an already-open number.
     // Reached by a left click and by Space alike, so the two cannot drift
     // apart. Flagging is one call and needs no such function.
     void digAt(int row, int col);
+    // One press of Hint; any change to the field puts it away.
+    void showHint();
+    void paintHintMarks(QPainter& p, const QRectF& r, double cell) const;
+    void setNoGuess(bool on);
+    QString bestTimeKey() const;
+
+    BoardHint m_hint { this };
+    int m_hintsUsed = 0;
+    // The player's choice for new fields; the field knows what it is itself.
+    bool m_noGuess = false;
+    int m_noGuessTries = -1;
+    QAction* m_noGuessAction = nullptr;
 
     QList<QAction*> m_actions;
     QAction* m_pauseAction = nullptr;
