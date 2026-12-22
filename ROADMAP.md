@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=464 -->
+<!-- ants-roadmap-id-high-water: GHUB=465 -->
 
 # Games Hub — Roadmap
 
@@ -12749,6 +12749,14 @@ against "can this be read slowly?" before "does it look neat?".
   not pinned; find the cause rather than only pinning a seed.
   **Layman:** One automatic check fails by chance now and then, which hides real failures.
   Kind: test.
+  Source: in-session-2026-12-22.
+
+- 📋 [GHUB-0465] **Twisty Cube: a solve that used the Guide sets no best time.**
+  Decided 2026-12-22: the owner left the choice to the session. The Guide
+  gives every turn, so its time is not the player's. The win message says
+  why. Hinted Sudoku still counts.
+  **Layman:** If the Guide showed you the turns, the solve still celebrates but does not replace your best time.
+  Kind: enhancement.
   Source: in-session-2026-12-22.
 
 ## 1.4.0 — Getting it to other people
