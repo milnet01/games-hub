@@ -12773,24 +12773,26 @@ against "can this be read slowly?" before "does it look neat?".
   Kind: enhancement.
   Source: in-session-2026-12-22.
 
-- 📋 [GHUB-0466] **The local gate also runs the UI test in Linux CI's typeface.**
+- ✅ [GHUB-0466] **The local gate also runs the UI test in Linux CI's typeface.**
   Linux CI sets text in DejaVu Sans, this machine in Roboto. Two layout
   checks passed here and failed there on 2026-12-22 (GHUB-0460 and
   GHUB-0463, fixed in e3df091). A FONTCONFIG_FILE naming only a folder
   with DejaVuSans.ttf and DejaVuSans-Bold.ttf reproduces it. Weigh the
   gate time: a UI run takes about three minutes, and two already run
   side by side.
+  Shipped 1070cea: uitest_dejavu.
   **Layman:** Linux CI uses a wider typeface than this machine, so a layout can pass here and fail there; this would catch it before the push.
   Kind: test.
   Source: in-session-2026-12-22.
 
-- 📋 [GHUB-0467] **The runners' late-frame check holds on a busy machine.**
+- ✅ [GHUB-0467] **The runners' late-frame check holds on a busy machine.**
   runnerKeepsRealTime in tests/uitest.cpp sleeps 50 ms twenty times and
   asks that the run advance three quarters of the wall time. On a loaded
   machine the loop itself stalls, and the check failed three times on
   2026-12-22/23 (1.92 s in 3.44 s; 1.66 s in 2.56 s) with no runner
   change, once stopping a push. Judge the game's step against the frame
   gaps it was actually given, not the wall time of the loop.
+  Shipped 0be834a: judged against the time each frame was given.
   **Layman:** A runner check fails when the computer is busy, not when the game is wrong; make it fail only for a real fault.
   Kind: test.
   Source: in-session-2026-12-23.
