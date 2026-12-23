@@ -8264,31 +8264,46 @@ void piecesSettleAndGoodMovesGlint()
 // ---- laneRunnerSteersAndSharesTheTable (GHUB-0241) ----
 //
 // A slow frame must not slow the game (GHUB-0258). Every frame here comes
-// 50 ms late, as one did on the owner's 4K screen, and the run must still
-// keep the wall clock's time rather than one fixed step per frame. The sleep
-// is what makes it late, so a slow machine only makes the frames later.
+// late, 50 ms as one did on the owner's 4K screen, and the run must keep the
+// time each frame was given rather than one fixed step per frame.
+//
+// A frame moves the run on by its gap, but never more than FramePacer's
+// longest frame (0.1 s), so the check adds up what each gap should give
+// (GHUB-0467). Judged against wall time, a busy machine whose loop stalled
+// past that cap failed it with no runner change. The 150 ms pass makes that
+// case happen on every run.
 template <typename View>
 void runnerKeepsRealTime(const char* name)
 {
-    View game;
-    game.resize(900, 560);
-    game.show();
-    game.activate();
-    pressKey(&game, Qt::Key_Space);
+    constexpr double kLongestFrame = 0.1;  // FramePacer's cap
+    for (const int lateMs : { 50, 150 }) {
+        View game;
+        game.resize(900, 560);
+        game.show();
+        game.activate();
+        pressKey(&game, Qt::Key_Space);
 
-    QElapsedTimer wall;
-    wall.start();
-    const double before = game.course().runSeconds();
-    for (int i = 0; i < 20; ++i) {
-        QThread::msleep(50);
-        QCoreApplication::processEvents();
+        QElapsedTimer wall;
+        wall.start();
+        qint64 last = 0;
+        double given = 0.0;
+        const double before = game.course().runSeconds();
+        for (int i = 0; i < 20; ++i) {
+            QThread::msleep(lateMs);
+            const qint64 now = wall.nsecsElapsed();
+            given += std::min(kLongestFrame, double(now - last) / 1.0e9);
+            last = now;
+            QCoreApplication::processEvents();
+        }
+        const double played = game.course().runSeconds() - before;
+        const double real = double(wall.nsecsElapsed()) / 1.0e9;
+        std::printf("      %s, %d ms late: %.2f s played of %.2f s given, in %.2f s\n",
+                    name, lateMs, played, given, real);
+        const std::string what = std::string(name) + ", " + std::to_string(lateMs)
+            + " ms late: a late frame catches the run up rather than slowing it";
+        check(played > 0.75 * given, what.c_str());
+        game.deactivate();
     }
-    const double played = game.course().runSeconds() - before;
-    const double real = double(wall.nsecsElapsed()) / 1.0e9;
-    std::printf("      %s: %.2f s played in %.2f s of late frames\n", name, played, real);
-    const std::string what = std::string(name) + ": a late frame catches the run up rather than slowing it";
-    check(played > 0.75 * real, what.c_str());
-    game.deactivate();
 }
 
 // GHUB-0422: a knock holds the picture for a few frames and no more, and
