@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=466 -->
+<!-- ants-roadmap-id-high-water: GHUB=467 -->
 
 # Games Hub — Roadmap
 
@@ -12783,6 +12783,17 @@ against "can this be read slowly?" before "does it look neat?".
   **Layman:** Linux CI uses a wider typeface than this machine, so a layout can pass here and fail there; this would catch it before the push.
   Kind: test.
   Source: in-session-2026-12-22.
+
+- 📋 [GHUB-0467] **The runners' late-frame check holds on a busy machine.**
+  runnerKeepsRealTime in tests/uitest.cpp sleeps 50 ms twenty times and
+  asks that the run advance three quarters of the wall time. On a loaded
+  machine the loop itself stalls, and the check failed three times on
+  2026-12-22/23 (1.92 s in 3.44 s; 1.66 s in 2.56 s) with no runner
+  change, once stopping a push. Judge the game's step against the frame
+  gaps it was actually given, not the wall time of the loop.
+  **Layman:** A runner check fails when the computer is busy, not when the game is wrong; make it fail only for a real fault.
+  Kind: test.
+  Source: in-session-2026-12-23.
 
 ## 1.4.0 — Getting it to other people
 
