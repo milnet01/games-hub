@@ -13108,7 +13108,7 @@ ready does not wait for a slow one.
   Source: clang-tidy-23-local-2026-11-16.
   Lanes: hub, holdline.
 
-- 📋 [GHUB-0462] **Sea Battle: hide your fleet and hunt the computer's, square by square.**
+- ✅ [GHUB-0462] **Sea Battle: hide your fleet and hunt the computer's, square by square.**
   The pencil-and-paper game is free to use; "Battleship" is a registered
   trademark, so the name, box look and catchphrase stay out (see the
   standing rules at the end of this file).
