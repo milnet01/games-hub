@@ -202,7 +202,13 @@ PY
 PARSE_RC=$?
 [ $PARSE_RC -eq 0 ] || { echo "could not parse $WORKFLOW (is python3-yaml installed?)"; exit 1; }
 
+# One task per step read, so `quiet-machine queue` shows how far a run is.
+# Outside a quiet-machine run, or where it is absent, this does nothing.
+tasks() { command -v quiet-machine >/dev/null 2>&1 && quiet-machine tasks "$1" >/dev/null 2>&1; return 0; }
+tasks "$(tr -cd '\0' < "$STEPS_FILE" | wc -c)"
+
 while IFS= read -r -d '' REC; do
+    [ "$STEPS_READ" -gt 0 ] && tasks +1    # the step before this one is done
     STEPS_READ=$((STEPS_READ + 1))
     KIND=${REC%%$'\x1e'*}
     REST=${REC#*$'\x1e'}
@@ -344,6 +350,7 @@ while IFS= read -r -d '' REC; do
         tail -n 60 "$LOG" | sed 's/^/      /'
     fi
 done < "$STEPS_FILE"
+[ "$STEPS_READ" -gt 0 ] && tasks +1
 
 # --------------------------------------------------------------------------
 # 2. Say what was not covered — silence would read as coverage
