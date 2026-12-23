@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=467 -->
+<!-- ants-roadmap-id-high-water: GHUB=468 -->
 
 # Games Hub — Roadmap
 
@@ -12794,6 +12794,12 @@ against "can this be read slowly?" before "does it look neat?".
   gaps it was actually given, not the wall time of the loop.
   Shipped 0be834a: judged against the time each frame was given.
   **Layman:** A runner check fails when the computer is busy, not when the game is wrong; make it fail only for a real fault.
+  Kind: test.
+  Source: in-session-2026-12-23.
+
+- ✅ [GHUB-0468] **Sudoku's settle check holds when the top row is all clues.**
+  The check typed the answers into row 0 of an unseeded puzzle. Linux CI dealt one whose top row was all clues, so nothing was written and uitest_nofonts failed (run 51305154240, "0 written"). It now uses the first row with a gap.
+  **Layman:** A Sudoku test failed when the random puzzle's top row was already filled in; it now picks a row with an empty square.
   Kind: test.
   Source: in-session-2026-12-23.
 

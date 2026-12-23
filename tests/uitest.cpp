@@ -8192,15 +8192,28 @@ void piecesSettleAndGoodMovesGlint()
             pressKey(&v, Qt::Key_Up);
             pressKey(&v, Qt::Key_Left);
         }
+        // The first row with a gap: a deal whose top row is all clues left
+        // nothing to write, and failed on Linux CI.
+        const auto allClues = [&grid](int r) {
+            for (int c = 0; c < 9; ++c)
+                if (!grid.isClue(r, c))
+                    return false;
+            return true;
+        };
+        int row = 0;
+        while (row < 8 && allClues(row))
+            ++row;
+        for (int i = 0; i < row; ++i)
+            pressKey(&v, Qt::Key_Down);
         int written = 0;
         int mostEarly = 0;
         int last = 0;
         for (int col = 0; col < 9; ++col) {
-            if (!grid.isClue(0, col)) {
+            if (!grid.isClue(row, col)) {
                 last = 0;
                 if (v.settleForTest().glints() > mostEarly)
                     mostEarly = v.settleForTest().glints();
-                pressKey(&v, Qt::Key(Qt::Key_0 + grid.solution(0, col)));
+                pressKey(&v, Qt::Key(Qt::Key_0 + grid.solution(row, col)));
                 ++written;
                 last = v.settleForTest().glints();
             }
