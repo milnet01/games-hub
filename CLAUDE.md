@@ -37,7 +37,12 @@ python3 scripts/scorepad-check.py                     # score book vs the game
 node tests/scorepad-sanitise-test.mjs                 # score book vs bad room data
 python3 scripts/legibility-check.py --thresholds      # kFaceMinWidth is unique
 python3 scripts/translatable-check.py                 # every word is tr()'d
+python3 scripts/packaging-check.py                    # OBS recipes agree
 ```
+
+Distribution packages (openSUSE, Fedora, Debian, Ubuntu) are built on the
+openSUSE Build Service from `packaging/obs/`; its `README.md` says what each
+file does. Uploading needs the owner.
 
 Build options: `.claude/rules/build.md`. Shots (`--shot`, `--seed`, `--turns`)
 and frame timing (`--bench`): `.claude/rules/shots.md` — use a shot before

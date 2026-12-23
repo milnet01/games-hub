@@ -1,0 +1,6 @@
+gameshub (1.3.0) unstable; urgency=medium
+
+  * First Debian and Ubuntu package. What each release changed is in
+    CHANGELOG.md.
+
+ -- Anthony Schemel <aant.schemel@gmail.com>  Wed, 04 Nov 2026 12:00:00 +0200

@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AppStream listing for the distribution packages (GHUB-0044), read by
+     software centres. Installed only by a GAMESHUB_DISTRO_PACKAGE build.
+     scripts/packaging-check.py holds the <releases> list to CHANGELOG.md's
+     dated sections; validate with appstreamcli validate. -->
+<component type="desktop-application">
+  <id>za.co.antsprojectshub.GamesHub</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
+
+  <name>Games Hub</name>
+  <summary>Board, card, puzzle and arcade games in one window</summary>
+
+  <developer id="za.co.antsprojectshub">
+    <name>Anthony Schemel</name>
+  </developer>
+
+  <description>
+    <p>
+      A collection of classic games in one small window, built to be read
+      slowly: large cards and pieces, clear colours, and the computer's moves
+      paced so you can follow them. The board and card games play against the
+      computer at several strengths.
+    </p>
+    <p>Board games against the computer:</p>
+    <ul>
+      <li>Chess, Reversi, Draughts and Noughts and Crosses</li>
+      <li>Sea Battle</li>
+    </ul>
+    <p>Card games and patience, drawn large:</p>
+    <ul>
+      <li>Solitaire (Klondike), Spider, FreeCell and Pyramid</li>
+      <li>Hearts and Canasta</li>
+    </ul>
+    <p>Puzzles to take at your own pace:</p>
+    <ul>
+      <li>Minesweeper, Sudoku, 2048 and Twisty Cube</li>
+      <li>Mahjong Solitaire and four-player Mahjong</li>
+    </ul>
+    <p>Arcade games for a quick round:</p>
+    <ul>
+      <li>Snake, Pinball and Hold the Line</li>
+      <li>Ruin Runner and Ruin Runner Lanes</li>
+    </ul>
+    <p>
+      Nothing reaches the network: no accounts, no adverts and no tracking.
+    </p>
+  </description>
+
+  <launchable type="desktop-id">za.co.antsprojectshub.GamesHub.desktop</launchable>
+  <provides>
+    <binary>gameshub</binary>
+  </provides>
+
+  <url type="homepage">https://antsprojectshub.co.za/p/games-hub.html</url>
+  <url type="bugtracker">https://github.com/milnet01/games-hub/issues</url>
+  <url type="vcs-browser">https://github.com/milnet01/games-hub</url>
+
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+
+  <!-- Hold the Line shoots down a marching wave of attackers: cartoon
+       violence, mild. Nothing else in the collection rates. -->
+  <content_rating type="oars-1.1">
+    <content_attribute id="violence-cartoon">mild</content_attribute>
+  </content_rating>
+
+  <!-- The website's published shots; the site repository owns the files. -->
+  <screenshots>
+    <screenshot type="default">
+      <caption>Pick a game from large picture tiles</caption>
+      <image>https://antsprojectshub.co.za/assets/img/shots/games-hub-tiles.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Klondike solitaire with large cards</caption>
+      <image>https://antsprojectshub.co.za/assets/img/shots/games-hub-solitaire.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Chess against the computer at three strengths</caption>
+      <image>https://antsprojectshub.co.za/assets/img/shots/games-hub-chess.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Four-player Canasta, with house rules</caption>
+      <image>https://antsprojectshub.co.za/assets/img/shots/games-hub-canasta.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Pinball: three balls, two flippers</caption>
+      <image>https://antsprojectshub.co.za/assets/img/shots/games-hub-pinball.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sudoku with pencil marks</caption>
+      <image>https://antsprojectshub.co.za/assets/img/shots/games-hub-sudoku.png</image>
+    </screenshot>
+  </screenshots>
+
+  <releases>
+    <release version="1.3.0" date="2026-11-04">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v1.3.0</url>
+    </release>
+    <release version="1.2.0" date="2026-10-20">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v1.2.0</url>
+    </release>
+    <release version="1.1.0" date="2026-09-27">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v1.1.0</url>
+    </release>
+    <release version="1.0.0" date="2026-09-08">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v1.0.0</url>
+    </release>
+    <release version="0.6.0" date="2026-09-06">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v0.6.0</url>
+    </release>
+    <release version="0.5.0" date="2026-08-31">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v0.5.0</url>
+    </release>
+    <release version="0.4.0" date="2026-08-19">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v0.4.0</url>
+    </release>
+    <release version="0.3.1" date="2026-08-12">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v0.3.1</url>
+    </release>
+    <release version="0.3.0" date="2026-08-12">
+      <url type="details">https://github.com/milnet01/games-hub/releases/tag/v0.3.0</url>
+    </release>
+  </releases>
+</component>

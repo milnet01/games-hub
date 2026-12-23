@@ -15,11 +15,18 @@
       "path": "README.md",
       "pattern": "Current version {OLD}",
       "replace": "Current version {NEW}"
+    },
+    {
+      "$note": "The tag OBS builds the distribution packages from (GHUB-0044). scripts/packaging-check.py refuses one left behind.",
+      "path": "packaging/obs/_service",
+      "pattern": "<param name=\"revision\">v{OLD}</param>",
+      "replace": "<param name=\"revision\">v{NEW}</param>"
     }
   ],
   "tag": "v{NEW}",
   "todos": [
-    "MECHANICAL: close CHANGELOG.md's [Unreleased] into '## [{NEW}] - {TODAY}' and open a fresh empty [Unreleased] above it. Use mcp__ants__changelog_log op:release with version {NEW}; it refuses nothing_to_release on an empty section and version_exists on a duplicate heading, both of which are the checks you want."
+    "MECHANICAL: close CHANGELOG.md's [Unreleased] into '## [{NEW}] - {TODAY}' and open a fresh empty [Unreleased] above it. Use mcp__ants__changelog_log op:release with version {NEW}; it refuses nothing_to_release on an empty section and version_exists on a duplicate heading, both of which are the checks you want.",
+    "BY HAND (GHUB-0044): add <release version=\"{NEW}\" date=\"{TODAY}\"> with its GitHub release URL to the top of packaging/obs/za.co.antsprojectshub.GamesHub.metainfo.xml's <releases>, and a new top entry 'gameshub ({NEW})' to packaging/obs/debian/changelog. The packaging ctest case fails until both are made."
   ],
   "post_check": "v=$(sed -n 's/^project(gameshub VERSION \\([0-9.]*\\).*/\\1/p' CMakeLists.txt); r=$(sed -n 's/^Current version \\([0-9.]*\\).*/\\1/p' README.md); grep -q \"^## \\[$v\\] - \" CHANGELOG.md || { echo \"CHANGELOG has no dated section for $v\"; exit 1; }; [ \"$v\" = \"$r\" ] || { echo \"drift: CMakeLists $v vs README $r\"; exit 1; }; echo \"version $v consistent across CMakeLists.txt, README.md and CHANGELOG.md\""
 }

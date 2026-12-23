@@ -1,0 +1,29 @@
+<services>
+  <!-- GHUB-0044. The version flows one way: the release tag named in
+       "revision" drives set_version, which writes the Version of gameshub.spec
+       and gameshub.dsc. .claude/bump.json moves the revision with every
+       release, and scripts/packaging-check.py refuses one left behind.
+       Services run mode="manual" (osc service manualrun, from obs-submit.sh). -->
+
+  <!-- 1. The source at the release tag, never a branch. -->
+  <service name="obs_scm" mode="manual">
+    <param name="scm">git</param>
+    <param name="url">https://github.com/milnet01/games-hub.git</param>
+    <param name="revision">v1.3.0</param>
+    <param name="match-tag">v*</param>
+    <param name="versionformat">@PARENT_TAG@</param>
+    <param name="versionrewrite-pattern">v(.*)</param>
+    <param name="versionrewrite-replacement">\1</param>
+    <param name="filename">gameshub</param>
+  </service>
+
+  <!-- 2. Pack the checkout into gameshub-{version}.tar.gz (Source0). -->
+  <service name="tar" mode="manual"/>
+  <service name="recompress" mode="manual">
+    <param name="file">gameshub-*.tar</param>
+    <param name="compression">gz</param>
+  </service>
+
+  <!-- 3. Write the version into gameshub.spec and gameshub.dsc. -->
+  <service name="set_version" mode="manual"/>
+</services>

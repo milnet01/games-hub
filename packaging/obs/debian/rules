@@ -1,0 +1,21 @@
+#!/usr/bin/make -f
+# debian/rules: deb recipe for Debian and Ubuntu (GHUB-0044). The same build as
+# gameshub.spec: the distribution's own Qt 6, GAMESHUB_DISTRO_PACKAGE on for the
+# reverse-DNS desktop entry, icon and AppStream file, and GAMESHUB_UPDATER off,
+# because the package manager updates a package, never the app itself.
+export DEB_BUILD_MAINT_OPTIONS = hardening=+all
+include /usr/share/dpkg/architecture.mk
+
+%:
+	dh $@ --buildsystem=cmake
+
+override_dh_auto_configure:
+	dh_auto_configure -- -DGAMESHUB_DISTRO_PACKAGE=ON -DGAMESHUB_UPDATER=OFF -DGAMESHUB_FAST_BUILD=OFF
+
+# ctest also registers the UI suites and the Python and node checks, which
+# need fonts, interpreters and a source checkout a build root does not have.
+# The rules self-test needs none of them.
+override_dh_auto_test:
+ifeq (,$(filter nocheck,$(DEB_BUILD_OPTIONS)))
+	obj-$(DEB_HOST_GNU_TYPE)/gameshub_selftest
+endif

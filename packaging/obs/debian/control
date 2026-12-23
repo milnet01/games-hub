@@ -1,0 +1,24 @@
+Source: gameshub
+Section: games
+Priority: optional
+Maintainer: Anthony Schemel <aant.schemel@gmail.com>
+Build-Depends: debhelper-compat (= 13),
+ cmake (>= 3.20),
+ qt6-base-dev (>= 6.5),
+ qt6-multimedia-dev (>= 6.5)
+Standards-Version: 4.7.0
+Homepage: https://antsprojectshub.co.za/p/games-hub.html
+Rules-Requires-Root: no
+
+Package: gameshub
+Architecture: any
+Depends: ${shlibs:Depends}, ${misc:Depends}
+Description: Board, card, puzzle and arcade games in one window
+ Games Hub is a collection of classic games in one small window: Chess,
+ Reversi, Draughts, Noughts and Crosses, Sea Battle, Minesweeper, Solitaire,
+ Spider, FreeCell, Pyramid, Sudoku, Twisty Cube, Mahjong Solitaire, Hearts,
+ Canasta, Mahjong, Snake, 2048, Pinball, Hold the Line, Ruin Runner and Ruin
+ Runner Lanes.
+ .
+ Cards and pieces are drawn large, and the board and card games play against
+ the computer at several strengths. It never reaches the network.

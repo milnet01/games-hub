@@ -149,9 +149,10 @@ int main(int argc, char* argv[])
 
     // Ties the running window to the .desktop file, so a panel launcher shows
     // this window's icon instead of a generic placeholder. On Wayland this is
-    // what sets the app id.
-    QGuiApplication::setDesktopFileName(QStringLiteral("gameshub"));
-    app.setWindowIcon(QIcon::fromTheme(QStringLiteral("gameshub")));
+    // what sets the app id. CMake sets the name: "gameshub", or the app ID in
+    // a distribution package, whose desktop entry and icon carry that name.
+    QGuiApplication::setDesktopFileName(QStringLiteral(GAMESHUB_DESKTOP_ID));
+    app.setWindowIcon(QIcon::fromTheme(QStringLiteral(GAMESHUB_DESKTOP_ID)));
 
     // The hub sizes itself: each page's size and position are remembered, and
     // a first run with nothing remembered gets a sensible default.

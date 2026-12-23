@@ -123,6 +123,24 @@ endif()
 # default build for update symbols, which is what holds this line.
 option(GAMESHUB_UPDATER "Build the self-updater (release downloads only)" OFF)
 
+# GHUB-0044. The OBS recipes in packaging/obs/ turn this on, and nothing else
+# should: it installs the desktop entry, icon and AppStream file under the
+# app ID, with Exec found on PATH, and names the running window after that ID.
+# Off, the install is the one the owner's panel launcher points at --
+# gameshub.desktop with an absolute Exec path. A package is updated by its
+# package manager, so it refuses the self-updater (GHUB-0043 INV-2).
+option(GAMESHUB_DISTRO_PACKAGE "Install as a distribution package, under the app ID" OFF)
+set(GAMESHUB_APP_ID za.co.antsprojectshub.GamesHub)
+if(GAMESHUB_DISTRO_PACKAGE)
+    if(GAMESHUB_UPDATER)
+        message(FATAL_ERROR "GAMESHUB_DISTRO_PACKAGE and GAMESHUB_UPDATER cannot both be ON: "
+                            "a distribution package carries no update code")
+    endif()
+    set(GAMESHUB_DESKTOP_ID ${GAMESHUB_APP_ID})
+else()
+    set(GAMESHUB_DESKTOP_ID gameshub)
+endif()
+
 if(GAMESHUB_UPDATER)
     # 6.6 for QProcess::setUnixProcessParameters, which puts the relaunch
     # waiter in its own session.
@@ -131,6 +149,12 @@ else()
     find_package(Qt6 6.5 REQUIRED COMPONENTS Widgets Multimedia Concurrent)
 endif()
 qt_standard_project_setup()
+# qt_standard_project_setup gives installed binaries a relative RUNPATH
+# ($ORIGIN:$ORIGIN/../lib64). A distribution package links the system's Qt
+# from the standard paths, and rpmlint refuses a RUNPATH outright.
+if(GAMESHUB_DISTRO_PACKAGE)
+    set(CMAKE_SKIP_INSTALL_RPATH ON)
+endif()
 
 
 # The donate links live in .github/FUNDING.yml and nowhere else. That file is
@@ -346,7 +370,8 @@ qt_add_executable(gameshub
     sounds.qrc
 )
 target_include_directories(gameshub PRIVATE src "${CMAKE_CURRENT_BINARY_DIR}/generated")
-target_compile_definitions(gameshub PRIVATE GAMESHUB_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(gameshub PRIVATE GAMESHUB_VERSION="${PROJECT_VERSION}"
+                                            GAMESHUB_DESKTOP_ID="${GAMESHUB_DESKTOP_ID}")
 target_link_libraries(gameshub PRIVATE gameshub_core gameshub_views
                                        Qt6::Widgets Qt6::Multimedia Qt6::Concurrent)
 
@@ -549,6 +574,12 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME install_qt
              COMMAND ${Python3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/tests/install-qt-test.py)
+
+    # GHUB-0044: the OBS recipes, desktop entry and AppStream file agree on
+    # the app ID, the release, and the updater staying off.
+    add_test(NAME packaging
+             COMMAND ${Python3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/scripts/packaging-check.py)
 elseif(UNIX)
     # Only on Linux. These are pure Python and platform-independent, so they
     # have to run SOMEWHERE rather than everywhere, and Linux is where the
@@ -560,6 +591,7 @@ elseif(UNIX)
     add_test(NAME legibility_contrast_needs_python COMMAND ${CMAKE_COMMAND} -E false)
     add_test(NAME translatable_needs_python COMMAND ${CMAKE_COMMAND} -E false)
     add_test(NAME install_qt_needs_python COMMAND ${CMAKE_COMMAND} -E false)
+    add_test(NAME packaging_needs_python COMMAND ${CMAKE_COMMAND} -E false)
 else()
     # Windows with no interpreter CMake will use. Said out loud, because the
     # alternative is a silent one: the owner's Windows box has only the Store
@@ -610,10 +642,20 @@ configure_file(packaging/gameshub.desktop.in
                ${CMAKE_CURRENT_BINARY_DIR}/gameshub.desktop @ONLY)
 
 install(TARGETS gameshub RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
-install(FILES ${CMAKE_CURRENT_BINARY_DIR}/gameshub.desktop
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
-install(FILES packaging/gameshub.svg
-        DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps)
+if(GAMESHUB_DISTRO_PACKAGE)
+    install(FILES packaging/obs/${GAMESHUB_APP_ID}.desktop
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
+    install(FILES packaging/obs/${GAMESHUB_APP_ID}.metainfo.xml
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/metainfo)
+    install(FILES packaging/gameshub.svg
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps
+            RENAME ${GAMESHUB_APP_ID}.svg)
+else()
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/gameshub.desktop
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/applications)
+    install(FILES packaging/gameshub.svg
+            DESTINATION ${CMAKE_INSTALL_DATAROOTDIR}/icons/hicolor/scalable/apps)
+endif()
 
 # Licence texts travel with the binary. A source checkout has LICENSE at its
 # root, but a downloaded AppImage or zip carries no repository to read it

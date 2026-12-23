@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Games Hub
+GenericName=Game Collection
+Comment=Board, card, puzzle and arcade games in one window
+Exec=gameshub
+Icon=za.co.antsprojectshub.GamesHub
+Terminal=false
+Categories=Game;BoardGame;CardGame;
+Keywords=games;chess;reversi;othello;draughts;checkers;noughts;crosses;tictactoe;naval;minesweeper;solitaire;klondike;spider;freecell;pyramid;sudoku;cube;mahjong;hearts;canasta;snake;2048;pinball;shooter;runner;arcade;cards;puzzle;
+StartupNotify=true
+StartupWMClass=gameshub

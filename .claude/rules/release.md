@@ -110,6 +110,13 @@ Cutting a release is three edits, a check and a tag, **in this order**:
    the workflow — so a step skipped above is caught here or nowhere.
 5. Commit, then `git tag vX.Y.Z && git push --follow-tags`.
 
+**The OBS packages follow the tag, and two of their files are edited by hand**
+(GHUB-0044). `.claude/bump.json` moves `packaging/obs/_service` to the new
+tag; its `todos` name the AppStream `<release>` line and the
+`debian/changelog` entry, and the `packaging` ctest case fails until both
+exist. Submitting to build.opensuse.org after the tag is
+`packaging/obs/README.md`'s, and needs the owner's go-ahead.
+
 **A roadmap ID on a changelog bullet LINE claims that item shipped.**
 `cut-release` stops the release unless the roadmap shows every such item
 shipped. An ID in the bullet's continuation prose is a cross-reference and
