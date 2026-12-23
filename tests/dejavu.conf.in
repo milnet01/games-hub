@@ -1,0 +1,8 @@
+<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<!-- Linux CI's typeface and nothing else (GHUB-0466): the uitest_dejavu case
+     points FONTCONFIG_FILE at the copy CMake writes into the build tree. -->
+<fontconfig>
+  <dir>@DEJAVU_DIR@</dir>
+  <cachedir>@DEJAVU_CACHE@</cachedir>
+</fontconfig>

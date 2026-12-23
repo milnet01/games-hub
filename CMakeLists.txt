@@ -412,6 +412,34 @@ if(UNIX AND NOT APPLE)
     set_tests_properties(uitest_nofonts PROPERTIES RUN_SERIAL TRUE)
 endif()
 
+# The same suite in DejaVu Sans, the typeface Linux CI sets text in (GHUB-0466).
+# It is wider and taller than this machine's, so a layout check could pass here
+# and fail there. Off on GitHub, whose Linux runner already sets DejaVu.
+# The binary fails unless DejaVu Sans is what it got.
+if(UNIX AND NOT APPLE AND NOT DEFINED ENV{GITHUB_ACTIONS})
+    find_file(GAMESHUB_DEJAVU_SANS DejaVuSans.ttf
+              PATHS /usr/share/fonts PATH_SUFFIXES truetype truetype/dejavu dejavu TTF
+              NO_DEFAULT_PATH)
+    find_file(GAMESHUB_DEJAVU_SANS_BOLD DejaVuSans-Bold.ttf
+              PATHS /usr/share/fonts PATH_SUFFIXES truetype truetype/dejavu dejavu TTF
+              NO_DEFAULT_PATH)
+    if(GAMESHUB_DEJAVU_SANS AND GAMESHUB_DEJAVU_SANS_BOLD)
+        set(DEJAVU_DIR "${CMAKE_CURRENT_BINARY_DIR}/dejavu-fonts")
+        set(DEJAVU_CACHE "${CMAKE_CURRENT_BINARY_DIR}/dejavu-cache")
+        file(COPY ${GAMESHUB_DEJAVU_SANS} ${GAMESHUB_DEJAVU_SANS_BOLD}
+             DESTINATION ${DEJAVU_DIR})
+        configure_file(tests/dejavu.conf.in ${CMAKE_CURRENT_BINARY_DIR}/dejavu.conf @ONLY)
+        add_test(NAME uitest_dejavu COMMAND gameshub_uitest --expect-dejavu)
+        set_tests_properties(uitest_dejavu PROPERTIES ENVIRONMENT
+            "QT_QPA_PLATFORM=offscreen;FONTCONFIG_FILE=${CMAKE_CURRENT_BINARY_DIR}/dejavu.conf;XDG_CONFIG_HOME=${CMAKE_CURRENT_BINARY_DIR}/dejavu-config")
+        set_tests_properties(uitest_dejavu PROPERTIES RUN_SERIAL TRUE)
+    else()
+        # A missing typeface fails rather than shrinking the suite unseen.
+        message(STATUS "DejaVu Sans not found: uitest_dejavu_needs_fonts fails until it is installed")
+        add_test(NAME uitest_dejavu_needs_fonts COMMAND ${CMAKE_COMMAND} -E false)
+    endif()
+endif()
+
 # --shot is how a layout question gets answered by looking rather than by
 # arithmetic, so it has to keep working. Run against the real binary because
 # that is the whole point of it: no display, no compositor, no injection tool.

@@ -76,6 +76,7 @@
 #include <QMenuBar>
 #include <QMessageBox>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QFontMetricsF>
 #include <QImage>
 #include <QKeyEvent>
@@ -10028,6 +10029,14 @@ int main(int argc, char* argv[])
             const double width = letterWidthPerEm(QApplication::font());
             std::printf("      no fonts asked for: a letter is %.2f em wide\n", width);
             check(width >= kStubLetterWidth, "fonts: a run asked to have none has none");
+        }
+        // `--expect-dejavu` runs the suite in Linux CI's typeface (GHUB-0466).
+        // A fontconfig that fell back to another face would make this a
+        // second ordinary run.
+        if (std::strcmp(argv[i], "--expect-dejavu") == 0) {
+            const QString family = QFontInfo(QApplication::font()).family();
+            std::printf("      DejaVu asked for: got %s\n", qPrintable(family));
+            check(family == QLatin1String("DejaVu Sans"), "fonts: a run asked for DejaVu Sans has it");
         }
         if (std::strcmp(argv[i], "--bench") == 0) {
             frameCost();

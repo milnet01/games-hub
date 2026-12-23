@@ -53,10 +53,12 @@ has none** (GHUB-0461). It is Linux only. Each UI suite runs alone
 missed those waits on a busy machine. When this one alone fails, a new check asserts a layout that
 only a real typeface gives: guard it with `kStubLetterWidth`.
 
-**Linux CI sets text in DejaVu Sans, wider and taller than this machine's
-Roboto**, so a layout check can pass the gate and fail there. Run the UI suite
-with a `FONTCONFIG_FILE` that names only a folder holding `DejaVuSans.ttf` and
-`DejaVuSans-Bold.ttf` after changing how text is fitted.
+**`uitest_dejavu` is the UI suite again in DejaVu Sans, the typeface Linux CI
+sets text in** (GHUB-0466). It is wider and taller than this machine's Roboto,
+so a layout check can pass the ordinary run and fail there. Configure copies
+the two DejaVu files into the build tree and points `FONTCONFIG_FILE` at them;
+it registers nothing on GitHub, whose runner already uses DejaVu, and a failing
+`uitest_dejavu_needs_fonts` where the files are missing.
 
 **`tests/saves/` is a committed corpus of real saves, one per saving game, and
 the UI test restores every one of them.** A save-format change that refuses the
