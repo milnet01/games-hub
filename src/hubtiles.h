@@ -11,6 +11,7 @@ void chessTile(QPainter& p, const QRectF& r);
 void reversiTile(QPainter& p, const QRectF& r);
 void draughtsTile(QPainter& p, const QRectF& r);
 void noughtsTile(QPainter& p, const QRectF& r);
+void seaBattleTile(QPainter& p, const QRectF& r);
 void minesweeperTile(QPainter& p, const QRectF& r);
 void klondikeTile(QPainter& p, const QRectF& r);
 void spiderTile(QPainter& p, const QRectF& r);

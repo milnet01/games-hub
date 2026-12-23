@@ -5,7 +5,7 @@ Genre: record
 ## What this is
 
 A Qt 6 Widgets game collection — a hub window holding these games: Chess,
-Reversi, Draughts, Noughts and Crosses, Minesweeper, Solitaire, Spider, FreeCell, Pyramid, Sudoku,
+Reversi, Draughts, Noughts and Crosses, Sea Battle, Minesweeper, Solitaire, Spider, FreeCell, Pyramid, Sudoku,
 Twisty Cube, Mahjong Solitaire, Hearts, Canasta, Mahjong, Snake, 2048, Pinball, Hold the Line, Ruin Runner and Ruin Runner Lanes.
 `ROADMAP.md` holds the queue of games still to come.
 

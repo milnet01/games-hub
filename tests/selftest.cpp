@@ -33,6 +33,7 @@
 #include "runner/runnercourse.h"
 #include "runner/rhythm.h"
 #include "runner/rungoals.h"
+#include "seabattle/seabattlegame.h"
 #include "snake/snakeboard.h"
 #include "freecell/freecellsolver.h"
 #include "freecell/freecelltable.h"
@@ -16437,6 +16438,336 @@ void solitaireHistoryCapSurvivesAPutBack()
     }
 }
 
+// ---------------------------------------------------------------------------
+// Sea Battle (GHUB-0462)
+// ---------------------------------------------------------------------------
+
+namespace sb = seabattle;
+
+// Fires `side`'s shots until the turn passes, choosing each with `level`.
+void seaBattleTurn(sb::Game& g, int side, sb::Level level, std::mt19937& rng)
+{
+    while (g.phase() == sb::Phase::Battle && g.toMove() == side) {
+        const sb::Square s = g.choose(side, level, rng);
+        g.fire(side, s.row, s.col);
+    }
+}
+
+void seaBattleRules()
+{
+    std::mt19937 rng(7);
+    sb::Game g(sb::randomFleet(rng), sb::randomFleet(rng), false);
+    check(g.phase() == sb::Phase::Placing && g.fire(0, 0, 0) == sb::Outcome::Refused,
+          "sea battle: no shot is fired while the ships are being placed");
+    g.start();
+    check(g.fire(1, 0, 0) == sb::Outcome::Refused, "sea battle: you fire first, and the computer waits its turn");
+    check(g.fire(0, 0, 0) != sb::Outcome::Refused && g.toMove() == 1, "sea battle: one shot, and the turn passes");
+    check(g.fire(1, 4, 4) != sb::Outcome::Refused && g.fire(0, 0, 0) == sb::Outcome::Refused,
+          "sea battle: a square already shot is refused");
+    check(g.fire(0, 10, 3) == sb::Outcome::Refused && g.fire(0, -1, 3) == sb::Outcome::Refused,
+          "sea battle: a square off the grid is refused");
+
+    // Sinking the patrol boat square by square says Hit, then Sunk.
+    std::mt19937 r2(11);
+    const sb::Fleet theirs = sb::randomFleet(r2);
+    sb::Game h(sb::randomFleet(r2), theirs, false);
+    h.start();
+    const sb::Ship boat = theirs[4];
+    std::vector<sb::Outcome> seen;
+    for (int i = 0; i < boat.length; ++i) {
+        const sb::Square q = boat.square(i);
+        seen.push_back(h.fire(0, q.row, q.col));
+        seaBattleTurn(h, 1, sb::Level::Easy, r2);
+    }
+    check(seen.size() == 2 && seen[0] == sb::Outcome::Hit && seen[1] == sb::Outcome::Sunk
+              && h.waters(1).sunk(4) && h.waters(1).afloat() == 4,
+          "sea battle: the last square of a ship sinks it, and the fleet has one fewer afloat");
+    const sb::Square stern = boat.square(0);
+    check(h.waters(1).seen().at(stern.row, stern.col) == sb::Mark::Sunk,
+          "sea battle: a sunk ship's squares are marked sunk for the side that sank it");
+
+    // A whole game ends with a winner and refuses another shot.
+    std::mt19937 r3(5);
+    sb::Game end(sb::randomFleet(r3), sb::randomFleet(r3), false);
+    end.start();
+    while (end.phase() == sb::Phase::Battle) {
+        seaBattleTurn(end, 0, sb::Level::Hard, r3);
+        seaBattleTurn(end, 1, sb::Level::Easy, r3);
+    }
+    check(end.phase() == sb::Phase::Over && end.winner() >= 0 && end.waters(1 - end.winner()).allSunk()
+              && end.fire(end.toMove(), 0, 0) == sb::Outcome::Refused,
+          "sea battle: a game ends when one fleet is sunk, and takes no shot after");
+}
+
+void seaBattleAutoPlacementIsLegal()
+{
+    int bad = 0;
+    bool varied = false;
+    std::mt19937 first(1);
+    const sb::Fleet one = sb::randomFleet(first);
+    for (unsigned seed = 1; seed <= 3000; ++seed) {
+        std::mt19937 rng(seed);
+        const sb::Fleet f = sb::randomFleet(rng);
+        if (!sb::fleetIsLegal(f))
+            ++bad;
+        if (f != one)
+            varied = true;
+    }
+    check(bad == 0, "sea battle: three thousand fleets laid by the game are all legal");
+    check(varied, "sea battle: and they are not all the same fleet");
+    sb::Fleet clash = one;
+    clash[1] = clash[0];
+    clash[1].length = sb::kLengths[1];
+    check(!sb::fleetIsLegal(clash), "sea battle: two ships on one square are not a legal fleet");
+}
+
+// The computer never reads your hidden ships. Two games whose fleets differ
+// only where it has not fired yet look the same to it, so it fires at the same
+// squares in both, until a shot finds a difference.
+void seaBattleComputerSeesOnlyItsShots()
+{
+    int disagreed = 0;
+    int agreed = 0;
+    for (unsigned seed = 1; seed <= 60; ++seed) {
+        std::mt19937 fleets(seed);
+        const sb::Fleet theirs = sb::randomFleet(fleets);
+        const sb::Fleet a = sb::randomFleet(fleets);
+        // The same fleet with only the smallest ship moved, so the two stay
+        // alike from outside for many shots rather than parting at once.
+        sb::Fleet b = a;
+        for (;;) {
+            const sb::Fleet other = sb::randomFleet(fleets);
+            const sb::Ship moved = other[std::size_t(sb::kShips - 1)];
+            if (!(moved == a[std::size_t(sb::kShips - 1)]) && sb::fits(a, sb::kShips - 1, moved)) {
+                b[std::size_t(sb::kShips - 1)] = moved;
+                break;
+            }
+        }
+        for (const sb::Level level : { sb::Level::Easy, sb::Level::Hard }) {
+            sb::Game ga(a, theirs, seed % 2 == 0);
+            sb::Game gb(b, theirs, seed % 2 == 0);
+            ga.start();
+            gb.start();
+            std::mt19937 ra(seed * 31);
+            std::mt19937 rb(seed * 31);
+            bool same = true;
+            for (int turn = 0; turn < 200 && same && ga.phase() == sb::Phase::Battle; ++turn) {
+                // Your side fires the same squares in both: the n-th square.
+                while (ga.toMove() == 0 && ga.phase() == sb::Phase::Battle) {
+                    const int n = int(ga.log().size());
+                    ga.fire(0, (n * 7) % sb::kSize, (n * 3 + n / 10) % sb::kSize);
+                    gb.fire(0, (n * 7) % sb::kSize, (n * 3 + n / 10) % sb::kSize);
+                    if (ga.toMove() == 0 && ga.log().size() == std::size_t(n))
+                        break; // a repeat square: no shot, and no progress
+                }
+                if (ga.toMove() == 0)
+                    break;
+                while (same && ga.toMove() == 1 && ga.phase() == sb::Phase::Battle) {
+                    same = ga.waters(0).seen() == gb.waters(0).seen();
+                    const sb::Square sa = ga.choose(1, level, ra);
+                    const sb::Square sb_ = gb.choose(1, level, rb);
+                    if (same && !(sa == sb_))
+                        same = false, ++disagreed;
+                    else if (same) {
+                        ++agreed;
+                        const sb::Outcome oa = ga.fire(1, sa.row, sa.col);
+                        const sb::Outcome ob = gb.fire(1, sb_.row, sb_.col);
+                        if (oa != ob)
+                            same = false; // the shot found a difference: the views part here
+                    }
+                }
+            }
+        }
+    }
+    std::printf("      sea battle: %d computer shots matched on boards it could not tell apart\n", agreed);
+    check(disagreed == 0 && agreed > 1000,
+          "sea battle: the computer fires alike at fleets that differ only where it has not looked");
+
+    // The same, put directly: a board built to look identical from outside.
+    sb::Fleet a;
+    sb::Fleet b;
+    for (int i = 0; i < sb::kShips; ++i) {
+        a[std::size_t(i)] = sb::Ship { 2 * i, 0, true, sb::kLengths[std::size_t(i)] };
+        b[std::size_t(i)] = sb::Ship { 2 * i, 1, true, sb::kLengths[std::size_t(i)] };
+    }
+    std::mt19937 r(3);
+    const sb::Fleet theirs = sb::randomFleet(r);
+    sb::Game ga(a, theirs, false);
+    sb::Game gb(b, theirs, false);
+    ga.start();
+    gb.start();
+    // The computer's shots so far: a miss on every odd row, and a hit on the
+    // carrier's second square, which both fleets share.
+    const auto play = [](sb::Game& g, int row, int col, int& n) {
+        g.fire(0, n / sb::kSize, n % sb::kSize);
+        ++n;
+        g.fire(1, row, col);
+    };
+    int na = 0;
+    int nb = 0;
+    for (int c = 0; c < sb::kSize; ++c) {
+        play(ga, 1, c, na);
+        play(gb, 1, c, nb);
+    }
+    play(ga, 0, 2, na);
+    play(gb, 0, 2, nb);
+    bool alike = ga.waters(0).seen() == gb.waters(0).seen();
+    for (unsigned seed = 1; seed <= 100 && alike; ++seed) {
+        for (const sb::Level level : { sb::Level::Easy, sb::Level::Hard }) {
+            std::mt19937 x(seed);
+            std::mt19937 y(seed);
+            alike = alike && ga.choose(1, level, x) == gb.choose(1, level, y);
+        }
+    }
+    check(alike, "sea battle: two hidden fleets with one public picture get the same next shot, at every level and seed");
+}
+
+// Easy, once it hits, fires beside its hits until the ship is sunk.
+void seaBattleEasyFinishesAHit()
+{
+    int shots = 0;
+    int wandered = 0;
+    for (unsigned seed = 1; seed <= 100; ++seed) {
+        std::mt19937 rng(seed);
+        sb::Game g(sb::randomFleet(rng), sb::randomFleet(rng), false);
+        g.start();
+        while (g.phase() == sb::Phase::Battle) {
+            seaBattleTurn(g, 0, sb::Level::Easy, rng);
+            if (g.phase() != sb::Phase::Battle)
+                break;
+            const sb::Sightings& seen = g.waters(0).seen();
+            // Is there an unsunk hit with an open square beside it?
+            bool open = false;
+            for (int r = 0; r < sb::kSize; ++r)
+                for (int c = 0; c < sb::kSize; ++c)
+                    if (seen.at(r, c) == sb::Mark::Hit)
+                        for (const auto& d : { std::pair { -1, 0 }, std::pair { 1, 0 }, std::pair { 0, -1 }, std::pair { 0, 1 } })
+                            if (sb::inBounds(r + d.first, c + d.second) && seen.at(r + d.first, c + d.second) == sb::Mark::Unknown)
+                                open = true;
+            const sb::Square s = g.choose(1, sb::Level::Easy, rng);
+            if (open) {
+                ++shots;
+                bool beside = false;
+                for (const auto& d : { std::pair { -1, 0 }, std::pair { 1, 0 }, std::pair { 0, -1 }, std::pair { 0, 1 } })
+                    if (sb::inBounds(s.row + d.first, s.col + d.second)
+                        && seen.at(s.row + d.first, s.col + d.second) == sb::Mark::Hit)
+                        beside = true;
+                if (!beside)
+                    ++wandered;
+            }
+            g.fire(1, s.row, s.col);
+        }
+    }
+    std::printf("      sea battle easy: %d shots chasing a hit, %d away from it\n", shots, wandered);
+    check(shots > 500 && wandered == 0, "sea battle: Easy fires beside a hit until that ship is sunk");
+}
+
+// Hard beats Easy over many seeded games, each level firing first in half.
+void seaBattleHardBeatsEasy()
+{
+    constexpr int kGames = 200;
+    int hardWins = 0;
+    std::array<long, 2> shotsToWin {};
+    std::array<int, 2> wins {};
+    for (int i = 0; i < kGames; ++i) {
+        std::mt19937 rng(unsigned(1000 + i));
+        sb::Game g(sb::randomFleet(rng), sb::randomFleet(rng), false);
+        g.start();
+        const int hardSide = i % 2;
+        while (g.phase() == sb::Phase::Battle) {
+            const int side = g.toMove();
+            seaBattleTurn(g, side, side == hardSide ? sb::Level::Hard : sb::Level::Easy, rng);
+        }
+        const int level = g.winner() == hardSide ? 1 : 0;
+        if (level == 1)
+            ++hardWins;
+        ++wins[std::size_t(level)];
+        shotsToWin[std::size_t(level)] += long(std::count_if(g.log().begin(), g.log().end(),
+                                                             [&](const sb::ShotRecord& s) { return s.side == g.winner(); }));
+    }
+    std::printf("      sea battle: Hard beat Easy %d of %d; shots to win, Easy %.1f, Hard %.1f\n", hardWins, kGames,
+                wins[0] ? double(shotsToWin[0]) / wins[0] : 0.0, wins[1] ? double(shotsToWin[1]) / wins[1] : 0.0);
+    check(hardWins >= kGames * 7 / 10, "sea battle: Hard beats Easy in at least seven games of ten");
+}
+
+void seaBattleSalvoGivesAShotPerShip()
+{
+    std::mt19937 rng(21);
+    const sb::Fleet yours = sb::randomFleet(rng);
+    const sb::Fleet theirs = sb::randomFleet(rng);
+    sb::Game g(yours, theirs, true);
+    g.start();
+    check(g.shotsLeft() == 5, "sea battle salvo: a full fleet fires five shots");
+    // Five misses from you, so the computer keeps all five ships.
+    int missed = 0;
+    for (int r = 0; r < sb::kSize && missed < 5; ++r)
+        for (int c = 0; c < sb::kSize && missed < 5; ++c)
+            if (sb::shipAt(theirs, r, c) < 0 && g.fire(0, r, c) == sb::Outcome::Miss)
+                ++missed;
+    check(g.toMove() == 1 && g.shotsLeft() == 5, "sea battle salvo: after five the computer fires its five");
+    // The computer sinks your patrol boat, then fires the rest elsewhere.
+    for (int i = 0; i < 2; ++i) {
+        const sb::Square q = yours[4].square(i);
+        g.fire(1, q.row, q.col);
+    }
+    int spent = 2;
+    for (int r = 0; r < sb::kSize && spent < 5; ++r)
+        for (int c = 0; c < sb::kSize && spent < 5; ++c)
+            if (sb::shipAt(yours, r, c) < 0 && g.fire(1, r, c) != sb::Outcome::Refused)
+                ++spent;
+    check(g.toMove() == 0 && g.shotsLeft() == 4 && g.shotsPerTurn(0) == g.waters(0).afloat(),
+          "sea battle salvo: with one ship lost you fire four, one for each ship afloat");
+
+    sb::Game single(yours, sb::randomFleet(rng), false);
+    single.start();
+    check(single.shotsLeft() == 1 && single.shotsPerTurn(1) == 1, "sea battle: without salvo every turn is one shot");
+}
+
+void seaBattleSavesRoundTrip()
+{
+    std::mt19937 rng(33);
+    sb::Game g(sb::randomFleet(rng), sb::randomFleet(rng), true);
+    const QByteArray placing = g.save();
+    const std::optional<sb::Game> fresh = sb::Game::load(placing);
+    check(fresh && fresh->phase() == sb::Phase::Placing && fresh->waters(0).fleet() == g.waters(0).fleet(),
+          "sea battle save: a fleet still being placed comes back as it was");
+    g.start();
+    for (int turn = 0; turn < 12; ++turn) {
+        seaBattleTurn(g, 0, sb::Level::Easy, rng);
+        seaBattleTurn(g, 1, sb::Level::Hard, rng);
+    }
+    const QByteArray blob = g.save();
+    const std::optional<sb::Game> back = sb::Game::load(blob);
+    check(back && back->save() == blob && back->log().size() == g.log().size() && back->toMove() == g.toMove()
+              && back->shotsLeft() == g.shotsLeft() && back->waters(0).seen() == g.waters(0).seen()
+              && back->waters(1).seen() == g.waters(1).seen() && back->salvo(),
+          "sea battle save: a game in the middle comes back shot for shot");
+
+    // A save with a shot repeated, or two ships on one square, is refused.
+    QByteArray repeated = blob;
+    // The last shot's square copied over the one before it, from the same side.
+    const int n = int(g.log().size());
+    int prev = -1;
+    for (int i = n - 2; i >= 0 && prev < 0; --i)
+        if (g.log()[std::size_t(i)].side == g.log().back().side)
+            prev = i;
+    if (prev >= 0) {
+        const int at = repeated.size() - 3 * (n - prev);
+        repeated[at + 1] = repeated[repeated.size() - 2];
+        repeated[at + 2] = repeated[repeated.size() - 1];
+    }
+    check(prev >= 0 && !sb::Game::load(repeated), "sea battle save: a square shot twice is refused");
+    QByteArray clash = blob;
+    // Ship 1's stern moved onto ship 0's: header is 4 + 1 + 1 bytes.
+    clash[6 + 3] = clash[6];
+    clash[6 + 4] = clash[7];
+    clash[6 + 5] = clash[8];
+    check(!sb::Game::load(clash), "sea battle save: two ships on one square are refused");
+    check(!sb::Game::load(blob.left(blob.size() - 1)) && !sb::Game::load(QByteArray()),
+          "sea battle save: a cut-short save is refused");
+}
+
+
 int main()
 {
     section("Reversi");
@@ -16761,6 +17092,15 @@ int main()
     // Pins its seed through a SeedPin, so it is released on return.
     section("Minesweeper, pinned");
     minesweeperFirstClickMayWin();
+
+    section("Sea Battle");
+    seaBattleRules();
+    seaBattleAutoPlacementIsLegal();
+    seaBattleComputerSeesOnlyItsShots();
+    seaBattleEasyFinishesAHit();
+    seaBattleHardBeatsEasy();
+    seaBattleSalvoGivesAShotPerShip();
+    seaBattleSavesRoundTrip();
 
     std::printf("\n%s\n", g_failures == 0 ? "All checks passed." : "FAILURES PRESENT.");
     return g_failures == 0 ? 0 : 1;

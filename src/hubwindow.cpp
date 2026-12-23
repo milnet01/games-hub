@@ -32,6 +32,7 @@
 #include "spider/spiderview.h"
 #include "snake/snakeview.h"
 #include "sudoku/sudokuview.h"
+#include "seabattle/seabattleview.h"
 #include "twenty48/twenty48view.h"
 
 #include <QApplication>
@@ -343,6 +344,9 @@ void HubWindow::buildEntries()
         { QStringLiteral("Noughts and Crosses"), // untranslated: the game's id
           tr("Noughts and Crosses"), tr("Three in a row"), noughtsTile,
           [] { return new NoughtsView; }, Category::Board },
+        { QStringLiteral("Sea Battle"), // untranslated: the game's id
+          tr("Sea Battle"), tr("Find and sink the fleet"), seaBattleTile,
+          [] { return new SeaBattleView; }, Category::Board },
         { QStringLiteral("Minesweeper"), // untranslated: the game's id
           tr("Minesweeper"), tr("Clear the field"), minesweeperTile,
           [] { return new MinesweeperView; }, Category::Puzzle },

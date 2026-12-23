@@ -903,6 +903,39 @@ the plate would otherwise repeat the sentence.
 A finished game waits on the board. A click or Space starts the next, and no
 dialog opens, because a game lasts seconds.
 
+### Sea Battle
+
+Core: `seabattlegame.*`. View: `seabattleview.*`. Both in `src/seabattle/`.
+The name is never the trademarked one, and the look, ship names and words are
+this project's own.
+
+`seabattle::Game` holds both sides' `Waters`: a fleet and the shots that fell
+on it. **The computer chooses from `Sightings` alone**, which is what its shots
+found and which ships it sank, so `chooseShot()` cannot read a hidden ship.
+The self-test proves it by play: two fleets that differ only where it has not
+fired get the same shots until one finds the difference. Easy fires at random
+and then at the open ends of its hits until the ship sinks. Hard counts, for
+each unknown square, the ways a ship still afloat could cover it, weighting
+ways through an unexplained hit, and fires at the highest count.
+
+With Salvo a side fires one shot a turn for each of its own ships afloat. The
+shots land one at a time rather than together, so each is said as it falls.
+
+**The save is the two fleets and the shot list**, replayed through `fire()` as
+Chess replays its moves, so a shot out of turn or at a square already shot is
+refused. A fleet still being placed is kept once you have moved a ship. The
+level and the salvo switch are settings (`seabattle/level`,
+`seabattle/salvo`), not part of the save; a changed switch waits for the next
+game unless you are still placing.
+
+**Everything the owner needs is on the play surface.** The sentence under the
+seas says where the last shot fell and what it found, and what to do now. The
+column beside them lists both fleets, the sunk ships named as sunk. A miss is a
+ring and a hit a cross, so the two differ in shape as well as colour; the last
+shot on each sea carries gold corners, unlike the keyboard's full gold frame.
+Chess's `BoardSide` was not reused for the column: its trays and move list are
+titled and sized for taken pieces, and a fleet list is a different table.
+
 ### Minesweeper
 
 Core: `minefield.*`. View: `minesweeperview.*`. Both in `src/minesweeper/`.

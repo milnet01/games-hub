@@ -197,6 +197,7 @@ set(GAME_CORE_SOURCES
     src/pinball/pinballtable.cpp
     src/snake/snakeboard.cpp
     src/twenty48/twenty48board.cpp
+    src/seabattle/seabattlegame.cpp
     src/noughts/noughtsboard.cpp
     src/mahjong/mahjongtiles.cpp
     src/mahjong/mahjongboard.cpp
@@ -254,6 +255,7 @@ set(GAME_VIEW_SOURCES
     src/sudoku/sudokuview.cpp
     src/snake/snakeview.cpp
     src/twenty48/twenty48view.cpp
+    src/seabattle/seabattleview.cpp
     src/noughts/noughtsview.cpp
     src/mahjong/mahjongart.cpp
     src/mahjong/mahjongview.cpp

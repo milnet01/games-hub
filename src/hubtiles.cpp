@@ -385,6 +385,48 @@ void snakeTile(QPainter& p, const QRectF& r)
     p.drawEllipse(QPointF(r.left() + cell * 3.5, r.top() + cell * 3.5), cell * 0.28, cell * 0.28);
 }
 
+// A corner of the sea: a ship with a hit on it, and a miss beside it.
+void seaBattleTile(QPainter& p, const QRectF& r)
+{
+    p.save();
+    p.setRenderHint(QPainter::Antialiasing, true);
+    drawFelt(p, r, QColor(0x22, 0x66, 0x96), QColor(0x10, 0x3a, 0x5e));
+    const double cell = r.width() / 4.0;
+    p.setPen(QPen(QColor(0xa8, 0xd4, 0xf0, 110), 1));
+    for (int i = 1; i < 4; ++i) {
+        p.drawLine(QPointF(r.left() + i * cell, r.top()), QPointF(r.left() + i * cell, r.bottom()));
+        p.drawLine(QPointF(r.left(), r.top() + i * cell), QPointF(r.right(), r.top() + i * cell));
+    }
+    // The ship, three squares long on the second row, its bow to the right.
+    const double top = r.top() + cell * 1.18;
+    const double bottom = r.top() + cell * 1.82;
+    const double left = r.left() + cell * 0.15;
+    const double bow = r.left() + cell * 2.9;
+    QPainterPath hull;
+    hull.moveTo(left, top);
+    hull.lineTo(bow - cell * 0.5, top);
+    hull.quadTo(bow - cell * 0.1, top, bow, (top + bottom) / 2);
+    hull.quadTo(bow - cell * 0.1, bottom, bow - cell * 0.5, bottom);
+    hull.lineTo(left, bottom);
+    hull.closeSubpath();
+    QLinearGradient steel(0, top, 0, bottom);
+    steel.setColorAt(0, QColor(0xb4, 0xbe, 0xc8));
+    steel.setColorAt(1, QColor(0x5a, 0x66, 0x72));
+    p.setPen(QPen(QColor(0x12, 0x18, 0x1e), 1.2));
+    p.setBrush(steel);
+    p.drawPath(hull);
+    // A hit: a red cross on the ship's middle square.
+    const QRectF hit(r.left() + cell * 1.25, r.top() + cell * 1.25, cell * 0.5, cell * 0.5);
+    p.setPen(QPen(QColor(0xff, 0x55, 0x33), cell * 0.14, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(hit.topLeft(), hit.bottomRight());
+    p.drawLine(hit.topRight(), hit.bottomLeft());
+    // A miss: a pale ring two rows down.
+    p.setPen(QPen(QColor(0xec, 0xf7, 0xff), cell * 0.08));
+    p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QPointF(r.left() + cell * 2.5, r.top() + cell * 3.5), cell * 0.22, cell * 0.22);
+    p.restore();
+}
+
 void twenty48Tile(QPainter& p, const QRectF& r)
 {
     QPainterPath path;

@@ -47,6 +47,7 @@
 #include "pinball/pinballview.h"
 #include "pyramid/pyramidview.h"
 #include "reversi/reversiview.h"
+#include "seabattle/seabattleview.h"
 #include "snake/snakeview.h"
 #include "spider/spiderview.h"
 #include "sudoku/sudokuview.h"
@@ -742,6 +743,7 @@ void frameCost4K()
     { HeartsView v; feltRow("hearts", v); }
     { SnakeView v; row("snake", v); }
     { Twenty48View v; row("2048", v); }
+    { SeaBattleView v; v.advanceForShot(60); row("sea battle, mid-game", v); }
     {
         ChessProbe v;
         row("chess", v);
@@ -2684,7 +2686,7 @@ void idsAndKeysSurviveATranslation()
 
         const QStringList ids = {
             QStringLiteral("Chess"),    QStringLiteral("Reversi"),     QStringLiteral("Draughts"),
-            QStringLiteral("Noughts and Crosses"), QStringLiteral("Minesweeper"), QStringLiteral("Solitaire"), QStringLiteral("Spider"),
+            QStringLiteral("Noughts and Crosses"), QStringLiteral("Sea Battle"), QStringLiteral("Minesweeper"), QStringLiteral("Solitaire"), QStringLiteral("Spider"),
             QStringLiteral("FreeCell"), QStringLiteral("Pyramid"),     QStringLiteral("Sudoku"), QStringLiteral("Twisty Cube"),
             QStringLiteral("Mahjong Solitaire"),
             QStringLiteral("Hearts"),   QStringLiteral("Canasta"),     QStringLiteral("Mahjong"),
@@ -7079,6 +7081,114 @@ void twenty48AnimatesAndMarks()
 
 // GHUB-0437: the board's size is kept across a restart, each size keeps its
 // own best, and a game on another size saves and comes back at that size.
+// GHUB-0462: Sea Battle places a ship by a drag, turns it by a click, fires by
+// a click and by the keys, hears the computer answer, keeps a game half way,
+// and keeps the level and the salvo switch for next time.
+class SeaBattleProbe : public SeaBattleView
+{
+public:
+    using SeaBattleView::Layout;
+    using SeaBattleView::layout;
+};
+
+void seaBattlePlacesFiresAndKeeps()
+{
+    namespace sb = seabattle;
+    const QString levelKey = QStringLiteral("seabattle/level");
+    const QString salvoKey = QStringLiteral("seabattle/salvo");
+    const QVariant levelWas = QSettings().value(levelKey);
+    const QVariant salvoWas = QSettings().value(salvoKey);
+    QSettings().remove(levelKey);
+    QSettings().remove(salvoKey);
+
+    SeaBattleProbe v;
+    v.resize(1390, 1130);
+    v.show();
+    pump(20);
+    const SeaBattleProbe::Layout l = v.layout();
+    const auto centreOf = [&](int side, int row, int col) {
+        return QPointF(l.grid[side].left() + (col + 0.5) * l.cell, l.grid[side].top() + (row + 0.5) * l.cell);
+    };
+    const auto send = [&](QEvent::Type type, QPointF p, Qt::MouseButton button, Qt::MouseButtons held) {
+        QMouseEvent e(type, p, v.mapToGlobal(p), button, held, Qt::NoModifier);
+        QApplication::sendEvent(&v, &e);
+    };
+    check(v.saveState().isEmpty(), "sea battle: a fleet nobody has touched is not worth keeping");
+
+    // Drag the patrol boat to the first free place that is not its own.
+    const sb::Fleet fleet = v.gameForTest().waters(0).fleet();
+    const sb::Ship boat = fleet[4];
+    sb::Ship to = boat;
+    for (int r = 0; r < sb::kSize && to == boat; ++r)
+        for (int c = 0; c < sb::kSize && to == boat; ++c) {
+            const sb::Ship t { r, c, boat.across, boat.length };
+            if (!(t == boat) && sb::fits(fleet, 4, t))
+                to = t;
+        }
+    const QPointF from = centreOf(0, boat.row, boat.col);
+    const QPointF dest = centreOf(0, to.row, to.col);
+    send(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+    for (int step = 1; step <= 4; ++step)
+        send(QEvent::MouseMove, from + (dest - from) * (step / 4.0), Qt::NoButton, Qt::LeftButton);
+    send(QEvent::MouseButtonRelease, dest, Qt::LeftButton, Qt::NoButton);
+    check(v.gameForTest().waters(0).fleet()[4] == to, "sea battle: dragging a ship moves it");
+    check(!v.saveState().isEmpty(), "sea battle: and a fleet you have moved is worth keeping");
+
+    // A click on it, with no drag, turns it -- or says why it cannot.
+    clickAt(&v, dest, Qt::LeftButton);
+    const sb::Ship after = v.gameForTest().waters(0).fleet()[4];
+    check(after.across != to.across || v.shotSentence().contains(QStringLiteral("no room")),
+          "sea battle: a click on a ship turns it, or says there is no room");
+
+    pressKey(&v, Qt::Key_B);
+    check(v.gameForTest().phase() == sb::Phase::Battle, "sea battle: B starts the battle");
+    clickAt(&v, centreOf(1, 0, 0), Qt::LeftButton);
+    check(v.gameForTest().log().size() == 1 && v.gameForTest().log()[0].side == 0
+              && v.gameForTest().log()[0].at == sb::Square { 0, 0 },
+          "sea battle: a click on the computer's sea fires at that square");
+    check(v.shotSentence().contains(QStringLiteral("A1")), "sea battle: and the board says where the shot fell");
+    QElapsedTimer wait;
+    wait.start();
+    while (v.gameForTest().log().size() < 2 && wait.elapsed() < 10000)
+        pump(20);
+    check(v.gameForTest().log().size() == 2 && v.gameForTest().toMove() == 0,
+          "sea battle: the computer answers after its pause, and the turn comes back");
+    check(v.shotSentence().startsWith(QStringLiteral("The computer fired at")),
+          "sea battle: and its shot is said on the board");
+    pressKey(&v, Qt::Key_Right);
+    pressKey(&v, Qt::Key_Space);
+    check(v.gameForTest().log().size() == 3, "sea battle: Space fires at the square in the frame");
+
+    // Half way: the save comes back shot for shot.
+    v.deactivate();
+    const QByteArray blob = v.saveState();
+    SeaBattleView back;
+    check(back.restoreState(blob) && back.gameForTest().save() == v.gameForTest().save(),
+          "sea battle: a game left half way comes back as it was");
+    QByteArray broken = blob;
+    broken.chop(2);
+    SeaBattleView refused;
+    const QByteArray fresh = refused.gameForTest().save();
+    check(!refused.restoreState(broken) && refused.gameForTest().save() == fresh,
+          "sea battle: a broken save is refused and the fresh game kept");
+
+    // The level and the salvo switch are kept.
+    for (QAction* a : v.gameActions())
+        if (a->text() == QStringLiteral("Hard") || a->text() == QStringLiteral("Salvo")) // untranslated: the test's own lookup
+            a->trigger();
+    SeaBattleView again;
+    check(again.level() == sb::Level::Hard && again.gameForTest().salvo(),
+          "sea battle: Hard and Salvo are kept, and the next game is played that way");
+
+    QSettings s;
+    s.remove(levelKey);
+    s.remove(salvoKey);
+    if (levelWas.isValid())
+        s.setValue(levelKey, levelWas);
+    if (salvoWas.isValid())
+        s.setValue(salvoKey, salvoWas);
+}
+
 void twenty48SizesAreKeptAndScoredApart()
 {
     const QString key = QStringLiteral("twenty48/size");
@@ -15861,6 +15971,7 @@ int main(int argc, char* argv[])
     snakeModesAreKeptAndScoredApart();
     twenty48AnimatesAndMarks();
     twenty48SizesAreKeptAndScoredApart();
+    seaBattlePlacesFiresAndKeeps();
     pinballCalloutsOnTheTable();
     pinballMultiballOnTheTable();
     pinballNudgeOnTheTable();

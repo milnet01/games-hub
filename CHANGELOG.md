@@ -12,6 +12,17 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Added
 
+- **Sea Battle: hide your fleet and hunt the computer's** (GHUB-0462)
+  Two seas of ten by ten squares and five ships each. Drag a ship to move it,
+  click it to turn it, or use the arrow keys, R and Space; Place for Me lays
+  the fleet for you. Then call squares in turn until one fleet is sunk. Easy
+  fires at random and finishes a ship it hits; Hard works out where the ships
+  left could lie. The computer never looks at your hidden ships. Salvo gives
+  one shot a turn for each ship you have afloat. A miss is a ring and a hit a
+  cross, the last shot is marked and said in words under the seas, and the
+  ships sunk are listed beside them. A game left half way comes back, and the
+  level and the salvo switch are kept.
+
 - **Twisty Cube: a guide that shows how to solve the 3×3** (GHUB-0448)
   Press Guide, or the H key, and an arrow on the cube shows the next turn.
   Drag along it to make the turn. The words beside or under the cube say what

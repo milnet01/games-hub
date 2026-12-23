@@ -76,6 +76,7 @@ Games marked *(next release)* are in the source and not in the current download 
 | **Reversi** | The classic disc-flipping board game, against the computer, with three difficulty levels. |
 | **Draughts** | Checkers against the computer — compulsory captures, multi-jumps and kings. |
 | **Noughts and Crosses** *(next release)* | Three in a row on a 3 by 3 grid, against the computer (Easy, or Hard, which never loses) or another person at the same screen. |
+| **Sea Battle** *(next release)* | Hide five ships and hunt the computer's, square by square. Easy or Hard, one shot a turn or a salvo. |
 | **Minesweeper** | Beginner, Intermediate and Expert fields. |
 | **Solitaire** | Klondike, draw one or draw three. |
 | **Spider** | Spider solitaire in one, two or four suits. |
@@ -111,7 +112,8 @@ such as Canasta, widens it while it is open and gives your size back after.
 
 **So do the settings you choose.** Minesweeper reopens on the difficulty you
 last played, Canasta on the rule set you last used — Classic or House — and
-Noughts and Crosses on the opponent you last chose, Mahjong Solitaire
+Noughts and Crosses on the opponent you last chose, Sea Battle on its level
+and its one-shot or salvo switch, Mahjong Solitaire
 remembers whether you shade the tiles you cannot take yet, and Mahjong
 remembers its rule set and whether you play a full game or an East round (the
 shorter game: one wind of the four, not all four), and
@@ -121,7 +123,7 @@ them.
 
 **Almost every game picks up where you left off.** Close the window in the
 middle of one and it comes back exactly as you left it — Chess, Canasta,
-Draughts, Reversi, Noughts and Crosses, Minesweeper, Sudoku, Twisty Cube, Mahjong Solitaire, Mahjong, Hearts, 2048, and all four solitaire games
+Draughts, Reversi, Noughts and Crosses, Sea Battle, Minesweeper, Sudoku, Twisty Cube, Mahjong Solitaire, Mahjong, Hearts, 2048, and all four solitaire games
 (Klondike, Spider, FreeCell and Pyramid). Canasta brings back the whole table:
 every hand, the melds, the pile, the stock, the scores and the rules in force.
 Chess brings back the board *and* the moves that led to it, so Undo still
