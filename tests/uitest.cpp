@@ -5805,9 +5805,12 @@ void heartsHoldHandComputerLeadsAfterTheDeal()
             continue;
         found = true;
         check(view.flightsInTheAir() > 0, "hearts hold hand: the deal is in the air");
-        pump(5000);
-        const HeartsEngine later = heartsEngineOf(view);
-        check(!later.trick().empty() || later.tricksPlayed() > 0,
+        // The deal lands and the computer leads on the clock, so a stall of a
+        // busy machine can outlast a fixed wait; wait for the lead itself.
+        check(pumpUntil([&view] {
+                  const HeartsEngine later = heartsEngineOf(view);
+                  return !later.trick().empty() || later.tricksPlayed() > 0;
+              }, 20000),
               "hearts hold hand: a computer holding the two of clubs leads once the deal lands");
     }
     check(found, "hearts hold hand: some seed gives a computer the two of clubs");
