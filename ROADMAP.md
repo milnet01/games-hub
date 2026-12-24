@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=468 -->
+<!-- ants-roadmap-id-high-water: GHUB=473 -->
 
 # Games Hub — Roadmap
 
@@ -9354,6 +9354,24 @@ type. The review reports stay on the reviewing machine.
   Kind: fix.
   Source: full-review-2026-12-04.
 
+- 📋 [GHUB-0472] **Hub: the "settings cannot be saved" warning is hidden under the page being opened**
+  Review: review-code 2026-12-23 (partial run, lane 03), confirmed by finding-checker (offscreen probe).
+  Files: src/hubwindow.cpp (openGame, showMenu, layOutTroubleNotice), tests/uitest.cpp.
+  The banner is a child of m_stack and is raised only on layout; a page switch puts the new page over it while isVisible() stays true, so the existing check passes. Fix: raise() the banner after each page switch. Test: stack->childAt(banner centre) == banner after opening a game.
+  **Layman:** When the app cannot save your settings, the warning about it is hidden behind the game you open, so you never see it.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1.
+
+- 📋 [GHUB-0473] **Hub: Snake, Pinball and the other real-time games keep running behind How to play, Preferences and Support**
+  Review: review-code 2026-12-23 (partial run, lane 03), confirmed by finding-checker.
+  Files: src/hubwindow.cpp (three dialog.exec() calls), src/snakeview.cpp, runner views.
+  No deactivate() around the modal dialogs, so game timers keep firing. Fix: one helper that deactivates the current view, execs, then activates it; Snake should come back paused. Test: start Snake, open How to play, wait several steps inside the dialog; the board is unchanged.
+  **Layman:** Opening How to play or Preferences in the middle of Snake or Pinball does not pause the game, so you can lose while reading.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1.
+
 ### Fixes 4 — card games
 
 - ✅ [GHUB-0292] **Canasta and Hearts: Hearts: on a Hold hand (every fourth hand) a computer seat holding the two of clubs never plays, because step() returns while the deal is still in the air and the single-shot time**
@@ -10332,6 +10350,33 @@ type. The review reports stay on the reviewing machine.
   **Layman:** 2 possible tool-found defects from the December review.
   Kind: audit-fix.
   Source: full-review-2026-12-04.
+
+- 📋 [GHUB-0469] **Score book: typing in setup while sharing loses focus and the target score**
+  Review: review-code 2026-12-23 (partial run, lane 02), confirmed by finding-checker.
+  Files: scorepad/index.html (onRoom render, setup view).
+  The room echo of the scorer's own write re-renders setup 250 ms after each keystroke. Fix: skip render() in onRoom while room.scorer && !S.started; keep #target on input. Test: a fake fb that echoes set keeps focus and value.
+  **Layman:** While setting up a shared game, the box you are typing in loses its place and the target score you typed is thrown away.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1.
+
+- 📋 [GHUB-0470] **Score book: an older filed game makes every shared write fail silently**
+  Review: review-code 2026-12-23 (partial run, lane 02), confirmed by finding-checker.
+  Files: scorepad/index.html (sanitise firstDealer), tests/scorepad-sanitise-test.mjs.
+  sanitise writes firstDealer: undefined for an old game; the Firebase SDK throws on undefined inside a setTimeout, so nothing catches it and the screen still says in step. Fix: omit the key when absent; wrap set so a throw sets sync error. Test: sanitise({history:[{}]}) has no firstDealer key.
+  **Layman:** With an older game in the book, other phones stop getting the scores, and the screen still says everything is in step.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1.
+
+- 📋 [GHUB-0471] **Score book: a scorer who was offline undoes another phone's take-over on reconnect**
+  Review: review-code 2026-12-23 (partial run, lane 02), confirmed by finding-checker.
+  Files: scorepad/index.html (pushBook set, scorerId step-down).
+  The SDK resends queued puts on reconnect, so the old scorer's unconditional set overwrites the new scorer's hands and scorerId. Fix: write through runTransaction that aborts when scorerId is someone else's; take-over keeps one deliberate write. Test: fake database with an offline queue and two clients.
+  **Layman:** If the scoring phone drops off and another phone takes over, the first phone coming back can wipe the new scorer's hands.
+  Kind: fix.
+  Source: review-code-2026-12-23.
+  Priority: 1.
 
 ### Fixes 9 — the test suite
 
