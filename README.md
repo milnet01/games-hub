@@ -15,7 +15,7 @@ one program.
 
 ![the games hub](docs/hub.png)
 
-Current version 1.3.0 — see the [changelog](CHANGELOG.md) for what changed
+Current version 1.4.0 — see the [changelog](CHANGELOG.md) for what changed
 and the [roadmap](ROADMAP.md) for what is coming.
 
 ## Download

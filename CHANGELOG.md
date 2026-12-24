@@ -10,6 +10,10 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-23
+
+**Theme:** Getting it to other people
+
 ### Added
 
 - **Sea Battle: hide your fleet and hunt the computer's** (GHUB-0462)
