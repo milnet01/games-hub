@@ -5,7 +5,7 @@
 # go-ahead.
 #
 # Per release, after obs-setup.sh has run once. Paths resolve relative to this
-# script. Needs: osc (logged in), obs-service-obs_scm, obs-service-tar,
+# script. Needs: osc (logged in), obs-service-tar_scm,
 # obs-service-recompress and obs-service-set_version. Override with OBS_API,
 # OBS_PROJECT, OBS_PACKAGE, OBS_WORKDIR and OBS_MSG.
 #
@@ -21,7 +21,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"     # packaging/obs
 ROOT="$(cd "$HERE/../.." && pwd)"         # repo root
 WORKDIR="${OBS_WORKDIR:-$ROOT/build-obs}" # the osc checkout (build-* is gitignored)
 
-# 0. One submission, one moment. obs_scm takes the source from the tag in
+# 0. One submission, one moment. tar_scm takes the source from the tag in
 #    _service, but the recipes below are copied from this working tree.
 TAG="$(sed -n 's:.*<param name="revision">\(.*\)</param>.*:\1:p' "$HERE/_service")"
 if ! git -C "$ROOT" rev-parse -q --verify "$TAG^{commit}" >/dev/null; then
@@ -61,7 +61,7 @@ git -C "$ROOT" archive --format=tar.gz --prefix=debian/ \
 #    refuses when it finds more than one.
 cd "$CO"
 rm -f gameshub-*.tar gameshub-*.tar.* gameshub-*.obscpio
-echo ">>> running source services (obs_scm + tar + set_version)"
+echo ">>> running source services (tar_scm + recompress + set_version)"
 osc -A "$API" service manualrun
 osc -A "$API" add _service gameshub.spec gameshub.dsc gameshub-*.tar.gz debian.tar.gz
 osc -A "$API" addremove

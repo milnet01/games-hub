@@ -5,8 +5,11 @@
        release, and scripts/packaging-check.py refuses one left behind.
        Services run mode="manual" (osc service manualrun, from obs-submit.sh). -->
 
-  <!-- 1. The source at the release tag, never a branch. -->
-  <service name="obs_scm" mode="manual">
+  <!-- 1. The source at the release tag, never a branch, packed as
+       gameshub-{version}.tar (Source0). One service rather than obs_scm plus
+       tar: run by osc, tar looks for a checkout named after "filename" and
+       obs_scm leaves it named after the repository, so tar refuses. -->
+  <service name="tar_scm" mode="manual">
     <param name="scm">git</param>
     <param name="url">https://github.com/milnet01/games-hub.git</param>
     <param name="revision">v1.4.0</param>
@@ -17,8 +20,7 @@
     <param name="filename">gameshub</param>
   </service>
 
-  <!-- 2. Pack the checkout into gameshub-{version}.tar.gz (Source0). -->
-  <service name="tar" mode="manual"/>
+  <!-- 2. Compress it to gameshub-{version}.tar.gz. -->
   <service name="recompress" mode="manual">
     <param name="file">gameshub-*.tar</param>
     <param name="compression">gz</param>

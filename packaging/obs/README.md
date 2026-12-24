@@ -90,7 +90,7 @@ packaging/obs/obs-status.sh    # read the results; says why a target failed
 ```
 
 Prerequisites: `osc`, logged in once, and the services
-(`zypper in osc obs-service-obs_scm obs-service-tar obs-service-recompress
+(`zypper in osc obs-service-tar_scm obs-service-recompress
 obs-service-set_version`).
 
 ## Reproducing a target locally
