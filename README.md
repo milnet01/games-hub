@@ -31,6 +31,11 @@ with this sort of thing.
 
 Both are on the [releases page](https://github.com/milnet01/games-hub/releases).
 
+On openSUSE Tumbleweed, Fedora 45, Debian 13 or Ubuntu 26.04 you can install
+a package instead, which your system then keeps up to date: pick your system
+on the [openSUSE Build Service page](https://software.opensuse.org/download.html?project=home:milnet:games-hub&package=gameshub)
+and follow its steps.
+
 A few things worth knowing before you download:
 
 - **The Linux file needs a reasonably recent Linux.** Ubuntu 24.04, Fedora 40,
@@ -68,32 +73,30 @@ A few things worth knowing before you download:
 
 ## The games
 
-Games marked *(next release)* are in the source and not in the current download yet.
-
 | Game | What it is |
 |------|------------|
 | **Chess** | The full game against the computer — castling, en passant, promotion and every draw rule, at three strengths. |
 | **Reversi** | The classic disc-flipping board game, against the computer, with three difficulty levels. |
 | **Draughts** | Checkers against the computer — compulsory captures, multi-jumps and kings. |
-| **Noughts and Crosses** *(next release)* | Three in a row on a 3 by 3 grid, against the computer (Easy, or Hard, which never loses) or another person at the same screen. |
-| **Sea Battle** *(next release)* | Hide five ships and hunt the computer's, square by square. Easy or Hard, one shot a turn or a salvo. |
+| **Noughts and Crosses** | Three in a row on a 3 by 3 grid, against the computer (Easy, or Hard, which never loses) or another person at the same screen. |
+| **Sea Battle** | Hide five ships and hunt the computer's, square by square. Easy or Hard, one shot a turn or a salvo. |
 | **Minesweeper** | Beginner, Intermediate and Expert fields. |
 | **Solitaire** | Klondike, draw one or draw three. |
 | **Spider** | Spider solitaire in one, two or four suits. |
 | **FreeCell** | Four free cells, everything face up, almost always solvable. |
 | **Pyramid** | Clear the pyramid by taking pairs that add to 13. |
 | **Sudoku** | Generated puzzles at three difficulties, with pencil marks. |
-| **Twisty Cube** *(next release)* | Turn the layers until every face is one colour: cubes from 2×2 to 5×5, a pyramid and a twelve-sided puzzle. Each colour carries a mark of its own. |
-| **Mahjong Solitaire** *(next release)* | Clear a heap of 144 tiles by taking free pairs that match. Every heap can be cleared. |
+| **Twisty Cube** | Turn the layers until every face is one colour: cubes from 2×2 to 5×5, a pyramid and a twelve-sided puzzle. Each colour carries a mark of its own. |
+| **Mahjong Solitaire** | Clear a heap of 144 tiles by taking free pairs that match. Every heap can be cleared. |
 | **Hearts** | Four-handed Hearts against three computer players, to 100. |
 | **Canasta** | Partnership Canasta, two against two, with melds, wild cards, red threes and a freezing discard pile. Classic rules, plus a house set you can edit. |
-| **Mahjong** *(next release)* | The four-player table game against three computer players, by Hong Kong, Chinese Official or Japanese Riichi rules. Every scoring feature of a win is written out in words, and the rules screen says what each one is. |
+| **Mahjong** | The four-player table game against three computer players, by Hong Kong, Chinese Official or Japanese Riichi rules. Every scoring feature of a win is written out in words, and the rules screen says what each one is. |
 | **Snake** | Eat, grow, and don't run into anything. |
 | **2048** | Slide the tiles, merge the numbers. |
 | **Pinball** | One table, three balls, two flippers. |
-| **Hold the Line** *(next release)* | Shoot down a marching wave of attackers from a cannon behind wearing shelters, before they land. |
-| **Ruin Runner** *(next release)* | Run through jungle ruins, jumping and ducking, for as long as you can. |
-| **Ruin Runner Lanes** *(next release)* | The same run seen from behind: change lane, jump and slide along three lanes into the ruins. |
+| **Hold the Line** | Shoot down a marching wave of attackers from a cannon behind wearing shelters, before they land. |
+| **Ruin Runner** | Run through jungle ruins, jumping and ducking, for as long as you can. |
+| **Ruin Runner Lanes** | The same run seen from behind: change lane, jump and slide along three lanes into the ruins. |
 
 Pick a game from the grid; **← All Games** (or `Esc`) goes back. Each game puts
 its own buttons — New Game, Undo, difficulty — on the toolbar beside it, and
