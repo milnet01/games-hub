@@ -53,6 +53,23 @@ cat > "$tmp/pkg.xml" <<EOF
   <description>Board, card, puzzle and arcade games in one window.</description>
 </package>
 EOF
+# Where a build root could take either of two packages, OBS refuses to choose
+# ("have choice for ..."); Prefer picks one. The plain packages, not the
+# -extra codec builds or the standalone systemd pieces.
+cat > "$tmp/prjconf" <<'EOF'
+%if "%_repository" == "Fedora_45"
+Prefer: systemd
+%endif
+%if "%_repository" == "Debian_13"
+Prefer: libavcodec61 libavformat61
+%endif
+%if "%_repository" == "xUbuntu_26.04"
+Prefer: libavcodec62 libavformat62
+%endif
+EOF
+echo ">>> applying project config: $PROJ"
+osc -A "$API" meta prjconf "$PROJ" -F "$tmp/prjconf"
+
 echo ">>> applying package meta: $PROJ/$PKG"
 osc -A "$API" meta pkg "$PROJ" "$PKG" -F "$tmp/pkg.xml"
 

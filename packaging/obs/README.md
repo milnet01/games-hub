@@ -19,7 +19,7 @@ everyone using the repository. Run neither without the owner's go-ahead.
 | `gameshub.dsc` | Debian source-control file. Without it OBS builds no `.deb` at all |
 | `za.co.antsprojectshub.GamesHub.desktop` | The menu entry a package installs |
 | `za.co.antsprojectshub.GamesHub.metainfo.xml` | The AppStream listing software centres show: description, screenshots, releases |
-| `obs-setup.sh` | Creates the OBS sub-project `home:milnet:games-hub`, its build targets and the `gameshub` package. Once; re-run to change the targets |
+| `obs-setup.sh` | Creates the OBS sub-project `home:milnet:games-hub`, its build targets, the project config that settles OBS's "have choice for" refusals, and the `gameshub` package. Once; re-run to change the targets |
 | `obs-submit.sh` | Copies the recipes into an OBS checkout, runs the services and commits a revision. Once per release |
 | `obs-status.sh` | Polls the build results until every target finishes, then prints each failure's log tail or OBS's reason. Exits non-zero on a failure or a timeout |
 
@@ -52,7 +52,7 @@ the app ID across file names and contents, the tag in `_service` and the
 Each target was first built and installed in a container of that
 distribution, from a tarball of the working tree, on 2026-12-23: built,
 installed into a fresh container, then `gameshub --version` and an offscreen
-start. OBS itself has not built any of them yet.
+start. OBS first built all four for 1.4.0, on 2026-12-24.
 
 rpmlint's remaining findings need no filter file. `invalid-url` on Source0 is
 the tarball the services make; `files-duplicate` is `LICENSE` both as the

@@ -12858,7 +12858,7 @@ reuses.
 The updater follows the 1.3.0 settings dialog, which is where its first-run
 question can be changed afterwards.
 
-- 🚧 [GHUB-0044] **Native packages on the openSUSE Build Service, for as many distributions as it will build for.**
+- ✅ [GHUB-0044] **Native packages on the openSUSE Build Service, for as many distributions as it will build for.**
   An AppImage is a file you have to find, download and mark executable. A
   package is one line in a terminal or one click in a software centre, and it
   is how most Linux users expect to get software.
@@ -12898,6 +12898,10 @@ question can be changed afterwards.
   the first upload follows the next release tag (_service builds the
   tag) and needs the owner's go-ahead; check the OBS repository names
   Fedora:45 and Ubuntu:26.04 exist first.
+  Shipped 2026-12-24: 1.4.0 submitted to home:milnet:games-hub;
+  Tumbleweed, Fedora 45, Debian 13 and Ubuntu 26.04 all built on OBS.
+  Fixes on the way: tar_scm replaced obs_scm plus tar, and a project
+  config Prefer settles the have-choice refusals.
   **Layman:** Install Games Hub with your distribution's own package manager instead of downloading a file.
   Kind: package.
   Source: user-request-2026-08-20.
