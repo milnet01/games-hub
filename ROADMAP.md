@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=484 -->
+<!-- ants-roadmap-id-high-water: GHUB=485 -->
 
 # Games Hub — Roadmap
 
@@ -14469,6 +14469,25 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   **Layman:** On a PC with four cores, Lanes could stop for ever while getting the next season's scenery ready.
   Kind: fix.
   Source: ci-hang-2026-11-21.
+
+- 📋 [GHUB-0485] **A new game: Canopy Chase, a first-person hover-bike chase through an alien jungle at 60 fps.**
+  The owner asked 2026-12-31 for a fast first-person chase in the vein of the
+  ZX Spectrum's forest bike chases, with modern graphics, and 60 frames a
+  second above all. Our own game, name and look: not a copy of any one title.
+  Owner's choices 2026-12-31: a hover-bike through an alien jungle (glowing
+  plants, laser shots); keyboard only (Left/Right steer, Up/Down speed, Space
+  fire); the goal is the session's call, so long as it feels good to play.
+  Session's call: waves. Shoot the escaping riders; each wave is faster, with
+  denser plants; a crash costs a life; score and best score kept.
+  Speed: 60 fps at any window size. The scene is drawn at a capped size and
+  scaled up to fill a bigger window, so a fullscreen player on a weaker machine
+  keeps 60 fps (owner, 2026-12-31). Reuse src/runner/framepacer.* and
+  src/fixedstep.h; prove the frame cost with --bench at a large window and 4K.
+  Working title Canopy Chase; the owner may rename it.
+  **Layman:** A fast new action game: race a hover-bike through a glowing alien jungle, dodging plants and shooting the riders you chase.
+  Kind: feature.
+  Source: user-request-2026-12-31.
+  Priority: 1.
 
 ## P01 — Shipped
 
