@@ -14489,7 +14489,7 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Source: user-request-2026-12-31.
   Priority: 1.
 
-- 📋 [GHUB-0486] **Ruin Runners: difficulty keeps rising for the whole run, in waves with breathers.**
+- ✅ [GHUB-0486] **Ruin Runners: difficulty keeps rising for the whole run, in waves with breathers.**
   Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
   Today hardness plateaus at 1200 m (2D) and 1500 m (Lanes), about 2.5 minutes. Replace with a rise that never stops but slows (speed gains less the faster you go, as Canabalt tunes it), with a sawtooth on top: a hard stretch, then a short breather. Raise the speed cap only as far as a minimum warning time allows. Add a 2D counterpart to laneRunGetsHarder, and a check that a late stretch (past 3000 m) is harder than one at 1500 m.
   **Layman:** The runners keep getting harder the longer you last, in waves with short breathers, instead of levelling off after two and a half minutes.

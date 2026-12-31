@@ -50,13 +50,17 @@ public:
     // A jump pressed this soon before landing happens on landing.
     static constexpr double kJumpBuffer = 0.14;
 
-    // The pace, in metres a second: gentle at the start, rising to a cap.
+    // The pace, in metres a second: gentle at the start, rising quickly to a
+    // cruise, then more slowly to a cap (GHUB-0486), as side-on.
     static constexpr double kStartSpeed = 7.0;
-    static constexpr double kMaxSpeed = 14.0;
-    static constexpr double kSpeedGain = 0.05;      // per second of running
-    // The Relaxed pace (GHUB-0424) rises the same way to this lower cap, three
-    // quarters of the full one, for more time to read the path.
-    static constexpr double kRelaxedMaxSpeed = 10.5;
+    static constexpr double kCruiseSpeed = 14.0;
+    static constexpr double kMaxSpeed = 16.0;
+    static constexpr double kSpeedGain = 0.05;      // per second of running, to the cruise
+    static constexpr double kLateSpeedGain = 0.01;  // and past it
+    // The Relaxed pace (GHUB-0424) rises the same way to a cruise and a cap
+    // three quarters of the full ones, for more time to read the path.
+    static constexpr double kRelaxedCruiseSpeed = 10.5;
+    static constexpr double kRelaxedMaxSpeed = 12.0;
 
     static constexpr int kHearts = 3;
     // After a hit nothing can hurt the runner for this long.
@@ -95,12 +99,13 @@ public:
     // And up to this much longer, at random.
     static constexpr double kSpreadSeconds = 1.2;
 
-    // The run gets harder from where wide rows begin until this far in
-    // (GHUB-0259): rows come closer together in time and more fill two or
-    // three lanes. At the hardest, a row is at least kHardRecoverSeconds
-    // after the last and up to kHardSpreadSeconds longer; a row fills two
-    // lanes kHardTwoWide of the time and all three kHardFull of it, against
-    // a third and a sixth where wide rows begin.
+    // The run gets harder from where wide rows begin up the ladder to this
+    // far in (GHUB-0259): rows come closer together in time and more fill two
+    // or three lanes. At the ladder's top, a row is at least
+    // kHardRecoverSeconds after the last and up to kHardSpreadSeconds longer;
+    // a row fills two lanes kHardTwoWide of the time and all three kHardFull
+    // of it, against a third and a sixth where wide rows begin. Past it only
+    // the random room and the rests go on shrinking (spreadAt(), restAt()).
     static constexpr int kHardestMetres = 1500;
     static constexpr double kHardRecoverSeconds = 0.7;
     static constexpr double kHardSpreadSeconds = 0.25;
@@ -235,8 +240,12 @@ public:
     // Ready run at once, and a running or ended one at the next newGame().
     void setRelaxed(bool relaxed);
     bool relaxed() const { return m_relaxed; }
-    // This run's top pace.
+    // This run's top pace, and the pace past which it rises more slowly.
     double maxSpeed() const { return m_relaxed ? kRelaxedMaxSpeed : kMaxSpeed; }
+    double cruiseSpeed() const { return m_relaxed ? kRelaxedCruiseSpeed : kCruiseSpeed; }
+    // The pace the runner will have reached `ahead` metres on from here: the
+    // pace the spacing of a row laid there has to suit.
+    double paceAhead(double ahead) const;
 
     // Moves the run on by `seconds`, in small fixed steps so a slow frame
     // plays the same as two quick ones.
@@ -283,8 +292,17 @@ public:
     // A pit's depth at a given pace: always well short of one jump.
     static double pitDepth(double speed);
     // How hard the course is laid `metres` into a run: 0 until wide rows
-    // begin, rising evenly to 1 at kHardestMetres.
+    // begin, rising evenly to 1 at kHardestMetres, then on for the whole
+    // run, in waves with breathers (Pacing::hardness).
     static double hardness(double metres);
+    // After a row there, the least time before the next, and the random room
+    // on top: both shorter up the ladder, and the room shorter still as the
+    // hardness goes on rising past it.
+    static double recoverAt(double metres);
+    static double spreadAt(double metres);
+    // The rest after a hard chunk's last row there: Rhythm::kRestSeconds up
+    // to the ladder's top, then shorter, never under half.
+    static double restAt(double metres);
     // How far ahead an obstacle's middle is when a jump should start, so the
     // top of the jump comes over it.
     static double jumpLead(double speed) { return speed * kAirTime / 2.0; }

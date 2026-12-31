@@ -31,6 +31,7 @@
 #include "reversi/reversihint.h"
 #include "runner/lanecourse.h"
 #include "runner/runnercourse.h"
+#include "runner/pacing.h"
 #include "runner/rhythm.h"
 #include "runner/rungoals.h"
 #include "seabattle/seabattlegame.h"
@@ -14472,7 +14473,7 @@ void runnerPilotIsNeverHit()
                     course.coinsTaken(), course.hits(), course.speed());
         clean = clean && course.hits() == 0 && !course.over();
         everyKind = everyKind && kinds.size() == 4;
-        topPace = topPace && course.speed() == RunnerCourse::kMaxSpeed;
+        topPace = topPace && course.speed() > RunnerCourse::kCruiseSpeed && course.speed() < RunnerCourse::kMaxSpeed;
         scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
                       && course.score() == course.metres() + paid;
         milestones = milestones && sawMilestone;
@@ -14480,7 +14481,7 @@ void runnerPilotIsNeverHit()
     unpinDealSeed();
     check(clean, "ruin runner: a perfect runner is never hit, on any seed, for four minutes");
     check(everyKind, "ruin runner: and meets roots, stones, pits and lintels on the way");
-    check(topPace, "ruin runner: the pace rises to its cap and stops there");
+    check(topPace, "ruin runner: in four minutes the pace rises past its cruise, short of its cap");
     check(scoreAddsUp, "ruin runner: the score is the metres plus what each coin and near miss paid");
     check(milestones, "ruin runner: every hundred metres is announced");
 
@@ -15003,6 +15004,163 @@ void laneRunGetsHarder()
     check(late.rows > 20 && lateWide > earlyWide + 0.1, "lane runner: and more of them fill two or three lanes");
 }
 
+// GHUB-0486: neither runner levels off. A stretch well past 3000 m is laid
+// tighter than one just past both ladders' tops, in both, and the pilot
+// still runs it clean.
+// What tightens is the room above the shortest fair gap, which never shrinks.
+void runnersKeepGettingHarder()
+{
+    struct Window {
+        double seconds = 0.0;
+        int gaps = 0;
+        double mean() const { return seconds / std::max(1, gaps); }
+    };
+    const auto windowOf = [](double metres, Window& mid, Window& late) -> Window* {
+        if (metres >= 1600.0 && metres < 2000.0)
+            return &mid;
+        return metres >= 3000.0 && metres < 4500.0 ? &late : nullptr;
+    };
+
+    Window sideMid;
+    Window sideLate;
+    bool sideClean = true;
+    bool sideCap = true;
+    for (unsigned seed = 1; seed <= 3; ++seed) {
+        const SeedPin pin(seed);
+        RunnerCourse course;
+        course.start();
+        // Each obstacle as first seen: where it lies on the course, and the pace.
+        struct Seen {
+            double left = 0.0;
+            double right = 0.0;
+            double pace = 0.0;
+        };
+        std::map<long long, Seen> seen;
+        for (int f = 0; f < 600 * 60 && !course.over(); ++f) {
+            runnerFrame(course, course.pilot());
+            course.takeEvents();
+            for (const RunnerCourse::Obstacle& o : course.obstacles())
+                seen.try_emplace(std::llround(course.distance() + o.x),
+                                 Seen { course.distance() + o.x, course.distance() + o.right(), course.speed() });
+        }
+        sideClean = sideClean && course.hits() == 0 && !course.over();
+        sideCap = sideCap && course.speed() == RunnerCourse::kMaxSpeed;
+        const Seen* before = nullptr;
+        for (const auto& entry : seen) {
+            const Seen& s = entry.second;
+            Window* w = windowOf(s.left / RunnerCourse::kUnitsPerMetre, sideMid, sideLate);
+            if (w != nullptr && before != nullptr) {
+                w->seconds += (s.left - before->right) / s.pace - RunnerCourse::kAirTime - RunnerCourse::kRecoverSeconds;
+                ++w->gaps;
+            }
+            before = &s;
+        }
+    }
+
+    Window laneMid;
+    Window laneLate;
+    bool laneClean = true;
+    bool laneCap = true;
+    for (unsigned seed = 1; seed <= 3; ++seed) {
+        const SeedPin pin(seed);
+        LaneCourse course;
+        course.start();
+        struct Row {
+            double near = 0.0;
+            double far = 0.0;
+            double pace = 0.0;
+        };
+        std::map<int, Row> rows;
+        for (int f = 0; f < 600 * 60 && !course.over(); ++f) {
+            laneFrame(course, course.pilot());
+            course.takeEvents();
+            std::map<int, Row> now;
+            for (const LaneCourse::Obstacle& o : course.obstacles()) {
+                Row& r = now[o.row];
+                r.near = course.distance() + o.z;
+                r.far = std::max(r.far, course.distance() + o.far());
+                r.pace = course.speed();
+            }
+            for (const auto& entry : now)
+                rows.try_emplace(entry.first, entry.second);
+        }
+        laneClean = laneClean && course.hits() == 0 && !course.over();
+        laneCap = laneCap && course.speed() == LaneCourse::kMaxSpeed;
+        const Row* before = nullptr;
+        for (const auto& entry : rows) {
+            const Row& r = entry.second;
+            Window* w = windowOf(r.near, laneMid, laneLate);
+            if (w != nullptr && before != nullptr) {
+                w->seconds += (r.near - before->far) / r.pace - LaneCourse::kAirTime / 2.0 - LaneCourse::kHardRecoverSeconds;
+                ++w->gaps;
+            }
+            before = &r;
+        }
+    }
+    std::printf("      room above the fair gap: side-on %.2f s at 1600-2000 m, %.2f s past 3000 m; lanes %.2f s and %.2f s\n",
+                sideMid.mean(), sideLate.mean(), laneMid.mean(), laneLate.mean());
+    check(sideClean && laneClean, "runners: a perfect runner is never hit in ten minutes, in either runner");
+    check(sideLate.gaps > 20 && sideLate.mean() < sideMid.mean() * 0.8,
+          "ruin runner: obstacles past 3000 m come closer together than at 1600-2000 m");
+    check(laneLate.gaps > 20 && laneLate.mean() < laneMid.mean() * 0.8,
+          "lane runner: rows past 3000 m come closer together than at 1600-2000 m");
+    check(sideCap && laneCap, "runners: in ten minutes the pace reaches its cap, in both, and stops there");
+
+    // The pace rises more slowly past the cruise, and the cap still leaves an
+    // obstacle in view for over a second before it reaches the runner.
+    using RC = RunnerCourse;
+    const auto gain = [](double from) {
+        return Pacing::paceAfter(from, 1.0, RC::kCruiseSpeed, RC::kMaxSpeed, RC::kSpeedGain, RC::kLateSpeedGain) - from;
+    };
+    const double across = Pacing::paceAfter(RC::kCruiseSpeed - 1.0, 2.0, RC::kCruiseSpeed, RC::kMaxSpeed,
+                                            RC::kSpeedGain, RC::kLateSpeedGain);
+    check(gain(RC::kCruiseSpeed + 10.0) > 0.0 && gain(RC::kCruiseSpeed + 10.0) < gain(RC::kStartSpeed)
+              && across > RC::kCruiseSpeed && across < RC::kCruiseSpeed + RC::kSpeedGain
+              && gain(RC::kMaxSpeed) == 0.0,
+          "runners: past its cruise the pace still rises, more slowly, and never past its cap");
+    check((RunnerCourse::kWidth - RunnerCourse::kRunnerX) / RunnerCourse::kMaxSpeed > 1.0,
+          "ruin runner: at the top pace an obstacle is in view for over a second");
+
+    // The waves: the hardness keeps rising, and each breather is easier than
+    // the stretch before it.
+    bool rising = true;
+    for (double m = 1000.0; m < 20000.0; m += 50.0)
+        rising = rising && Pacing::rise(m + 50.0, 150.0, 1200.0) > Pacing::rise(m, 150.0, 1200.0);
+    bool breathers = true;
+    int waves = 0;
+    for (double m = 150.0; m < 5000.0; m += 10.0) {
+        if (Pacing::breather(m, 150.0) && !Pacing::breather(m - 10.0, 150.0)) {
+            ++waves;
+            breathers = breathers && Pacing::hardness(m, 150.0, 1200.0) < 0.6 * Pacing::hardness(m - 10.0, 150.0, 1200.0);
+        }
+    }
+    check(rising, "runners: the hardness never stops rising");
+    bool calmFarOut = true;
+    for (double m = 150.0; m < 50000.0; m += 10.0)
+        if (Pacing::breather(m, 150.0))
+            calmFarOut = calmFarOut && Pacing::hardness(m, 150.0, 1200.0) <= Pacing::kBreatherMost;
+    check(waves > 10 && breathers, "runners: it comes in waves, each ending in an easier breather");
+    check(calmFarOut, "runners: a breather stays below the ladder's top however far the run goes");
+    // 1400 m and 3200 m lie outside a breather in both courses.
+    const bool outside = !Pacing::breather(1400.0, RC::kLadderFromMetres) && !Pacing::breather(3200.0, RC::kLadderFromMetres)
+                         && !Pacing::breather(1400.0, LaneCourse::kTwoWideFromMetres)
+                         && !Pacing::breather(3200.0, LaneCourse::kTwoWideFromMetres);
+    check(outside && RC::hardness(3200.0) > RC::hardness(1400.0) && LaneCourse::hardness(3200.0) > LaneCourse::hardness(1400.0),
+          "runners: both courses are harder at 3200 m than at 1400 m");
+
+    // What a hardness past 1 asks for: the full rest and room up the ladder,
+    // then less, the rest never under half.
+    check(RC::restAt(100.0) == Rhythm::kRestSeconds && RC::restAt(1000.0) == Rhythm::kRestSeconds
+              && RC::restAt(3200.0) < Rhythm::kRestSeconds && RC::restAt(40000.0) >= Rhythm::kRestSeconds / 2.0
+              && LaneCourse::restAt(3200.0) < Rhythm::kRestSeconds
+              && LaneCourse::restAt(40000.0) >= Rhythm::kRestSeconds / 2.0,
+          "runners: a hard chunk's rest is whole up the ladder, shorter past it, never under half");
+    check(RC::spreadAt(1000.0) == RC::kSpreadSeconds && RC::spreadAt(3200.0) < RC::kSpreadSeconds
+              && RC::spreadAt(3200.0) > 0.0 && LaneCourse::spreadAt(3200.0) < LaneCourse::kHardSpreadSeconds
+              && LaneCourse::spreadAt(3200.0) > 0.0,
+          "runners: past the ladder's top the random room shrinks, never to none");
+}
+
 void lanePilotIsNeverHit()
 {
     bool clean = true;
@@ -15043,7 +15201,7 @@ void lanePilotIsNeverHit()
         clean = clean && course.hits() == 0 && !course.over();
         everyKind = everyKind && kinds.size() == 4;
         wideRows = wideRows && widths.count(2) == 1 && widths.count(3) == 1;
-        topPace = topPace && course.speed() == LaneCourse::kMaxSpeed;
+        topPace = topPace && course.speed() > LaneCourse::kCruiseSpeed && course.speed() < LaneCourse::kMaxSpeed;
         scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
                       && course.score() == course.metres() + paid;
     }
@@ -15052,7 +15210,7 @@ void lanePilotIsNeverHit()
     check(everyKind, "lane runner: and meets roots, lintels, blocks and pits on the way");
     check(wideRows, "lane runner: rows come one, two and three lanes wide");
     check(wayThrough, "lane runner: and a full row never holds a block, so there is always a way through");
-    check(topPace, "lane runner: the pace rises to its cap and stops there");
+    check(topPace, "lane runner: in four minutes the pace rises past its cruise, short of its cap");
     check(scoreAddsUp, "lane runner: the score is the metres plus what each coin and near miss paid, as side-on");
 
     bool pitsJumpable = true;
@@ -15572,7 +15730,9 @@ void rhythmLadder()
                 start[2], middle[0], middle[1], middle[2], top[0], top[1], top[2]);
     check(start[1] == 0 && start[2] == 0, "rhythm: an easy stretch lays easy chunks only");
     check(middle[1] > 0 && middle[2] == 0, "rhythm: middling chunks join before hard ones");
-    check(top[2] > 1200 && top[2] > top[0], "rhythm: at the hardest, hard chunks are the likeliest");
+    check(top[2] > 1200 && top[2] > top[0], "rhythm: at the ladder's top, hard chunks are the likeliest");
+    const auto past = shares(2.0);
+    check(past[2] > top[2], "rhythm: past the ladder's top, hard chunks grow likelier still");
 }
 
 void runnerComesInRhythms()
@@ -15606,9 +15766,7 @@ void runnerComesInRhythms()
             for (const RunnerCourse::Obstacle& o : course.obstacles())
                 seen.try_emplace(std::llround(course.distance() + o.x),
                                  Seen { o.kind, course.distance() + o.x, course.distance() + o.right(),
-                                        std::min(course.maxSpeed(), course.speed()
-                                                                        + RunnerCourse::kSpeedGain
-                                                                              * (o.x - RunnerCourse::kRunnerX) / course.speed()),
+                                        course.paceAhead(o.x - RunnerCourse::kRunnerX),
                                         o.chunk, o.pattern });
         }
         clean = clean && course.hits() == 0 && !course.over();
@@ -15617,6 +15775,7 @@ void runnerComesInRhythms()
             chunks[entry.second.chunk].push_back(&entry.second);
         const int lastChunk = chunks.rbegin()->first;
         const Seen* before = nullptr;
+        double beforeRest = 0.0;
         for (const auto& [id, members] : chunks) {
             const Rhythm::Chunk& c = Rhythm::chunks()[size_t(members.front()->pattern)];
             const bool hard = c.tier == Rhythm::Tier::Hard;
@@ -15636,16 +15795,19 @@ void runnerComesInRhythms()
                 if (i + 1 < members.size() && int(i) + 1 < c.count) {
                     // The gap's share of the spread, as the beat says.
                     const double extra = (members[i + 1]->left - o.right) / o.pace - fair;
-                    const double want = c.beats[i] * RunnerCourse::kSpreadSeconds;
+                    const double want = c.beats[i]
+                                        * RunnerCourse::spreadAt((members.front()->left - RunnerCourse::kRunnerX)
+                                                                 / RunnerCourse::kUnitsPerMetre);
                     worstBeat = std::max(worstBeat, std::abs(extra - want));
                     onBeat = onBeat && std::abs(extra - want) < 0.12;
                 }
             }
             // A hard chunk is followed by a rest.
             if (before != nullptr && Rhythm::chunks()[size_t(before->pattern)].tier == Rhythm::Tier::Hard)
-                rests = rests && members.front()->left - before->right
-                                    >= before->pace * (fair + Rhythm::kRestSeconds) - 0.5;
+                rests = rests && members.front()->left - before->right >= before->pace * (fair + beforeRest) - 0.5;
             before = members.back();
+            beforeRest = RunnerCourse::restAt((members.front()->left - RunnerCourse::kRunnerX)
+                                              / RunnerCourse::kUnitsPerMetre);
         }
     }
     std::printf("      beats kept to within %.3f s; %d of %d chunks past %d m hard\n", worstBeat, lateHard, lateChunks,
@@ -15689,8 +15851,7 @@ void laneComesInRhythms()
                 r.near = course.distance() + o.z;
                 r.far = std::max(r.far, course.distance() + o.far());
                 // The pace it was laid for, as the course works it out.
-                r.pace = std::min(course.maxSpeed(),
-                                  course.speed() + LaneCourse::kSpeedGain * std::max(0.0, o.z) / course.speed());
+                r.pace = course.paceAhead(o.z);
                 r.chunk = o.chunk;
                 r.pattern = o.pattern;
                 r.fills.emplace_back(o.lane, int(o.kind));
@@ -15714,11 +15875,8 @@ void laneComesInRhythms()
             if (c.same)
                 same = same && r.fills == first->fills;
             if (before != nullptr) {
-                const double hard = LaneCourse::hardness(before->near);
-                const double fair = LaneCourse::kAirTime / 2.0 + LaneCourse::kRecoverSeconds
-                                    + (LaneCourse::kHardRecoverSeconds - LaneCourse::kRecoverSeconds) * hard;
-                const double spread = LaneCourse::kSpreadSeconds
-                                      + (LaneCourse::kHardSpreadSeconds - LaneCourse::kSpreadSeconds) * hard;
+                const double fair = LaneCourse::kAirTime / 2.0 + LaneCourse::recoverAt(before->near);
+                const double spread = LaneCourse::spreadAt(before->near);
                 const double gap = (r.near - before->far) / before->pace;
                 if (sameChunk) {
                     int at = 0;
@@ -15728,7 +15886,7 @@ void laneComesInRhythms()
                     worstBeat = std::max(worstBeat, std::abs(gap - fair - want));
                     onBeat = onBeat && std::abs(gap - fair - want) < 0.12;
                 } else if (Rhythm::chunks()[size_t(before->pattern)].tier == Rhythm::Tier::Hard) {
-                    rests = rests && gap >= fair + Rhythm::kRestSeconds - 0.02;
+                    rests = rests && gap >= fair + LaneCourse::restAt(before->near) - 0.02;
                 }
             }
             before = &r;
@@ -17063,6 +17221,7 @@ int main()
     laneSafeMomentCoversPits();
     lanePilotIsNeverHit();
     laneRunGetsHarder();
+    runnersKeepGettingHarder();
     laneHitsCostHearts();
     lanePickupsWork();
     lanePickupsAreLaidSafely();

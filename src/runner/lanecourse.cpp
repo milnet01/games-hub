@@ -1,6 +1,7 @@
 #include "lanecourse.h"
 
 #include "fixedstep.h"
+#include "runner/pacing.h"
 #include "runner/rhythm.h"
 
 #include "runner/runnercourse.h"
@@ -10,7 +11,7 @@
 
 namespace {
 // The physics step: small enough that at the top pace the course comes less
-// than 0.12 metres a step, well under the shallowest obstacle.
+// than 0.14 metres a step, well under the shallowest obstacle.
 constexpr double kStep = 1.0 / 120.0;
 // The first row is this far off, so the run opens on a few easy seconds.
 constexpr double kFirstRow = 34.0;
@@ -213,7 +214,7 @@ void LaneCourse::step(double dt)
         return;
 
     m_runSeconds += dt;
-    m_speed = std::min(maxSpeed(), m_speed + kSpeedGain * dt);
+    m_speed = Pacing::paceAfter(m_speed, dt, cruiseSpeed(), maxSpeed(), kSpeedGain, kLateSpeedGain);
     const double dz = m_speed * dt;
     for (Obstacle& o : m_obstacles)
         o.z -= dz;
@@ -527,7 +528,30 @@ std::array<int, LaneCourse::kLanes> LaneCourse::layRow(double hard)
 
 double LaneCourse::hardness(double metres)
 {
-    return std::clamp((metres - kTwoWideFromMetres) / double(kHardestMetres - kTwoWideFromMetres), 0.0, 1.0);
+    return Pacing::hardness(metres, kTwoWideFromMetres, kHardestMetres);
+}
+
+double LaneCourse::recoverAt(double metres)
+{
+    return kRecoverSeconds + (kHardRecoverSeconds - kRecoverSeconds) * std::min(1.0, hardness(metres));
+}
+
+double LaneCourse::spreadAt(double metres)
+{
+    const double hard = hardness(metres);
+    return (kSpreadSeconds + (kHardSpreadSeconds - kSpreadSeconds) * std::min(1.0, hard)) * Pacing::spreadShare(hard);
+}
+
+double LaneCourse::restAt(double metres)
+{
+    return Rhythm::kRestSeconds * Pacing::restShare(hardness(metres));
+}
+
+double LaneCourse::paceAhead(double ahead) const
+{
+    // Reached in about ahead / speed seconds.
+    return Pacing::paceAfter(m_speed, std::max(0.0, ahead) / m_speed, cruiseSpeed(), maxSpeed(), kSpeedGain,
+                             kLateSpeedGain);
 }
 
 void LaneCourse::spawnAhead()
@@ -535,17 +559,20 @@ void LaneCourse::spawnAhead()
     while (m_nextZ < kSightDepth) {
         // The pace when the runner reaches this row, which is a little more
         // than now; the spacing has to suit that pace, not this one.
-        const double v = std::min(maxSpeed(), m_speed + kSpeedGain * std::max(0.0, m_nextZ) / m_speed);
+        const double v = paceAhead(m_nextZ);
         const double z = m_nextZ;
         const int row = ++m_rows;
 
-        // How hard the course is where this row lies (GHUB-0259).
-        const double hard = hardness(m_distance + z);
+        // How hard the course is where this row lies (GHUB-0259). Past the
+        // ladder's top it asks only for more hard chunks, less room between
+        // rows and shorter rests, all worked out row by row.
+        const double at = m_distance + z;
+        const double hard = std::min(1.0, hardness(at));
         // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
         // beats, and each beat gets a row. A chunk of one shape repeats its
         // first row, lane for lane.
         if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count) {
-            m_pattern = Rhythm::pick(hard, m_rng);
+            m_pattern = Rhythm::pick(hardness(at), m_rng);
             ++m_chunks;
             m_beat = 0;
         }
@@ -606,14 +633,14 @@ void LaneCourse::spawnAhead()
 
         // Past this row, landed, recovered, and then a while longer at random:
         // both shorter the harder the course is here.
-        const double recover = kRecoverSeconds + (kHardRecoverSeconds - kRecoverSeconds) * hard;
-        const double spread = kSpreadSeconds + (kHardSpreadSeconds - kSpreadSeconds) * hard;
+        const double recover = recoverAt(at);
+        const double spread = spreadAt(at);
         // Within a chunk the beat sets the share of the spread; between
         // chunks it is at random, with a rest after a hard one.
         const bool last = ++m_beat >= chunk.count;
         double extra = (last ? randomFraction() : chunk.beats[size_t(m_beat - 1)]) * spread;
         if (last && chunk.tier == Rhythm::Tier::Hard)
-            extra += Rhythm::kRestSeconds;
+            extra += restAt(at);
         m_nextZ = rowFar + v * (kAirTime / 2.0 + recover + extra);
     }
 }

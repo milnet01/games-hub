@@ -1611,11 +1611,11 @@ void LaneView::paintEffects(QPainter& p) const
 
 void LaneView::paintStreaks(QPainter& p) const
 {
-    // From past half the climb to the top pace they fade in, rushing out
+    // From past half the climb to the cruise they fade in, rushing out
     // from the far end of the path over the sky and the sides, never across
     // the path itself. Each is placed by the distance run, so a held shot
     // shows the same streaks every time.
-    const double pace = (m_course.speed() - Course::kStartSpeed) / (Course::kMaxSpeed - Course::kStartSpeed);
+    const double pace = (m_course.speed() - Course::kStartSpeed) / (Course::kCruiseSpeed - Course::kStartSpeed);
     const double strength = effects::motion(std::clamp((pace - 0.55) / 0.45, 0.0, 1.0));
     if (strength <= 0.0 || m_course.phase() != Course::Phase::Running)
         return;

@@ -35,9 +35,10 @@ std::span<const Chunk> chunks()
 
 int pick(double hardness, std::mt19937& rng)
 {
-    const double h = std::clamp(hardness, 0.0, 1.0);
+    const double h = std::max(hardness, 0.0);
     // How likely each tier is: easy fades, the others grow from where they
-    // begin, until at the hardest a hard chunk is the likeliest.
+    // begin, until at the ladder's top a hard chunk is the likeliest. Past it
+    // (GHUB-0486) a hard chunk grows likelier still.
     const double easy = std::max(0.15, 1.0 - h);
     const double middling = h < kMiddlingFrom ? 0.0 : std::min(0.6, (h - kMiddlingFrom) * 1.5);
     const double hard = h < kHardFrom ? 0.0 : (h - kHardFrom) * 1.6;

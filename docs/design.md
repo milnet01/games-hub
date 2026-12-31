@@ -1605,10 +1605,22 @@ them; some keep to one kind, or in Lanes repeat their first row lane for
 lane. Each beat is a share of the course's own spread on top of its
 shortest fair gap, never less, so `pilot()` stays the proof of fairness.
 Chunks climb a ladder from easy to hard with each course's `hardness()`,
-and a hard chunk is followed by `Rhythm::kRestSeconds` of rest, which the
-course fills with coins. The self-test checks every gap keeps its beat,
-every hard chunk its rest, and the pilot still runs clean for five minutes
-past the top pace.
+and a hard chunk is followed by a rest, which the course fills with coins:
+`Rhythm::kRestSeconds` up to the ladder's top, shorter past it. The
+self-test checks every gap keeps its beat, every hard chunk its rest, and
+the pilot still runs clean for five minutes.
+
+**Neither runner levels off** (`pacing.*`, GHUB-0486). The pace rises
+quickly to a cruise, then slowly to a cap, where an obstacle is still in
+view for over a second. The hardness climbs the ladder to 1 and goes on
+rising for the whole run by a square root, in waves: the last
+`Pacing::kBreatherMetres` of each `kWaveMetres` is a breather, laid at
+`kBreatherShare` of it and never above `kBreatherMost`, below the ladder's
+top. Past 1 it asks only for more hard chunks, less
+random room and shorter rests, never under half. The shortest fair gap
+never shrinks, so `pilot()` stays the proof. The self-test runs the pilot
+for ten minutes in each runner, and checks the room above the fair gap past
+3000 m is under four fifths of what it is just past both ladders' tops.
 
 **Built for slow reading.** Every obstacle carries a dark outline and a
 colour none of the scenery uses, and its hit box is smaller than its drawing.
@@ -1761,7 +1773,7 @@ The self-test runs it as Ruin Runner's is run, and fails on a single hit.
 **The run gets harder as it goes on** (GHUB-0259). The pace rises to a cap,
 but rows are spaced in seconds, so pace alone never asks a player to decide
 any faster. So `LaneCourse::hardness()` rises from where wide rows begin to
-`kHardestMetres`. As it does, the time between rows shrinks towards
+`kHardestMetres`, and on past it as Ruin Runner's does. Up to there, the time between rows shrinks towards
 `kHardRecoverSeconds` and `kHardSpreadSeconds`, and more rows fill two or
 three lanes. The shortest gap still leaves time to cross two lanes. The
 self-test checks that late rows come closer together and wider than early

@@ -1,13 +1,14 @@
 #include "runnercourse.h"
 
 #include "fixedstep.h"
+#include "runner/pacing.h"
 #include "runner/rhythm.h"
 
 #include <algorithm>
 
 namespace {
 // The physics step: small enough that at the top pace the course moves less
-// than three units a step, far less than the thinnest obstacle.
+// than three and a half units a step, far less than the thinnest obstacle.
 constexpr double kStep = 1.0 / 120.0;
 // Coins in a row sit this far apart.
 constexpr double kCoinPitch = 26.0;
@@ -60,6 +61,8 @@ void RunnerCourse::newGame()
     // As if a chunk had just ended, so the first obstacle starts one.
     m_pattern = 0;
     m_beat = int(Rhythm::chunks()[0].count);
+    m_chunkSpread = kSpreadSeconds;
+    m_chunkRest = Rhythm::kRestSeconds;
 
     // A row of coins to run through first, and the first obstacle a good
     // few seconds off, so the run opens on something easy.
@@ -154,7 +157,24 @@ QRectF RunnerCourse::hitBox(const Obstacle& o)
 
 double RunnerCourse::hardness(double metres)
 {
-    return std::clamp((metres - kLadderFromMetres) / double(kHardestMetres - kLadderFromMetres), 0.0, 1.0);
+    return Pacing::hardness(metres, kLadderFromMetres, kHardestMetres);
+}
+
+double RunnerCourse::spreadAt(double metres)
+{
+    return kSpreadSeconds * Pacing::spreadShare(hardness(metres));
+}
+
+double RunnerCourse::restAt(double metres)
+{
+    return Rhythm::kRestSeconds * Pacing::restShare(hardness(metres));
+}
+
+double RunnerCourse::paceAhead(double ahead) const
+{
+    // Reached in about ahead / speed seconds.
+    return Pacing::paceAfter(m_speed, std::max(0.0, ahead) / m_speed, cruiseSpeed(), maxSpeed(), kSpeedGain,
+                             kLateSpeedGain);
 }
 
 double RunnerCourse::gapWidth(double speed)
@@ -193,7 +213,7 @@ void RunnerCourse::step(double dt)
         return;
 
     m_runSeconds += dt;
-    m_speed = std::min(maxSpeed(), m_speed + kSpeedGain * dt);
+    m_speed = Pacing::paceAfter(m_speed, dt, cruiseSpeed(), maxSpeed(), kSpeedGain, kLateSpeedGain);
     const double dx = m_speed * dt;
     for (Obstacle& o : m_obstacles)
         o.x -= dx;
@@ -460,6 +480,8 @@ void RunnerCourse::startChunk(double x)
 {
     const double metresThere = (m_distance + x - kRunnerX) / kUnitsPerMetre;
     m_pattern = Rhythm::pick(hardness(metresThere), m_rng);
+    m_chunkSpread = spreadAt(metresThere);
+    m_chunkRest = restAt(metresThere);
     ++m_chunks;
     m_beat = 0;
 }
@@ -469,8 +491,7 @@ void RunnerCourse::spawnAhead()
     while (m_nextX < kWidth + kSpawnMargin) {
         // The pace when the runner reaches it, which is a little more than
         // now; the spacing has to suit that pace, not this one.
-        const double ahead = std::max(0.0, m_nextX - kRunnerX);
-        const double v = std::min(maxSpeed(), m_speed + kSpeedGain * ahead / m_speed);
+        const double v = paceAhead(m_nextX - kRunnerX);
 
         // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
         // beats, and each beat gets an obstacle.
@@ -503,9 +524,9 @@ void RunnerCourse::spawnAhead()
         // within it, at random between chunks, and with a rest after a hard
         // one.
         const bool last = ++m_beat >= chunk.count;
-        double extra = last ? randomFraction() * kSpreadSeconds : chunk.beats[size_t(m_beat - 1)] * kSpreadSeconds;
+        double extra = (last ? randomFraction() : chunk.beats[size_t(m_beat - 1)]) * m_chunkSpread;
         if (last && chunk.tier == Rhythm::Tier::Hard)
-            extra += Rhythm::kRestSeconds;
+            extra += m_chunkRest;
         const double next = o.right() + v * (kAirTime + kRecoverSeconds + extra);
         // Coins on the ground between the two, clear of both jumps.
         const double rowFrom = (o.kind == Kind::Arch ? o.right() : o.centre() + jumpLead(v)) + 24.0;

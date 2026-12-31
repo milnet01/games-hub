@@ -238,6 +238,7 @@ set(GAME_CORE_SOURCES
     src/runner/runperks.cpp
     src/runner/rungoals.cpp
     src/runner/rhythm.cpp
+    src/runner/pacing.cpp
     src/twisty/twistypuzzle.cpp
     src/pyramid/pyramidtable.cpp
     src/freecell/freecelltable.cpp

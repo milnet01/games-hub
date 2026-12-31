@@ -32,16 +32,18 @@ struct Chunk {
 };
 
 inline constexpr int kMostInChunk = 4;
-// After a hard chunk, the next one comes this many seconds later still: a
-// rest, which the course fills with coins.
+// After a hard chunk, the next one comes up to this many seconds later still:
+// a rest, which the course fills with coins. Past a ladder's top the rest is
+// shorter (Pacing::restShare).
 inline constexpr double kRestSeconds = 0.9;
 
 // Every chunk, easiest first.
 std::span<const Chunk> chunks();
 
-// Picks a chunk for a stretch `hardness` (0 to 1) hard. At 0 only easy
-// chunks come; middling ones join from kMiddlingFrom, hard ones from
-// kHardFrom, each more often as the hardness rises. Draws from rng()
+// Picks a chunk for a stretch `hardness` hard (0 up, 1 at a ladder's top).
+// At 0 only easy chunks come; middling ones join from kMiddlingFrom, hard
+// ones from kHardFrom, each more often as the hardness rises, and past 1 hard
+// ones grow likelier still. Draws from rng()
 // directly, so one seed picks the same on every compiler.
 inline constexpr double kMiddlingFrom = 0.15;
 inline constexpr double kHardFrom = 0.45;

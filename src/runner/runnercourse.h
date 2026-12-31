@@ -46,13 +46,19 @@ public:
     // A jump pressed this soon before landing happens on landing.
     static constexpr double kJumpBuffer = 0.14;
 
-    // The pace, in units a second: gentle at the start, rising to a cap.
+    // The pace, in units a second: gentle at the start, rising quickly to a
+    // cruise, then more slowly to a cap (GHUB-0486), so the faster the run,
+    // the slower it speeds up. At the cap an obstacle is still in view for
+    // over a second before it reaches the runner.
     static constexpr double kStartSpeed = 170.0;
-    static constexpr double kMaxSpeed = 340.0;
-    static constexpr double kSpeedGain = 1.4;       // per second of running
-    // The Relaxed pace (GHUB-0424) rises the same way to this lower cap, three
-    // quarters of the full one, for more time to read the path.
-    static constexpr double kRelaxedMaxSpeed = 255.0;
+    static constexpr double kCruiseSpeed = 340.0;
+    static constexpr double kMaxSpeed = 390.0;
+    static constexpr double kSpeedGain = 1.4;       // per second of running, to the cruise
+    static constexpr double kLateSpeedGain = 0.25;  // and past it
+    // The Relaxed pace (GHUB-0424) rises the same way to a cruise and a cap
+    // three quarters of the full ones, for more time to read the path.
+    static constexpr double kRelaxedCruiseSpeed = 255.0;
+    static constexpr double kRelaxedMaxSpeed = 292.5;
 
     static constexpr int kHearts = 3;
     // After a hit nothing can hurt the runner for this long.
@@ -118,8 +124,8 @@ public:
     static constexpr int kArchFromMetres = 200;
 
     // Obstacles come in rhythm chunks (GHUB-0423), on a ladder from easy to
-    // hard: only easy ones until kLadderFromMetres, the hardest mix from
-    // kHardestMetres on. See hardness().
+    // hard: only easy ones until kLadderFromMetres, the ladder's top at
+    // kHardestMetres, and harder still past it. See hardness().
     static constexpr int kLadderFromMetres = 150;
     static constexpr int kHardestMetres = 1200;
 
@@ -205,8 +211,12 @@ public:
     // Ready run at once, and a running or ended one at the next newGame().
     void setRelaxed(bool relaxed);
     bool relaxed() const { return m_relaxed; }
-    // This run's top pace.
+    // This run's top pace, and the pace past which it rises more slowly.
     double maxSpeed() const { return m_relaxed ? kRelaxedMaxSpeed : kMaxSpeed; }
+    double cruiseSpeed() const { return m_relaxed ? kRelaxedCruiseSpeed : kCruiseSpeed; }
+    // The pace the runner will have reached `ahead` units on from here: the
+    // pace the spacing of anything laid there has to suit.
+    double paceAhead(double ahead) const;
 
     // Moves the run on by `seconds`, in small fixed steps so a slow frame
     // plays the same as two quick ones.
@@ -268,8 +278,15 @@ public:
     // A gap's width at a given pace: always one jump wide or less.
     static double gapWidth(double speed);
     // How hard the course is laid `metres` into a run: 0 until
-    // kLadderFromMetres, rising evenly to 1 at kHardestMetres.
+    // kLadderFromMetres, rising evenly to 1 at kHardestMetres, then on for
+    // the whole run, in waves with breathers (Pacing::hardness).
     static double hardness(double metres);
+    // The random room between obstacles there, in seconds: kSpreadSeconds
+    // up to the ladder's top, then less as the hardness goes on rising.
+    static double spreadAt(double metres);
+    // The rest after a hard chunk begun there, in seconds: Rhythm::kRestSeconds
+    // up to the ladder's top, then shorter, never under half.
+    static double restAt(double metres);
     // How far ahead of the runner an obstacle's centre is when a jump
     // should start, so the top of the jump comes over its middle.
     static double jumpLead(double speed) { return speed * kJumpSpeed / kGravity; }
@@ -360,5 +377,9 @@ private:
     int m_chunks = 0;
     int m_beat = 0;
     Kind m_chunkKind = Kind::Root;
+    // The chunk's random room and the rest after it, if it is hard: spreadAt()
+    // and restAt() where it starts, so a chunk keeps its beats throughout.
+    double m_chunkSpread = kSpreadSeconds;
+    double m_chunkRest = 0.0;
     std::vector<Event> m_events;
 };
