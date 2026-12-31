@@ -9777,7 +9777,7 @@ type. The review reports stay on the reviewing machine.
   Source: review-code-2026-12-23.
   Priority: 3.
 
-- 📋 [GHUB-0484] **Canasta: the best score is recorded after a loss as well as a win.**
+- ✅ [GHUB-0484] **Canasta: the best score is recorded after a loss as well as a win.**
   Found while checking GHUB-0482. src/canasta/canastaview.cpp calls
   Scores::recordHigh(canastaBestScore(), team(0).score) whatever the winner;
   README and the new summary line call it the best winning score.

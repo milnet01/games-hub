@@ -6230,6 +6230,54 @@ void canastaGameOverShowsTheStoredBest()
     }
 }
 
+// ---- canastaBestScoreIsKeptOnlyForAWin (GHUB-0484) ----
+//
+// The best winning score was recorded whoever won, so a lost game's score
+// could stand as your best win.
+void canastaBestScoreIsKeptOnlyForAWin()
+{
+    QSettings settings;
+    settings.setValue(QStringLiteral("canasta/target"), 1000);
+    settings.setValue(QStringLiteral("canasta/useHouse"), false);
+    settings.setValue(QStringLiteral("canasta/level"), int(canasta::Level::Medium));
+    settings.setValue(QStringLiteral("canasta/sharpPartner"), false);
+    const QString key = Scores::canastaBestScore();
+    bool sawWin = false;
+    bool sawLoss = false;
+    for (int seed = 1; seed <= 40 && !(sawWin && sawLoss); ++seed) {
+        settings.remove(key);
+        pinDealSeed(seed);
+        CanastaView view;
+        unpinDealSeed();
+        view.resize(1400, 760);
+        view.deactivate();
+        QTimer* timer = view.findChild<QTimer*>();
+        if (timer == nullptr) {
+            check(false, "canasta best on a win only: the table has a timer to settle the end of the game");
+            return;
+        }
+        view.advanceForShot(3000);
+        if (!view.saveState().isEmpty())
+            continue;
+        for (int tick = 0; tick < 120; ++tick)
+            QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection);
+        const QString status = view.lastStatus();
+        if (status.contains(QStringLiteral("West and East win")) && !sawLoss) {
+            sawLoss = true;
+            check(!Scores::instance().has(key),
+                  qPrintable(QStringLiteral("canasta best on a win only: a lost game (seed %1) stores no best winning score, found %2")
+                                 .arg(seed)
+                                 .arg(Scores::instance().best(key))));
+        } else if (status.contains(QStringLiteral("You and North win")) && !sawWin) {
+            sawWin = true;
+            check(Scores::instance().has(key),
+                  qPrintable(QStringLiteral("canasta best on a win only: a won game (seed %1) stores its score").arg(seed)));
+        }
+    }
+    check(sawWin && sawLoss, "canasta best on a win only: the seeds give both a won and a lost game");
+    settings.remove(key);
+}
+
 // ---- canastaUndoStopsAtTheHandBoundary (GHUB-0304) ----
 //
 // canasta-view-02. The undo point outlived the hand, so Ctrl+Z after the next
@@ -16351,6 +16399,7 @@ int main(int argc, char* argv[])
     chessClickOffTheBoardPutsThePieceDown();
     mahjongUndoKeepsItsShapeAndHistory();
     canastaGameOverShowsTheStoredBest();
+    canastaBestScoreIsKeptOnlyForAWin();
 
     // Nothing is left behind where the store is the registry.
     QSettings().clear();

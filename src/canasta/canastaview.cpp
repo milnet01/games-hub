@@ -1311,7 +1311,8 @@ void CanastaView::handEnded()
         // Only a win gets the winning sound. A draw is not a win, and there is
         // no third effect to reach for, so it plays the losing one.
         Sound::instance().play(m_engine.winner() == 0 ? Sound::kWin : Sound::kLose);
-        Scores::instance().recordHigh(Scores::canastaBestScore(), m_engine.team(0).score);
+        if (m_engine.winner() == 0)
+            Scores::instance().recordHigh(Scores::canastaBestScore(), m_engine.team(0).score);
     }
     // Say what just happened in the words the owner's family uses. Only when
     // somebody actually went out: a hand the stock killed catches nobody, and a
