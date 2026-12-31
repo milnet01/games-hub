@@ -14530,9 +14530,12 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Source: user-request-2026-12-31.
   Priority: 1.
 
-- 📋 [GHUB-0491] **Ruin Runners: jumps and ducks demand timing as the run goes on, with platforms at different heights.**
+- ✅ [GHUB-0491] **Ruin Runners: jumps and ducks demand timing as the run goes on, with platforms at different heights.**
   Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
   Owner 2026-12-31: "I can get quite bored playing it." Ditches widen as the run goes on until the jump must be timed, but a ditch is NEVER longer than the jump: the widest stays below the jump's reach at the current speed, with a margin (a rule the self-test asserts at every speed). Today pit width is clamp(0.28v+20, 64, 116) in 2D and depth clamp(0.3*v*0.76+0.4, 1.6, 3.6) in Lanes. Add platforms at different heights to jump onto and off, and ducks that need timing (e.g. a low beam right after a landing). pilot() must still clear every pattern.
+  Ledges at two heights shipped in a5e5517 (side-on one-way shelves;
+  Lanes a dais in one lane); timed ditches and follow-up ducks in
+  f6841c2.
   **Layman:** Later in a run, jumps and ducks need good timing: wider ditches (never wider than you can jump) and platforms at different heights.
   Kind: feature.
   Source: user-request-2026-12-31.
