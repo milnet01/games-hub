@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=485 -->
+<!-- ants-roadmap-id-high-water: GHUB=491 -->
 
 # Games Hub — Roadmap
 
@@ -14485,6 +14485,55 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   src/fixedstep.h; prove the frame cost with --bench at a large window and 4K.
   Working title Canopy Chase; the owner may rename it.
   **Layman:** A fast new action game: race a hover-bike through a glowing alien jungle, dodging plants and shooting the riders you chase.
+  Kind: feature.
+  Source: user-request-2026-12-31.
+  Priority: 1.
+
+- 📋 [GHUB-0486] **Ruin Runners: difficulty keeps rising for the whole run, in waves with breathers.**
+  Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
+  Today hardness plateaus at 1200 m (2D) and 1500 m (Lanes), about 2.5 minutes. Replace with a rise that never stops but slows (speed gains less the faster you go, as Canabalt tunes it), with a sawtooth on top: a hard stretch, then a short breather. Raise the speed cap only as far as a minimum warning time allows. Add a 2D counterpart to laneRunGetsHarder, and a check that a late stretch (past 3000 m) is harder than one at 1500 m.
+  **Layman:** The runners keep getting harder the longer you last, in waves with short breathers, instead of levelling off after two and a half minutes.
+  Kind: feature.
+  Source: user-request-2026-12-31.
+  Priority: 1.
+
+- 📋 [GHUB-0487] **Ruin Runners: new obstacle kinds arrive one at a time as the run goes on.**
+  Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
+  Candidates: rolling boulder, falling stones with a shadow warning, crumbling floor, swinging vine; Lanes: a block that moves between lanes. Each new kind is first met alone, in an easy spot, then mixed in. pilot() learns each.
+  **Layman:** New dangers appear one at a time as you get further, each shown first in an easy spot.
+  Kind: feature.
+  Source: user-request-2026-12-31.
+  Priority: 1.
+  Lanes: a block that moves between lanes.
+
+- 📋 [GHUB-0488] **Ruin Runners: each season changes how the run plays, not only how it looks.**
+  Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
+  Biomes are visual only today (biomes.h). Give each a mechanic: e.g. Winter ice that lengthens a lane change or slide, Dry crumbling ground, Autumn falling logs, Jungle swinging vines. Keep each readable and signposted.
+  **Layman:** Each season of the run plays differently: ice in winter, crumbling ground in the dry season, and so on.
+  Kind: feature.
+  Source: user-request-2026-12-31.
+  Priority: 1.
+
+- 📋 [GHUB-0489] **Ruin Runners: goals pay off, and a riskier high route appears now and then.**
+  Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
+  Goals pay nothing today (rungoals). Finishing a run's three goals raises the base multiplier for the rest of the run (as Subway Surfers does). Add an occasional high route with more coins and more risk.
+  **Layman:** Finishing your goals raises your score multiplier, and now and then a harder high path offers more coins.
+  Kind: feature.
+  Source: user-request-2026-12-31.
+  Priority: 1.
+
+- 📋 [GHUB-0490] **Ruin Runners: a stone guardian chases you; a rare, hard-to-reach heart restores health.**
+  Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
+  Owner's choice 2026-12-31: a chaser behind you that closes in on each stumble and catches you on a third stumble within a short time; hearts stay as they are. The owner added: there must be a hard-to-get way to restore health, and it must be rare: a heart pickup placed on a demanding line, far apart.
+  **Layman:** Something chases you and closes in when you stumble; a rare heart, hard to reach, gives back a life.
+  Kind: feature.
+  Source: user-request-2026-12-31.
+  Priority: 1.
+
+- 📋 [GHUB-0491] **Ruin Runners: jumps and ducks demand timing as the run goes on, with platforms at different heights.**
+  Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
+  Owner 2026-12-31: "I can get quite bored playing it." Ditches widen as the run goes on until the jump must be timed, but a ditch is NEVER longer than the jump: the widest stays below the jump's reach at the current speed, with a margin (a rule the self-test asserts at every speed). Today pit width is clamp(0.28v+20, 64, 116) in 2D and depth clamp(0.3*v*0.76+0.4, 1.6, 3.6) in Lanes. Add platforms at different heights to jump onto and off, and ducks that need timing (e.g. a low beam right after a landing). pilot() must still clear every pattern.
+  **Layman:** Later in a run, jumps and ducks need good timing: wider ditches (never wider than you can jump) and platforms at different heights.
   Kind: feature.
   Source: user-request-2026-12-31.
   Priority: 1.
