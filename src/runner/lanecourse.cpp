@@ -145,11 +145,14 @@ int LaneCourse::score() const
     return metres() + m_points;
 }
 
-double LaneCourse::pitDepth(double speed)
+double LaneCourse::pitDepth(double speed, double hardness)
 {
-    // About a third of what one jump carries the runner across at that pace
-    // (speed * kAirTime), so the timing has room either side.
-    return std::clamp(0.3 * speed * kAirTime + 0.4, 1.6, 3.6);
+    // Up the ladder, about a third of what one jump carries the runner across
+    // at that pace (speed * kAirTime), so the timing has room either side.
+    // Past it the room narrows until the jump must be timed.
+    const double easy = std::clamp(0.3 * speed * kAirTime + 0.4, 1.6, 3.6);
+    const double deepest = Pacing::kWidestShare * speed * kAirTime;
+    return easy + std::max(0.0, deepest - easy) * Pacing::widening(hardness);
 }
 
 LaneCourse::Input LaneCourse::pilot() const
@@ -462,6 +465,13 @@ void LaneCourse::payNearMiss()
     }
 }
 
+bool LaneCourse::rowHasJump(int row) const
+{
+    return std::any_of(m_obstacles.begin(), m_obstacles.end(), [row](const Obstacle& o) {
+        return o.row == row && (o.kind == Kind::Root || o.kind == Kind::Pit);
+    });
+}
+
 bool LaneCourse::overOpenPit() const
 {
     return std::any_of(m_obstacles.begin(), m_obstacles.end(), [this](const Obstacle& o) {
@@ -596,7 +606,7 @@ void LaneCourse::spawnAhead()
             case Kind::Root: o.depth = kRootDepth; break;
             case Kind::Lintel: o.depth = kLintelDepth; break;
             case Kind::Block: o.depth = kBlockDepth; break;
-            case Kind::Pit: o.depth = pitDepth(v); break;
+            case Kind::Pit: o.depth = pitDepth(v, hardness(at)); break;
             }
             o.look = int(m_rng() % 4);
             if (o.kind == Kind::Root)
@@ -638,6 +648,34 @@ void LaneCourse::spawnAhead()
         // Within a chunk the beat sets the share of the spread; between
         // chunks it is at random, with a rest after a hard one.
         const bool last = ++m_beat >= chunk.count;
+        // Late in a run a chunk ending on a row to jump may end on a slide
+        // straight after it (GHUB-0491): a full row of lintels, so there is
+        // no lane to choose, kDuckAfterLanding past where a jump timed over
+        // the row lands. The roll is made only then, so a seed lays what it
+        // always did up the ladder.
+        const double hardHere = hardness(at);   // unlike `hard`, not held at 1
+        if (last && hardHere > 1.0 && rowHasJump(row) && randomFraction() < Pacing::duckAfterShare(hardHere)) {
+            // Never short of the row's far side, whatever it holds.
+            double landing = rowFar;
+            for (const Obstacle& o : m_obstacles)
+                if (o.row == row && (o.kind == Kind::Root || o.kind == Kind::Pit))
+                    landing = std::max(landing, o.middle() + jumpLead(v));
+            const int lintelRow = ++m_rows;
+            for (int lane = 0; lane < kLanes; ++lane) {
+                Obstacle o;
+                o.kind = Kind::Lintel;
+                o.lane = lane;
+                o.z = landing + Pacing::kDuckAfterLanding * v;
+                o.depth = kLintelDepth;
+                o.row = lintelRow;
+                o.pattern = m_pattern;
+                o.chunk = m_chunks;
+                o.followUp = true;
+                o.look = int(m_rng() % 4);
+                m_obstacles.push_back(o);
+                rowFar = o.far();
+            }
+        }
         double extra = (last ? randomFraction() : chunk.beats[size_t(m_beat - 1)]) * spread;
         if (last && chunk.tier == Rhythm::Tier::Hard)
             extra += restAt(at);

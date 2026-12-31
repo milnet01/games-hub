@@ -20,7 +20,8 @@
 // owns the clock and the look, and reads what happened from takeEvents().
 //
 // Every course is fair by construction: obstacles are spaced so a runner who
-// has just landed has time to see the next one, and every size is chosen so
+// has just landed has time to see the next one (but for a duck laid straight
+// after a jump late in a run, which the jump before it announces), and every size is chosen so
 // one jump clears it at any speed the run reaches. pilot() is a player that
 // follows those rules exactly, and the self-test runs it for minutes on
 // several seeds without a single hit.
@@ -130,7 +131,7 @@ public:
     static constexpr int kHardestMetres = 1200;
 
     // After landing from one obstacle, at least this long before the next
-    // must be acted on.
+    // must be acted on, but for a follow-up duck (Obstacle::followUp).
     static constexpr double kRecoverSeconds = 0.55;
     // And up to this much longer, at random.
     static constexpr double kSpreadSeconds = 1.4;
@@ -163,6 +164,10 @@ public:
         // Rhythm::chunks(), and a number counting the run's chunks from 1.
         int pattern = 0;
         int chunk = 0;
+        // A lintel laid straight after its chunk's last jump, outside the
+        // rhythm (GHUB-0491): a duck held from the landing, or begun in the air
+        // after a late jump.
+        bool followUp = false;
         // The gem it carries (GHUB-0425): its shape, or -1 for none; and
         // whether the runner has taken it, which counts once the obstacle
         // is judged.
@@ -275,8 +280,10 @@ public:
     QPointF middle() const { return { kRunnerX, m_feetY - kStandHeight / 2.0 }; }
     // The box that hurts. Empty for a gap, which is a hole rather than a box.
     static QRectF hitBox(const Obstacle& o);
-    // A gap's width at a given pace: always one jump wide or less.
-    static double gapWidth(double speed);
+    // A gap's width at a given pace and hardness: about half a jump up the
+    // ladder, widening past its top to Pacing::kWidestShare of one jump,
+    // never more (GHUB-0491).
+    static double gapWidth(double speed, double hardness = 0.0);
     // How hard the course is laid `metres` into a run: 0 until
     // kLadderFromMetres, rising evenly to 1 at kHardestMetres, then on for
     // the whole run, in waves with breathers (Pacing::hardness).

@@ -43,6 +43,16 @@ double paceAfter(double pace, double seconds, double cruise, double cap, double 
     return std::min(cap, v);
 }
 
+double widening(double hardness)
+{
+    return std::clamp(hardness - 1.0, 0.0, 1.0);
+}
+
+double duckAfterShare(double hardness)
+{
+    return kDuckAfterMost * widening(hardness);
+}
+
 double spreadShare(double hardness)
 {
     return hardness <= 1.0 ? 1.0 : 1.0 / (1.0 + kSqueeze * (hardness - 1.0));

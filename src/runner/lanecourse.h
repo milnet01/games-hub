@@ -21,7 +21,9 @@
 //
 // Every course is fair by construction: obstacles come in rows, every row
 // leaves a way through, and rows are spaced so a runner who has just got
-// past one has time to cross two lanes and act on the next. pilot() is a
+// past one has time to cross two lanes and act on the next, but for a full
+// row of lintels laid straight after a jump late in a run, which needs no
+// lane change. pilot() is a
 // player that follows those rules exactly, and the self-test runs it for
 // minutes on several seeds without a single hit.
 class LaneCourse
@@ -94,7 +96,8 @@ public:
     static constexpr double kSightDepth = 80.0;
 
     // After getting past one row, at least this long before the next reaches
-    // the runner: room to cross two lanes and look.
+    // the runner: room to cross two lanes and look. A follow-up row of
+    // lintels (Obstacle::followUp) comes sooner.
     static constexpr double kRecoverSeconds = 0.9;
     // And up to this much longer, at random.
     static constexpr double kSpreadSeconds = 1.2;
@@ -183,6 +186,10 @@ public:
         // Rhythm::chunks(), and a number counting the run's chunks from 1.
         int pattern = 0;
         int chunk = 0;
+        // In a row of lintels laid straight after its chunk's last row,
+        // outside the rhythm (GHUB-0491): a slide held from the landing, or
+        // begun in the air after a late jump.
+        bool followUp = false;
         // The gem it carries (GHUB-0425): its shape, or -1 for none; and
         // whether the runner has taken it, which counts once the obstacle
         // is judged.
@@ -289,8 +296,10 @@ public:
     const std::vector<Pickup>& pickups() const { return m_pickups; }
     const RunPerks& perks() const { return m_perks; }
 
-    // A pit's depth at a given pace: always well short of one jump.
-    static double pitDepth(double speed);
+    // A pit's depth at a given pace and hardness: about a third of a jump up
+    // the ladder, deepening past its top to Pacing::kWidestShare of one jump,
+    // never more (GHUB-0491).
+    static double pitDepth(double speed, double hardness = 0.0);
     // How hard the course is laid `metres` into a run: 0 until wide rows
     // begin, rising evenly to 1 at kHardestMetres, then on for the whole
     // run, in waves with breathers (Pacing::hardness).
@@ -330,6 +339,8 @@ private:
     // What a new row holds, lane by lane: a Kind, or -1 for an open lane.
     std::array<int, kLanes> layRow(double hard);
     bool overOpenPit() const;
+    // Whether row `row` holds a root or a pit.
+    bool rowHasJump(int row) const;
     bool touches(const Obstacle& o) const;
     // As touches(), with what would hurt grown by `lanes` across, `depth`
     // towards the runner and `height` up and down.

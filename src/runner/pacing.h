@@ -27,6 +27,24 @@ constexpr double kSqueeze = 1.5;
 // past it, over this many.
 constexpr double kLateMetres = 1500.0;
 
+// Late in a run (GHUB-0491) the jumps ask for timing. A ditch widens from
+// about half a jump at the ladder's top to kWidestShare of one at a hardness
+// of 2, never more, so a jump timed well always clears it.
+constexpr double kWidestShare = 0.68;
+// And a chunk that ends on a jump may end on a duck straight after it: a
+// lintel kDuckAfterLanding seconds past where a jump timed over the middle
+// of the obstacle lands: a duck held from the landing, or begun in the air
+// after a late jump. None up the ladder; at a hardness of 2 and past it,
+// kDuckAfterMost of such chunks.
+constexpr double kDuckAfterLanding = 0.3;
+constexpr double kDuckAfterMost = 0.35;
+
+// How far a ditch has widened towards kWidestShare at a hardness: 0 up to 1,
+// rising evenly to 1 at 2.
+double widening(double hardness);
+// How likely a chunk ending on a jump is to end on a duck too.
+double duckAfterShare(double hardness);
+
 // 0 before `from`, rising evenly to 1 at `top`, then on and on, ever more
 // slowly. Breathers left out.
 double rise(double metres, double from, double top);

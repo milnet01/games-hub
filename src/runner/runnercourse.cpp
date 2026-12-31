@@ -177,11 +177,14 @@ double RunnerCourse::paceAhead(double ahead) const
                              kLateSpeedGain);
 }
 
-double RunnerCourse::gapWidth(double speed)
+double RunnerCourse::gapWidth(double speed, double hardness)
 {
-    // At most about half of what one jump carries the runner across at that
-    // pace (speed * kAirTime), so the timing has room either side.
-    return std::clamp(0.28 * speed + 20.0, 64.0, 116.0);
+    // Up the ladder, at most about half of what one jump carries the runner
+    // across at that pace (speed * kAirTime), so the timing has room either
+    // side. Past it the room narrows until the jump must be timed.
+    const double easy = std::clamp(0.28 * speed + 20.0, 64.0, 116.0);
+    const double widest = Pacing::kWidestShare * speed * kAirTime;
+    return easy + std::max(0.0, widest - easy) * Pacing::widening(hardness);
 }
 
 RunnerCourse::Input RunnerCourse::pilot() const
@@ -505,10 +508,11 @@ void RunnerCourse::spawnAhead()
         o.pattern = m_pattern;
         o.chunk = m_chunks;
         o.x = m_nextX;
+        const double hard = hardness((m_distance + o.x - kRunnerX) / kUnitsPerMetre);
         switch (o.kind) {
         case Kind::Root: o.width = kRootWidth; break;
         case Kind::Stone: o.width = kStoneWidth; break;
-        case Kind::Gap: o.width = gapWidth(v); break;
+        case Kind::Gap: o.width = gapWidth(v, hard); break;
         case Kind::Arch: o.width = kArchWidth; break;
         }
         o.look = int(m_rng() % 4);
@@ -524,12 +528,27 @@ void RunnerCourse::spawnAhead()
         // within it, at random between chunks, and with a rest after a hard
         // one.
         const bool last = ++m_beat >= chunk.count;
+        // Late in a run a chunk ending on a jump may end on a duck straight
+        // after it (GHUB-0491). The roll is made only then, so a seed lays
+        // what it always did up the ladder.
+        Obstacle end = o;
+        if (last && o.kind != Kind::Arch && hard > 1.0 && randomFraction() < Pacing::duckAfterShare(hard)) {
+            end = Obstacle {};
+            end.kind = Kind::Arch;
+            end.width = kArchWidth;
+            end.x = o.centre() + jumpLead(v) + Pacing::kDuckAfterLanding * v;
+            end.look = int(m_rng() % 4);
+            end.pattern = m_pattern;
+            end.chunk = m_chunks;
+            end.followUp = true;
+            m_obstacles.push_back(end);
+        }
         double extra = (last ? randomFraction() : chunk.beats[size_t(m_beat - 1)]) * m_chunkSpread;
         if (last && chunk.tier == Rhythm::Tier::Hard)
             extra += m_chunkRest;
-        const double next = o.right() + v * (kAirTime + kRecoverSeconds + extra);
+        const double next = end.right() + v * (kAirTime + kRecoverSeconds + extra);
         // Coins on the ground between the two, clear of both jumps.
-        const double rowFrom = (o.kind == Kind::Arch ? o.right() : o.centre() + jumpLead(v)) + 24.0;
+        const double rowFrom = (end.kind == Kind::Arch ? end.right() : end.centre() + jumpLead(v)) + 24.0;
         const double rowTo = next - jumpLead(v) - 24.0;
         // Now and then a pick-up stands in the middle of it instead.
         if (rowTo - rowFrom > 3.0 * kCoinPitch && m_rng() % 2 == 0 && !layPickup((rowFrom + rowTo) / 2.0))

@@ -15025,6 +15025,10 @@ void runnersKeepGettingHarder()
     Window sideLate;
     bool sideClean = true;
     bool sideCap = true;
+    double sideWidest = 0.0;
+    int sideDucks = 0;
+    bool sideDucksTight = true;
+    bool sideAfterDuck = true;
     for (unsigned seed = 1; seed <= 3; ++seed) {
         const SeedPin pin(seed);
         RunnerCourse course;
@@ -15034,6 +15038,8 @@ void runnersKeepGettingHarder()
             double left = 0.0;
             double right = 0.0;
             double pace = 0.0;
+            RunnerCourse::Kind kind = RunnerCourse::Kind::Root;
+            bool followUp = false;
         };
         std::map<long long, Seen> seen;
         for (int f = 0; f < 600 * 60 && !course.over(); ++f) {
@@ -15041,15 +15047,33 @@ void runnersKeepGettingHarder()
             course.takeEvents();
             for (const RunnerCourse::Obstacle& o : course.obstacles())
                 seen.try_emplace(std::llround(course.distance() + o.x),
-                                 Seen { course.distance() + o.x, course.distance() + o.right(), course.speed() });
+                                 Seen { course.distance() + o.x, course.distance() + o.right(), course.speed(), o.kind,
+                                        o.followUp });
         }
         sideClean = sideClean && course.hits() == 0 && !course.over();
         sideCap = sideCap && course.speed() == RunnerCourse::kMaxSpeed;
         const Seen* before = nullptr;
         for (const auto& entry : seen) {
             const Seen& s = entry.second;
-            Window* w = windowOf(s.left / RunnerCourse::kUnitsPerMetre, sideMid, sideLate);
-            if (w != nullptr && before != nullptr) {
+            const double metres = s.left / RunnerCourse::kUnitsPerMetre;
+            if (s.kind == RunnerCourse::Kind::Gap && metres > 3000.0)
+                sideWidest = std::max(sideWidest, (s.right - s.left) / (s.pace * RunnerCourse::kAirTime));
+            // A lintel straight after a jump (GHUB-0491) comes before the
+            // shortest fair gap would allow, and only past the ladder's top.
+            if (s.followUp && before != nullptr) {
+                ++sideDucks;
+                const double gap = (s.left - before->right) / s.pace;
+                sideDucksTight = sideDucksTight && s.kind == RunnerCourse::Kind::Arch
+                                 && before->kind != RunnerCourse::Kind::Arch
+                                 && metres > RunnerCourse::kHardestMetres && gap >= Pacing::kDuckAfterLanding - 0.02
+                                 && gap < RunnerCourse::kAirTime + RunnerCourse::kRecoverSeconds;
+            }
+            if (before != nullptr && before->followUp)
+                sideAfterDuck = sideAfterDuck
+                                && (s.left - before->right) / s.pace
+                                       >= RunnerCourse::kAirTime + RunnerCourse::kRecoverSeconds - 0.02;
+            Window* w = s.followUp ? nullptr : windowOf(metres, sideMid, sideLate);
+            if (w != nullptr && before != nullptr && !before->followUp) {
                 w->seconds += (s.left - before->right) / s.pace - RunnerCourse::kAirTime - RunnerCourse::kRecoverSeconds;
                 ++w->gaps;
             }
@@ -15061,6 +15085,10 @@ void runnersKeepGettingHarder()
     Window laneLate;
     bool laneClean = true;
     bool laneCap = true;
+    double laneDeepest = 0.0;
+    int laneDucks = 0;
+    bool laneDucksTight = true;
+    bool laneAfterDuck = true;
     for (unsigned seed = 1; seed <= 3; ++seed) {
         const SeedPin pin(seed);
         LaneCourse course;
@@ -15069,6 +15097,10 @@ void runnersKeepGettingHarder()
             double near = 0.0;
             double far = 0.0;
             double pace = 0.0;
+            double deepestPit = 0.0;
+            int lintels = 0;
+            bool jump = false;
+            bool followUp = false;
         };
         std::map<int, Row> rows;
         for (int f = 0; f < 600 * 60 && !course.over(); ++f) {
@@ -15080,6 +15112,11 @@ void runnersKeepGettingHarder()
                 r.near = course.distance() + o.z;
                 r.far = std::max(r.far, course.distance() + o.far());
                 r.pace = course.speed();
+                if (o.kind == LaneCourse::Kind::Pit)
+                    r.deepestPit = std::max(r.deepestPit, o.depth);
+                r.lintels += o.kind == LaneCourse::Kind::Lintel ? 1 : 0;
+                r.jump = r.jump || o.kind == LaneCourse::Kind::Root || o.kind == LaneCourse::Kind::Pit;
+                r.followUp = o.followUp;
             }
             for (const auto& entry : now)
                 rows.try_emplace(entry.first, entry.second);
@@ -15089,8 +15126,22 @@ void runnersKeepGettingHarder()
         const Row* before = nullptr;
         for (const auto& entry : rows) {
             const Row& r = entry.second;
-            Window* w = windowOf(r.near, laneMid, laneLate);
-            if (w != nullptr && before != nullptr) {
+            if (r.near > 3000.0)
+                laneDeepest = std::max(laneDeepest, r.deepestPit / (r.pace * LaneCourse::kAirTime));
+            if (r.followUp && before != nullptr) {
+                ++laneDucks;
+                const double gap = (r.near - before->far) / r.pace;
+                laneDucksTight = laneDucksTight && r.lintels == LaneCourse::kLanes && before->jump
+                                 && r.near > LaneCourse::kHardestMetres && gap >= Pacing::kDuckAfterLanding - 0.02
+                                 && gap < LaneCourse::kAirTime / 2.0 + LaneCourse::kHardRecoverSeconds;
+            }
+            // And after it the next row keeps the shortest fair gap.
+            if (before != nullptr && before->followUp)
+                laneAfterDuck = laneAfterDuck
+                                && (r.near - before->far) / r.pace
+                                       >= LaneCourse::kAirTime / 2.0 + LaneCourse::kHardRecoverSeconds - 0.02;
+            Window* w = r.followUp ? nullptr : windowOf(r.near, laneMid, laneLate);
+            if (w != nullptr && before != nullptr && !before->followUp) {
                 w->seconds += (r.near - before->far) / r.pace - LaneCourse::kAirTime / 2.0 - LaneCourse::kHardRecoverSeconds;
                 ++w->gaps;
             }
@@ -15105,6 +15156,34 @@ void runnersKeepGettingHarder()
     check(laneLate.gaps > 20 && laneLate.mean() < laneMid.mean() * 0.8,
           "lane runner: rows past 3000 m come closer together than at 1600-2000 m");
     check(sideCap && laneCap, "runners: in ten minutes the pace reaches its cap, in both, and stops there");
+    std::printf("      widest ditch past 3000 m: %.2f of a jump side-on, %.2f in lanes; ducks after a jump: %d and %d\n",
+                sideWidest, laneDeepest, sideDucks, laneDucks);
+    check(sideWidest > 0.6 && laneDeepest > 0.6 && sideWidest <= Pacing::kWidestShare + 0.01
+              && laneDeepest <= Pacing::kWidestShare + 0.01,
+          "runners: past 3000 m the ditches widen until the jump must be timed, never past kWidestShare of it");
+    check(sideDucks > 5 && sideDucksTight && laneDucks > 5 && laneDucksTight,
+          "runners: late on, a jump is now and then followed straight away by a duck, sooner than a fair gap");
+    check(sideAfterDuck && laneAfterDuck, "runners: and after that duck the next obstacle keeps the shortest fair gap");
+
+    // The Relaxed pace far into a run, follow-ups and all.
+    bool relaxedClean = true;
+    {
+        const SeedPin pin(4);
+        RunnerCourse side;
+        side.setRelaxed(true);
+        side.start();
+        LaneCourse lane;
+        lane.setRelaxed(true);
+        lane.start();
+        for (int f = 0; f < 600 * 60 && !side.over() && !lane.over(); ++f) {
+            runnerFrame(side, side.pilot());
+            laneFrame(lane, lane.pilot());
+            side.takeEvents();
+            lane.takeEvents();
+        }
+        relaxedClean = side.hits() == 0 && lane.hits() == 0 && side.metres() > 3000 && lane.metres() > 3000;
+    }
+    check(relaxedClean, "runners: at the Relaxed pace a perfect runner is never hit past 3000 m, in either runner");
 
     // The pace rises more slowly past the cruise, and the cap still leaves an
     // obstacle in view for over a second before it reaches the runner.
@@ -15159,6 +15238,72 @@ void runnersKeepGettingHarder()
               && RC::spreadAt(3200.0) > 0.0 && LaneCourse::spreadAt(3200.0) < LaneCourse::kHardSpreadSeconds
               && LaneCourse::spreadAt(3200.0) > 0.0,
           "runners: past the ladder's top the random room shrinks, never to none");
+}
+
+// GHUB-0491: the widest ditch, at the top pace and far into a run, is
+// cleared only by a jump begun inside a short window, in both runners. Each
+// take-off a step apart is tried on a fresh course with nothing else near.
+void runnersWidestDitchNeedsTiming()
+{
+    constexpr double kStep = 1.0 / 120.0;
+    int sideClears = 0;
+    int sideTries = 0;
+    for (int k = 0; k < 200; ++k) {
+        RunnerCourse course;
+        course.start();
+        RunnerCourse::Obstacle gap;
+        gap.kind = RunnerCourse::Kind::Gap;
+        gap.x = RunnerCourse::kRunnerX + 400.0;
+        gap.width = RunnerCourse::gapWidth(RunnerCourse::kMaxSpeed, 3.0);
+        course.layForTest({ gap });
+        course.setSpeedForTest(RunnerCourse::kMaxSpeed);
+        for (int s = 0; s < k; ++s)
+            course.advance(kStep);
+        if (course.obstacles().front().x + RunnerCourse::kForgive < RunnerCourse::kRunnerX)
+            break;   // past the near edge: no later take-off can be a jump over it
+        ++sideTries;
+        course.jump();
+        for (int s = 0; s < 300 && course.obstacles().front().right() > RunnerCourse::kRunnerX - 40.0; ++s)
+            course.advance(kStep);
+        sideClears += course.hits() == 0 ? 1 : 0;
+    }
+    int laneClears = 0;
+    int laneTries = 0;
+    for (int k = 0; k < 200; ++k) {
+        LaneCourse course;
+        course.start();
+        LaneCourse::Obstacle pit;
+        pit.kind = LaneCourse::Kind::Pit;
+        pit.lane = 1;
+        pit.z = 10.0;
+        pit.depth = LaneCourse::pitDepth(LaneCourse::kMaxSpeed, 3.0);
+        course.layForTest({ pit });
+        course.setSpeedForTest(LaneCourse::kMaxSpeed);
+        for (int s = 0; s < k; ++s)
+            course.advance(kStep);
+        if (course.obstacles().front().z < 0.0)
+            break;
+        ++laneTries;
+        course.jump();
+        for (int s = 0; s < 300 && course.obstacles().front().far() > -1.0; ++s)
+            course.advance(kStep);
+        laneClears += course.hits() == 0 ? 1 : 0;
+    }
+    std::printf("      widest ditch at the top pace: side-on %d of %d take-offs clear (%.2f s), lanes %d of %d (%.2f s)\n",
+                sideClears, sideTries, sideClears * kStep, laneClears, laneTries, laneClears * kStep);
+    check(sideClears * kStep >= 0.15 && sideClears * kStep <= 0.4 && laneClears * kStep >= 0.15
+              && laneClears * kStep <= 0.4,
+          "runners: the widest ditch leaves a take-off window of 0.15 to 0.4 s, in both");
+
+    // At every pace and hardness, never past kWidestShare of one jump.
+    bool within = true;
+    for (double h : { 0.0, 1.0, 1.5, 2.0, 3.0, 10.0 }) {
+        for (double v = RunnerCourse::kStartSpeed; v <= RunnerCourse::kMaxSpeed; v += 5.0)
+            within = within && RunnerCourse::gapWidth(v, h) <= Pacing::kWidestShare * v * RunnerCourse::kAirTime + 1e-9;
+        for (double v = LaneCourse::kStartSpeed; v <= LaneCourse::kMaxSpeed; v += 0.25)
+            within = within && LaneCourse::pitDepth(v, h) <= Pacing::kWidestShare * v * LaneCourse::kAirTime + 1e-9;
+    }
+    check(within, "runners: at every pace and hardness a ditch is at most kWidestShare of one jump");
 }
 
 void lanePilotIsNeverHit()
@@ -15763,11 +15908,13 @@ void runnerComesInRhythms()
         for (int f = 0; f < 300 * 60 && !course.over(); ++f) {
             runnerFrame(course, course.pilot());
             course.takeEvents();
+            // A lintel laid straight after a chunk (GHUB-0491) is outside
+            // the rhythm.
             for (const RunnerCourse::Obstacle& o : course.obstacles())
-                seen.try_emplace(std::llround(course.distance() + o.x),
-                                 Seen { o.kind, course.distance() + o.x, course.distance() + o.right(),
-                                        course.paceAhead(o.x - RunnerCourse::kRunnerX),
-                                        o.chunk, o.pattern });
+                if (!o.followUp)
+                    seen.try_emplace(std::llround(course.distance() + o.x),
+                                     Seen { o.kind, course.distance() + o.x, course.distance() + o.right(),
+                                            course.paceAhead(o.x - RunnerCourse::kRunnerX), o.chunk, o.pattern });
         }
         clean = clean && course.hits() == 0 && !course.over();
         std::map<int, std::vector<const Seen*>> chunks;
@@ -15847,6 +15994,10 @@ void laneComesInRhythms()
             course.takeEvents();
             std::map<int, Row> now;
             for (const LaneCourse::Obstacle& o : course.obstacles()) {
+                // A row of lintels laid straight after a chunk (GHUB-0491)
+                // is outside the rhythm.
+                if (o.followUp)
+                    continue;
                 Row& r = now[o.row];
                 r.near = course.distance() + o.z;
                 r.far = std::max(r.far, course.distance() + o.far());
@@ -17222,6 +17373,7 @@ int main()
     lanePilotIsNeverHit();
     laneRunGetsHarder();
     runnersKeepGettingHarder();
+    runnersWidestDitchNeedsTiming();
     laneHitsCostHearts();
     lanePickupsWork();
     lanePickupsAreLaidSafely();

@@ -1592,7 +1592,8 @@ course scrolls past. It reports what happened through `takeEvents()`.
 **Every course is fair by construction, and `pilot()` is the proof.** Every
 jump is the same height, so its timing can be learned. Obstacles are spaced
 so a runner who has just landed has time to act on the next, at the pace it
-will be met. A pit is never wider than about half of one jump at that pace.
+will be met, but for the follow-up duck below. Up the ladder a pit is never wider than about half of one jump
+at that pace.
 `pilot()` jumps so the top of the jump comes over an obstacle's middle, and
 ducks under a wall. The self-test runs it for minutes on several seeds, past
 the top pace, and fails on a single hit. Change a size, the spacing or the
@@ -1618,7 +1619,18 @@ rising for the whole run by a square root, in waves: the last
 `kBreatherShare` of it and never above `kBreatherMost`, below the ladder's
 top. Past 1 it asks only for more hard chunks, less
 random room and shorter rests, never under half. The shortest fair gap
-never shrinks, so `pilot()` stays the proof. The self-test runs the pilot
+never shrinks, so `pilot()` stays the proof.
+
+**Late on, jumps ask for timing** (GHUB-0491). Past the ladder's top a ditch
+widens, reaching `Pacing::kWidestShare` of one jump at a hardness of 2 and
+never more, so a jump begun in a short window still clears it. A chunk that
+ends on a jump may end on a duck too: a lintel (in Lanes, a full row of
+them) `kDuckAfterLanding` past where a jump timed over the obstacle's
+middle lands: a duck held from the landing, or begun in the air after a
+late jump. It sits outside the
+rhythm, which the rhythm checks skip. The self-test tries every take-off at
+the widest ditch and the top pace and wants a window of 0.15 to 0.4 s, in
+both runners. The self-test runs the pilot
 for ten minutes in each runner, and checks the room above the fair gap past
 3000 m is under four fifths of what it is just past both ladders' tops.
 
