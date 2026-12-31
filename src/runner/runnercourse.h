@@ -6,6 +6,7 @@
 #include <QPointF>
 #include <QRectF>
 
+#include <optional>
 #include <random>
 #include <utility>
 #include <vector>
@@ -106,6 +107,27 @@ public:
     static constexpr double kGemEveryMetres = 300.0;
     static constexpr double kGemSpreadMetres = 300.0;
 
+    // Ledges (GHUB-0491): stone shelves floating at kLedgeLow or kLedgeHigh
+    // above the ground, over a stretch with no obstacle, each carrying a row
+    // of coins. A runner falling onto one from above lands on it; jumping up
+    // from below passes through. It drops off the far end, or through the
+    // shelf while duck is held. Each ends far enough before the next obstacle
+    // that a runner who rides it off has landed and recovered first, so a
+    // ledge is a choice and never a danger. None before kLedgeFromMetres; past
+    // it, the rest after a chunk holds one kLedgeShare of the time, laid long
+    // enough to fit it, and the ledge runs for kLedgeMinSeconds of running to
+    // twice that, as in Lanes, shortening to half as the course hardens.
+    static constexpr double kLedgeLow = 70.0;
+    static constexpr double kLedgeHigh = 104.0;
+    static constexpr double kLedgeThick = 14.0;
+    static constexpr double kLedgeMinSeconds = 0.5;
+    // A jump timed onto a ledge lands this far past its near end.
+    static constexpr double kLedgeLanding = 24.0;
+    // Time on the ground after a landing before the jump onto a ledge.
+    static constexpr double kLedgeSeeSeconds = 0.2;
+    static constexpr int kLedgeFromMetres = 150;
+    static constexpr double kLedgeShare = 0.5;
+
     // Obstacle sizes. A gap's width grows with the pace; see gapWidth().
     static constexpr double kRootWidth = 34.0;
     static constexpr double kRootHeight = 22.0;
@@ -181,6 +203,13 @@ public:
         double right() const { return x + width; }
         double centre() const { return x + width / 2.0; }
     };
+    struct Ledge {
+        double x = 0.0;       // left edge
+        double width = 0.0;
+        double top = 0.0;     // its walking surface, in course y
+        int look = 0;         // which of a few drawings; no effect on play
+        double right() const { return x + width; }
+    };
     struct Coin {
         QPointF at;
         bool taken = false;
@@ -251,6 +280,11 @@ public:
     int hits() const { return m_hits; }
 
     double feetY() const { return m_feetY; }
+    // Standing on a ledge rather than the ground.
+    bool onLedge() const { return m_onLedge; }
+    // The surface under the runner: the top of the ledge it is over and above,
+    // or the ground. The view puts the runner's shadow there.
+    double floorBelow() const;
     bool airborne() const { return m_airborne; }
     bool ducking() const { return m_duck; }
     // Seconds of safety left after a hit; 0 when the runner can be hurt.
@@ -259,6 +293,7 @@ public:
     const std::vector<Obstacle>& obstacles() const { return m_obstacles; }
     const std::vector<Coin>& coins() const { return m_coins; }
     const std::vector<Pickup>& pickups() const { return m_pickups; }
+    const std::vector<Ledge>& ledges() const { return m_ledges; }
     const RunPerks& perks() const { return m_perks; }
 
     // Test seam: swaps what is laid for the things given, so a check can put
@@ -270,6 +305,8 @@ public:
         m_coins = std::move(coins);
         m_pickups = std::move(pickups);
     }
+    // Test seam: swaps the laid ledges for the ones given.
+    void setLedgesForTest(std::vector<Ledge> ledges) { m_ledges = std::move(ledges); }
     // Test seam: the pace, so a check can try a move at any of them.
     void setSpeedForTest(double speed) { m_speed = speed; }
 
@@ -297,6 +334,10 @@ public:
     // How far ahead of the runner an obstacle's centre is when a jump
     // should start, so the top of the jump comes over its middle.
     static double jumpLead(double speed) { return speed * kJumpSpeed / kGravity; }
+    // Seconds from leaving the ground until a jump comes down to `height`
+    // above it, and from stepping off a ledge `height` up to the ground.
+    static double secondsOnto(double height);
+    static double secondsOff(double height);
 
     // A player who follows the rules above exactly. The self-test runs it to
     // prove every course is fair, and --shot flies it.
@@ -314,7 +355,13 @@ private:
     // Starts the next rhythm chunk, chosen for how hard the course is at
     // course x `x`.
     void startChunk(double x);
-    void addCoinRow(double from, double to);
+    void addCoinRow(double from, double to, double y = kGroundY - 20.0);
+    // The ledge to lay over clear ground beginning at `from`, at pace `v`,
+    // if one is due there; the stretch is then laid long enough to hold it.
+    std::optional<Ledge> planLedge(double from, double v);
+    // The ledge whose span holds the runner's middle and whose top is at
+    // the runner's feet, or none.
+    const Ledge* ledgeUnderFeet() const;
     void addCoinArc(const Obstacle& o, double speed);
     // Whether a pick-up is due at course x `x`; if so, lays it there.
     bool layPickup(double x);
@@ -340,6 +387,12 @@ private:
     std::mt19937 m_gemRng { dealSeed() + 7U };
     // How far into the run, in course units, the next gem may be laid.
     double m_nextGemAt = 0.0;
+    // Ledges draw from theirs, so the course's own draws are the same
+    // whether a ledge is laid or not. A ledge's longer rest still moves
+    // what comes after it further on.
+    std::mt19937 m_ledgeRng { dealSeed() + 11U };
+    bool m_onLedge = false;
+    std::vector<Ledge> m_ledges;
 
     Phase m_phase = Phase::Ready;
     // This run's pace, and the one chosen for the next.

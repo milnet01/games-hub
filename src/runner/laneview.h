@@ -123,6 +123,8 @@ private:
     void paintPit(QPainter& p, const LaneCourse::Obstacle& o) const;
     void paintWorld(QPainter& p) const;
     void paintObstacle(QPainter& p, const LaneCourse::Obstacle& o) const;
+    // A raised stone dais in one lane (GHUB-0491).
+    void paintLedge(QPainter& p, const LaneCourse::Ledge& l) const;
     void paintCoin(QPainter& p, const LaneCourse::Coin& c) const;
     void paintPickup(QPainter& p, const LaneCourse::Pickup& u) const;
     // An obstacle's gem, still on the course (GHUB-0425).

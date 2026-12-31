@@ -1093,7 +1093,7 @@ void LaneView::paintWorld(QPainter& p) const
 {
     // Everything that stands on the course, far to near, so the near hides
     // the far: scenery, obstacles, coins and the runner, in one order.
-    enum class Thing { Scenery, Obstacle, Coin, Pickup, Gem, Runner };
+    enum class Thing { Scenery, Obstacle, Ledge, Coin, Pickup, Gem, Runner };
     struct Item {
         double z = 0.0;
         Thing thing = Thing::Scenery;
@@ -1152,6 +1152,12 @@ void LaneView::paintWorld(QPainter& p) const
             // An obstacle the runner has reached is drawn after it: a lintel
             // overhead hides the runner's head, not the other way round.
             items.push_back({ obstacles[i].z > 0.0 ? obstacles[i].z : -0.5, Thing::Obstacle, i });
+    // A ledge is long: sorted by its far end, so all that stands on it or
+    // before it is drawn after it.
+    const auto& ledges = m_course.ledges();
+    for (size_t i = 0; i < ledges.size(); ++i)
+        if (ledges[i].far() > kNearest)
+            items.push_back({ ledges[i].far(), Thing::Ledge, i });
     const auto& coins = m_course.coins();
     // A coin missed is gone once behind the runner, rather than swelling
     // past the camera.
@@ -1183,6 +1189,7 @@ void LaneView::paintWorld(QPainter& p) const
             break;
         }
         case Thing::Obstacle: paintObstacle(p, obstacles[item.index]); break;
+        case Thing::Ledge: paintLedge(p, ledges[item.index]); break;
         case Thing::Coin: paintCoin(p, coins[item.index]); break;
         case Thing::Pickup: paintPickup(p, pickups[item.index]); break;
         case Thing::Gem: paintGem(p, obstacles[item.index]); break;
@@ -1272,6 +1279,47 @@ void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
         carved(art.gateFaces[look], slab);
         break;
     }
+    }
+    p.setOpacity(1.0);
+}
+
+void LaneView::paintLedge(QPainter& p, const Course::Ledge& l) const
+{
+    const double outline = outlineWidth();
+    const double z0 = std::max(l.z, kNearest);
+    const double z1 = l.far();
+    if (z1 <= z0)
+        return;
+    p.setOpacity(clearness(l.z));
+    const double cx = laneX(l.lane);
+    const double x0 = cx - kLaneWidth * 0.45;
+    const double x1 = cx + kLaneWidth * 0.45;
+    const QColor stone(0xb4, 0x9c, 0x78);
+    p.setPen(QPen(kOutline, outline));
+    // The sides the camera can see, then the top, lit, then the face.
+    p.setBrush(stone.darker(150));
+    if (x0 > m_cameraX)
+        p.drawPolygon(quad(project(x0, 0, z0), project(x0, l.top, z0), project(x0, l.top, z1), project(x0, 0, z1)));
+    if (x1 < m_cameraX)
+        p.drawPolygon(quad(project(x1, 0, z0), project(x1, l.top, z0), project(x1, l.top, z1), project(x1, 0, z1)));
+    p.setBrush(stone.lighter(118));
+    p.drawPolygon(quad(project(x0, l.top, z0), project(x1, l.top, z0), project(x1, l.top, z1), project(x0, l.top, z1)));
+    // Joints across the top, every couple of metres, so its speed reads.
+    p.setPen(QPen(stone.darker(135), std::max(0.6, sizeAt(z0) * 0.02)));
+    const double first = std::ceil((m_course.distance() + z0) / 2.0) * 2.0 - m_course.distance();
+    for (double z = first; z < z1; z += 2.0)
+        p.drawLine(project(x0, l.top, z), project(x1, l.top, z));
+    if (l.z >= kNearest) {
+        const QRectF front(project(x0, l.top, z0), project(x1, 0, z0));
+        p.setPen(QPen(kOutline, outline * 1.2));
+        p.setBrush(stone);
+        p.drawRect(front);
+        // A mortar line across the face, and a pale lip along its top edge,
+        // so the step up can be read from far off.
+        p.setPen(QPen(stone.darker(150), std::max(0.6, sizeAt(z0) * 0.025)));
+        p.drawLine(QPointF(front.left(), front.center().y()), QPointF(front.right(), front.center().y()));
+        p.setPen(QPen(QColor(0xf6, 0xe8, 0xc4), std::max(1.0, sizeAt(z0) * 0.05), Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(front.topLeft(), front.topRight());
     }
     p.setOpacity(1.0);
 }
@@ -1391,9 +1439,11 @@ void LaneView::paintRunner(QPainter& p) const
     const double x = laneX(m_course.lane());
     const double k = sizeAt(0.0);
 
-    // The shadow stays on the path, shrinking as the runner rises.
-    const QPointF ground = project(x, 0, 0);
-    const double lift = std::clamp(1.0 - m_course.height() / 2.0, 0.3, 1.0);
+    // The shadow stays on the path or the ledge below, shrinking as the
+    // runner rises.
+    const double floor = m_course.floorBelow();
+    const QPointF ground = project(x, floor, 0);
+    const double lift = std::clamp(1.0 - (m_course.height() - floor) / 2.0, 0.3, 1.0);
     QRadialGradient shadow(ground, 0.4 * k * lift);
     shadow.setColorAt(0.0, QColor(0, 0, 0, int(130 * lift)));
     shadow.setColorAt(1.0, QColor(0, 0, 0, 0));

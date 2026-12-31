@@ -14440,6 +14440,48 @@ void runnerJumpsAndDucks()
     course.setDuck(false);
 }
 
+// GHUB-0491: a ledge is one-way. A jump from under it passes up through and
+// lands on top; the runner drops off its far end, or through it with duck held.
+void runnerLedgesAreOneWay()
+{
+    using C = RunnerCourse;
+    const C::Ledge shelf { C::kRunnerX - 50.0, 400.0, C::kGroundY - C::kLedgeLow, 0 };
+    double highest = C::kGroundY;
+    const auto onShelf = [&](C& course) {
+        course.start();
+        course.setLedgesForTest({ shelf });
+        course.jump();
+        highest = C::kGroundY;
+        for (int f = 0; f < 60 && !course.onLedge(); ++f) {
+            runnerFrame(course, {});
+            highest = std::min(highest, course.feetY());
+        }
+    };
+    C course;
+    onShelf(course);
+    check(highest < shelf.top - 20.0 && course.onLedge() && !course.airborne()
+              && std::abs(course.feetY() - shelf.top) < 0.01,
+          "ruin runner: a jump from under a ledge passes up through it and lands on top");
+    check(course.floorBelow() == shelf.top, "ruin runner: and the floor under the runner is the ledge");
+    for (int f = 0; f < 4 * 60 && (course.onLedge() || course.airborne()); ++f)
+        runnerFrame(course, {});
+    check(!course.onLedge() && !course.airborne() && course.feetY() == C::kGroundY && course.hits() == 0,
+          "ruin runner: off a ledge's far end the runner comes down to the ground unhurt");
+
+    C ducker;
+    onShelf(ducker);
+    for (int f = 0; f < 60 && (ducker.onLedge() || ducker.airborne()); ++f)
+        runnerFrame(ducker, { false, true });
+    check(!ducker.onLedge() && ducker.feetY() == C::kGroundY,
+          "ruin runner: holding duck on a ledge drops through it");
+
+    // Seconds onto a ledge and off it agree with the jump's own arc.
+    const double apex = C::kJumpSpeed * C::kJumpSpeed / (2.0 * C::kGravity);
+    check(std::abs(C::secondsOnto(0.0) - C::kAirTime) < 1e-9 && C::kLedgeHigh < apex - 20.0
+              && C::kLedgeLow - C::kStoneHeight > 20.0,
+          "ruin runner: both ledge heights are within a jump's reach, and above every obstacle");
+}
+
 // Every course is fair: a player who follows the rules exactly is never hit,
 // through the whole rise in pace, on any seed, and meets every kind of
 // obstacle on the way.
@@ -14450,17 +14492,32 @@ void runnerPilotIsNeverHit()
     bool topPace = true;
     bool scoreAddsUp = true;
     bool milestones = true;
+    bool ledges = true;
     for (unsigned seed = 1; seed <= 6; ++seed) {
         pinDealSeed(seed);
         RunnerCourse course;
         course.start();
         std::set<int> kinds;
+        std::set<int> ledgeHeights;
+        // Each ledge by its width, which is drawn at random: those passed by
+        // and those ridden.
+        std::set<long> passed;
+        std::set<long> ridden;
         bool sawMilestone = false;
         int paid = 0;
         for (int f = 0; f < 240 * 60 && !course.over(); ++f) {
             runnerFrame(course, course.pilot());
             for (const RunnerCourse::Obstacle& o : course.obstacles())
                 kinds.insert(int(o.kind));
+            if (course.onLedge())
+                ledgeHeights.insert(int(RunnerCourse::kGroundY - course.feetY()));
+            for (const RunnerCourse::Ledge& l : course.ledges()) {
+                const long key = std::lround(l.width * 1000.0);
+                if (l.right() < RunnerCourse::kRunnerX)
+                    passed.insert(key);
+                else if (course.onLedge() && l.x <= RunnerCourse::kRunnerX)
+                    ridden.insert(key);
+            }
             for (const RunnerCourse::Event& e : course.takeEvents()) {
                 sawMilestone = sawMilestone
                                || (e.kind == RunnerCourse::EventKind::Milestone
@@ -14469,17 +14526,20 @@ void runnerPilotIsNeverHit()
                     paid += e.value;
             }
         }
-        std::printf("      seed %u: %d m, %d coins, %d hits, pace %.0f\n", seed, course.metres(),
-                    course.coinsTaken(), course.hits(), course.speed());
+        std::printf("      seed %u: %d m, %d coins, %d hits, pace %.0f, ledges at %zu heights\n", seed,
+                    course.metres(), course.coinsTaken(), course.hits(), course.speed(), ledgeHeights.size());
         clean = clean && course.hits() == 0 && !course.over();
         everyKind = everyKind && kinds.size() == 4;
         topPace = topPace && course.speed() > RunnerCourse::kCruiseSpeed && course.speed() < RunnerCourse::kMaxSpeed;
         scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
                       && course.score() == course.metres() + paid;
         milestones = milestones && sawMilestone;
+        ledges = ledges && ledgeHeights.size() == 2 && !passed.empty()
+                 && std::includes(ridden.begin(), ridden.end(), passed.begin(), passed.end());
     }
     unpinDealSeed();
     check(clean, "ruin runner: a perfect runner is never hit, on any seed, for four minutes");
+    check(ledges, "ruin runner: and rides every ledge it passes, at both heights (GHUB-0491)");
     check(everyKind, "ruin runner: and meets roots, stones, pits and lintels on the way");
     check(topPace, "ruin runner: in four minutes the pace rises past its cruise, short of its cap");
     check(scoreAddsUp, "ruin runner: the score is the metres plus what each coin and near miss paid");
@@ -15306,6 +15366,61 @@ void runnersWidestDitchNeedsTiming()
     check(within, "runners: at every pace and hardness a ditch is at most kWidestShare of one jump");
 }
 
+// GHUB-0491: a lane ledge is a dais. A jump timed onto it lands on top, and
+// the runner drops off its far end or its side unhurt; its face, met on the
+// path, knocks like a block.
+void laneLedgesAreDaises()
+{
+    using L = LaneCourse;
+    const auto daisAhead = [](L& course, double top) {
+        course.start();
+        L::Ledge l;
+        l.lane = 1;
+        l.z = 8.0;
+        l.depth = 12.0;
+        l.top = top;
+        course.setLedgesForTest({ l });
+        course.layForTest({});
+        course.setSpeedForTest(L::kCruiseSpeed);
+    };
+    bool landsBoth = true;
+    bool offEnd = true;
+    for (double top : { L::kLedgeLow, L::kLedgeHigh }) {
+        L course;
+        daisAhead(course, top);
+        for (int f = 0; f < 120 && !course.onLedge(); ++f) {
+            const L::Ledge& l = course.ledges().front();
+            laneFrame(course, { 0, !course.airborne() && l.z + L::kLedgeLanding <= course.speed() * L::secondsOnto(top), false });
+        }
+        landsBoth = landsBoth && course.onLedge() && std::abs(course.height() - top) < 1e-9
+                    && course.floorBelow() == top && course.hits() == 0;
+        for (int f = 0; f < 3 * 60 && (course.onLedge() || course.airborne()); ++f)
+            laneFrame(course, {});
+        offEnd = offEnd && !course.onLedge() && course.height() == 0.0 && course.hits() == 0;
+    }
+    check(landsBoth, "lane runner: a jump timed onto a ledge lands on top, at either height");
+    check(offEnd, "lane runner: and off its far end the runner comes down to the path unhurt");
+
+    L side;
+    daisAhead(side, L::kLedgeHigh);
+    for (int f = 0; f < 120 && !side.onLedge(); ++f) {
+        const L::Ledge& l = side.ledges().front();
+        laneFrame(side, { 0, !side.airborne() && l.z + L::kLedgeLanding <= side.speed() * L::secondsOnto(l.top), false });
+    }
+    laneFrame(side, { 1, false, false });
+    for (int f = 0; f < 60 && (side.onLedge() || side.airborne()); ++f)
+        laneFrame(side, {});
+    check(!side.onLedge() && side.height() == 0.0 && side.targetLane() == 2 && side.hits() == 0,
+          "lane runner: changing lane off a ledge's side drops the runner to the path unhurt");
+
+    L face;
+    daisAhead(face, L::kLedgeLow);
+    for (int f = 0; f < 60 && face.hits() == 0; ++f)
+        laneFrame(face, {});
+    check(face.hits() == 1 && face.ledges().front().spent,
+          "lane runner: running into a ledge's face knocks, as a block does");
+}
+
 void lanePilotIsNeverHit()
 {
     bool clean = true;
@@ -15314,15 +15429,30 @@ void lanePilotIsNeverHit()
     bool topPace = true;
     bool scoreAddsUp = true;
     bool wayThrough = true;
+    bool ledges = true;
     for (unsigned seed = 1; seed <= 6; ++seed) {
         pinDealSeed(seed);
         LaneCourse course;
         course.start();
         std::set<int> kinds;
+        std::set<int> ledgeHeights;
         std::set<int> widths;
+        // Each ledge by its depth, which is drawn at random: those passed by
+        // and those ridden.
+        std::set<long> passed;
+        std::set<long> ridden;
         int paid = 0;
         for (int f = 0; f < 240 * 60 && !course.over(); ++f) {
             laneFrame(course, course.pilot());
+            if (course.onLedge())
+                ledgeHeights.insert(int(std::lround(course.height() * 100.0)));
+            for (const LaneCourse::Ledge& l : course.ledges()) {
+                const long key = std::lround(l.depth * 1000.0);
+                if (l.far() < 0.0)
+                    passed.insert(key);
+                else if (course.onLedge() && l.z <= 0.0 && std::abs(l.lane - course.lane()) < 0.5)
+                    ridden.insert(key);
+            }
             std::map<int, std::vector<const LaneCourse::Obstacle*>> rows;
             for (const LaneCourse::Obstacle& o : course.obstacles()) {
                 kinds.insert(int(o.kind));
@@ -15341,8 +15471,10 @@ void lanePilotIsNeverHit()
                 if (e.kind == LaneCourse::EventKind::Coin || e.kind == LaneCourse::EventKind::NearMiss)
                     paid += e.value;
         }
-        std::printf("      seed %u: %d m, %d coins, %d hits, pace %.1f\n", seed, course.metres(),
-                    course.coinsTaken(), course.hits(), course.speed());
+        std::printf("      seed %u: %d m, %d coins, %d hits, pace %.1f, ledges at %zu heights\n", seed,
+                    course.metres(), course.coinsTaken(), course.hits(), course.speed(), ledgeHeights.size());
+        ledges = ledges && ledgeHeights.size() == 2 && !passed.empty()
+                 && std::includes(ridden.begin(), ridden.end(), passed.begin(), passed.end());
         clean = clean && course.hits() == 0 && !course.over();
         everyKind = everyKind && kinds.size() == 4;
         wideRows = wideRows && widths.count(2) == 1 && widths.count(3) == 1;
@@ -15352,6 +15484,7 @@ void lanePilotIsNeverHit()
     }
     unpinDealSeed();
     check(clean, "lane runner: a perfect runner is never hit, on any seed, for four minutes");
+    check(ledges, "lane runner: and rides every ledge it passes, at both heights (GHUB-0491)");
     check(everyKind, "lane runner: and meets roots, lintels, blocks and pits on the way");
     check(wideRows, "lane runner: rows come one, two and three lanes wide");
     check(wayThrough, "lane runner: and a full row never holds a block, so there is always a way through");
@@ -17359,6 +17492,8 @@ int main()
 
     runnerStartsReady();
     runnerJumpsAndDucks();
+    runnerLedgesAreOneWay();
+    laneLedgesAreDaises();
     runnerPilotIsNeverHit();
     runnerHitsCostHearts();
     runPerksTimeAndShield();

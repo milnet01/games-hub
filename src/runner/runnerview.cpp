@@ -748,6 +748,7 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
         }
     }
     q.setTransform(units);
+    paintLedges(q);
     paintCoins(q);
     paintPickups(q);
     paintGems(q);
@@ -830,6 +831,55 @@ void RunnerView::paintPits(QPainter& p) const
             p.drawEllipse(QPointF(plank.left() + 3.5, plank.center().y()), 1.0, 1.0);
             p.drawEllipse(QPointF(plank.right() - 3.5, plank.center().y()), 1.0, 1.0);
         }
+    }
+}
+
+void RunnerView::paintLedges(QPainter& p) const
+{
+    const double outline = m_looks[0].frame.outline;
+    const double ground = Course::kGroundY;
+    for (const Course::Ledge& l : m_course.ledges()) {
+        const QRectF slab(l.x, l.top, l.width, Course::kLedgeThick);
+        // Its shadow on the ground below, so its height can be read.
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0, 0, 0, 70));
+        p.drawEllipse(QPointF(slab.center().x(), ground), l.width * 0.46, 4.0);
+        // A few stones hanging from its underside.
+        QPainterPath under;
+        under.moveTo(slab.left() + 4.0, slab.bottom() - 2.0);
+        const int teeth = std::max(2, int(l.width / 26.0));
+        for (int k = 0; k < teeth; ++k) {
+            const double x = slab.left() + 4.0 + (slab.width() - 8.0) * (k + 0.5) / teeth;
+            const double drop = 5.0 + 6.0 * tileHash(l.look * 31 + k, 52);
+            under.lineTo(x - 5.0, slab.bottom() - 1.0);
+            under.lineTo(x, slab.bottom() + drop);
+            under.lineTo(x + 5.0, slab.bottom() - 1.0);
+        }
+        under.lineTo(slab.right() - 4.0, slab.bottom() - 2.0);
+        under.closeSubpath();
+        p.setPen(QPen(kOutline, outline));
+        p.setBrush(QColor(0x5a, 0x48, 0x32));
+        p.drawPath(under);
+        // The slab: warm stone, lit from above.
+        QLinearGradient stone(slab.topLeft(), slab.bottomLeft());
+        stone.setColorAt(0.0, QColor(0xc8, 0xb0, 0x88));
+        stone.setColorAt(1.0, QColor(0x7a, 0x62, 0x44));
+        p.setPen(QPen(kOutline, outline * 1.3));
+        p.setBrush(stone);
+        p.drawRoundedRect(slab, 3.0, 3.0);
+        // The joints between its blocks.
+        p.setPen(QPen(QColor(0x5a, 0x46, 0x30), 1.0));
+        for (double x = slab.left() + 22.0 + 8.0 * (l.look % 3); x < slab.right() - 12.0; x += 34.0)
+            p.drawLine(QPointF(x, slab.top() + 4.0), QPointF(x, slab.bottom() - 2.0));
+        // A pale walking edge, so where to land stands out.
+        p.setPen(QPen(QColor(0xf6, 0xe8, 0xc4), 2.2, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(slab.left() + 3.0, slab.top() + 1.2), QPointF(slab.right() - 3.0, slab.top() + 1.2));
+        // Moss along the top.
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(0x5c, 0x8a, 0x3a));
+        for (int k = 0; k < teeth; ++k)
+            p.drawEllipse(QPointF(slab.left() + 8.0 + (slab.width() - 16.0) * tileHash(l.look * 17 + k, 53), slab.top() + 1.0),
+                          4.0 + 3.0 * tileHash(l.look * 13 + k, 54), 2.0);
     }
 }
 
@@ -942,13 +992,14 @@ void RunnerView::paintRunner(QPainter& p) const
     const double feet = m_course.feetY();
     const double x = Course::kRunnerX;
 
-    // Its shadow on the path, smaller and fainter the higher it jumps, and
-    // none over an open pit.
+    // Its shadow on the path or the ledge below, smaller and fainter the
+    // higher it jumps, and none over an open pit.
     if (!m_course.overOpenGap() && feet <= ground + 1.0) {
-        const double lift = std::clamp((ground - feet) / 160.0, 0.0, 1.0);
+        const double floor = m_course.floorBelow();
+        const double lift = std::clamp((floor - feet) / 160.0, 0.0, 1.0);
         const double half = 17.0 * (1.0 - 0.5 * lift);
         p.setOpacity(0.8 * (1.0 - 0.7 * lift));
-        p.drawImage(QRectF(x - half, ground - 3.0, half * 2.0, 6.0), m_looks[0].shadow);
+        p.drawImage(QRectF(x - half, floor - 3.0, half * 2.0, 6.0), m_looks[0].shadow);
         p.setOpacity(1.0);
     }
 

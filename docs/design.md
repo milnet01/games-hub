@@ -1634,6 +1634,17 @@ both runners. The self-test runs the pilot
 for ten minutes in each runner, and checks the room above the fair gap past
 3000 m is under four fifths of what it is just past both ladders' tops.
 
+**Ledges give the jump somewhere to go** (GHUB-0491). Half the rests after
+a chunk hold one, from its own seeded sequence, and the rest is laid long
+enough to fit it: time to see it, a jump that lands `kLedgeLanding` in, and
+off its end, time to come down and recover before the next jump. Side-on
+it is a one-way shelf at one of two heights: a jump from below passes up
+through, and duck drops through it. In Lanes it is a solid dais in one lane,
+whose face or side knocks like a block's, so the other two lanes are the way round.
+Each carries a line of coins, and shortens to half as the course hardens,
+so its rest tightens with the run. `pilot()` rides every one; the
+self-test wants every ledge passed ridden, at both heights, on every seed.
+
 **Built for slow reading.** Every obstacle carries a dark outline and a
 colour none of the scenery uses, and its hit box is smaller than its drawing.
 A wall's underside has a gold band. Before an obstacle comes into view, a

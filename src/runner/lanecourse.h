@@ -4,6 +4,7 @@
 #include "runner/runperks.h"
 
 #include <array>
+#include <optional>
 #include <random>
 #include <utility>
 #include <vector>
@@ -154,6 +155,28 @@ public:
     static constexpr double kGemEveryMetres = 300.0;
     static constexpr double kGemSpreadMetres = 300.0;
 
+    // Ledges (GHUB-0491): a raised stone dais filling one lane for a stretch,
+    // its top kLedgeLow or kLedgeHigh above the path, laid in the rest after
+    // a chunk and carrying a line of coins. A jump onto it lands on top; its
+    // face or side knocks a runner who meets it lower down, as a block's
+    // does, so the other two lanes stay the way round. The runner drops off its far
+    // end, or off its side by changing lane. Each ends far enough before the
+    // next row that a runner who rides it off has landed and recovered first.
+    // None before kLedgeFromMetres; past it, the rest after a chunk holds one
+    // kLedgeShare of the time, lengthened to fit, and the dais runs for
+    // kLedgeMinSeconds of running to twice that, shortening to half as the
+    // course hardens.
+    static constexpr double kLedgeLow = 0.6;
+    static constexpr double kLedgeHigh = 0.95;
+    // A jump timed onto a ledge lands this far past its near face.
+    static constexpr double kLedgeLanding = 1.0;
+    // Time on the ground, after landing past a row and changing lane, before
+    // the jump onto a ledge.
+    static constexpr double kLedgeSeeSeconds = 0.3;
+    static constexpr double kLedgeMinSeconds = 0.6;
+    static constexpr int kLedgeFromMetres = 200;
+    static constexpr double kLedgeShare = 0.5;
+
     enum class Phase { Ready, Running, Over };
     // Root: jump. Lintel: slide. Block: change lane. Pit: jump.
     enum class Kind { Root, Lintel, Block, Pit };
@@ -202,6 +225,15 @@ public:
         bool judged = false;
         double far() const { return z + depth; }
         double middle() const { return z + depth / 2.0; }
+    };
+    struct Ledge {
+        int lane = 0;
+        double z = 0.0;       // the near face
+        double depth = 0.0;
+        double top = 0.0;     // its walking surface, above the path
+        bool spent = false;   // already cost a heart, so its face can hurt no more
+        int look = 0;         // which of a few drawings; no effect on play
+        double far() const { return z + depth; }
     };
     struct Coin {
         int lane = 0;
@@ -285,6 +317,11 @@ public:
     double lane() const { return m_lane; }
     int targetLane() const { return m_target; }
     double height() const { return m_height; }
+    // Standing on a ledge rather than the path.
+    bool onLedge() const { return m_onLedge; }
+    // The surface under the runner: the top of the ledge it is over and above,
+    // or the path (0). The view puts the runner's shadow there.
+    double floorBelow() const;
     bool airborne() const { return m_airborne; }
     bool sliding() const { return m_slide; }
     // Seconds of safety left after a hit; 0 when the runner can be hurt.
@@ -294,6 +331,7 @@ public:
     const std::vector<Obstacle>& obstacles() const { return m_obstacles; }
     const std::vector<Coin>& coins() const { return m_coins; }
     const std::vector<Pickup>& pickups() const { return m_pickups; }
+    const std::vector<Ledge>& ledges() const { return m_ledges; }
     const RunPerks& perks() const { return m_perks; }
 
     // A pit's depth at a given pace and hardness: about a third of a jump up
@@ -325,8 +363,15 @@ public:
         m_coins = std::move(coins);
         m_pickups = std::move(pickups);
     }
+    // Test seam: swaps the laid ledges for the ones given.
+    void setLedgesForTest(std::vector<Ledge> ledges) { m_ledges = std::move(ledges); }
     // Test seam: the pace, so a check can try a move at any of them.
     void setSpeedForTest(double speed) { m_speed = speed; }
+
+    // Seconds from leaving the path until a jump comes down to `height`
+    // above it, and from stepping off a ledge `height` up to the path.
+    static double secondsOnto(double height);
+    static double secondsOff(double height);
 
     // A player who follows the rules above exactly. The self-test runs it to
     // prove every course is fair, and --shot flies it.
@@ -339,6 +384,11 @@ private:
     // What a new row holds, lane by lane: a Kind, or -1 for an open lane.
     std::array<int, kLanes> layRow(double hard);
     bool overOpenPit() const;
+    // The runner is across the ledge's lane and level with it along the path.
+    bool overLedge(const Ledge& l) const;
+    // The ledge to lay in the rest beginning at `from`, at pace `v`, if one
+    // is due there.
+    std::optional<Ledge> planLedge(double from, double v);
     // Whether row `row` holds a root or a pit.
     bool rowHasJump(int row) const;
     bool touches(const Obstacle& o) const;
@@ -353,6 +403,8 @@ private:
     // Whether a gem is due on a root `z` ahead; if so, its shape.
     int layGem(double z);
     void takeHit(Obstacle& o, EventKind kind);
+    // A knock from anything that can be spent: an obstacle or a ledge's face.
+    void knock(bool& spent, EventKind kind);
     void takeCoin(Coin& c);
     // Whether a pick-up is due `z` ahead; if so, lays it there in `lane`.
     bool layPickup(int lane, double z);
@@ -367,6 +419,12 @@ private:
     std::mt19937 m_gemRng { dealSeed() + 7U };
     // How far into the run, in metres, the next gem may be laid.
     double m_nextGemAt = 0.0;
+    // Ledges draw from theirs, so the course's own draws are the same
+    // whether a ledge is laid or not. A ledge's longer rest still moves the
+    // rows after it further on.
+    std::mt19937 m_ledgeRng { dealSeed() + 11U };
+    bool m_onLedge = false;
+    std::vector<Ledge> m_ledges;
 
     Phase m_phase = Phase::Ready;
     // This run's pace, and the one chosen for the next.
