@@ -12,7 +12,8 @@
 #include <vector>
 
 // Ruin Runner: a runner dashes left to right through jungle ruins, jumping
-// roots, carved stones and pits, and ducking under fallen lintels. The pace
+// roots, carved stones, pits and rolling boulders, hopping over crumbling
+// floors, and ducking under fallen lintels. The pace
 // rises the longer the run lasts. Three hearts; the third hit ends the run.
 //
 // The rules only, in fixed course units (kWidth x kHeight, y down), so the
@@ -146,6 +147,20 @@ public:
     static constexpr int kGapFromMetres = 120;
     static constexpr int kArchFromMetres = 200;
 
+    // New kinds later in a run (GHUB-0487), each first met alone, with a rest
+    // before and after it, then mixed in with the rest.
+    // A boulder rolls at the runner, kRollShare faster than the ground comes,
+    // so it must be jumped sooner than it looks. Its `x` is where a still
+    // obstacle would be, which keeps the course's spacing and timing;
+    // liveX() is where it is.
+    static constexpr double kBoulderSize = 38.0;
+    static constexpr double kRollShare = 0.3;
+    static constexpr int kBoulderFromMetres = 400;
+    // A crumbling floor gives way under a runner who stands on it for longer
+    // than kCrumbleSeconds, so it is crossed with a hop: see crumbleWidth().
+    static constexpr double kCrumbleSeconds = 0.4;
+    static constexpr int kCrumbleFromMetres = 650;
+
     // Obstacles come in rhythm chunks (GHUB-0423), on a ladder from easy to
     // hard: only easy ones until kLadderFromMetres, the ladder's top at
     // kHardestMetres, and harder still past it. See hardness().
@@ -159,7 +174,7 @@ public:
     static constexpr double kSpreadSeconds = 1.4;
 
     enum class Phase { Ready, Running, Over };
-    enum class Kind { Root, Stone, Gap, Arch };
+    enum class Kind { Root, Stone, Gap, Arch, Boulder, Crumble };
 
     // PickedUp, PowerEnded and ShieldBroke carry the RunPerks::Power in
     // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
@@ -289,6 +304,9 @@ public:
     bool ducking() const { return m_duck; }
     // Seconds of safety left after a hit; 0 when the runner can be hurt.
     double hurtLeft() const { return m_hurtLeft; }
+    // How long the runner has stood on a crumbling floor since landing on it,
+    // so the view can shake it.
+    double crumbleStand() const { return m_crumbleStand; }
 
     const std::vector<Obstacle>& obstacles() const { return m_obstacles; }
     const std::vector<Coin>& coins() const { return m_coins; }
@@ -315,8 +333,20 @@ public:
     static QPointF gemAt(const Obstacle& o) { return { o.x - kGemBefore, kGroundY - kGemHeight }; }
     // The middle of the runner standing, where its knocks and pick-ups show.
     QPointF middle() const { return { kRunnerX, m_feetY - kStandHeight / 2.0 }; }
-    // The box that hurts. Empty for a gap, which is a hole rather than a box.
+    // The box that hurts. Empty for a gap, which is a hole rather than a box,
+    // and for a crumbling floor, which is ground until it gives way.
     static QRectF hitBox(const Obstacle& o);
+    // Where an obstacle's left edge really is: `x`, but for a rolling
+    // boulder, which closes kRollShare faster and reaches the runner when a
+    // still obstacle at `x` would.
+    static double liveX(const Obstacle& o)
+    {
+        return o.kind == Kind::Boulder ? o.x + (o.centre() - kRunnerX) * kRollShare : o.x;
+    }
+    // A crumbling floor's length at a pace: one jump begun on it within
+    // kCrumbleSeconds, or just before it, lands past its far end or near
+    // enough to run off it in time.
+    static double crumbleWidth(double speed) { return speed * (kAirTime + 0.6 * kCrumbleSeconds); }
     // A gap's width at a given pace and hardness: about half a jump up the
     // ladder, widening past its top to Pacing::kWidestShare of one jump,
     // never more (GHUB-0491).
@@ -352,6 +382,11 @@ private:
     void step(double dt);
     void spawnAhead();
     Kind pickKind();
+    // The new kind (GHUB-0487) whose first meeting is due `metres` into the
+    // run, if one is.
+    std::optional<Kind> introDue(double metres) const;
+    // The unspent crumbling floor under the runner's feet, or none.
+    Obstacle* crumbleUnderFeet();
     // Starts the next rhythm chunk, chosen for how hard the course is at
     // course x `x`.
     void startChunk(double x);
@@ -441,5 +476,11 @@ private:
     // and restAt() where it starts, so a chunk keeps its beats throughout.
     double m_chunkSpread = kSpreadSeconds;
     double m_chunkRest = 0.0;
+    // The new kinds met so far, and the one the chunk being laid introduces.
+    bool m_boulderMet = false;
+    bool m_crumbleMet = false;
+    std::optional<Kind> m_intro;
+    // Seconds stood on a crumbling floor since the runner last landed on it.
+    double m_crumbleStand = 0.0;
     std::vector<Event> m_events;
 };

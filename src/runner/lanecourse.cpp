@@ -59,6 +59,9 @@ void LaneCourse::newGame()
     // As if a chunk had just ended, so the first row starts one.
     m_pattern = 0;
     m_beat = Rhythm::chunks()[0].count;
+    m_boulderMet = false;
+    m_sliderMet = false;
+    m_intro.reset();
 
     // A line of coins down the middle lane to run through first.
     for (int i = 0; i < 5; ++i)
@@ -217,13 +220,14 @@ LaneCourse::Input LaneCourse::pilot() const
     // What is in each lane of that row: nothing, something to jump or slide,
     // or a block to go round.
     const Obstacle* inLane[kLanes] = {};
+    // A sliding block is read where it is now, as a player sees it.
     for (const Obstacle& o : m_obstacles)
         if (o.row == row)
-            inLane[o.lane] = &o;
+            inLane[std::lround(laneNow(o))] = &o;
     const auto cost = [&](int lane) {
         if (inLane[lane] == nullptr)
             return 0;
-        return inLane[lane]->kind == Kind::Block ? 9 : 1;
+        return inLane[lane]->kind == Kind::Block || inLane[lane]->kind == Kind::Slider ? 9 : 1;
     };
 
     // Go round only before the row arrives; while it is passing, hold on.
@@ -242,7 +246,10 @@ LaneCourse::Input LaneCourse::pilot() const
         return in;
     switch (mine->kind) {
     case Kind::Root:
-    case Kind::Pit: {
+    case Kind::Pit:
+    case Kind::Boulder: {
+        // A boulder's `z` is where a still obstacle would be, so the same
+        // timing clears it.
         const double ahead = mine->middle();
         in.jump = !m_airborne && ahead > 0.0 && ahead <= jumpLead(m_speed);
         break;
@@ -251,9 +258,29 @@ LaneCourse::Input LaneCourse::pilot() const
         in.slide = mine->z < m_speed * 0.15 + kRunnerDepth;
         break;
     case Kind::Block:
+    case Kind::Slider:
         break;
     }
     return in;
+}
+
+int LaneCourse::slideFrom(const std::array<int, kLanes>& row, int lane, int side, std::array<bool, kLanes>& claimed)
+{
+    for (const int from : { lane + side, lane - side }) {
+        if (from >= 0 && from < kLanes && row[size_t(from)] < 0 && !claimed[size_t(from)]) {
+            claimed[size_t(from)] = true;
+            return from;
+        }
+    }
+    return -1;
+}
+
+double LaneCourse::laneNow(const Obstacle& o)
+{
+    if (o.kind != Kind::Slider || o.from < 0)
+        return o.lane;
+    const double t = std::clamp((o.z - kSlideEndZ) / (kSlideStartZ - kSlideEndZ), 0.0, 1.0);
+    return o.lane + (o.from - o.lane) * t * t * (3.0 - 2.0 * t);
 }
 
 void LaneCourse::step(double dt)
@@ -489,15 +516,18 @@ bool LaneCourse::touches(const Obstacle& o) const
 
 bool LaneCourse::within(const Obstacle& o, double lanes, double depth, double height) const
 {
-    if (std::abs(o.lane - m_lane) >= 0.5 - kForgiveLane + kRunnerHalfLane + lanes)
+    if (std::abs(laneNow(o) - m_lane) >= 0.5 - kForgiveLane + kRunnerHalfLane + lanes)
         return false;
-    if (o.z + kForgive - depth >= kRunnerDepth / 2.0 || o.far() - kForgive <= -kRunnerDepth / 2.0)
+    if (liveNear(o) + kForgive - depth >= kRunnerDepth / 2.0 || liveFar(o) - kForgive <= -kRunnerDepth / 2.0)
         return false;
     const double top = m_height + (m_slide ? kSlideHeight : kStandHeight);
     switch (o.kind) {
     case Kind::Root:
         return m_height < kRootHeight - kForgive + height;
+    case Kind::Boulder:
+        return m_height < kBoulderSize - kForgive + height;
     case Kind::Block:
+    case Kind::Slider:
         return m_height < kBlockHeight + height;
     case Kind::Lintel:
         // Down from well above any jump to the underside, so it cannot be
@@ -528,7 +558,7 @@ void LaneCourse::judgeNearMisses()
                 o.close = true;
         }
         // Judged once its close zone is behind the runner.
-        if (o.far() - kForgive + std::max(kNearDepth, kNearPit) <= -kRunnerDepth / 2.0) {
+        if (liveFar(o) - kForgive + std::max(kNearDepth, kNearPit) <= -kRunnerDepth / 2.0) {
             o.judged = true;
             if (o.close && !o.touched)
                 payNearMiss();
@@ -553,7 +583,7 @@ void LaneCourse::payNearMiss()
 bool LaneCourse::rowHasJump(int row) const
 {
     return std::any_of(m_obstacles.begin(), m_obstacles.end(), [row](const Obstacle& o) {
-        return o.row == row && (o.kind == Kind::Root || o.kind == Kind::Pit);
+        return o.row == row && (o.kind == Kind::Root || o.kind == Kind::Pit || o.kind == Kind::Boulder);
     });
 }
 
@@ -601,9 +631,22 @@ LaneCourse::Kind LaneCourse::pickKind(bool allowBlock)
         open.push_back(Kind::Lintel);
     if (metres() >= kPitFromMetres)
         open.push_back(Kind::Pit);
+    if (m_boulderMet)
+        open.push_back(Kind::Boulder);
+    if (allowBlock && m_sliderMet)
+        open.push_back(Kind::Slider);
     if (open.empty())
         return Kind::Root;
     return open[m_rng() % open.size()];
+}
+
+std::optional<LaneCourse::Kind> LaneCourse::introDue(double metres) const
+{
+    if (!m_boulderMet && metres >= kBoulderFromMetres)
+        return Kind::Boulder;
+    if (!m_sliderMet && metres >= kSliderFromMetres)
+        return Kind::Slider;
+    return std::nullopt;
 }
 
 std::array<int, LaneCourse::kLanes> LaneCourse::layRow(double hard)
@@ -657,6 +700,21 @@ double LaneCourse::paceAhead(double ahead) const
 void LaneCourse::spawnAhead()
 {
     while (m_nextZ < kSightDepth) {
+        // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
+        // beats, and each beat gets a row. A new kind is first met alone
+        // (GHUB-0487): a row of one, a rest before it and after it.
+        if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count) {
+            m_intro = introDue(m_distance + m_nextZ);
+            if (m_intro) {
+                m_nextZ += paceAhead(m_nextZ) * Rhythm::kRestSeconds;
+                m_pattern = 0;
+                (*m_intro == Kind::Boulder ? m_boulderMet : m_sliderMet) = true;
+            } else {
+                m_pattern = Rhythm::pick(hardness(m_distance + m_nextZ), m_rng);
+            }
+            ++m_chunks;
+            m_beat = 0;
+        }
         // The pace when the runner reaches this row, which is a little more
         // than now; the spacing has to suit that pace, not this one.
         const double v = paceAhead(m_nextZ);
@@ -668,18 +726,16 @@ void LaneCourse::spawnAhead()
         // rows and shorter rests, all worked out row by row.
         const double at = m_distance + z;
         const double hard = std::min(1.0, hardness(at));
-        // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
-        // beats, and each beat gets a row. A chunk of one shape repeats its
-        // first row, lane for lane.
-        if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count) {
-            m_pattern = Rhythm::pick(hardness(at), m_rng);
-            ++m_chunks;
-            m_beat = 0;
-        }
+        // A chunk of one shape repeats its first row, lane for lane.
         const Rhythm::Chunk& chunk = Rhythm::chunks()[size_t(m_pattern)];
-        if (!chunk.same || m_beat == 0)
+        if (m_intro) {
+            m_chunkRow = { -1, -1, -1 };
+            m_chunkRow[m_rng() % kLanes] = int(*m_intro);
+        } else if (!chunk.same || m_beat == 0) {
             m_chunkRow = layRow(hard);
+        }
         bool taken[kLanes] = {};
+        std::array<bool, kLanes> claimed {};   // open lanes a sliding block starts in
         double rowFar = z;
         for (int lane = 0; lane < kLanes; ++lane) {
             if (m_chunkRow[size_t(lane)] < 0)
@@ -697,6 +753,16 @@ void LaneCourse::spawnAhead()
             case Kind::Lintel: o.depth = kLintelDepth; break;
             case Kind::Block: o.depth = kBlockDepth; break;
             case Kind::Pit: o.depth = pitDepth(v, hardness(at)); break;
+            case Kind::Boulder: o.depth = kBoulderSize; break;
+            case Kind::Slider: o.depth = kBlockDepth; break;
+            }
+            // A sliding block starts beside its lane, in one its row leaves
+            // open and no other sliding block has claimed; with none, it
+            // stands still, as a block.
+            if (o.kind == Kind::Slider) {
+                o.from = slideFrom(m_chunkRow, lane, m_rng() % 2 == 0 ? -1 : 1, claimed);
+                if (o.from < 0)
+                    o.kind = Kind::Block;
             }
             o.look = int(m_rng() % 4);
             if (o.kind == Kind::Root)
@@ -706,7 +772,7 @@ void LaneCourse::spawnAhead()
 
             // Half the things to jump carry coins along the jump that clears
             // them: a hint at the timing as well as a prize.
-            if ((o.kind == Kind::Root || o.kind == Kind::Pit) && m_rng() % 2 == 0) {
+            if ((o.kind == Kind::Root || o.kind == Kind::Pit || o.kind == Kind::Boulder) && m_rng() % 2 == 0) {
                 for (int k = -2; k <= 2; ++k) {
                     const double t = k * 0.1;
                     const double h = kJumpHeight - kGravity * t * t / 2.0 + kStandHeight * 0.4;
@@ -744,11 +810,12 @@ void LaneCourse::spawnAhead()
         // the row lands. The roll is made only then, so a seed lays what it
         // always did up the ladder.
         const double hardHere = hardness(at);   // unlike `hard`, not held at 1
-        if (last && hardHere > 1.0 && rowHasJump(row) && randomFraction() < Pacing::duckAfterShare(hardHere)) {
+        if (last && !m_intro && hardHere > 1.0 && rowHasJump(row)
+            && randomFraction() < Pacing::duckAfterShare(hardHere)) {
             // Never short of the row's far side, whatever it holds.
             double landing = rowFar;
             for (const Obstacle& o : m_obstacles)
-                if (o.row == row && (o.kind == Kind::Root || o.kind == Kind::Pit))
+                if (o.row == row && (o.kind == Kind::Root || o.kind == Kind::Pit || o.kind == Kind::Boulder))
                     landing = std::max(landing, o.middle() + jumpLead(v));
             const int lintelRow = ++m_rows;
             for (int lane = 0; lane < kLanes; ++lane) {
@@ -769,6 +836,8 @@ void LaneCourse::spawnAhead()
         double extra = (last ? randomFraction() : chunk.beats[size_t(m_beat - 1)]) * spread;
         if (last && chunk.tier == Rhythm::Tier::Hard)
             extra += restAt(at);
+        if (last && m_intro)
+            extra += Rhythm::kRestSeconds;
         m_nextZ = rowFar + v * (kAirTime / 2.0 + recover + extra);
         // In the rest after a chunk, now and then a ledge, the rest
         // lengthened to hold it: off its end, time to come down and recover,
@@ -780,6 +849,7 @@ void LaneCourse::spawnAhead()
                     m_coins.push_back({ l->lane, c, l->top + kCoinHeight, false });
                 m_nextZ = std::max(m_nextZ, l->far() + v * (secondsOff(l->top) + recover + 0.1));
             }
+            m_intro.reset();
         }
     }
 }

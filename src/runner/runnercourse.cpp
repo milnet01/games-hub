@@ -66,6 +66,10 @@ void RunnerCourse::newGame()
     m_beat = int(Rhythm::chunks()[0].count);
     m_chunkSpread = kSpreadSeconds;
     m_chunkRest = Rhythm::kRestSeconds;
+    m_boulderMet = false;
+    m_crumbleMet = false;
+    m_intro.reset();
+    m_crumbleStand = 0.0;
 
     // A row of coins to run through first, and the first obstacle a good
     // few seconds off, so the run opens on something easy.
@@ -153,7 +157,10 @@ QRectF RunnerCourse::hitBox(const Obstacle& o)
         // From well above the screen down to the lintel's underside, so it
         // cannot be jumped over.
         return { left, -kHeight, width, kHeight + kGroundY - kArchClearance };
+    case Kind::Boulder:
+        return { liveX(o) + kForgive, kGroundY - kBoulderSize + kForgive, width, kBoulderSize - kForgive };
     case Kind::Gap:
+    case Kind::Crumble:
         break;
     }
     return {};
@@ -248,7 +255,13 @@ RunnerCourse::Input RunnerCourse::pilot() const
         return in;
     if (next->kind == Kind::Arch) {
         in.duck = next->x - front < m_speed * 0.15 + 8.0;
+    } else if (next->kind == Kind::Crumble) {
+        // Hops as soon as it stands on it. That hop can land back on the
+        // floor, and the next one carries it off.
+        in.jump = !m_airborne && !m_onLedge && kRunnerX > next->x + kForgive;
     } else {
+        // A boulder's `x` is where a still obstacle would be, so the same
+        // timing clears it.
         const double ahead = next->centre() - kRunnerX;
         in.jump = !m_airborne && ahead > 0.0 && ahead <= jumpLead(m_speed);
     }
@@ -357,6 +370,23 @@ void RunnerCourse::step(double dt)
     if (m_jumpQueued > 0.0 && !m_airborne)
         jump();
 
+    // A crumbling floor gives way under a runner who stands on it too long
+    // (GHUB-0487): a heart, and a hop up out of the rubble, which is ground
+    // from then on. In the safe moment after a hit it gives way for nothing.
+    Obstacle* floor = m_airborne || m_onLedge ? nullptr : crumbleUnderFeet();
+    m_crumbleStand = floor == nullptr ? 0.0 : m_crumbleStand + dt;
+    if (floor != nullptr && m_crumbleStand > kCrumbleSeconds) {
+        m_crumbleStand = 0.0;
+        if (m_hurtLeft > 0.0)
+            floor->spent = true;
+        else
+            takeHit(*floor, EventKind::Fell);
+        if (over())
+            return;
+        m_airborne = true;
+        m_rise = -kJumpSpeed * 0.7;
+    }
+
     const QRectF box = runnerBox();
     if (m_hurtLeft <= 0.0) {
         for (Obstacle& o : m_obstacles) {
@@ -435,8 +465,9 @@ void RunnerCourse::judgeNearMisses(const QRectF& box)
             settleGem(o);
             continue;
         }
-        // A pit is marked close by jump() and the landing instead.
-        if (o.kind != Kind::Gap) {
+        // A pit is marked close by jump() and the landing instead; a
+        // crumbling floor has no box to come close to.
+        if (o.kind != Kind::Gap && o.kind != Kind::Crumble) {
             const QRectF hurts = hitBox(o);
             if (hurts.intersects(box))
                 o.touched = true;   // in the safe moment after a hit
@@ -444,7 +475,7 @@ void RunnerCourse::judgeNearMisses(const QRectF& box)
                 o.close = true;
         }
         // Judged once its close zone is behind the runner.
-        if (o.right() - kForgive + kNearX < box.left()) {
+        if (liveX(o) + o.width - kForgive + kNearX < box.left()) {
             o.judged = true;
             if (o.close && !o.touched)
                 payNearMiss();
@@ -542,7 +573,28 @@ RunnerCourse::Kind RunnerCourse::pickKind()
         open.push_back(Kind::Gap);
     if (metres() >= kArchFromMetres)
         open.push_back(Kind::Arch);
+    if (m_boulderMet)
+        open.push_back(Kind::Boulder);
+    if (m_crumbleMet)
+        open.push_back(Kind::Crumble);
     return open[m_rng() % open.size()];
+}
+
+std::optional<RunnerCourse::Kind> RunnerCourse::introDue(double metres) const
+{
+    if (!m_boulderMet && metres >= kBoulderFromMetres)
+        return Kind::Boulder;
+    if (!m_crumbleMet && metres >= kCrumbleFromMetres)
+        return Kind::Crumble;
+    return std::nullopt;
+}
+
+RunnerCourse::Obstacle* RunnerCourse::crumbleUnderFeet()
+{
+    for (Obstacle& o : m_obstacles)
+        if (o.kind == Kind::Crumble && !o.spent && kRunnerX > o.x + kForgive && kRunnerX < o.right() - kForgive)
+            return &o;
+    return nullptr;
 }
 
 void RunnerCourse::startChunk(double x)
@@ -558,17 +610,28 @@ void RunnerCourse::startChunk(double x)
 void RunnerCourse::spawnAhead()
 {
     while (m_nextX < kWidth + kSpawnMargin) {
+        // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
+        // beats, and each beat gets an obstacle. A new kind is first met
+        // alone (GHUB-0487): a chunk of one, a rest before it and after it.
+        if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count) {
+            m_intro = introDue((m_distance + m_nextX - kRunnerX) / kUnitsPerMetre);
+            if (m_intro) {
+                m_nextX += paceAhead(m_nextX - kRunnerX) * Rhythm::kRestSeconds;
+                m_chunkSpread = spreadAt((m_distance + m_nextX - kRunnerX) / kUnitsPerMetre);
+                m_pattern = 0;
+                ++m_chunks;
+                m_beat = 0;
+                (*m_intro == Kind::Boulder ? m_boulderMet : m_crumbleMet) = true;
+            } else {
+                startChunk(m_nextX);
+            }
+        }
         // The pace when the runner reaches it, which is a little more than
         // now; the spacing has to suit that pace, not this one.
         const double v = paceAhead(m_nextX - kRunnerX);
-
-        // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
-        // beats, and each beat gets an obstacle.
-        if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count)
-            startChunk(m_nextX);
         const Rhythm::Chunk& chunk = Rhythm::chunks()[size_t(m_pattern)];
         Obstacle o;
-        o.kind = chunk.same && m_beat > 0 ? m_chunkKind : pickKind();
+        o.kind = m_intro ? *m_intro : chunk.same && m_beat > 0 ? m_chunkKind : pickKind();
         if (m_beat == 0)
             m_chunkKind = o.kind;
         o.pattern = m_pattern;
@@ -580,6 +643,8 @@ void RunnerCourse::spawnAhead()
         case Kind::Stone: o.width = kStoneWidth; break;
         case Kind::Gap: o.width = gapWidth(v, hard); break;
         case Kind::Arch: o.width = kArchWidth; break;
+        case Kind::Boulder: o.width = kBoulderSize; break;
+        case Kind::Crumble: o.width = crumbleWidth(v); break;
         }
         o.look = int(m_rng() % 4);
         if (o.kind == Kind::Root || o.kind == Kind::Stone)
@@ -587,7 +652,7 @@ void RunnerCourse::spawnAhead()
         m_obstacles.push_back(o);
         // Half the things to jump carry a line of coins along the jump that
         // clears them: a hint at the timing as well as a prize.
-        if (o.kind != Kind::Arch && m_rng() % 2 == 0)
+        if (o.kind != Kind::Arch && o.kind != Kind::Crumble && m_rng() % 2 == 0)
             addCoinArc(o, v);
 
         // Landed, recovered, and then a while longer: by the chunk's beat
@@ -598,7 +663,8 @@ void RunnerCourse::spawnAhead()
         // after it (GHUB-0491). The roll is made only then, so a seed lays
         // what it always did up the ladder.
         Obstacle end = o;
-        if (last && o.kind != Kind::Arch && hard > 1.0 && randomFraction() < Pacing::duckAfterShare(hard)) {
+        if (last && !m_intro && o.kind != Kind::Arch && o.kind != Kind::Crumble && hard > 1.0
+            && randomFraction() < Pacing::duckAfterShare(hard)) {
             end = Obstacle {};
             end.kind = Kind::Arch;
             end.width = kArchWidth;
@@ -612,9 +678,14 @@ void RunnerCourse::spawnAhead()
         double extra = (last ? randomFraction() : chunk.beats[size_t(m_beat - 1)]) * m_chunkSpread;
         if (last && chunk.tier == Rhythm::Tier::Hard)
             extra += m_chunkRest;
+        if (last && m_intro)
+            extra += Rhythm::kRestSeconds;
         double next = end.right() + v * (kAirTime + kRecoverSeconds + extra);
         // Coins on the ground between the two, clear of both jumps.
-        const double rowFrom = (end.kind == Kind::Arch ? end.right() : end.centre() + jumpLead(v)) + 24.0;
+        const double rowFrom = (end.kind == Kind::Arch      ? end.right()
+                                : end.kind == Kind::Crumble ? end.right() + v * kAirTime
+                                                            : end.centre() + jumpLead(v))
+                               + 24.0;
         // A ledge due over it (GHUB-0491) lengthens the stretch to hold it:
         // off its end, time to come down and recover before the next jump.
         // Only between chunks, so a chunk keeps its beats.
@@ -633,6 +704,8 @@ void RunnerCourse::spawnAhead()
             addCoinRow(ledge->x + kLedgeLanding, ledge->right() - 10.0, ledge->top - 20.0);
         }
         m_nextX = next;
+        if (last)
+            m_intro.reset();
     }
 }
 

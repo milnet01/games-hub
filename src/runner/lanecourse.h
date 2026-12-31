@@ -3,6 +3,7 @@
 #include "dealseed.h"
 #include "runner/runperks.h"
 
+#include <algorithm>
 #include <array>
 #include <optional>
 #include <random>
@@ -93,6 +94,25 @@ public:
     // From here a row may fill two lanes.
     static constexpr int kTwoWideFromMetres = 350;
 
+    // New kinds later in a run (GHUB-0487), each first met alone, in a row of
+    // one with a rest before and after it, then mixed in with the rest.
+    // A boulder rests until it is kRollFromZ ahead, then rolls down its lane
+    // at the runner, kRollShare faster than the path comes, so it must be
+    // jumped sooner than it looks. Its `z` is where a still obstacle would
+    // be, which keeps the course's spacing and timing; liveNear() is where it
+    // is. Resting until then keeps it from being seen far off beyond the row
+    // laid after it.
+    static constexpr double kBoulderSize = 0.85;
+    static constexpr double kRollShare = 0.3;
+    static constexpr double kRollFromZ = 20.0;
+    static constexpr int kBoulderFromMetres = 450;
+    // A sliding block starts in a lane its row leaves open beside its own and
+    // slides across into its own between kSlideStartZ and kSlideEndZ ahead,
+    // so it has settled well before the runner must choose a lane.
+    static constexpr double kSlideStartZ = 34.0;
+    static constexpr double kSlideEndZ = 20.0;
+    static constexpr int kSliderFromMetres = 650;
+
     // How far ahead the course is laid, and so how far the view can see.
     static constexpr double kSightDepth = 80.0;
 
@@ -178,8 +198,9 @@ public:
     static constexpr double kLedgeShare = 0.5;
 
     enum class Phase { Ready, Running, Over };
-    // Root: jump. Lintel: slide. Block: change lane. Pit: jump.
-    enum class Kind { Root, Lintel, Block, Pit };
+    // Root: jump. Lintel: slide. Block: change lane. Pit: jump. Boulder:
+    // jump. Slider: change lane.
+    enum class Kind { Root, Lintel, Block, Pit, Boulder, Slider };
 
     // PickedUp, PowerEnded and ShieldBroke carry the RunPerks::Power in
     // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
@@ -213,6 +234,8 @@ public:
         // outside the rhythm (GHUB-0491): a slide held from the landing, or
         // begun in the air after a late jump.
         bool followUp = false;
+        // A sliding block's lane before it slides into `lane`.
+        int from = -1;
         // The gem it carries (GHUB-0425): its shape, or -1 for none; and
         // whether the runner has taken it, which counts once the obstacle
         // is judged.
@@ -226,6 +249,20 @@ public:
         double far() const { return z + depth; }
         double middle() const { return z + depth / 2.0; }
     };
+    // Where an obstacle's near face really is: `z`, but for a rolling
+    // boulder, which closes kRollShare faster and reaches the runner when a
+    // still obstacle at `z` would.
+    static double liveNear(const Obstacle& o)
+    {
+        return o.kind == Kind::Boulder ? o.z + std::min(o.middle(), kRollFromZ) * kRollShare : o.z;
+    }
+    static double liveFar(const Obstacle& o) { return liveNear(o) + o.depth; }
+    // Which lane an obstacle is in, between two while a block slides.
+    static double laneNow(const Obstacle& o);
+    // The lane a sliding block in `lane` of `row` starts in: beside it,
+    // `side` first, one the row leaves open and no other sliding block has
+    // `claimed`, which it then claims; or -1 for none.
+    static int slideFrom(const std::array<int, kLanes>& row, int lane, int side, std::array<bool, kLanes>& claimed);
     struct Ledge {
         int lane = 0;
         double z = 0.0;       // the near face
@@ -381,6 +418,9 @@ private:
     void step(double dt);
     void spawnAhead();
     Kind pickKind(bool allowBlock);
+    // The new kind (GHUB-0487) whose first meeting is due `metres` into the
+    // run, if one is.
+    std::optional<Kind> introDue(double metres) const;
     // What a new row holds, lane by lane: a Kind, or -1 for an open lane.
     std::array<int, kLanes> layRow(double hard);
     bool overOpenPit() const;
@@ -472,5 +512,9 @@ private:
     int m_chunks = 0;
     int m_beat = 0;
     std::array<int, kLanes> m_chunkRow { -1, -1, -1 };
+    // The new kinds met so far, and the one the chunk being laid introduces.
+    bool m_boulderMet = false;
+    bool m_sliderMet = false;
+    std::optional<Kind> m_intro;
     std::vector<Event> m_events;
 };

@@ -137,6 +137,9 @@ private:
     // at once, so it reads members and writes nothing.
     void paintScene(QPainter& q, QPoint shake) const;
     void paintPits(QPainter& p) const;
+    // GHUB-0487: cracked slabs over a crumbling floor, and rolling boulders.
+    void paintCrumbles(QPainter& p) const;
+    void paintBoulders(QPainter& p) const;
     // Floating stone ledges (GHUB-0491), with their shadows on the ground.
     void paintLedges(QPainter& p) const;
     void paintCoins(QPainter& p) const;

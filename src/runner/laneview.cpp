@@ -592,9 +592,12 @@ std::array<LaneView::Sign, LaneCourse::kLanes> LaneView::signs() const
             continue;
         switch (o.kind) {
         case Course::Kind::Root:
-        case Course::Kind::Pit: out[size_t(o.lane)] = Sign::Jump; break;
+        case Course::Kind::Pit:
+        case Course::Kind::Boulder: out[size_t(o.lane)] = Sign::Jump; break;
         case Course::Kind::Lintel: out[size_t(o.lane)] = Sign::Slide; break;
-        case Course::Kind::Block: out[size_t(o.lane)] = Sign::GoRound; break;
+        // A sliding block's sign is under the lane it will settle in.
+        case Course::Kind::Block:
+        case Course::Kind::Slider: out[size_t(o.lane)] = Sign::GoRound; break;
         }
     }
     return out;
@@ -1151,7 +1154,8 @@ void LaneView::paintWorld(QPainter& p) const
         if (obstacles[i].kind != Course::Kind::Pit && obstacles[i].far() > kNearest)
             // An obstacle the runner has reached is drawn after it: a lintel
             // overhead hides the runner's head, not the other way round.
-            items.push_back({ obstacles[i].z > 0.0 ? obstacles[i].z : -0.5, Thing::Obstacle, i });
+            items.push_back({ Course::liveNear(obstacles[i]) > 0.0 ? Course::liveNear(obstacles[i]) : -0.5,
+                              Thing::Obstacle, i });
     // A ledge is long: sorted by its far end, so all that stands on it or
     // before it is drawn after it.
     const auto& ledges = m_course.ledges();
@@ -1204,11 +1208,12 @@ void LaneView::paintWorld(QPainter& p) const
 void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
 {
     const double outline = outlineWidth();
-    const double z0 = std::max(o.z, kNearest);
-    const double z1 = o.far();
+    // A boulder is drawn where it has rolled to.
+    const double z0 = std::max(Course::liveNear(o), kNearest);
+    const double z1 = Course::liveFar(o);
     const double pixels = m_scenePixels;
     const LaneArt::Set& art = LaneArt::art();
-    p.setOpacity(clearness(o.z));
+    p.setOpacity(clearness(Course::liveNear(o)));
 
     // A box between x0..x1 across, y0..y1 up and z0..z1 ahead: the faces
     // the camera can see, darkest at the side, lightest on top. Returns the
@@ -1237,8 +1242,9 @@ void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
         p.drawRect(front);
     };
 
-    // A soft shadow on the path under anything standing.
-    const double cx = laneX(o.lane);
+    // A soft shadow on the path under anything standing. A sliding block is
+    // drawn where it has slid to.
+    const double cx = laneX(Course::laneNow(o));
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 70));
     p.drawPolygon(quad(project(cx - kLaneWidth * 0.5, 0, z0 - 0.2), project(cx + kLaneWidth * 0.5, 0, z0 - 0.2),
@@ -1256,7 +1262,34 @@ void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
         carved(art.trunkFaces[look], front);
         break;
     }
-    case Course::Kind::Block: {
+    case Course::Kind::Boulder: {
+        // A round stone rolling at the runner: carved bands turn down its
+        // face as it comes, so the roll reads.
+        const double r = Course::kBoulderSize / 2.0;
+        const double zc = (z0 + z1) / 2.0;
+        const QPointF c = project(cx, r, zc);
+        const double pr = r * sizeAt(zc);
+        QRadialGradient body(c + QPointF(-pr * 0.35, -pr * 0.4), pr * 1.5);
+        body.setColorAt(0.0, kStone.lighter(130));
+        body.setColorAt(0.6, kStone);
+        body.setColorAt(1.0, kStone.darker(170));
+        p.setPen(QPen(kOutline, outline));
+        p.setBrush(body);
+        p.drawEllipse(c, pr, pr);
+        const double turn = m_course.distance() * (1.0 + Course::kRollShare) / r + o.look;
+        p.setPen(QPen(kStone.darker(200), std::max(0.8, pr * 0.12), Qt::SolidLine, Qt::RoundCap));
+        for (int k = 0; k < 3; ++k) {
+            const double a = turn + k * 2.0 * std::numbers::pi / 3.0;
+            if (std::sin(a) <= 0.0)
+                continue;   // round the back
+            const double dy = -pr * std::cos(a);
+            const double half = std::sqrt(std::max(0.0, pr * pr - dy * dy)) * 0.92;
+            p.drawLine(c + QPointF(-half, dy), c + QPointF(half, dy));
+        }
+        break;
+    }
+    case Course::Kind::Block:
+    case Course::Kind::Slider: {
         const double half = kLaneWidth * 0.43;
         const QRectF front = box(cx - half, cx + half, 0.0, Course::kBlockHeight, kStone, QColor(0x5c, 0xa0, 0x3a),
                                  kStone.darker(140));
@@ -2062,6 +2095,10 @@ QString LaneView::rulesText() const
         "snowfall and the dry season. The obstacles look the same in every one.</li>"
         "<li>Go round the tall carved blocks by changing lane.</li>"
         "<li>Jump over fallen trunks and pits.</li>"
+        "<li>Further in, a grey boulder rolls down a lane at you, faster than the "
+        "path comes: jump it sooner than it looks, or change lane.</li>"
+        "<li>Later still, a carved block slides across from the next lane. The sign "
+        "under the lanes shows where it will stop; go round it there.</li>"
         "<li>Slide under the gateways. Each has a gold band along its lower edge.</li>"
         "<li>Every row leaves a way through. A line of coins often leads to it.</li>"
         "<li>Now and then a gem sits low just before a fallen trunk: a teal jewel, "

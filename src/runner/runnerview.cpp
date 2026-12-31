@@ -737,6 +737,7 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
     q.translate(-frame.left, -frame.top);
     const QTransform units = q.transform();
     paintPits(q);
+    paintCrumbles(q);
     q.setTransform(pixels);
     for (const Course::Obstacle& o : m_course.obstacles()) {
         const size_t look = size_t(std::clamp(o.look, 0, 3));
@@ -745,9 +746,12 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
         case Course::Kind::Root: RunnerArt::drawPiece(q, art.roots[look], frame, { o.x, Course::kGroundY }); break;
         case Course::Kind::Stone: RunnerArt::drawPiece(q, art.stones[look], frame, { o.x, Course::kGroundY }); break;
         case Course::Kind::Arch: RunnerArt::drawPiece(q, art.walls[look], frame, { o.x, Course::kGroundY }); break;
+        case Course::Kind::Boulder:
+        case Course::Kind::Crumble: break; // painted in course units
         }
     }
     q.setTransform(units);
+    paintBoulders(q);
     paintLedges(q);
     paintCoins(q);
     paintPickups(q);
@@ -765,6 +769,96 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
     });
     q.translate(-shake);
     q.drawImage(0, 0, art.light);
+}
+
+void RunnerView::paintCrumbles(QPainter& p) const
+{
+    // Pale flagstones split by bold dark cracks, a colour the path and the
+    // scenery never use, so a crumbling floor reads from far off. The slab
+    // under a runner standing on it shakes harder the nearer it is to giving
+    // way; one that has given way is low, dark rubble.
+    const double ground = Course::kGroundY;
+    const double outline = m_looks[0].frame.outline;
+    const double strain = std::clamp(m_course.crumbleStand() / Course::kCrumbleSeconds, 0.0, 1.0);
+    for (const Course::Obstacle& o : m_course.obstacles()) {
+        if (o.kind != Course::Kind::Crumble)
+            continue;
+        const int slabs = std::max(2, int(o.width / 34.0));
+        const double w = o.width / slabs;
+        // The dark under the slabs shows between them: there is nothing
+        // beneath.
+        if (!o.spent) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(0x08, 0x05, 0x03));
+            p.drawRect(QRectF(o.x, ground - 4.0, o.width, 18.0));
+        }
+        for (int i = 0; i < slabs; ++i) {
+            const double left = o.x + i * w;
+            const bool under = !o.spent && strain > 0.0 && Course::kRunnerX >= left && Course::kRunnerX < left + w;
+            const double shake = under ? effects::motion(strain) * 1.6 * std::sin(m_time * 70.0 + i) : 0.0;
+            const QRectF slab = o.spent ? QRectF(left + 1.0, ground + 2.0, w - 2.0, 8.0)
+                                        : QRectF(left + 2.5, ground - 5.0 + shake, w - 5.0, 14.0);
+            p.setPen(QPen(kOutline, outline * 1.3));
+            p.setBrush(o.spent ? QColor(0x4e, 0x40, 0x32) : QColor(0xd6, 0xd8, 0xdc));
+            p.drawRect(slab);
+            if (o.spent)
+                continue;
+            // Two cracks a slab, in a zigzag the slab's place fixes.
+            p.setPen(QPen(kOutline, outline * 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.setBrush(Qt::NoBrush);
+            for (int k = 0; k < 2; ++k) {
+                const double a = tileHash(pitSceneryKey(o.x, m_course.distance()) * 13 + i * 2 + k, 50);
+                QPainterPath crack;
+                const double x0 = slab.left() + slab.width() * (0.2 + 0.6 * a);
+                crack.moveTo(x0, slab.top());
+                crack.lineTo(x0 + (k == 0 ? 4.0 : -4.0), slab.top() + slab.height() * 0.45);
+                crack.lineTo(x0 + (k == 0 ? -1.0 : 2.0), slab.bottom());
+                p.drawPath(crack);
+            }
+        }
+    }
+}
+
+void RunnerView::paintBoulders(QPainter& p) const
+{
+    // A round stone, rolling: spokes carved across it turn as it comes, and
+    // dust kicks up behind it, so it reads as moving before it arrives.
+    const double outline = m_looks[0].frame.outline;
+    const double r = Course::kBoulderSize / 2.0;
+    for (const Course::Obstacle& o : m_course.obstacles()) {
+        if (o.kind != Course::Kind::Boulder)
+            continue;
+        const double x = Course::liveX(o) + r;
+        const QPointF c(x, Course::kGroundY - r);
+        p.setPen(Qt::NoPen);
+        for (int k = 0; k < 3; ++k) {
+            const double puff = std::fmod(m_course.distance() * 0.02 + k / 3.0, 1.0);
+            p.setBrush(QColor(0xd8, 0xc8, 0xa8, int(120 * (1.0 - puff))));
+            p.drawEllipse(QPointF(x + r * (0.7 + 1.6 * puff), Course::kGroundY - 3.0 - 8.0 * puff), 3.0 + 5.0 * puff,
+                          2.0 + 3.0 * puff);
+        }
+        p.setBrush(QColor(0, 0, 0, 70));
+        p.drawEllipse(QPointF(x, Course::kGroundY), r, 3.0);
+        QRadialGradient body(c + QPointF(-r * 0.35, -r * 0.4), r * 1.5);
+        body.setColorAt(0.0, kStone.lighter(130));
+        body.setColorAt(0.6, kStone);
+        body.setColorAt(1.0, kStone.darker(170));
+        p.setPen(QPen(kOutline, outline * 1.4));
+        p.setBrush(body);
+        p.drawEllipse(c, r, r);
+        p.save();
+        p.translate(c);
+        // Rolling left along the ground turns it anticlockwise.
+        p.rotate(x / r * 180.0 / std::numbers::pi);
+        p.setPen(QPen(kStone.darker(200), outline * 1.1, Qt::SolidLine, Qt::RoundCap));
+        for (int k = 0; k < 3; ++k) {
+            p.rotate(60.0);
+            p.drawLine(QPointF(-r * 0.62, 0.0), QPointF(r * 0.62, 0.0));
+        }
+        p.setBrush(Qt::NoBrush);
+        p.drawEllipse(QPointF(0.0, 0.0), r * 0.28, r * 0.28);
+        p.restore();
+    }
 }
 
 void RunnerView::paintPits(QPainter& p) const
@@ -1220,9 +1314,10 @@ void RunnerView::paintWarnings(QPainter& p) const
     // Before an obstacle comes into view, a badge at the right edge says
     // what it will need: an arrow up to jump, down to duck.
     const double outline = outlineWidth();
-    const double lead = m_course.speed() * 1.1;
     for (const Course::Obstacle& o : m_course.obstacles()) {
-        const double before = o.x - Course::kWidth;
+        // A boulder closes faster, so its badge shows from further off.
+        const double lead = m_course.speed() * 1.1 * (o.kind == Course::Kind::Boulder ? 1.0 + Course::kRollShare : 1.0);
+        const double before = Course::liveX(o) - Course::kWidth;
         if (before < 0.0 || before > lead)
             continue;
         const double near = 1.0 - before / lead;
@@ -1557,6 +1652,10 @@ QString RunnerView::rulesText() const
         "<li>Every few hundred metres the season changes: the jungle, autumn woods, "
         "snowfall and the dry season. The obstacles look the same in every one.</li>"
         "<li>Jump over roots, carved stones and pits.</li>"
+        "<li>Further in, a grey boulder rolls at you, faster than the ground comes: "
+        "jump it sooner than it looks.</li>"
+        "<li>Later still comes a crumbling floor of grey slabs over a dark gap. It "
+        "gives way if you stand on it for more than a moment, so hop across it.</li>"
         "<li>Duck under the walls that come down from above. "
         "Each has a gold band along its lower edge.</li>"
         "<li>Before something comes into view, a gold badge at the right edge shows "

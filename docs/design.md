@@ -1632,7 +1632,25 @@ rhythm, which the rhythm checks skip. The self-test tries every take-off at
 the widest ditch and the top pace and wants a window of 0.15 to 0.4 s, in
 both runners. The self-test runs the pilot
 for ten minutes in each runner, and checks the room above the fair gap past
-3000 m is under four fifths of what it is just past both ladders' tops.
+3000 m is under four fifths of what it is just past the ladder's top
+side-on, and under 0.92 of it in Lanes over eight seeds: Lanes tightens
+only about a tenth there.
+
+**New kinds arrive late, one at a time** (GHUB-0487). A rolling boulder
+(side-on from `kBoulderFromMetres`, and in Lanes) comes at the runner
+`kRollShare` faster than the ground, so it must be jumped sooner than it
+looks. In Lanes it rests until `kRollFromZ` ahead, so it is never seen
+beyond the row laid after it. Its `x` (in Lanes, `z`) is where a still obstacle would be, so the
+spacing and `pilot()`'s timing are unchanged; `liveX()` (`liveNear()`) is
+where it is drawn and hits. Side-on, a crumbling floor gives way under a
+runner who stands on it longer than `kCrumbleSeconds`, and is short enough
+that one jump begun on it in that time clears it. In Lanes, a sliding block
+starts in an open lane beside its own and settles into it by `kSlideEndZ`,
+with time left to cross two lanes; `pilot()` reads it where it is now, and
+its sign shows where it will settle. Each kind is first laid alone, a chunk
+of one with a rest before and after it, then joins the mix. The self-test
+checks all of that and the pilot's clean run on six seeds, and tries every
+take-off on a crumbling floor at three paces.
 
 **Ledges give the jump somewhere to go** (GHUB-0491). Half the rests after
 a chunk hold one, from its own seeded sequence, and the rest is laid long

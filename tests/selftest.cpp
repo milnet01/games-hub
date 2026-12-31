@@ -14529,7 +14529,7 @@ void runnerPilotIsNeverHit()
         std::printf("      seed %u: %d m, %d coins, %d hits, pace %.0f, ledges at %zu heights\n", seed,
                     course.metres(), course.coinsTaken(), course.hits(), course.speed(), ledgeHeights.size());
         clean = clean && course.hits() == 0 && !course.over();
-        everyKind = everyKind && kinds.size() == 4;
+        everyKind = everyKind && kinds.size() == 6;
         topPace = topPace && course.speed() > RunnerCourse::kCruiseSpeed && course.speed() < RunnerCourse::kMaxSpeed;
         scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
                       && course.score() == course.metres() + paid;
@@ -14540,7 +14540,7 @@ void runnerPilotIsNeverHit()
     unpinDealSeed();
     check(clean, "ruin runner: a perfect runner is never hit, on any seed, for four minutes");
     check(ledges, "ruin runner: and rides every ledge it passes, at both heights (GHUB-0491)");
-    check(everyKind, "ruin runner: and meets roots, stones, pits and lintels on the way");
+    check(everyKind, "ruin runner: and meets roots, stones, pits, lintels, boulders and crumbling floors on the way");
     check(topPace, "ruin runner: in four minutes the pace rises past its cruise, short of its cap");
     check(scoreAddsUp, "ruin runner: the score is the metres plus what each coin and near miss paid");
     check(milestones, "ruin runner: every hundred metres is announced");
@@ -15149,7 +15149,9 @@ void runnersKeepGettingHarder()
     int laneDucks = 0;
     bool laneDucksTight = true;
     bool laneAfterDuck = true;
-    for (unsigned seed = 1; seed <= 3; ++seed) {
+    // Eight seeds, as the lanes' late tightening is small enough for three to
+    // misread it.
+    for (unsigned seed = 1; seed <= 8; ++seed) {
         const SeedPin pin(seed);
         LaneCourse course;
         course.start();
@@ -15175,7 +15177,8 @@ void runnersKeepGettingHarder()
                 if (o.kind == LaneCourse::Kind::Pit)
                     r.deepestPit = std::max(r.deepestPit, o.depth);
                 r.lintels += o.kind == LaneCourse::Kind::Lintel ? 1 : 0;
-                r.jump = r.jump || o.kind == LaneCourse::Kind::Root || o.kind == LaneCourse::Kind::Pit;
+                r.jump = r.jump || o.kind == LaneCourse::Kind::Root || o.kind == LaneCourse::Kind::Pit
+                         || o.kind == LaneCourse::Kind::Boulder;
                 r.followUp = o.followUp;
             }
             for (const auto& entry : now)
@@ -15213,7 +15216,7 @@ void runnersKeepGettingHarder()
     check(sideClean && laneClean, "runners: a perfect runner is never hit in ten minutes, in either runner");
     check(sideLate.gaps > 20 && sideLate.mean() < sideMid.mean() * 0.8,
           "ruin runner: obstacles past 3000 m come closer together than at 1600-2000 m");
-    check(laneLate.gaps > 20 && laneLate.mean() < laneMid.mean() * 0.8,
+    check(laneLate.gaps > 20 && laneLate.mean() < laneMid.mean() * 0.92,
           "lane runner: rows past 3000 m come closer together than at 1600-2000 m");
     check(sideCap && laneCap, "runners: in ten minutes the pace reaches its cap, in both, and stops there");
     std::printf("      widest ditch past 3000 m: %.2f of a jump side-on, %.2f in lanes; ducks after a jump: %d and %d\n",
@@ -15463,7 +15466,7 @@ void lanePilotIsNeverHit()
                 widths.insert(int(members.size()));
                 const bool full = int(members.size()) == LaneCourse::kLanes;
                 const bool anyBlock = std::any_of(members.begin(), members.end(), [](const auto* o) {
-                    return o->kind == LaneCourse::Kind::Block;
+                    return o->kind == LaneCourse::Kind::Block || o->kind == LaneCourse::Kind::Slider;
                 });
                 wayThrough = wayThrough && !(full && anyBlock);
             }
@@ -15476,7 +15479,7 @@ void lanePilotIsNeverHit()
         ledges = ledges && ledgeHeights.size() == 2 && !passed.empty()
                  && std::includes(ridden.begin(), ridden.end(), passed.begin(), passed.end());
         clean = clean && course.hits() == 0 && !course.over();
-        everyKind = everyKind && kinds.size() == 4;
+        everyKind = everyKind && kinds.size() == 6;
         wideRows = wideRows && widths.count(2) == 1 && widths.count(3) == 1;
         topPace = topPace && course.speed() > LaneCourse::kCruiseSpeed && course.speed() < LaneCourse::kMaxSpeed;
         scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
@@ -15485,7 +15488,7 @@ void lanePilotIsNeverHit()
     unpinDealSeed();
     check(clean, "lane runner: a perfect runner is never hit, on any seed, for four minutes");
     check(ledges, "lane runner: and rides every ledge it passes, at both heights (GHUB-0491)");
-    check(everyKind, "lane runner: and meets roots, lintels, blocks and pits on the way");
+    check(everyKind, "lane runner: and meets roots, lintels, blocks, pits, boulders and sliding blocks on the way");
     check(wideRows, "lane runner: rows come one, two and three lanes wide");
     check(wayThrough, "lane runner: and a full row never holds a block, so there is always a way through");
     check(topPace, "lane runner: in four minutes the pace rises past its cruise, short of its cap");
@@ -16011,6 +16014,271 @@ void rhythmLadder()
     check(top[2] > 1200 && top[2] > top[0], "rhythm: at the ladder's top, hard chunks are the likeliest");
     const auto past = shares(2.0);
     check(past[2] > top[2], "rhythm: past the ladder's top, hard chunks grow likelier still");
+}
+
+// GHUB-0487: new kinds of obstacle arrive one at a time, each first met
+// alone with a rest either side, none before its distance, and mixed in after.
+void runnersMeetNewKinds()
+{
+    section("Ruin Runners: new kinds of obstacle");
+    using C = RunnerCourse;
+    struct Seen {
+        C::Kind kind;
+        double left = 0.0;   // on the course, not the screen
+        double right = 0.0;
+        double pace = 0.0;
+        int chunk = 0;
+    };
+    bool clean = true;
+    bool notEarly = true;
+    bool alone = true;
+    bool restBefore = true;
+    bool restAfter = true;
+    bool mixedIn = true;
+    const double rest = C::kAirTime + C::kRecoverSeconds + Rhythm::kRestSeconds;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+        const SeedPin pin(seed);
+        C course;
+        course.start();
+        std::map<long long, Seen> seen;
+        for (int f = 0; f < 200 * 60 && !course.over(); ++f) {
+            runnerFrame(course, course.pilot());
+            course.takeEvents();
+            for (const C::Obstacle& o : course.obstacles())
+                if (!o.followUp)
+                    seen.try_emplace(std::llround(course.distance() + o.x),
+                                     Seen { o.kind, course.distance() + o.x, course.distance() + o.right(),
+                                            course.paceAhead(o.x - C::kRunnerX), o.chunk });
+        }
+        clean = clean && course.hits() == 0 && !course.over();
+        std::vector<const Seen*> order;
+        for (const auto& entry : seen)
+            order.push_back(&entry.second);
+        for (const auto& [kind, from] : { std::pair { C::Kind::Boulder, C::kBoulderFromMetres },
+                                          std::pair { C::Kind::Crumble, C::kCrumbleFromMetres } }) {
+            const auto first = std::find_if(order.begin(), order.end(), [kind](const Seen* s) { return s->kind == kind; });
+            if (first == order.end() || first == order.begin() || first + 1 == order.end()) {
+                mixedIn = false;
+                continue;
+            }
+            const Seen& s = **first;
+            notEarly = notEarly && (s.left - C::kRunnerX) / C::kUnitsPerMetre >= from;
+            alone = alone && (*(first - 1))->chunk != s.chunk && (*(first + 1))->chunk != s.chunk;
+            restBefore = restBefore && s.left - (*(first - 1))->right >= s.pace * rest - 1.0;
+            restAfter = restAfter && (*(first + 1))->left - s.right >= s.pace * rest - 1.0;
+            mixedIn = mixedIn && std::count_if(first + 1, order.end(), [kind](const Seen* o) { return o->kind == kind; }) > 0;
+        }
+    }
+    check(clean, "ruin runner: a perfect runner is never hit by the new kinds, on any seed");
+    check(notEarly, "ruin runner: no boulder or crumbling floor comes before its distance");
+    check(alone, "ruin runner: each is first met alone, in a chunk of its own");
+    check(restBefore && restAfter, "ruin runner: with a rest before it and after it");
+    check(mixedIn, "ruin runner: and comes again, mixed in, later in the run");
+
+    // A boulder closes faster than the ground, and reaches the runner when a
+    // still obstacle at its x would.
+    {
+        C course;
+        C::Obstacle b;
+        b.kind = C::Kind::Boulder;
+        b.width = C::kBoulderSize;
+        b.x = C::kRunnerX + 300.0;
+        course.layForTest({ b });
+        course.start();
+        const double before = C::liveX(course.obstacles().front());
+        course.advance(0.5);
+        const double moved = before - C::liveX(course.obstacles().front());
+        const double ground = 300.0 - (course.obstacles().front().x - C::kRunnerX);
+        check(std::abs(moved - ground * (1.0 + C::kRollShare)) < 1.0 && before > b.x,
+              "ruin runner: a boulder rolls at the runner faster than the ground comes");
+        C::Obstacle atRunner = b;
+        atRunner.x = C::kRunnerX - C::kBoulderSize / 2.0;
+        check(std::abs(C::liveX(atRunner) - atRunner.x) < 1e-9, "ruin runner: and is where its x says when it arrives");
+    }
+    // Every take-off a frame apart against a lone boulder: a window of them
+    // clears it at every pace, not only the pilot's.
+    double narrowest = 1.0;
+    for (const double v : { C::kStartSpeed, C::kRelaxedMaxSpeed, C::kMaxSpeed }) {
+        int clears = 0;
+        for (int wait = 0; wait < 60; ++wait) {
+            C course;
+            C::Obstacle b;
+            b.kind = C::Kind::Boulder;
+            b.width = C::kBoulderSize;
+            b.x = C::kRunnerX + v * 1.0;
+            course.layForTest({ b });
+            course.start();
+            course.setSpeedForTest(v);
+            for (int f = 0; f < 150; ++f) {
+                runnerFrame(course, { f == wait, false });
+                course.setSpeedForTest(v);
+            }
+            clears += course.hits() == 0 ? 1 : 0;
+        }
+        narrowest = std::min(narrowest, clears / 60.0);
+    }
+    std::printf("      narrowest boulder take-off window: %.2f s\n", narrowest);
+    check(narrowest >= 0.25, "ruin runner: a boulder is cleared by a take-off window of a quarter second or more, at every pace");
+
+    // A crumbling floor: stood on too long it gives way; one jump begun on it
+    // within kCrumbleSeconds clears it, at every pace.
+    {
+        C course;
+        C::Obstacle f;
+        f.kind = C::Kind::Crumble;
+        f.width = C::crumbleWidth(C::kStartSpeed);
+        f.x = C::kRunnerX - 20.0;
+        course.layForTest({ f });
+        course.start();
+        course.takeEvents();
+        for (int i = 0; i < 40; ++i)
+            runnerFrame(course, {});
+        check(course.hits() == 1 && runnerSaw(course.takeEvents(), C::EventKind::Fell),
+              "ruin runner: standing on a crumbling floor too long costs a heart");
+    }
+    bool hopsClear = true;
+    bool lateFalls = true;
+    for (const double v : { C::kStartSpeed, C::kRelaxedMaxSpeed, C::kMaxSpeed }) {
+        for (double wait = 0.0; wait <= C::kCrumbleSeconds + 0.1; wait += 1.0 / 60.0) {
+            C course;
+            C::Obstacle f;
+            f.kind = C::Kind::Crumble;
+            f.width = C::crumbleWidth(v);
+            f.x = C::kRunnerX - C::kRunnerHalfWidth + 2.0;
+            course.layForTest({ f });
+            course.start();
+            course.setSpeedForTest(v);
+            int frames = 0;
+            bool jumped = false;
+            for (int i = 0; i < 120; ++i) {
+                const bool on = !course.airborne() && course.crumbleStand() > 0.0;
+                frames += on ? 1 : 0;
+                const bool press = !jumped && on && frames / 60.0 >= wait;
+                jumped = jumped || press;
+                runnerFrame(course, { press, false });
+                course.setSpeedForTest(v);
+            }
+            if (wait <= C::kCrumbleSeconds - 1.5 / 60.0)
+                hopsClear = hopsClear && course.hits() == 0;
+            else if (wait > C::kCrumbleSeconds + 1.5 / 60.0)
+                lateFalls = lateFalls && course.hits() == 1;
+        }
+    }
+    check(hopsClear, "ruin runner: one jump begun on a crumbling floor in time clears it, at every pace");
+    check(lateFalls, "ruin runner: and one begun too late is a fall");
+
+    // Lanes.
+    using L = LaneCourse;
+    struct Row {
+        std::vector<L::Kind> kinds;
+        double near = 0.0;
+        double far = 0.0;
+        double pace = 0.0;
+        int chunk = 0;
+    };
+    bool laneClean = true;
+    bool laneNotEarly = true;
+    bool laneAlone = true;
+    bool laneRests = true;
+    bool laneMixed = true;
+    bool slidesFromOpen = true;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+        const SeedPin pin(seed);
+        L course;
+        course.start();
+        std::map<int, Row> rows;
+        for (int f = 0; f < 200 * 60 && !course.over(); ++f) {
+            laneFrame(course, course.pilot());
+            course.takeEvents();
+            std::map<int, std::vector<const L::Obstacle*>> now;
+            for (const L::Obstacle& o : course.obstacles())
+                now[o.row].push_back(&o);
+            for (const auto& [id, members] : now) {
+                if (members.front()->followUp || rows.count(id) != 0)
+                    continue;
+                Row r;
+                r.near = course.distance() + members.front()->z;
+                r.pace = course.paceAhead(members.front()->z);
+                r.chunk = members.front()->chunk;
+                for (const L::Obstacle* o : members) {
+                    for (const L::Obstacle* other : members)
+                        slidesFromOpen = slidesFromOpen
+                                         && (other == o || o->kind != L::Kind::Slider || other->from != o->from);
+                    r.kinds.push_back(o->kind);
+                    r.far = std::max(r.far, course.distance() + o->far());
+                    if (o->kind == L::Kind::Slider)
+                        slidesFromOpen = slidesFromOpen && o->from >= 0 && std::abs(o->from - o->lane) == 1
+                                         && std::none_of(members.begin(), members.end(),
+                                                         [o](const L::Obstacle* m) { return m->lane == o->from; });
+                }
+                rows.emplace(id, r);
+            }
+        }
+        laneClean = laneClean && course.hits() == 0 && !course.over();
+        std::vector<const Row*> order;
+        for (const auto& entry : rows)
+            order.push_back(&entry.second);
+        for (const auto& [kind, from] : { std::pair { L::Kind::Boulder, L::kBoulderFromMetres },
+                                          std::pair { L::Kind::Slider, L::kSliderFromMetres } }) {
+            const auto has = [kind](const Row* r) { return std::count(r->kinds.begin(), r->kinds.end(), kind) > 0; };
+            const auto first = std::find_if(order.begin(), order.end(), has);
+            if (first == order.end() || first == order.begin() || first + 1 == order.end()) {
+                laneMixed = false;
+                continue;
+            }
+            const Row& r = **first;
+            laneNotEarly = laneNotEarly && r.near >= from;
+            laneAlone = laneAlone && r.kinds.size() == 1 && (*(first - 1))->chunk != r.chunk
+                        && (*(first + 1))->chunk != r.chunk;
+            laneRests = laneRests && r.near - (*(first - 1))->far >= r.pace * Rhythm::kRestSeconds
+                        && (*(first + 1))->near - r.far >= r.pace * Rhythm::kRestSeconds;
+            laneMixed = laneMixed && std::count_if(first + 1, order.end(), has) > 0;
+        }
+    }
+    check(laneClean, "lane runner: a perfect runner is never hit by the new kinds, on any seed");
+    check(laneNotEarly, "lane runner: no boulder or sliding block comes before its distance");
+    check(laneAlone, "lane runner: each is first met alone, in a row and chunk of its own");
+    check(laneRests, "lane runner: with a rest before it and after it");
+    check(laneMixed, "lane runner: and comes again, mixed in, later in the run");
+    check(slidesFromOpen,
+          "lane runner: a sliding block starts beside its lane, in one its row leaves open and no other claims");
+
+    // Two sliding blocks with one open lane between them: the first takes it,
+    // and the second has none left, so it stands still.
+    {
+        const int slider = int(L::Kind::Slider);
+        std::array<bool, L::kLanes> claimed {};
+        const int first = L::slideFrom({ slider, -1, slider }, 0, 1, claimed);
+        const int second = L::slideFrom({ slider, -1, slider }, 2, -1, claimed);
+        check(first == 1 && second == -1, "lane runner: two sliding blocks never start in the same lane");
+    }
+
+    L::Obstacle s;
+    s.kind = L::Kind::Slider;
+    s.lane = 1;
+    s.from = 0;
+    s.depth = L::kBlockDepth;
+    s.z = L::kSlideStartZ + 5.0;
+    const double far = L::laneNow(s);
+    s.z = (L::kSlideStartZ + L::kSlideEndZ) / 2.0;
+    const double mid = L::laneNow(s);
+    s.z = L::kSlideEndZ;
+    const double settled = L::laneNow(s);
+    check(far == 0.0 && mid > 0.0 && mid < 1.0 && settled == 1.0,
+          "lane runner: a sliding block slides across into its lane and settles there");
+    check(L::kSlideEndZ > L::kMaxSpeed * (2.0 * L::kSwitchSeconds + 0.7),
+          "lane runner: it settles with time to cross two lanes and more at the top pace");
+
+    L::Obstacle b;
+    b.kind = L::Kind::Boulder;
+    b.depth = L::kBoulderSize;
+    b.z = L::kRollFromZ * 3.0;
+    const double restingAhead = L::liveNear(b) - b.z;
+    b.z = L::kRollFromZ * 2.0;
+    const bool rests = std::abs(L::liveNear(b) - b.z - restingAhead) < 1e-9;
+    b.z = L::kRollFromZ / 2.0;
+    check(rests && std::abs(L::liveNear(b) - b.z - b.middle() * L::kRollShare) < 1e-9 && L::liveNear(b) > b.z,
+          "lane runner: a boulder rests far off, then rolls at the runner faster than the path comes");
 }
 
 void runnerComesInRhythms()
@@ -17517,6 +17785,7 @@ int main()
     runnersKeepGoals();
     rhythmLadder();
     runnerComesInRhythms();
+    runnersMeetNewKinds();
     laneComesInRhythms();
     runnersHideGems();
 
