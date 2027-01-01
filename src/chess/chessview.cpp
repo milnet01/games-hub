@@ -21,6 +21,7 @@
 #include <QRadialGradient>
 #include <QTimer>
 #include <QWheelEvent>
+#include <QSettings>
 #include <QtConcurrent>
 
 #include <algorithm>
@@ -105,6 +106,10 @@ ChessView::ChessView(QWidget* parent)
     m_turnTimer = new QTimer(this);
     m_turnTimer->setInterval(Theme::kTurnLightTickMs);
     connect(m_turnTimer, &QTimer::timeout, this, &ChessView::stepTurnLight);
+    bool ok = false;
+    const int level = QSettings().value(QStringLiteral("chess/level")).toInt(&ok);
+    if (ok && level >= int(chess::Level::Easy) && level <= int(chess::Level::Hard))
+        m_level = chess::Level(level);
     buildActions();
     newGame();
 }
@@ -152,6 +157,7 @@ void ChessView::buildActions()
             const bool wasThinking = m_thinking;
             abandonSearch();
             m_level = level;
+            QSettings().setValue(QStringLiteral("chess/level"), int(level));
             if (wasThinking)
                 advance();
         });
@@ -334,6 +340,7 @@ void ChessView::activate()
         m_turnTimer->start();
     // Picks the search back up if it was abandoned on the way out.
     if (!m_finished && m_game.toMove() != m_human) {
+        abandonSearch();
         advance();
         return;
     }
@@ -388,6 +395,8 @@ bool ChessView::restoreState(const QByteArray& blob)
     // leaves the board already on screen alone.
     chess::ChessGame game;
     for (qint32 i = 0; i < count; ++i) {
+        if (game.isOver())
+            return false;
         qint8 fromRow = 0;
         qint8 fromCol = 0;
         qint8 toRow = 0;

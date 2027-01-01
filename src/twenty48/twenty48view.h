@@ -91,6 +91,7 @@ protected:
     QFont tileFont(int value, double cell) const;
 
 private:
+    friend void reviewChecks();
     using Direction = Twenty48Board::Direction;
 
     void buildActions();

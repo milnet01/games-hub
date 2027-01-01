@@ -19,6 +19,7 @@
 #include <QRadialGradient>
 #include <QTimer>
 #include <QWheelEvent>
+#include <QSettings>
 #include <QtConcurrent>
 
 #include <algorithm>
@@ -95,6 +96,10 @@ DraughtsView::DraughtsView(QWidget* parent)
     m_turnTimer = new QTimer(this);
     m_turnTimer->setInterval(Theme::kTurnLightTickMs);
     connect(m_turnTimer, &QTimer::timeout, this, &DraughtsView::stepTurnLight);
+    bool ok = false;
+    const int level = QSettings().value(QStringLiteral("draughts/level")).toInt(&ok);
+    if (ok && level >= int(DraughtsLevel::Easy) && level <= int(DraughtsLevel::Hard))
+        m_level = DraughtsLevel(level);
     buildActions();
     newGame();
 }
@@ -142,6 +147,7 @@ void DraughtsView::buildActions()
             const bool wasThinking = m_thinking;
             abandonSearch();
             m_level = level;
+            QSettings().setValue(QStringLiteral("draughts/level"), int(level));
             if (wasThinking)
                 advance();
         });
@@ -311,6 +317,7 @@ void DraughtsView::activate()
         m_turnTimer->start();
     // Picks the thinking back up if it was abandoned on the way out.
     if (!m_finished && m_toMove != m_human) {
+        abandonSearch();
         advance();
         return;
     }
@@ -963,8 +970,10 @@ void DraughtsView::mousePressEvent(QMouseEvent* event)
         return;
 
     const std::optional<Square> clicked = squareAt(event->position());
-    if (!clicked)
+    if (!clicked) {
+        clearSelection();
         return;
+    }
 
     // The cursor follows the mouse, so the two ways of playing never disagree
     // about where you are on the board.
@@ -994,11 +1003,7 @@ void DraughtsView::keyPressEvent(QKeyEvent* event)
         // chosen. The mouse does this by clicking elsewhere; a player who has
         // moved the cursor onto a destination and changed their mind should not
         // have to hunt for a square that means "no".
-        m_selected.reset();
-        m_selectedMoves.clear();
-        m_choices.clear();
-        m_chooseStep = -1;
-        refresh();
+        clearSelection();
         return;
     default:
         GameView::keyPressEvent(event);
@@ -1078,6 +1083,11 @@ void DraughtsView::pressSquare(Square pressed)
         return;
     }
 
+    clearSelection();
+}
+
+void DraughtsView::clearSelection()
+{
     m_selected.reset();
     m_selectedMoves.clear();
     m_choices.clear();

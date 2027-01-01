@@ -182,7 +182,9 @@ void SeaBattleView::buildActions()
             if (m_game.phase() == Phase::Placing) {
                 m_game = Game(m_game.waters(0).fleet(), m_game.waters(1).fleet(), salvo);
                 m_note.clear();
-            } else if (salvo != m_game.salvo()) {
+            } else if (salvo == m_game.salvo()) {
+                m_note.clear();
+            } else {
                 m_note = salvo ? tr("Salvo starts with the next game.") : tr("One shot a turn starts with the next game.");
             }
             refresh();
@@ -260,7 +262,7 @@ void SeaBattleView::newGame()
     cancelAnnouncements();
     ++m_generation;
     m_thinking = false;
-    m_game = Game(seabattle::randomFleet(m_rng), seabattle::randomFleet(m_rng), m_salvoChosen);
+    m_game = Game { seabattle::randomFleet(m_rng), seabattle::randomFleet(m_rng), m_salvoChosen };
     m_held = -1;
     m_mouseHeld = false;
     m_dragging = false;
@@ -344,7 +346,7 @@ void SeaBattleView::afterShot(const ShotRecord& shot)
         : shot.outcome == Outcome::Hit                 ? Sound::kShipHit
                                                        : Sound::kBoom;
     Sound::instance().play(QString::fromLatin1(sound));
-    if (effects::motion(1.0) > 0.0) {
+    if (shot.outcome != Outcome::Miss || effects::motion(1.0) > 0.0) {
         m_ripple = 0.0;
         m_rippleTimer->start();
     }
@@ -572,6 +574,8 @@ void SeaBattleView::mousePressEvent(QMouseEvent* event)
         return;
     }
     if (event->button() != Qt::LeftButton)
+        return;
+    if (event->type() == QEvent::MouseButtonDblClick && m_game.log().empty() && layout().startButton.contains(pos))
         return;
     if (const std::optional<Square> at = squareAt(1, pos)) {
         m_cursor = *at;
@@ -903,7 +907,8 @@ void SeaBattleView::paintWaters(QPainter& p, const Layout& l, int side) const
                     p.drawEllipse(centre, c * (0.3 + 0.9 * k), c * (0.3 + 0.9 * k));
                 }
             } else {
-                QRadialGradient glow(centre, c * (0.4 + 0.8 * t));
+                const double radius = c * (0.4 + effects::motion(0.8 * t));
+                QRadialGradient glow(centre, radius);
                 QColor hot = kHitInk;
                 hot.setAlphaF(float(effects::flash(0.85 * (1.0 - t))));
                 glow.setColorAt(0, hot);
@@ -911,7 +916,7 @@ void SeaBattleView::paintWaters(QPainter& p, const Layout& l, int side) const
                 glow.setColorAt(1, hot);
                 p.setPen(Qt::NoPen);
                 p.setBrush(glow);
-                p.drawEllipse(centre, c * (0.4 + 0.8 * t), c * (0.4 + 0.8 * t));
+                p.drawEllipse(centre, radius, radius);
             }
         }
         break;

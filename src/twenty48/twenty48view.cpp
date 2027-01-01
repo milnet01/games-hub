@@ -135,7 +135,10 @@ Twenty48View::Twenty48View(QWidget* parent)
     m_frameTimer = new QTimer(this);
     m_frameTimer->setInterval(kFrameMs);
     connect(m_frameTimer, &QTimer::timeout, this, &Twenty48View::tickFrame);
-    m_board.newGame(QSettings().value(sizeKey(), Twenty48Board::kSize).toInt());
+    bool ok = false;
+    const int size = QSettings().value(sizeKey()).toInt(&ok);
+    const bool valid = ok && size >= Twenty48Board::kMinSize && size <= Twenty48Board::kMaxSize;
+    m_board.newGame(valid ? size : Twenty48Board::kSize);
     buildActions();
     newGame();
 }
@@ -212,7 +215,10 @@ void Twenty48View::undo()
     // A push still sliding is settled first: what undo restores is the
     // board before it, and nothing of the push may go on moving.
     stopAnimation();
+    cancelAnnouncements();
     m_board.undo();
+    if (m_board.score() < Scores::instance().best(bestKey()))
+        m_setBest = false;
     m_finished = false;
     m_undoAction->setEnabled(false);
     update();

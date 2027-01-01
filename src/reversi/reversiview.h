@@ -80,12 +80,14 @@ protected:
     QRectF frameRect() const;
 
 private:
+    friend void reviewChecks();
     void buildActions();
     void newGame();
     void undo();
     // The single point that moves the game on: refreshes, handles forced
     // passes, and hands over to the engine when it is the computer's turn.
     void advance();
+    void afterPass(quint64 generation);
     void playEngineMove();
     // One press of Hint (GHUB-0443); advance() clears it.
     void showHint();

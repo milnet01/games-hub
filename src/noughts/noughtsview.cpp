@@ -211,14 +211,24 @@ void NoughtsView::setOpponent(Opponent opponent)
     m_opponent = opponent;
     // A different contest, so a different score.
     m_crossWins = m_noughtWins = m_draws = 0;
+    m_undoAction->setEnabled(canUndo());
     // The board stays: a game in progress carries on against whoever is now
     // playing the noughts.
     advance();
 }
 
+bool NoughtsView::canUndo() const
+{
+    if (m_finished || m_history.empty())
+        return false;
+    return !againstComputer() || std::any_of(m_history.begin(), m_history.end(), [this](const noughts::Board& board) {
+        return board.toMove(m_starter) == Mark::Cross;
+    });
+}
+
 void NoughtsView::undo()
 {
-    if (m_history.empty() || m_finished)
+    if (!canUndo())
         return;
     abandonThinking();
     // Back to the last position where a person was to move, so one Undo takes
@@ -230,7 +240,7 @@ void NoughtsView::undo()
     } while (!m_history.empty() && againstComputer() && toMove() != Mark::Cross);
     m_newestCell = -1;
     m_markDrawn = 1.0;
-    m_undoAction->setEnabled(!m_history.empty());
+    m_undoAction->setEnabled(canUndo());
     advance();
 }
 
@@ -287,7 +297,7 @@ void NoughtsView::place(int cell)
 {
     m_history.push_back(m_board);
     m_board.play(cell, toMove());
-    m_undoAction->setEnabled(true);
+    m_undoAction->setEnabled(canUndo());
     Sound::instance().play(Sound::kDiscPlace);
     m_newestCell = cell;
     m_markDrawn = 0.0;
@@ -308,7 +318,7 @@ bool NoughtsView::advanceForShot(int turns)
     m_lineDrawn = 1.0;
     m_settle.clear();
     m_timer->stop();
-    m_undoAction->setEnabled(!m_history.empty());
+    m_undoAction->setEnabled(canUndo());
     if (m_board.over())
         finish(false);
     else
@@ -586,7 +596,8 @@ void NoughtsView::mousePressEvent(QMouseEvent* event)
     if (event->button() != Qt::LeftButton)
         return;
     if (m_finished) {
-        newGame();
+        if (event->type() != QEvent::MouseButtonDblClick)
+            newGame();
         return;
     }
     const int cell = cellAt(event->position());
@@ -612,7 +623,8 @@ void NoughtsView::keyPressEvent(QKeyEvent* event)
     case Qt::Key_Space:
     case Qt::Key_Return:
     case Qt::Key_Enter:
-        playAt(m_cursor);
+        if (!m_finished || !event->isAutoRepeat())
+            playAt(m_cursor);
         return;
     default:
         GameView::keyPressEvent(event);
@@ -667,7 +679,7 @@ bool NoughtsView::restoreState(const QByteArray& blob)
     }
     qint8 cursor = 0;
     in >> cursor;
-    if (in.status() != QDataStream::Ok || !noughts::Board::inBounds(cursor))
+    if (in.status() != QDataStream::Ok || !in.atEnd() || !noughts::Board::inBounds(cursor))
         return false;
 
     // Into a board of its own, so a refused blob leaves the game on screen

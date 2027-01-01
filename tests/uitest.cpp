@@ -62,6 +62,7 @@
 #include <QTimer>
 #include <QWheelEvent>
 #include <QAction>
+#include <QActionGroup>
 #include <QCheckBox>
 #include <QComboBox>
 #include <QSlider>
@@ -6957,16 +6958,33 @@ void chessRestoresALongGame()
     QByteArray blob;
     QDataStream out(&blob, QIODevice::WriteOnly);
     out.setVersion(QDataStream::Qt_6_0);
-    // 1024 plies of knights going out and back, then e2-e4: past the old
-    // bound, and the pawn move leaves a position no draw rule has reached.
-    const qint8 shuffle[4][4] = { { 7, 6, 5, 5 }, { 0, 6, 2, 5 }, { 5, 5, 7, 6 }, { 2, 5, 0, 6 } };
+    // Keep the pieces on the board and save pawn moves for resetting the
+    // fifty-move clock. Avoid checks so neither player is forced to capture.
     constexpr qint32 kPlies = 1025;
     out << quint32(2) << qint32(chess::Level::Easy) << kPlies;
-    for (int i = 0; i < kPlies - 1; ++i) {
-        const qint8* m = shuffle[i % 4];
-        out << m[0] << m[1] << m[2] << m[3] << qint8(chess::PieceType::None);
+    chess::ChessGame game;
+    for (int i = 0; i < kPlies; ++i) {
+        const auto moves = game.legalMoves();
+        const auto play = [&](bool pawn) {
+            for (const auto& move : moves) {
+                const auto& board = game.board();
+                if (!board.at(move.to).empty() || move.enPassant
+                    || (board.at(move.from).type == chess::PieceType::Pawn) != pawn)
+                    continue;
+                game.play(move);
+                if (!game.board().inCheck() && !game.isOver())
+                    return true;
+                game.undo();
+            }
+            return false;
+        };
+        const bool resetClock = game.board().halfmoveClock() >= 90;
+        if (!play(resetClock) && !play(!resetClock))
+            break;
     }
-    out << qint8(6) << qint8(4) << qint8(4) << qint8(4) << qint8(chess::PieceType::None);
+    check(game.history().size() == kPlies, "chess: the long game stays playable throughout");
+    for (const auto& m : game.history())
+        out << qint8(m.from.row) << qint8(m.from.col) << qint8(m.to.row) << qint8(m.to.col) << qint8(m.promotion);
     out << qint8(6) << qint8(4);
 
     ChessView view;
@@ -10742,6 +10760,127 @@ void canastaTakesTheKeyboard()
     }
 }
 
+void reviewChecks()
+{
+    {
+        ChessView view;
+        view.m_actions.last()->trigger();
+        check(ChessView().m_level == chess::Level::Hard, "chess remembers Hard");
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out << quint32(1) << qint32(1) << qint32(9);
+        for (int i = 0; i < 8; ++i) {
+            const int row = i % 2 == 0 ? 7 : 0;
+            const int knightRow = row == 7 ? 5 : 2;
+            if (i % 4 < 2)
+                out << qint8(row) << qint8(6) << qint8(knightRow) << qint8(5) << qint8(0);
+            else
+                out << qint8(knightRow) << qint8(5) << qint8(row) << qint8(6) << qint8(0);
+        }
+        out << qint8(6) << qint8(4) << qint8(4) << qint8(4) << qint8(0);
+        check(!view.restoreState(blob), "chess refuses play after repetition");
+        view.m_human = chess::Colour::Black;
+        view.advance();
+        const auto generation = view.m_generation;
+        view.activate();
+        check(view.m_generation != generation, "chess replaces the pending search");
+        view.deactivate();
+    }
+    {
+        DraughtsView view;
+        view.m_levelGroup->actions().last()->trigger();
+        check(DraughtsView().m_level == DraughtsLevel::Hard, "draughts remembers Hard");
+        view.m_selected = Square { 5, 0 };
+        clickAt(&view, QPointF(1, 1), Qt::LeftButton);
+        check(!view.m_selected, "frame click lowers the piece");
+        view.m_human = Side::White;
+        view.advance();
+        const auto generation = view.m_generation;
+        view.activate();
+        check(view.m_generation != generation, "draughts replaces the pending search");
+        view.deactivate();
+    }
+    {
+        ReversiView view;
+        view.m_actions.last()->trigger();
+        check(!ReversiView().m_showHints, "reversi remembers hidden dots");
+        view.m_history.push_back({ view.m_board, view.m_toMove, view.m_lastMove });
+        view.m_passNotice = QStringLiteral("pass");
+        view.undo();
+        check(view.m_passNotice.isEmpty(), "undo drops the pass notice");
+        view.showHint();
+        view.afterPass(view.m_generation);
+        check(!view.m_hint.sentence().isEmpty(), "late pass preserves the hint");
+        view.m_toMove = Player::White;
+        view.m_levelGroup->actions().last()->trigger();
+        check(view.m_thinking, "level change resumes a passed turn");
+        check(ReversiView().m_difficulty == Difficulty::Hard, "reversi remembers Hard");
+        view.advance();
+        const auto generation = view.m_generation;
+        view.activate();
+        check(view.m_generation != generation, "reversi replaces the pending search");
+        view.deactivate();
+    }
+    {
+        SeaBattleView view;
+        view.resize(1200, 800);
+        view.m_rng.seed(42);
+        std::mt19937 rng(42);
+        const auto fleet = seabattle::randomFleet(rng);
+        view.newGame();
+        const auto& actual = view.m_game.waters(0).fleet();
+        check(std::equal(actual.begin(), actual.end(), fleet.begin(), [](const auto& a, const auto& b) {
+            return a.row == b.row && a.col == b.col && a.across == b.across;
+        }), "first fleet belongs to the player");
+        doubleClickAt(&view, view.layout().startButton.center());
+        check(view.m_game.log().empty(), "starting twice fires no shot");
+        const auto mode = view.m_salvoChosen;
+        view.m_salvoGroup->actions().at(int(!mode))->trigger();
+        view.m_salvoGroup->actions().at(int(mode))->trigger();
+        check(view.m_note.isEmpty(), "returning to battle mode clears the note");
+        const auto level = effects::level();
+        effects::setLevel(effects::Level::Off);
+        view.m_ripple = 1.0;
+        view.afterShot({ 0, { 0, 0 }, seabattle::Outcome::Hit, 0 });
+        check(view.m_ripple == 0.0, "hits flash with effects off");
+        effects::setLevel(level);
+        const int generation = view.m_announcementGeneration;
+        view.newGame();
+        check(view.m_announcementGeneration != generation, "new placement cancels the result");
+    }
+    {
+        NoughtsView view;
+        view.m_starter = noughts::Mark::Nought;
+        view.place(0);
+        check(!view.m_undoAction->isEnabled(), "computer opening cannot be undone");
+        const QByteArray blob = view.saveState();
+        check(view.restoreState(blob) && !view.restoreState(blob + 'x'), "trailing bytes refused");
+        view.m_finished = true;
+        finishDoubleClickAt(&view, QPointF(5, 5));
+        check(view.m_finished, "second press keeps the result");
+        view.m_finished = true;
+        QKeyEvent held(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QString(), true);
+        QApplication::sendEvent(&view, &held);
+        check(view.m_finished, "held space keeps the result");
+    }
+    {
+        QSettings().setValue(QStringLiteral("twenty48/size"), QStringLiteral("bad"));
+        Twenty48View view;
+        check(view.gridSize() == 4, "invalid size uses classic board");
+        view.m_board.restore(3, { 2, 2, 8, 8, 16, 32, 4, 8, 16 }, 0, false);
+        view.push(Twenty48Board::Direction::Left);
+        check(view.m_finished && view.m_setBest, "2048: the last push sets a record and ends the game");
+        const int generation = view.m_announcementGeneration;
+        view.undo();
+        check(!view.m_setBest, "undo below record drops the claim");
+        check(view.m_announcementGeneration != generation, "undo cancels stuck box");
+        const int before = view.m_announcementGeneration;
+        view.newGame();
+        check(view.m_announcementGeneration != before, "new game cancels stuck box");
+    }
+    QSettings().clear();
+}
+
 int main(int argc, char* argv[])
 {
     // Unbuffered, so a crash leaves every line before it in the log. Piped to
@@ -10767,6 +10906,8 @@ int main(int argc, char* argv[])
     QTemporaryDir settingsDir;
     if (settingsDir.isValid())
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsDir.path());
+
+    reviewChecks();
 
     // `--bench` runs the frame-cost figures alone. The rest of this suite takes
     // half a minute, and a painting change wants the numbers taken twice — so

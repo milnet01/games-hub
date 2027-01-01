@@ -186,6 +186,10 @@ bool Board::setFromFen(const std::string& fen)
         const int wantRow = candidate.m_toMove == Colour::White ? 2 : 5;
         if (!Square { epRow, epCol }.valid() || epRow != wantRow)
             return false;
+        const int pawnRow = epRow + (candidate.m_toMove == Colour::White ? 1 : -1);
+        const Piece pawn = candidate.at(pawnRow, epCol);
+        if (!candidate.at(epRow, epCol).empty() || pawn.type != PieceType::Pawn || !pawn.is(other(candidate.m_toMove)))
+            return false;
         candidate.m_ep = { epRow, epCol };
     }
 

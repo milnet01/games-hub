@@ -18295,6 +18295,29 @@ void seaBattleSavesRoundTrip()
 
 int main()
 {
+    {
+        chess::Board position;
+        check(!position.setFromFen("8/8/8/3Pk3/8/8/8/4K3 w - e6"), "en passant needs a pawn");
+        check(!position.setFromFen("4k3/8/4N3/3Pp3/8/8/8/4K3 w - e6"), "en passant needs an empty target");
+        Twenty48Board board;
+        std::vector<int> cells(36);
+        cells[0] = 1 << 27;
+        cells[1] = cells[2] = 2;
+        check(board.restore(6, cells, 2147483646, true) && board.slide(Twenty48Board::Direction::Left)
+                  && board.score() == 2147483647, "score saturates on merge");
+        for (int i = 0; i < 36; ++i)
+            cells[std::size_t(i)] = 2 << ((i + i / 6) % 2);
+        cells[0] = cells[1] = 1 << 30;
+        check(board.restore(6, cells, 0, true) && !board.canMove(), "capped neighbours give no move");
+        cells.assign(16, 0);
+        cells[0] = cells[1] = 131072;
+        check(board.restore(4, cells, 0, true) && !board.slide(Twenty48Board::Direction::Left),
+              "largest pair stays apart on four by four");
+        check(!board.restore(4, cells, 0, false), "target flag must match tiles");
+        const SeedPin seed(1);
+        Twenty48Board opening;
+        check(opening.at(1, 0) == 2 && opening.at(0, 3) == 4, "seed one opens on squares four and three");
+    }
     section("Reversi");
     reversiRules();
     reversiGamesTerminate();

@@ -316,6 +316,7 @@ protected:
     void hideEvent(QHideEvent* event) override;
 
 private:
+    friend void reviewChecks();
     int m_announcementGeneration = 0;
     // The last text emitted through statusChanged, remembered by the base so
     // no game has to keep a second copy of its own status line.

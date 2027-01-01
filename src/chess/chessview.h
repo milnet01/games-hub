@@ -103,6 +103,7 @@ protected:
     QRegion turnLightRegion() const;
 
 private:
+    friend void reviewChecks();
     void buildActions();
     void newGame();
     void undo();

@@ -72,6 +72,7 @@ protected:
     QPoint cursorCell() const { return { m_cursor.col, m_cursor.row }; }
 
 private:
+    friend void reviewChecks();
     void buildActions();
     void newGame();
     void startBattle();

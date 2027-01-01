@@ -67,8 +67,7 @@ public:
     // The square the last spawn() filled, or -1.
     int lastSpawn() const { return m_lastSpawn; }
 
-    // False when the board is full AND no two neighbours match, which is the
-    // only way this game ends.
+    // A full board needs matching neighbours below this size's tile limit.
     bool canMove() const;
 
     bool canUndo() const { return m_canUndo; }

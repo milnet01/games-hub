@@ -264,21 +264,8 @@ below is oblong, so every light is an ellipse (§ 4.1).
   edge. Each is wider than the frame by `depth` on each side. A band never
   covers the frame or the caption band `GameView::captionBand` reserves.
 
-  **Chess spends an extra `kFrameWidth` BELOW only**, clearing the file
-  letters' ink, and reserves it symmetrically so the board stays centred
-  between the two bands. The rank numbers are drawn to the left, so the top
-  needs no such room. The allowance is fixed rather than measured, so a board
-  far larger than a desktop window offers would eventually reach it.
-
-  **What this costs:** the board gives up `2 * depth` of height, plus
-  `kFrameWidth` in Chess. At 900x760 a Chess board goes from 712 to about 616
-  pixels — roughly 13%. That is the price of § 8's rejection of laying the band
-  ON the frame, and it is a real one for a player who reads the board slowly.
-
-  **Chess's file letters overhang the frame.** They are drawn with
-  `Qt::TextDontClip`, and under the switch at larger board sizes their ink runs
-  past the frame's bottom edge. Chess's lower band starts below that ink, and
-  the strip Chess reserves grows by the overhang.
+  The board gives up `2 * depth` of height. Chess sizes its file letters
+  to fit inside the frame, so the lower band needs no extra clearance.
 
 ## 5. Invariants
 

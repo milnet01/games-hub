@@ -1,6 +1,7 @@
 #include "twenty48board.h"
 
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 int Twenty48Board::maxTile(int size)
@@ -41,9 +42,9 @@ bool Twenty48Board::slide(Direction direction)
     // order changes, so the merge logic is written once.
     const bool horizontal = direction == Direction::Left || direction == Direction::Right;
     const bool forward = direction == Direction::Left || direction == Direction::Up;
-    // Equal tiles at the largest value any board allows stay apart: joined,
-    // they would overflow.
-    const int largest = maxTile(kMaxSize);
+    // Equal tiles at the largest value this board's size allows stay apart:
+    // joined, they would make a tile the board cannot hold.
+    const int largest = maxTile(m_size);
 
     std::vector<int> line(static_cast<std::size_t>(m_size));
     std::vector<int> tiles;
@@ -70,7 +71,7 @@ bool Twenty48Board::slide(Direction direction)
             if (i + 1 < tiles.size() && before[std::size_t(tiles[i + 1])] == value && value < largest) {
                 const int joined = value * 2;
                 m_cells[std::size_t(to)] = joined;
-                m_score += joined;
+                m_score += std::min(joined, std::numeric_limits<int>::max() - m_score);
                 if (joined >= kTarget)
                     m_reachedTarget = true;
                 m_moves.push_back({ tiles[i], to, value, true });
@@ -108,11 +109,9 @@ void Twenty48Board::spawn()
     if (free.empty())
         return;
 
-    std::uniform_int_distribution<std::size_t> pick(0, free.size() - 1);
+    m_lastSpawn = free[m_rng() % free.size()];
     // One in ten new tiles is a 4, as in the original.
-    std::uniform_int_distribution<int> four(0, 9);
-    m_lastSpawn = free[pick(m_rng)];
-    m_cells[std::size_t(m_lastSpawn)] = (four(m_rng) == 0) ? 4 : 2;
+    m_cells[std::size_t(m_lastSpawn)] = (m_rng() % 10 == 0) ? 4 : 2;
 }
 
 bool Twenty48Board::canMove() const
@@ -124,6 +123,8 @@ bool Twenty48Board::canMove() const
     for (int row = 0; row < m_size; ++row) {
         for (int col = 0; col < m_size; ++col) {
             const int v = at(row, col);
+            if (v >= maxTile(m_size))
+                continue;
             if (col + 1 < m_size && at(row, col + 1) == v)
                 return true;
             if (row + 1 < m_size && at(row + 1, col) == v)
@@ -160,9 +161,7 @@ bool Twenty48Board::restore(int size, const std::vector<int>& cells, int score, 
     // built by merges worth v * (log2(v) - 1) altogether, so summing that over
     // the board bounds the score from above -- and it over-counts a 4 that was
     // spawned rather than merged, which keeps it an upper bound rather than an
-    // exact one. Derived from the position being restored rather than picked as
-    // a round number, and it is what stops a save claiming a score near INT_MAX
-    // that the very next merge would overflow.
+    // exact one.
     long long earned = 0;
     for (int value : cells) {
         if (!isTile(value, size))
@@ -176,7 +175,7 @@ bool Twenty48Board::restore(int size, const std::vector<int>& cells, int score, 
         if (steps >= 2)
             earned += 1LL * value * (steps - 1);
     }
-    if (score > earned)
+    if (score > earned || reachedTarget != (*std::max_element(cells.begin(), cells.end()) >= kTarget))
         return false;
     // An empty board is not a game in progress, and restoring one would leave
     // the player staring at nothing with no way to move.

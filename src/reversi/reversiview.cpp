@@ -20,6 +20,7 @@
 #include <QPushButton>
 #include <QRadialGradient>
 #include <QTimer>
+#include <QSettings>
 #include <QtConcurrent>
 
 #include <algorithm>
@@ -63,6 +64,10 @@ ReversiView::ReversiView(QWidget* parent)
     m_turnTimer = new QTimer(this);
     m_turnTimer->setInterval(Theme::kTurnLightTickMs);
     connect(m_turnTimer, &QTimer::timeout, this, &ReversiView::stepTurnLight);
+    bool ok = false;
+    const int level = QSettings().value(QStringLiteral("reversi/level")).toInt(&ok);
+    if (ok && level >= int(Difficulty::Easy) && level <= int(Difficulty::Hard))
+        m_difficulty = Difficulty(level);
     buildActions();
     newGame();
 }
@@ -105,10 +110,10 @@ void ReversiView::buildActions()
         const Difficulty value = entry.value;
         connect(a, &QAction::triggered, this, [this, value] {
             // A search already running is answering at the old strength.
-            const bool wasThinking = m_thinking;
             abandonSearch();
             m_difficulty = value;
-            if (wasThinking)
+            QSettings().setValue(QStringLiteral("reversi/level"), int(value));
+            if (!m_finished && m_toMove != m_human)
                 advance();
         });
         m_actions.append(a);
@@ -116,9 +121,11 @@ void ReversiView::buildActions()
 
     auto* hints = new QAction(tr("Hints"), this);
     hints->setCheckable(true);
-    hints->setChecked(true);
+    m_showHints = QSettings().value(QStringLiteral("reversi/hints"), true).toBool();
+    hints->setChecked(m_showHints);
     connect(hints, &QAction::toggled, this, [this](bool on) {
         m_showHints = on;
+        QSettings().setValue(QStringLiteral("reversi/hints"), on);
         update();
     });
     m_actions.append(hints);
@@ -215,6 +222,7 @@ void ReversiView::activate()
         m_turnTimer->start();
     // Picks the thinking back up if it was abandoned on the way out.
     if (!m_finished && m_toMove != m_human) {
+        abandonSearch();
         advance();
         return;
     }
@@ -262,6 +270,7 @@ void ReversiView::undo()
     }
 
     m_finished = false;
+    m_passNotice.clear();
     m_undoAction->setEnabled(!m_history.empty());
     advance();
 }
@@ -297,8 +306,7 @@ void ReversiView::advance()
         refresh();
         const quint64 passGeneration = m_generation;
         QTimer::singleShot(kThinkDelayMs, this, [this, passGeneration] {
-            if (passGeneration == m_generation)
-                advance();
+            afterPass(passGeneration);
         });
         return;
     }
@@ -316,6 +324,12 @@ void ReversiView::advance()
                 playEngineMove();
         });
     }
+}
+
+void ReversiView::afterPass(quint64 generation)
+{
+    if (generation == m_generation && m_toMove != m_human && !m_thinking)
+        advance();
 }
 
 void ReversiView::playEngineMove()

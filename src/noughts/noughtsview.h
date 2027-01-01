@@ -59,11 +59,13 @@ protected:
     int cursorCell() const { return m_cursor; }
 
 private:
+    friend void reviewChecks();
     enum class Opponent { Easy, Hard, TwoPlayers };
 
     void buildActions();
     void newGame();
     void undo();
+    bool canUndo() const;
     void setOpponent(Opponent opponent);
     // The single point that moves the game on: finishes a game that is over,
     // and hands over to the computer when it is its turn.

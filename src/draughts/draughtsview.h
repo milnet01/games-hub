@@ -92,6 +92,7 @@ protected:
     QPoint cursorCell() const { return { m_cursorCol, m_cursorRow }; }
 
 private:
+    friend void reviewChecks();
     void buildActions();
     void newGame();
     void undo();
@@ -122,6 +123,7 @@ private:
     // pick up a piece, or put down whatever was lifted. Reached by a click and
     // by the keyboard alike, so the two cannot drift apart.
     void pressSquare(Square pressed);
+    void clearSelection();
 
     // The strip outside the frame that carries a seat's turn light: yours
     // below the board, the computer's above it, because that is where you
