@@ -53,7 +53,7 @@ private:
     QString m_status;
     QList<int> m_table;
     int m_rank = -1;
-    QImage m_scene, m_sky, m_cockpit;
+    QImage m_scene, m_day, m_night, m_cockpit;
     struct Burst {
         CanopyField::Position at;
         double age;

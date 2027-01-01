@@ -1583,35 +1583,35 @@ table: the panel shows its rank, the settings are untouched (GHUB-0287).
 
 ### Canopy Chase
 
-Core: `canopyfield.*`. View: `canopyview.*`, with its painted art in
-`canopyart.*`. All in `src/canopy/`.
+`CanopyField` tracks the patrol bike, trees, fugitives and bolts in metres. Steering
+builds sideways speed. The bike coasts a little when you let go. Braking
+slows it but never stops it. A trunk costs a life. A short shield keeps
+the same crash from costing another.
 
-`CanopyField` measures positions across the course and ahead of the bike,
-in metres. The bike follows the bends, so steering changes its distance
-from the centre and a bolt keeps the offset it was fired at. Riders weave
-ahead in pairs. A hit scores when the bolt reaches the rider. After ten
-seconds a rider escapes. Once the last rider is gone the wave pays a
-bonus per hit and the next wave begins.
+The forest grows around a hidden clearing. Its centre winds smoothly
+between random points. Even at top speed the sharpest turn is slower
+than the bike can steer. The clearing leaves room to coast. The pilot
+aims for a fugitive within that margin and allows for where the bike will
+stop drifting. The forest keeps getting thicker for several waves after
+the bike reaches top speed.
 
-**Every row leaves a way through.** Up to the fastest wave the bike gets
-faster and the rows come closer together. Even at full throttle the shortest
-gap takes longer to fly than the whole width takes to cross. `pilot()`
-chases a rider until it needs to steer for the opening. The self-test flies
-it for five minutes on several seeds and fails on a single crash.
+The fugitives set off together. They weave inside the clearing, sprint
+out of sight and slow down again. The dashboard arrow tracks the nearest
+free fugitive. The dial shows their distance in metres. A diamond marks
+the other bike. Both bearings work beyond the visible forest.
 
-**The dash shows the next opening**, even when a rider hides a plant.
-Red plants have dark edges and pale stripes. Riders are gold. Both have
-smaller hit boxes than their drawings. `CanopyView::project()` puts the
-river, jungle, riders and bolts on the same bend. Scenery and targets
-are painted far to near, using `LaneArt`'s sizes and haze steps. As in
-Ruin Runner Lanes, `Bands::paint` fills a capped picture and the words
-and score strip go over it at window resolution.
+Bolts fly straight ahead. A trunk can block a shot. A fugitive is caught
+when a bolt reaches them. Anyone still free at the deadline escapes.
+Each catch scores on contact and earns a bonus at the end of the wave.
 
-`FramePacer` supplies wall time up to a tenth of a second. The field takes
-fixed slices. A turn for `--shot` is one second under the pilot with the
-clock stopped. P or Escape pauses the chase. There is no save. Three
-crashes end the run, with a short shield after each life lost. The five
-best scores live under `canopy/best_scores`.
+Odd waves run by day. Even waves run at night with shorter sight.
+`CanopyView` paints the forest from the bike, far to near. `CanopyArt`
+caches the sky, distant trees, ground lighting and bike parts. The score,
+lives and wave are drawn at window resolution.
+
+`FramePacer` drives the fixed steps. P or Escape pauses play. Each turn
+for `--shot` runs the pilot for a second with the live clock held.
+There is no save. Best scores use `canopy/best_scores`.
 
 ### Ruin Runner
 

@@ -4,20 +4,32 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 #include <utility>
 
 namespace {
-constexpr double kSteer = 9.0;
-constexpr double kClosest = 27.0;
+constexpr double kStep = 1.0 / 120;
+constexpr double kSteer = 12.0;
+constexpr double kResponse = 0.11;
+constexpr double kBikeRadius = 0.55;
 constexpr double kBoltSpeed = 88.0;
-constexpr double kEscape = 10.0;
-constexpr double kPlantRadius = 0.91;
+constexpr double kReload = 0.70;
+constexpr double kSprintPeriod = 12;
+constexpr double kSprintDuration = 4.2;
+constexpr double kSprintSpeed = 32; // metres per second gained on the patrol
+constexpr double kMinRiderSpeed = 2.0;
 constexpr double kRiderRadius = 0.78;
+constexpr double kTurn = 6.75;
+constexpr double kHalfWidth = 2.8;
+constexpr double kPursuit = 0.65;
+constexpr double kWeave = 1.75;
 }
 
 CanopyField::CanopyField()
 {
-    layRows();
+    for (size_t i = 1; i < m_waypoints.size(); ++i)
+        m_waypoints[i] = nextWaypoint(m_waypoints[i - 1]);
+    extendForest();
     launchRiders();
 }
 
@@ -26,44 +38,89 @@ double CanopyField::speed() const
     return kTopSpeed - 1.5 * std::max(0, kFastestWave - m_wave) - 5.0 * (1.0 - m_throttle);
 }
 
-double CanopyField::spacing() const
+double CanopyField::density() const
 {
-    return kClosest + 2.0 * std::max(0, kFastestWave - m_wave);
+    return 1.4 + 0.25 * (std::min(m_wave, kDensestWave) - 1);
 }
 
-void CanopyField::layRows()
+const CanopyField::Rider& CanopyField::nearest() const
 {
-    while (m_rows.empty() || m_rows.back().z < kSight) {
-        const double z = m_rows.empty() ? spacing() : m_rows.back().z + spacing();
-        const int gap = m_rows.empty() ? (m_rng() % 2 ? 1 : -1) : int(m_rng() % 3) - 1;
-        m_rows.push_back({ z, gap, { Plant(m_rng() % 3), Plant(m_rng() % 3) } });
+    const auto range = [this](const Rider& rider) { return std::hypot(rider.x - m_x, rider.z); };
+    return range(m_riders.front()) <= range(m_riders.back()) ? m_riders.front() : m_riders.back();
+}
+
+double CanopyField::randomUnit()
+{
+    return double(m_rng()) / std::mt19937::max();
+}
+
+double CanopyField::nextWaypoint(double from)
+{
+    const double limit = kEdge - kHalfWidth;
+    const double turn = (2 * randomUnit() - 1) * kTurn;
+    return std::abs(from + turn) > limit ? from - turn : from + turn;
+}
+
+double CanopyField::centre(double z) const
+{
+    const double segment = (m_progress + z) / kSegment;
+    const size_t i = size_t(segment);
+    const double t = segment - double(i);
+    return std::lerp(m_waypoints[i], m_waypoints[i + 1], t * t * (3 - 2 * t));
+}
+
+void CanopyField::extendForest()
+{
+    // The cubic's steepest slope is 1.5. Even two steps between pilot
+    // decisions leave room for pursuit, steering lag and the width of the bike.
+    constexpr double slope = 1.5 * kTurn / kSegment;
+    constexpr double drift = slope * kTopSpeed;
+    static_assert(drift < kSteer);
+    static_assert(kPursuit + 2 * kStep * (kSteer + drift) + kResponse * drift + kBikeRadius < kHalfWidth);
+    static_assert(kWeave + kRiderRadius < kHalfWidth);
+
+    if (m_progress >= kSegment) {
+        m_progress -= kSegment;
+        std::rotate(m_waypoints.begin(), m_waypoints.begin() + 1, m_waypoints.end());
+        m_waypoints.back() = nextWaypoint(m_waypoints[m_waypoints.size() - 2]);
+    }
+    while (m_nextTree < kSight) {
+        const double radius = 0.32 + 0.30 * randomUnit();
+        // Allow for the trunk's depth on the steepest part of a bend.
+        const double clearance = kHalfWidth + radius * (1 + slope);
+        const double edge = kEdge + 5;
+        double across = std::lerp(-edge, edge - 2 * clearance, randomUnit());
+        if (across > centre(m_nextTree) - clearance)
+            across += 2 * clearance;
+        m_trees.push_back({ { across, m_nextTree }, radius, Kind(m_rng() % 3) });
+        m_nextTree += (0.25 + 1.5 * randomUnit()) / density();
     }
 }
 
 CanopyField::Input CanopyField::pilot() const
 {
-    // At full throttle the closest rows are 0.9 seconds apart. Crossing
-    // edge to edge takes 2/3 second, even if chasing a rider until here.
-    static_assert(kClosest / kTopSpeed > 0.8 && 2 * kEdge / kSteer + 1.0 / 60 < 0.8);
-    const Row& next = m_rows.front();
-    const double target = next.z < 0.8 * kTopSpeed ? next.gap * kEdge : m_riders.front().x;
-    const double dx = target - m_x;
-    return { std::abs(dx) < kSteer / 120 ? 0 : (dx > 0 ? 1 : -1), 1, true };
+    const double path = centre(0);
+    const Rider& rider = nearest();
+    const double target = rider.z < sight() ? std::clamp(rider.x, path - kPursuit, path + kPursuit) : path;
+    // This stopping position moves by exactly steer * kSteer * dt per step.
+    const double stop = m_x + (kResponse - kStep) * m_velocity;
+    const double dx = target - stop;
+    return { std::abs(dx) < kSteer * kStep ? 0 : (dx > 0 ? 1 : -1), 1, true };
 }
 
 void CanopyField::launchRiders()
 {
-    while (m_launched < kRiders && m_riders.size() < 2) {
-        const double phase = double(m_rng() % 628) * 0.01;
-        const double z = m_launched == 0 ? 13.0 : 26.0;
-        m_riders.push_back({ { kEdge * std::sin(phase), z }, 0, phase });
-        ++m_launched;
+    for (int i = 0; i < kRiders; ++i) {
+        const double phase = 2 * std::numbers::pi * randomUnit();
+        const double z = i == 0 ? 14 : 26;
+        const double sprintStart = i == 0 ? 3.3 : 1.5;
+        m_riders.push_back({ { centre(z) + kWeave * std::sin(phase), z }, 0, phase, sprintStart, z });
     }
 }
 
 void CanopyField::advance(double seconds, Input input)
 {
-    advanceFixed(m_carry, seconds, 1.0 / 120, [&](double dt) {
+    advanceFixed(m_carry, seconds, kStep, [&](double dt) {
         if (!over())
             step(dt, input);
     });
@@ -72,59 +129,79 @@ void CanopyField::advance(double seconds, Input input)
 void CanopyField::step(double dt, Input input)
 {
     m_throttle = std::clamp(m_throttle + input.throttle * dt * 2, -1.0, 1.0);
-    m_x = std::clamp(m_x + input.steer * kSteer * dt, -kEdge, kEdge);
+    m_velocity += (input.steer * kSteer - m_velocity) * dt / kResponse;
+    m_x = std::clamp(m_x + m_velocity * dt, -kEdge, kEdge);
+    if (std::abs(m_x) == kEdge)
+        m_velocity = 0;
     const double travel = speed() * dt;
     m_distance += travel;
+    m_progress += travel;
+    m_nextTree -= travel;
     m_safety = std::max(0.0, m_safety - dt);
-    for (Row& row : m_rows)
-        row.z -= travel;
-    if (m_rows.front().z <= 0) {
-        const Row& row = m_rows.front();
-        for (int lane = -1; lane <= 1; ++lane) {
-            if (lane != row.gap && std::abs(m_x - row.plantX(lane)) < kPlantRadius && m_safety == 0) {
-                --m_lives;
-                m_safety = 2.5;
-            }
+    for (Tree& tree : m_trees) {
+        tree.z -= travel;
+        const double radius = tree.radius + kBikeRadius;
+        if (m_safety == 0 && std::abs(tree.z) < radius && std::hypot(tree.x - m_x, tree.z) < radius) {
+            --m_lives;
+            m_safety = 2.5;
         }
-        m_rows.erase(m_rows.begin());
-        layRows();
-        if (over())
-            return;
     }
+    if (over())
+        return;
+    std::erase_if(m_trees, [](const Tree& tree) { return tree.z < -tree.radius - kBikeRadius; });
+    extendForest();
 
     m_reload -= dt;
     if (input.fire && m_reload <= 0) {
         m_bolts.push_back({ m_x, 0.0 });
-        m_reload = 0.21;
+        m_reload = kReload;
+    }
+    ++m_waveSteps;
+    for (Rider& rider : m_riders) {
+        rider.previousZ = rider.z;
+        rider.age = m_waveSteps * kStep;
+        const double elapsed = rider.age - rider.sprintStart;
+        const bool sprint = elapsed >= 0 && std::fmod(elapsed, kSprintPeriod) < kSprintDuration;
+        const double lead = &rider == &m_riders.front() ? 11.0 : 19.0;
+        const double change = sprint ? std::min(kSprintSpeed, kSprintLead - rider.z) : lead - rider.z;
+        rider.z += std::max(kMinRiderSpeed * dt - travel, change * dt);
+        rider.x = centre(rider.z) + kWeave * std::sin(rider.phase + rider.age * 1.45);
     }
     for (Position& bolt : m_bolts)
         bolt.z += kBoltSpeed * dt;
-    for (Rider& rider : m_riders) {
-        const double before = rider.z;
-        rider.age += dt;
-        rider.x = kEdge * std::sin(rider.phase + rider.age * 1.45);
-        // Close on the leader, then watch it pull away for the last seconds.
-        const double lead = &rider == &m_riders.front() ? 11.0 : 19.0;
-        rider.z += (lead + 14.0 * std::max(0.0, rider.age - 7.0) - rider.z) * dt;
-        for (auto it = m_bolts.begin(); it != m_bolts.end(); ++it) {
-            if (it->z - kBoltSpeed * dt < before && it->z >= rider.z && std::abs(it->x - rider.x) < kRiderRadius) {
-                m_hits.push_back(rider);
-                m_bolts.erase(it);
-                m_score += kPoints;
-                ++m_shot;
-                rider.age = kEscape;
-                break;
-            }
+    std::erase_if(m_bolts, [&](const Position& bolt) {
+        const double before = bolt.z - kBoltSpeed * dt;
+        Rider* target = nullptr;
+        for (Rider& rider : m_riders) {
+            if (rider.age < kEscape && before < rider.previousZ && bolt.z >= rider.z
+                && std::abs(bolt.x - rider.x) < kRiderRadius && (!target || rider.z < target->z))
+                target = &rider;
         }
-    }
+        // Trunks moved towards the bike during this step. Sweep the whole
+        // bolt segment in their new frame, up to the first rider.
+        const double start = before - travel;
+        const double end = target ? target->z : bolt.z;
+        for (const Tree& tree : m_trees) {
+            const double dz = tree.z - std::clamp(tree.z, start, end);
+            const double dx = tree.x - bolt.x;
+            if (dx * dx + dz * dz <= tree.radius * tree.radius)
+                return true;
+        }
+        if (!target)
+            return bolt.z > kSight;
+        m_hits.push_back(*target);
+        m_score += kPoints;
+        ++m_shot;
+        target->age = kEscape;
+        return true;
+    });
     std::erase_if(m_riders, [](const Rider& rider) { return rider.age >= kEscape; });
-    std::erase_if(m_bolts, [](const Position& bolt) { return bolt.z > kSight; });
-    if (m_riders.empty() && m_launched == kRiders) {
+    if (m_riders.empty()) {
         m_score += kBonus * m_shot;
         ++m_wave;
-        m_launched = m_shot = 0;
+        m_waveSteps = m_shot = 0;
+        launchRiders();
     }
-    launchRiders();
 }
 
 std::vector<CanopyField::Position> CanopyField::takeHits()

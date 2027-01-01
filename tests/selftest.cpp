@@ -14492,62 +14492,151 @@ void canopyPilotIsNeverHit()
     for (unsigned seed = 1; seed <= 6; ++seed) {
         const SeedPin pin(seed);
         CanopyField field;
-        const double firstGap = field.rows()[1].z - field.rows().front().z;
+        const double day = field.sight();
+        const auto firstTrees = field.trees().size();
         int hits = 0;
+        int waveCatches = 0;
         int bonus = 0;
         bool harder = true;
         bool paid = true;
+        bool lighting = !field.isNight();
+        bool clear = true;
+        bool beyondSight = false;
+        bool finder = true;
+        int dayCatches = 0;
         for (int frame = 0; frame < 300 * 60 && !field.over(); ++frame) {
             const int wave = field.wave();
             const double speed = field.speed();
-            const double spacing = field.spacing();
-            field.advance(1.0 / 60, field.pilot());
-            hits += int(field.takeHits().size());
+            const double density = field.density();
+            const auto input = field.pilot();
+            harder = harder && input.throttle == 1;
+            field.advance(1.0 / 60, input);
+            const int caught = int(field.takeHits().size());
+            waveCatches += caught;
+            hits += caught;
+            if (wave % 2 == 1)
+                dayCatches += caught;
             if (wave != field.wave()) {
                 bonus = hits * CanopyField::kBonus;
-                if (wave < CanopyField::kFastestWave)
-                    harder = harder && field.speed() > speed && field.spacing() < spacing;
+                waveCatches = 0;
+                harder = harder && (wave < CanopyField::kFastestWave ? field.speed() > speed : field.speed() == speed)
+                    && (wave < CanopyField::kDensestWave ? field.density() > density : field.density() == density);
+                lighting = lighting && (field.wave() % 2 == 0 ? field.isNight() && field.sight() < day
+                                                              : !field.isNight() && field.sight() == day);
             }
-            paid = paid && field.score() == hits * CanopyField::kPoints + bonus;
+            paid = paid && field.caught() == waveCatches && field.score() == hits * CanopyField::kPoints + bonus;
+            const auto& target = field.nearest();
+            const double range = std::hypot(target.x - field.x(), target.z);
+            for (const auto& rider : field.riders()) {
+                beyondSight = beyondSight || rider.z > field.sight();
+                finder = finder && range <= std::hypot(rider.x - field.x(), rider.z);
+                for (const auto& tree : field.trees())
+                    if (std::abs(rider.z - tree.z) < 1.5)
+                        clear = clear && std::hypot(rider.x - tree.x, rider.z - tree.z) > tree.radius + 0.6;
+            }
         }
-        std::printf("      seed %u: wave %d, %d lives, %d hits, %d points\n",
-                    seed, field.wave(), field.lives(), hits, field.score());
-        check(field.lives() == 3 && field.wave() > CanopyField::kFastestWave,
-              "canopy: five minutes at full throttle past the fastest wave without a crash");
-        check(harder && field.speed() == CanopyField::kTopSpeed
-                  && field.rows()[1].z - field.rows().front().z < firstGap,
-              "canopy: each wave speeds up and packs the plants closer until the cap");
-        check(paid && bonus > 0, "canopy: each hit scores once and earns a bonus at wave end");
+        std::printf("      seed %u: wave %d, %d lives, caught %d day and %d night, %d points\n",
+                    seed, field.wave(), field.lives(), dayCatches, hits - dayCatches, field.score());
+        check(field.lives() == CanopyField::kLives && field.wave() > CanopyField::kDensestWave,
+              "canopy: five minutes at full throttle past the densest wave without a crash");
+        check(harder && field.speed() == CanopyField::kTopSpeed && field.trees().size() > firstTrees,
+              "canopy: speed and tree density rise each wave then stay at their separate caps");
+        check(lighting, "canopy: even waves have shorter night sight and odd waves restore daylight");
+        check(beyondSight, "canopy: a fugitive sprints beyond sight during the chase");
+        check(finder, "canopy: the finder tracks the closest free fugitive even beyond sight");
+        check(dayCatches > 0 && hits > dayCatches, "canopy: the pilot catches fugitives by day and at night");
+        check(clear, "canopy: both fleeing bikes clear the trunks throughout the chase");
+        check(paid && bonus > 0, "canopy: each catch counts and scores once, with a bonus at wave end");
     }
 }
 
 void canopyCrashesAndEscapes()
 {
+    {
+        const SeedPin braking(5);
+        CanopyField slow;
+        const double speed = slow.speed();
+        slow.advance(0.1, { -1, -1, false });
+        slow.advance(0.4, { 0, -1, false });
+        check(slow.speed() > 0 && slow.speed() < speed, "canopy: braking slows the bike without stopping it");
+        slow.advance(0.15, { 0, -1, true });
+        const double ahead = slow.distance() + slow.riders().front().z;
+        slow.advance(1.0 / 60, { 0, -1, false });
+        check(slow.score() == CanopyField::kPoints && slow.distance() + slow.riders().front().z > ahead,
+              "canopy: when braking and hitting the first rider, the second keeps moving forward past the trees");
+    }
     const SeedPin pin(3);
+    CanopyField steer;
+    steer.advance(0.1, { 1, 0, false });
+    const double first = steer.x();
+    steer.advance(0.1, { 1, 0, false });
+    const double released = steer.x();
+    steer.advance(0.1, {});
+    check(first > 0 && released > 2 * first && steer.x() > released,
+          "canopy: steering builds speed and coasts on release");
+    steer.advance(2.0, { 1, 0, false });
+    check(steer.x() == CanopyField::kEdge && steer.x() >= 13,
+          "canopy: the bike can steer across the forest to the right edge");
     CanopyField field;
     for (int frame = 0; frame < 60 * 90 && !field.over(); ++frame)
         field.advance(1.0 / 60, { 0, 1, false });
     check(field.over() && field.lives() == 0, "canopy: three crashes end the chase");
     CanopyField coast;
-    for (int frame = 0; frame < 60 * 30 && coast.wave() == 1; ++frame) {
+    check(CanopyField::kRiders == 2 && coast.riders().size() == 2, "canopy: two fugitives start together");
+    bool swapped = false;
+    bool lost = false;
+    bool returned = false;
+    for (int frame = 0; frame < 60 * CanopyField::kEscape - 1; ++frame) {
         auto input = coast.pilot();
         input.fire = false;
         coast.advance(1.0 / 60, input);
+        swapped = swapped || &coast.nearest() == &coast.riders().back();
+        lost = lost || coast.nearest().z > coast.sight();
+        returned = returned || (lost && coast.nearest().z < coast.sight());
     }
-    check(coast.wave() == 2 && coast.score() == 0, "canopy: letting every rider escape pays nothing and ends the wave");
-    CanopyField slow;
-    slow.advance(1.0, { 0, -1, false });
-    check(slow.speed() > 0 && slow.speed() < CanopyField().speed(), "canopy: braking slows the bike without stopping it");
+    check(swapped && returned, "canopy: the finder switches as fugitives pass and tracks them out of sight and back");
+    check(coast.wave() == 1 && coast.riders().size() == 2 && coast.riders().front().age > CanopyField::kEscape - 1,
+          "canopy: both original fugitives remain free until the escape deadline");
+    auto last = coast.pilot();
+    last.fire = false;
+    coast.advance(1.0 / 60, last);
+    check(CanopyField::kEscape == 25 && coast.wave() == 2 && coast.score() == 0,
+          "canopy: both fugitives escape at 25 seconds and pay nothing");
     CanopyField chase;
-    chase.advance(1.0 / 60, { 0, 0, true });
-    check(!chase.bolts().empty() && chase.score() == 0, "canopy: a bolt has to reach a rider before it scores");
-    for (int frame = 0; frame < 60 * 5 && chase.lives() == 3; ++frame)
-        chase.advance(1.0 / 60, { 0, 1, false });
+    chase.placeTreeForTest(0, 4);
+    chase.placeTreeForTest(0, 12);
+    chase.advance(0.5, {});
     check(chase.lives() == 2 && chase.safety() > 0, "canopy: the first crash costs one life and gives brief safety");
-    chase.advance(1.0, { 0, 1, false });
-    const int blocked = chase.rows().front().gap == 0 ? 1 : 0;
-    chase.advance(1.0, { blocked, 1, false });
-    check(chase.lives() == 2 && chase.safety() > 0, "canopy: safety lasts through the next plant");
+    chase.advance(0.5, {});
+    check(chase.lives() == 2 && chase.safety() > 0, "canopy: safety lasts through the next trunk");
+
+    CanopyField fire;
+    fire.advance(1.0 / 120, { 0, 0, true });
+    fire.advance(0.1, { 1, 0, true });
+    check(fire.x() > 0 && fire.bolts().size() == 1 && fire.bolts().front().x == 0,
+          "canopy: the bolt holds its line as the bike steers and the gun reloads");
+
+    // Replay a known scoring shot with a trunk between the bike and its target.
+    CanopyField aim;
+    bool blocked = false;
+    for (int frame = 0; frame < 600; ++frame) {
+        CanopyField shot = aim;
+        shot.advance(1.0 / 60, { 0, 0, true });
+        const bool flying = shot.bolts().size() == 1 && shot.score() == 0;
+        shot.advance(0.4, {});
+        if (shot.score() == CanopyField::kPoints) {
+            check(flying, "canopy: a bolt has to reach a rider before it scores");
+            aim.placeTreeForTest(aim.x(), 6);
+            aim.advance(1.0 / 60, { 0, 0, true });
+            aim.advance(0.4, {});
+            blocked = aim.bolts().empty() && aim.score() == 0 && aim.takeHits().empty();
+            break;
+        }
+        auto input = aim.pilot();
+        input.fire = false;
+        aim.advance(1.0 / 60, input);
+    }
+    check(blocked, "canopy: a trunk stops a bolt that would have hit a rider");
 }
 
 // Every course is fair: a player who follows the rules exactly is never hit,

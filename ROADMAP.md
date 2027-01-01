@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=492 -->
+<!-- ants-roadmap-id-high-water: GHUB=494 -->
 
 # Games Hub — Roadmap
 
@@ -14551,6 +14551,21 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Kind: feature.
   Source: session-2027-01-01.
   Priority: 2.
+
+- ✅ [GHUB-0493] **Canopy Chase: steer freely through a thickening forest, chasing riders, by day and by night.**
+  Replaces the lanes and plant rows with free steering over a wide
+  forest floor. Trees grow denser each wave, around a hidden free
+  corridor so the pilot never crashes. A trunk stops a bolt. Odd waves
+  ride by day, even waves by night with shorter sight and a headlight.
+  Art moves from neon jungle to a realistic but stylised forest.
+  **Layman:** Canopy Chase stops being a three-lane road and becomes a ride through real woods: steer anywhere, weave between trees, shoot fleeing riders, with rounds switching between day and night.
+  Kind: enhancement.
+  Source: user-request-2027-01-01.
+
+- 🚧 [GHUB-0494] **Minesweeper: a flashier board, with opening ripples, flag pops, chain explosions and a win celebration.**
+  **Layman:** Minesweeper gets glossy squares, areas that ripple open, glowing numbers, a chain of explosions when you lose, a celebration when you win, and the mines left and clock shown large on the board.
+  Kind: enhancement.
+  Source: user-request-2027-01-01.
 
 ## P01 — Shipped
 

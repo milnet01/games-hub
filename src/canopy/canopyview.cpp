@@ -20,11 +20,51 @@ using Field = CanopyField;
 using RunnerChrome::fraction;
 constexpr double kBack = 2.2;
 constexpr double kHeight = 2.15;
-constexpr double kBank = 4.6;
-constexpr double kSceneWidth = 1280;
-constexpr double kSceneHeight = 720;
+constexpr QSize kSceneSize(1280, 720);
 
 QString tableKey() { return QStringLiteral("canopy/best_scores"); } // untranslated: settings key
+
+void paintFinder(QPainter& p, const Field& field, QPointF centre, double scale)
+{
+    const auto bearing = [&](const Field::Rider& rider) {
+        return std::atan2(rider.x - field.x(), rider.z) * 180 / std::numbers::pi;
+    };
+    p.save();
+    p.translate(centre);
+    p.scale(scale, scale);
+    const QColor ink(5, 15, 25);
+    p.setPen(QPen(ink, 4));
+    p.setBrush(QColor(189, 207, 211));
+    p.drawEllipse(QPointF(), 40, 40);
+    p.setPen(Qt::NoPen);
+    p.setBrush(ink);
+    p.drawEllipse(QPointF(), 36, 36);
+    for (int i = 0; i < 24; ++i) {
+        const bool major = i % 6 == 0;
+        p.setPen(QPen(major ? Qt::white : QColor(118, 159, 173), major ? 3 : 1.5));
+        p.drawLine(0, -34, 0, major ? -26 : -30);
+        p.rotate(15);
+    }
+    const auto& target = field.nearest();
+    for (const auto& rider : field.riders()) {
+        if (&rider == &target)
+            continue;
+        p.save();
+        p.rotate(bearing(rider));
+        p.setPen(QPen(ink, 2));
+        p.setBrush(kMint);
+        p.drawPolygon(QPolygonF { { 0, -50 }, { 7, -42 }, { 0, -34 }, { -7, -42 } });
+        p.restore();
+    }
+    p.rotate(bearing(target));
+    p.setPen(QPen(ink, 2, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.setBrush(kGold);
+    p.drawPolygon(QPolygonF { { 0, -34 }, { 14, -7 }, { 5, -11 }, { 4, 21 },
+                              { -4, 21 }, { -5, -11 }, { -14, -7 } });
+    p.setBrush(Qt::white);
+    p.drawEllipse(QPointF(), 5, 5);
+    p.restore();
+}
 }
 
 CanopyView::CanopyView(QWidget* parent)
@@ -64,17 +104,21 @@ CanopyView::CanopyView(QWidget* parent)
 
 QString CanopyView::rulesText() const
 {
-    return tr("<h3>The chase</h3>Hunt the gold riders on your hover-bike. Each escapes after ten seconds. "
-              "A laser hit earns %1 points. When all %2 riders are gone, collect another %3 per hit. "
-              "The next wave brings faster flight and closer plants until wave %4."
-              "<h3>Find the gap</h3>Avoid the red plants marked with stripes. The bright opening on the dash "
-              "shows the safe side and the triangle shows your bike. A crash costs one of three lives. "
-              "While the shield is up you can fly through plants."
+    return tr("<h3>Forest patrol</h3>Chase two fugitives on orange bikes. Shoot a fugitive to catch them. "
+              "Each fugitive caught earns %1 points and another %2 at the end of the wave. "
+              "After %3 seconds any fugitives still free escape."
+              "<h3>Direction finder</h3>The yellow arrow points to the nearest fugitive. "
+              "The number below shows how far away they are in metres. The green diamond marks the other fugitive. "
+              "Follow the arrow when they race out of sight. They slow down again."
+              "<h3>Day and night</h3>Waves alternate between day and night. At night you see less far ahead. "
+              "Your bike gets faster up to wave %4. The forest gets thicker up to wave %5. "
+              "Hitting a trunk costs one of three lives. A shield protects you for a moment after a crash."
               "<h3>Keys</h3>Press an arrow or Space to start. Steer with Left and Right. "
-              "Up speeds up, Down slows down. Hold Space to fire along the bend. "
-              "Lead a moving rider a little. P or Escape pauses and resumes the chase. "
+              "Release a little early as the bike drifts. Up speeds up. Down slows you without stopping. "
+              "Hold Space to fire straight ahead after each reload. Trees stop your shots. "
+              "Aim a little ahead of a moving fugitive. P or Escape pauses and resumes the chase. "
               "Press Space after the last crash to play again.")
-        .arg(Field::kPoints).arg(Field::kRiders).arg(Field::kBonus).arg(Field::kFastestWave);
+        .arg(Field::kPoints).arg(Field::kBonus).arg(Field::kEscape).arg(Field::kFastestWave).arg(Field::kDensestWave);
 }
 
 void CanopyView::activate()
@@ -92,7 +136,7 @@ void CanopyView::deactivate()
     m_pacer->stop();
     m_keys.clear();
     m_fire = false;
-    m_scene = m_sky = m_cockpit = {};
+    m_scene = m_day = m_night = m_cockpit = {};
 }
 
 bool CanopyView::advanceForShot(int turns)
@@ -208,136 +252,115 @@ double CanopyView::sizeAt(double ahead) const
 
 QPointF CanopyView::project(double across, double up, double ahead) const
 {
-    // Look along the tangent. Bends start gently at the nose of the bike.
-    const double phase = m_field.distance() / 35;
-    const double bend = 9 * (std::sin(phase + ahead / 35) - std::sin(phase) - ahead / 35 * std::cos(phase));
     const double scale = sizeAt(ahead);
-    return { m_scene.width() * 0.5 + scale * (across - m_field.x() + bend),
+    return { m_scene.width() * 0.5 + scale * (across - m_field.x()),
              m_scene.height() * kHorizon + scale * (kHeight - up) };
 }
 
 void CanopyView::paintScene()
 {
     const double w = m_scene.width(), h = m_scene.height();
-    const auto& art = CanopyArt::art();
+    const bool night = m_field.isNight();
+    QImage& background = night ? m_night : m_day;
+    if (background.isNull())
+        background = sky(m_scene.size(), night);
+    const auto& sprites = art(night);
+    const double sight = m_field.sight();
+    const double distance = m_field.distance();
+    const double unit = h / 600;
     struct Item {
         double z;
         const LaneArt::Sprite* sprite;
         QRectF bounds;
         double mist;
+        double beam;
+        const QImage* litBase;
     };
     std::vector<Item> world;
-    const auto place = [&](double x, double z, const LaneArt::Sprite& sprite, double scale = 1.0) {
-        if (z > Field::kSight)
+    world.reserve(m_field.trees().size() + 4);
+    const auto place = [&](double x, double z, const LaneArt::Sprite& sprite, double scale,
+                           double beam, const QImage* litBase) {
+        if (z >= sight || z <= 0)
             return;
-        const double unit = sizeAt(z) * scale;
-        const double width = sprite.widthMetres * unit, height = sprite.heightMetres * unit;
+        const double metre = sizeAt(z) * scale;
+        const double width = sprite.widthMetres * metre, height = sprite.heightMetres * metre;
         const QPointF feet = project(x, 0, z);
         const QRectF bounds(feet.x() - width / 2, feet.y() - height, width, height);
         if (bounds.intersects(m_scene.rect()))
-            world.push_back({ z, &sprite, bounds, std::max(0.0, (z - 7) / (Field::kSight - 7)) });
+            world.push_back({ z, &sprite, bounds, std::max(0.0, (z - 13) / (sight - 13)), beam, litBase });
     };
-    const double distance = m_field.distance();
-    for (int i = int(distance / 3); i < int((distance + Field::kSight) / 3); ++i) {
-        const double z = 3 * i + 3 - distance;
-        for (int side : { -1, 1 }) {
-            const unsigned seed = unsigned(i * 2 + side);
-            if (i % 2 == 0)
-                place(side * (7.5 + 2 * fraction(seed)), z, art.tree, 0.75 + fraction(seed + 250) * 0.61);
-            place(side * (5.2 + fraction(seed + 340)), z, fraction(seed + 67) < 0.4 ? art.lantern : art.fern,
-                  0.68 + fraction(seed + 904) * 0.7);
-        }
-    }
-    for (const auto& row : m_field.rows()) {
-        size_t plant = 0;
-        for (int lane = -1; lane <= 1; ++lane)
-            if (lane != row.gap)
-                place(row.plantX(lane), row.z, art.plants[size_t(row.plants[plant++])]);
+    for (const auto& tree : m_field.trees()) {
+        const double angle = std::abs(tree.x - m_field.x()) / (tree.z + kBack);
+        const double beam = night ? std::clamp((0.58 - angle) * 3, 0.0, 1.0)
+                                      * std::clamp((22 - tree.z) / 12, 0.0, 1.0) : 0;
+        const size_t kind = size_t(tree.kind);
+        place(tree.x, tree.z, sprites.trees[kind], tree.radius / kTrunkRadius, beam, &art(false).litBases[kind]);
     }
     for (const auto& rider : m_field.riders())
-        place(rider.x, rider.z, art.rider);
+        place(rider.x, rider.z, sprites.rider, 1, 0, nullptr);
     for (const auto& bolt : m_field.bolts())
-        world.push_back({ bolt.z, nullptr, { project(bolt.x, 1.13, bolt.z),
-                                            project(bolt.x, 1.13, std::max(0.0, bolt.z - 7)) }, 0 });
+        if (bolt.z < sight)
+            world.push_back({ bolt.z, nullptr, { project(bolt.x, 1.13, bolt.z),
+                                                project(bolt.x, 1.13, std::max(0.0, bolt.z - 6)) }, 0, 0, nullptr });
     std::sort(world.begin(), world.end(), [](const Item& a, const Item& b) { return a.z > b.z; });
 
-    QPolygonF water;
-    std::vector<QLineF> reflections, lights, ripples;
-    for (int side : { -1, 1 }) {
-        for (int i = 0; i <= 36; ++i) {
-            const double z = side < 0 ? 2 * i : Field::kSight - 2 * i;
-            water << project(side * kBank, 0, z);
-        }
-        for (int i = int(distance); i < distance + Field::kSight; ++i) {
-            const double z = i + 1 - distance;
-            const double x = side * kBank;
-            if (i % 4 < 2)
-                lights.emplace_back(project(x, 0, z), project(x, 0, z + 1));
-            for (int j = 0; j < 6; ++j) {
-                const unsigned seed = unsigned(i * 12 + j + side * 3);
-                const double across = x * fraction(seed);
-                const double ahead = z - fraction(seed + 670);
-                reflections.emplace_back(project(across, 0, ahead),
-                                         project(across * 0.92, 0, ahead + 0.02));
-                if (i < distance + 24)
-                    ripples.emplace_back(project(across, 0, ahead), project(across, 0, ahead + 0.7));
-            }
+    std::array<std::vector<QLineF>, 3> litter;
+    const double blur = effects::motion(m_field.speed() / Field::kTopSpeed);
+    for (int i = int(distance); i < distance + 23; ++i) {
+        for (unsigned j = 0; j < 95; ++j) {
+            const unsigned seed = unsigned(i) * 95 + j;
+            const double z = i + 1 - distance - fraction(seed);
+            const double x = 48 * fraction(seed + 315) - 24;
+            const QPointF at = project(x, 0, z);
+            if (at.x() < -10 || at.x() > w + 10 || at.y() > h + 80)
+                continue;
+            const double length = 0.05 + blur * fraction(seed + 429) * 0.52;
+            litter[j % 3].emplace_back(at, project(x + 0.075 * (fraction(seed + 850) - 0.5), 0, z + length));
         }
     }
-    QLinearGradient river(0, h * kHorizon, 0, h);
-    river.setColorAt(0, kHaze);
-    river.setColorAt(0.24, QColor(49, 74, 148));
-    river.setColorAt(0.7, QColor(24, 32, 91));
-    river.setColorAt(1, QColor(15, 14, 43));
-    const double unit = h / 600;
     const double shake = effects::shake(5 * m_flash * unit);
     Bands::paint(m_scene, [&](QPainter& p) {
-        p.drawImage(0, 0, m_sky);
+        p.drawImage(0, 0, background);
         p.translate(shake * std::sin(distance * 6), shake * std::cos(distance * 5));
-        p.setPen(QPen(QColor(33, 144, 176), 3 * unit));
-        p.setBrush(river);
-        p.drawPolygon(water);
-        p.setPen(QPen(QColor(88, 165, 255, 39), 2 * unit));
-        p.drawLines(ripples.data(), int(ripples.size()));
-        p.setPen(QPen(QColor(138, 180, 255, 68), unit));
-        p.drawLines(reflections.data(), int(reflections.size()));
-        p.setPen(QPen(kMint, 3 * unit));
-        p.drawLines(lights.data(), int(lights.size()));
+        p.setPen(QPen(QColor(18, 36, 25, 116), 3 * unit));
+        p.drawLines(litter[0].data(), int(litter[0].size()));
+        p.setPen(QPen(QColor(239, 182, 74, night ? 75 : 145), 2.5 * unit));
+        p.drawLines(litter[1].data(), int(litter[1].size()));
+        p.setPen(QPen(QColor(211, 232, 114, night ? 60 : 120), 1.6 * unit));
+        p.drawLines(litter[2].data(), int(litter[2].size()));
         const QRectF band = p.transform().inverted().mapRect(QRectF(p.window()));
         for (const Item& item : world) {
             if (item.sprite) {
-                if (band.intersects(item.bounds)) {
-                    p.setRenderHint(QPainter::SmoothPixmapTransform, !item.sprite->hazes);
-                    LaneArt::draw(p, *item.sprite, item.bounds, item.mist, item.bounds.height());
+                if (!band.intersects(item.bounds))
+                    continue;
+                p.setRenderHint(QPainter::SmoothPixmapTransform, !item.sprite->hazes);
+                p.setOpacity(std::clamp(std::min(item.z, (sight - item.z) / 6), 0.0, 1.0));
+                LaneArt::draw(p, *item.sprite, item.bounds, item.mist, item.bounds.height());
+                if (item.beam > 0) {
+                    p.setOpacity(item.beam * p.opacity());
+                    const auto base = [](QRectF r) {
+                        r.setTop(r.top() + r.height() * kBeamTop);
+                        return r;
+                    };
+                    p.drawImage(base(item.bounds), *item.litBase, base(item.litBase->rect()));
                 }
+                p.setOpacity(1);
             } else {
                 const QLineF trail(item.bounds.topLeft(), item.bounds.bottomRight());
-                for (int width : { 13, 6, 2 }) {
-                    p.setPen(QPen(QColor(255, width == 2 ? 255 : 38, 238, width == 13 ? 77 : 255),
-                                  unit * width, Qt::SolidLine, Qt::RoundCap));
-                    p.drawLine(trail);
-                }
+                RunnerChrome::outlinedLine(p, trail.p1(), trail.p2(), 10 * unit, QColor(255, 83, 14), unit);
+                p.setPen(QPen(Qt::white, 4 * unit, Qt::SolidLine, Qt::RoundCap));
+                p.drawLine(trail);
             }
         }
     });
 
     QPainter p(&m_scene);
     p.setRenderHint(QPainter::Antialiasing);
-    const double streak = effects::motion(std::max(0.0, (m_field.speed() - 22) / 8));
-    if (streak > 0) {
-        p.setPen(QPen(QColor(149, 238, 255, int(99 * streak)), 1.6 * unit));
-        for (int i = 0; i < 44; ++i) {
-            const double t = 0.62 + std::fmod(fraction(i) + distance / 17, 1.0) * 0.46;
-            const QPointF ray((i % 2 ? 0.5 : -0.5) * w, (fraction(i + 410) - 0.43) * h);
-            const QPointF at(w * 0.5, h * kHorizon);
-            p.drawLine(at + ray * t, at + ray * (t + 0.13 * streak));
-        }
-    }
     for (const Burst& b : m_bursts) {
         const QPointF at = project(b.at.x, 1.1, b.at.z);
         const double life = 1 - b.age / 0.42;
-        p.setBrush(QColor(255, 240, 151, int(effects::flash(life) * 174)));
         p.setPen(Qt::NoPen);
+        p.setBrush(QColor(255, 240, 151, int(effects::flash(life) * 174)));
         p.drawEllipse(at, 34 * unit * life, 34 * unit * life);
         for (int i = 0; i < effects::particles(24); ++i) {
             const double a = 2 * std::numbers::pi * fraction(43 + i);
@@ -348,13 +371,14 @@ void CanopyView::paintScene()
     }
     if (m_flash > 0)
         p.fillRect(m_scene.rect(), QColor(255, 40, 71, int(119 * effects::flash(m_flash))));
-    const QPointF sight = project(m_field.x(), 1.14, m_field.riders().front().z);
-    p.setBrush(Qt::NoBrush);
+    const QPointF aim = project(m_field.x(), 1.14, m_field.nearest().z);
     for (int pass : { 0, 1 }) {
         p.setPen(QPen(pass ? Qt::white : Qt::black, (pass ? 2 : 5) * unit));
-        for (int i = 0; i < 4; ++i)
-            p.drawArc(QRectF(sight.x() - 14 * unit, sight.y() - 14 * unit, 28 * unit, 28 * unit),
+        for (int i = 0; i < 4; ++i) {
+            p.setBrush(Qt::NoBrush);
+            p.drawArc(QRectF(aim.x() - 14 * unit, aim.y() - 14 * unit, 28 * unit, 28 * unit),
                       (i * 90 + 15) * 16, 60 * 16);
+        }
     }
     p.drawImage(QPointF(0, h - m_cockpit.height()), m_cockpit);
 }
@@ -364,11 +388,13 @@ void CanopyView::paintEvent(QPaintEvent*)
     QPainter p(this);
     QRectF area(rect());
     area.setBottom(area.bottom() - std::ceil(captionBand(area)));
-    const double scale = std::min({ devicePixelRatioF(), kSceneWidth / area.width(), kSceneHeight / area.height() });
+    // The finder and all text are drawn at the window's own resolution.
+    const double scale = std::min({ devicePixelRatioF(), kSceneSize.width() / area.width(),
+                                    kSceneSize.height() / area.height() });
     const QSize pixels = (area.size() * scale).toSize();
     if (pixels != m_scene.size()) {
         m_scene = QImage(pixels, QImage::Format_RGB32);
-        m_sky = sky(pixels);
+        m_day = m_night = {};
         m_cockpit = cockpit({ pixels.width(), int(std::min(pixels.width() * 0.2, pixels.height() * 0.29)) });
     }
     paintScene();
@@ -402,37 +428,41 @@ void CanopyView::paintHud(QPainter& p, const QRectF& area) const
     strip.maxHearts = Field::kLives;
     strip.score = tr("Score %1").arg(m_field.score());
     strip.best = tr("Best %1").arg(best());
-    strip.under = tr("Wave %1").arg(m_field.wave());
-    strip.big = face(19);
+    strip.big = face(21);
     strip.small = face(14);
     RunnerChrome::paintScoreStrip(p, strip);
-
-    const double dash = std::min(w * 0.2, h * 0.29);
-    const double dx = std::min(w * 0.092, dash * 0.45);
-    for (int lane = -1; lane <= 1; ++lane) {
-        const double x = w * 0.5 + lane * dx;
-        const bool open = m_field.rows().front().gap == lane;
-        p.setPen(QPen(open ? kMint : kDanger, 3.5 * s));
-        p.setBrush(open ? QColor(3, 96, 95) : kDanger);
-        p.drawRoundedRect(QRectF(x - dx * 0.39, h - dash * 0.30, dx * 0.78, dash * 0.11), s, s);
-    }
-    const double x = w * 0.5 + dx * m_field.x() / Field::kEdge;
-    p.setPen(Qt::NoPen);
-    p.setBrush(Qt::white);
-    p.drawPolygon(QPolygonF { { x, h - dash * 0.16 }, { x - 9 * s, h - 2 * s }, { x + 9 * s, h - 2 * s } });
 
     const auto line = [&](const QRectF& r, const QString& text, double size, const QColor& colour) {
         p.setFont(face(size));
         RunnerChrome::shadowedText(p, r, Qt::AlignCenter, text, colour);
     };
+    const auto& target = m_field.nearest();
+    const bool announce = m_started && target.age < 3;
+    const QString wave = (m_field.isNight() ? tr("Wave %1 - Night") : tr("Wave %1 - Day")).arg(m_field.wave());
+    const auto plaque = [&](double top, const QString& text, double size, QColor ink) {
+        const QFontMetricsF metrics(face(size));
+        const double width = metrics.horizontalAdvance(text) + 24 * s;
+        const QRectF plate((w - width) / 2, top, width, metrics.height() + 6 * s);
+        p.setPen(Qt::NoPen);
+        p.setBrush(QColor(6, 19, 28, 224));
+        p.drawRoundedRect(plate, 6 * s, 6 * s);
+        line(plate, text, size, ink);
+    };
+    plaque(44 * s, wave, announce ? 25 : 18, announce ? kGold : Qt::white);
     if (m_started && !m_pause->isChecked() && !m_field.over()) {
-        const QRectF speed(w * 0.5 - 62 * s, h - dash * 0.46 - 24 * s, 124 * s, 25 * s);
-        p.setBrush(QColor(8, 10, 33, 225));
-        p.drawRoundedRect(speed, 6 * s, 6 * s);
-        line(speed, tr("%1 km/h").arg(qRound(3.6 * m_field.speed())), 16, kMint);
-        if (m_field.safety() > 0 || m_bonusTime > 0) {
+        const double metres = std::hypot(target.x - m_field.x(), target.z);
+        const QRectF panel(w / 2 - 176 * s, h - 37 * s, 352 * s, 43 * s);
+        p.setPen(QPen(QColor(153, 178, 189), 2 * s));
+        p.setBrush(QColor(5, 15, 25));
+        p.drawRoundedRect(panel, 10 * s, 10 * s);
+        const QRectF reading(w / 2 - 60 * s, h - 36 * s, 120 * s, 36 * s);
+        line(reading.translated(-112 * s, 0), tr("Caught %1/%2").arg(m_field.caught()).arg(Field::kRiders), 16, Qt::white);
+        line(reading, tr("%1 m").arg(qRound(metres)), 24, kGold);
+        line(reading.translated(112 * s, 0), tr("%1 km/h").arg(qRound(3.6 * m_field.speed())), 17, Qt::white);
+        paintFinder(p, m_field, { w / 2, h - 76 * s }, s);
+        if (m_field.safety() > 0 || (m_bonusTime > 0 && m_bonus > 0)) {
             const QString hint = m_field.safety() > 0 ? tr("Shield") : tr("Wave bonus  +%1").arg(m_bonus);
-            line({ 0, 73 * s, w, 28 * s }, hint, 17, kMint);
+            plaque(88 * s, hint, 17, kMint);
         }
         return;
     }
@@ -440,7 +470,7 @@ void CanopyView::paintHud(QPainter& p, const QRectF& area) const
     const double row = (large ? 32 : 28) * s;
     const double height = (over ? 4 + m_table.size() : m_pause->isChecked() ? 3 : 5) * row;
     const double width = std::min(w - 24 * s, 484 * s);
-    const double top = over ? h * 0.56 - height / 2 : std::min(0.57 * h, h - dash * 0.5 - height);
+    const double top = over ? h * 0.56 - height / 2 : std::min(0.62 * h, h - 6 * s - height);
     const QRectF panel((w - width) / 2, top, width, height);
     RunnerChrome::paintPanel(p, panel, { QColor(17, 31, 68, 246), QColor(8, 10, 33, 248), kMint, 2 * s, true, true });
     double y = panel.top() + row * 0.5;
@@ -459,7 +489,7 @@ void CanopyView::paintHud(QPainter& p, const QRectF& area) const
         message(tr("Press P to carry on"), 16, Qt::white);
     } else {
         message(tr("Canopy Chase"), 24, kMint);
-        message(tr("Shoot gold riders. Dodge red plants."), 17, Qt::white);
+        message(tr("Catch the fugitives. Dodge the trees."), 17, Qt::white);
         message(tr("Left / Right steer   •   Up / Down speed"), 16, Qt::white);
         message(tr("Press Space to start and fire"), 17, kGold);
     }
