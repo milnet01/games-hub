@@ -950,9 +950,9 @@ void LaneCourse::spawnAhead()
                         m_coins.push_back({ l->lane, c, l->top + kCoinHeight, false });
                 }
                 Ledge& lastLedge = m_ledges.back();
-                const double at = m_distance + lastLedge.heartZ();
-                lastLedge.heart = lastLedge.top == kLedgeHigh && hardness(at) > 1.0
-                                  && m_perks.layHeart(at, lastLedge.highRoute, m_heartRng);
+                const double heartAt = m_distance + lastLedge.heartZ();
+                lastLedge.heart = lastLedge.top == kLedgeHigh && hardness(heartAt) > 1.0
+                                  && m_perks.layHeart(heartAt, lastLedge.highRoute, m_heartRng);
             }
             m_intro.reset();
         }
