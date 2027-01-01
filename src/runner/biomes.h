@@ -1,5 +1,7 @@
 #pragma once
 
+#include "runner/seasons.h"
+
 #include <QColor>
 #include <QImage>
 #include <QString>
@@ -7,27 +9,8 @@
 // The stretches a Ruin Runner run passes through, both runners alike
 // (GHUB-0260): the jungle, then autumn woods, snowfall and the dry season,
 // and round again. Each is the same art in its own colours, made once from
-// the finished jungle pictures, with its own weather. Pure presentation:
-// the course is the same whatever the season.
+// the finished jungle pictures, with its own weather.
 namespace Biomes {
-
-enum class Look { Jungle, Autumn, Winter, Dry };
-inline constexpr int kLooks = 4;
-
-// Metres of each stretch, and of the change from one to the next.
-inline constexpr double kMetresEach = 400.0;
-inline constexpr double kChangeMetres = 30.0;
-
-// Where a point of the run is: in `from`, `blend` (0 to 1) of the way into
-// `to`. Outside a change, `to` is `from` and `blend` is 0.
-struct Place {
-    Look from = Look::Jungle;
-    Look to = Look::Jungle;
-    double blend = 0.0;
-    // The look that has the most of the picture.
-    Look main() const { return blend < 0.5 ? from : to; }
-};
-Place at(double metres);
 
 // What the banner calls a stretch as the run enters it.
 QString name(Look look);

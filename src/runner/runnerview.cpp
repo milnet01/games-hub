@@ -202,7 +202,7 @@ void RunnerView::newGame()
     m_particles.clear();
     m_popups.clear();
     m_shake = m_flash = m_hitStop = 0.0;
-    m_bannerAge = 10.0;
+    m_seasonAge = m_bannerAge = 10.0;
     m_landAge = 10.0;
     m_lookShown = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
     m_banner.clear();
@@ -363,7 +363,7 @@ bool RunnerView::advanceForShot(int turns)
     m_particles.clear();
     m_popups.clear();
     m_shake = m_flash = m_hitStop = 0.0;
-    m_bannerAge = 10.0;
+    m_seasonAge = m_bannerAge = 10.0;
     m_landAge = 10.0;
     m_lookShown = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
     if (m_course.over())
@@ -407,8 +407,7 @@ void RunnerView::tick(double dt)
     const Biomes::Look look = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
     if (look != m_lookShown) {
         m_lookShown = look;
-        m_banner = Biomes::name(look);
-        m_bannerAge = 0.0;
+        m_seasonAge = 0.0;
     }
 
     // A little dust kicked up at each footfall, and a stream of it under a
@@ -447,6 +446,7 @@ void RunnerView::tick(double dt)
     m_shake = std::max(0.0, m_shake - dt * 2.5);
     m_flash = std::max(0.0, m_flash - dt * 3.0);
     m_bannerAge += dt;
+    m_seasonAge += dt;
 
     refresh();
     update();
@@ -736,6 +736,19 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
     q.scale(frame.pixels, frame.pixels);
     q.translate(-frame.left, -frame.top);
     const QTransform units = q.transform();
+    if (place.main() == Biomes::Look::Winter) {
+        const double y = Course::kGroundY;
+        QLinearGradient ice(0, y, 0, y + 12);
+        ice.setColorAt(0, Qt::white);
+        ice.setColorAt(0.35, QColor(0x85, 0xc8, 0xf3));
+        ice.setColorAt(1, QColor(0x43, 0x82, 0xc5, 90));
+        q.fillRect(QRectF(0, y, Course::kWidth, 12), ice);
+        q.setPen(QPen(Qt::white, 1.5));
+        for (double x = -std::fmod(scroll, 74.0); x < Course::kWidth; x += 74.0) {
+            q.drawLine(QPointF(x, y + 8), QPointF(x + 10, y + 2));
+            q.drawLine(QPointF(x + 6, y + 8), QPointF(x + 16, y + 2));
+        }
+    }
     paintPits(q);
     paintCrumbles(q);
     q.setTransform(pixels);
@@ -743,6 +756,19 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
         const size_t look = size_t(std::clamp(o.look, 0, 3));
         switch (o.kind) {
         case Course::Kind::Gap: break; // part of the ground
+        case Course::Kind::Vine:
+            q.setTransform(units);
+            RunnerArt::paintVine(q, { o.centre(), frame.top },
+                                 { Course::liveX(o) + o.width / 2, Course::kGroundY - Course::kArchClearance },
+                                 o.width, frame.outline * 1.4);
+            q.setTransform(pixels);
+            break;
+        case Course::Kind::Log:
+            q.setTransform(units);
+            RunnerArt::paintLog(q, { o.x, Course::kGroundY - Course::kRootHeight, o.width, Course::kRootHeight },
+                                (o.x - Course::kRunnerX) / m_course.speed(), frame.outline * 1.4);
+            q.setTransform(pixels);
+            break;
         case Course::Kind::Root: RunnerArt::drawPiece(q, art.roots[look], frame, { o.x, Course::kGroundY }); break;
         case Course::Kind::Stone: RunnerArt::drawPiece(q, art.stones[look], frame, { o.x, Course::kGroundY }); break;
         case Course::Kind::Arch: RunnerArt::drawPiece(q, art.walls[look], frame, { o.x, Course::kGroundY }); break;
@@ -1321,7 +1347,7 @@ void RunnerView::paintWarnings(QPainter& p) const
         if (before < 0.0 || before > lead)
             continue;
         const double near = 1.0 - before / lead;
-        const bool duck = o.kind == Course::Kind::Arch;
+        const bool duck = o.overhead();
         const QPointF c(Course::kWidth - 24.0, Course::kGroundY - 92.0);
         const double r = 15.0 + 3.0 * near;
         p.setOpacity(0.35 + 0.65 * near);
@@ -1490,7 +1516,17 @@ void RunnerView::paintOverlay(QPainter& p) const
         shadowedText(p, r, Qt::AlignCenter | Qt::TextWordWrap, text, c, 220);
     };
 
-    if (m_bannerAge < 1.8 && !m_banner.isEmpty() && !m_course.over() && !m_pause->isChecked()) {
+    if (m_seasonAge < 3.0 && !m_course.over() && !m_pause->isChecked()) {
+        QString hint;
+        switch (m_lookShown) {
+        case Biomes::Look::Jungle: hint = tr("Duck under swinging vines"); break;
+        case Biomes::Look::Autumn: hint = tr("Watch shadows and jump the logs"); break;
+        case Biomes::Look::Winter: hint = tr("Ice keeps you ducking longer"); break;
+        case Biomes::Look::Dry: hint = tr("Hop over crumbling ground"); break;
+        }
+        line(QRectF(f.left(), f.top() + 62 * s, f.width(), 36 * s), Biomes::name(m_lookShown), 24, kGold);
+        line(QRectF(f.left(), f.top() + 99 * s, f.width(), 28 * s), hint, 18, kInk);
+    } else if (m_bannerAge < 1.8 && !m_banner.isEmpty() && !m_course.over() && !m_pause->isChecked()) {
         const double fade = std::clamp(std::min(m_bannerAge * 5.0, (1.8 - m_bannerAge) * 2.5), 0.0, 1.0);
         p.save();
         p.setOpacity(fade);
@@ -1649,8 +1685,10 @@ QString RunnerView::rulesText() const
         "<li>The run waits until you press Space.</li>"
         "<li>The runner keeps running on its own. The pace starts gently and rises "
         "the longer the run lasts, up to a top speed.</li>"
-        "<li>Every few hundred metres the season changes: the jungle, autumn woods, "
-        "snowfall and the dry season. The obstacles look the same in every one.</li>"
+        "<li>In autumn, watch for growing shadows and jump the logs that fall there.</li>"
+        "<li>On winter ice you keep ducking for a moment after you let go.</li>"
+        "<li>In the dry season crumbling floors are much more common.</li>"
+        "<li>When the jungle returns, duck under the swinging vines.</li>"
         "<li>Jump over roots, carved stones and pits.</li>"
         "<li>Further in, a grey boulder rolls at you, faster than the ground comes: "
         "jump it sooner than it looks.</li>"

@@ -213,6 +213,7 @@ private:
     // Where the runner's stride was last frame, to raise dust as a foot lands.
     double m_stride = 0.0;
     double m_bannerAge = 10.0;
+    double m_seasonAge = 10.0;
     // Seconds since the runner last landed, for the squash as it does.
     double m_landAge = 10.0;
     QString m_banner;

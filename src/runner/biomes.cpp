@@ -17,11 +17,6 @@
 namespace Biomes {
 namespace {
 
-// The run starts this far into the first stretch, so a change (centred on
-// each multiple of kMetresEach, kChangeMetres wide) falls between the
-// hundred-metre milestone banners (kMilestoneMetres in the two courses)
-// rather than on one.
-constexpr double kOffset = 50.0;
 // What counts as foliage when a season is coloured in: pixels whose hue lies
 // in the jungle's greens and yellow-greens, in degrees. Stone, bark and sky
 // fall outside and keep their colour.
@@ -84,11 +79,6 @@ const Grade& grade(Look look)
         return g;
     }();
     return grades[size_t(look)];
-}
-
-Look lookOf(long long stretch)
-{
-    return Look(int(((stretch % kLooks) + kLooks) % kLooks));
 }
 
 double lattice(int i, int j)
@@ -192,24 +182,6 @@ constexpr double kSnow[] = { 0.95, 0.97, 1.0 };
 constexpr double kSnowLand[] = { 0.86, 0.9, 0.95 };
 
 } // namespace
-
-Place at(double metres)
-{
-    const double m = std::max(0.0, metres) + kOffset;
-    const auto stretch = (long long)std::floor(m / kMetresEach);
-    const double into = m - double(stretch) * kMetresEach;
-    Place p;
-    p.from = lookOf(stretch);
-    p.to = p.from;
-    if (into < kChangeMetres / 2.0 && stretch > 0) {
-        p.from = lookOf(stretch - 1);
-        p.blend = 0.5 + into / kChangeMetres;
-    } else if (into > kMetresEach - kChangeMetres / 2.0) {
-        p.to = lookOf(stretch + 1);
-        p.blend = (into - (kMetresEach - kChangeMetres / 2.0)) / kChangeMetres;
-    }
-    return p;
-}
 
 QString name(Look look)
 {

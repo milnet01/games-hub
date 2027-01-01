@@ -34,6 +34,7 @@
 #include "runner/runnercourse.h"
 #include "runner/pacing.h"
 #include "runner/rhythm.h"
+#include "runner/seasons.h"
 #include "runner/rungoals.h"
 #include "seabattle/seabattlegame.h"
 #include "snake/snakeboard.h"
@@ -14595,7 +14596,7 @@ void runnerPilotIsNeverHit()
         std::printf("      seed %u: %d m, %d coins, %d hits, pace %.0f, ledges at %zu heights\n", seed,
                     course.metres(), course.coinsTaken(), course.hits(), course.speed(), ledgeHeights.size());
         clean = clean && course.hits() == 0 && !course.over();
-        everyKind = everyKind && kinds.size() == 6;
+        everyKind = everyKind && kinds.size() == 8;
         topPace = topPace && course.speed() > RunnerCourse::kCruiseSpeed && course.speed() < RunnerCourse::kMaxSpeed;
         scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
                       && course.score() == course.metres() + paid;
@@ -14606,7 +14607,7 @@ void runnerPilotIsNeverHit()
     unpinDealSeed();
     check(clean, "ruin runner: a perfect runner is never hit, on any seed, for four minutes");
     check(ledges, "ruin runner: and rides every ledge it passes, at both heights (GHUB-0491)");
-    check(everyKind, "ruin runner: and meets roots, stones, pits, lintels, boulders and crumbling floors on the way");
+    check(everyKind, "ruin runner: and meets roots, stones, pits, lintels, boulders, crumbling floors, logs and vines");
     check(topPace, "ruin runner: in four minutes the pace rises past its cruise, short of its cap");
     check(scoreAddsUp, "ruin runner: the score is the metres plus what each coin and near miss paid");
     check(milestones, "ruin runner: every hundred metres is announced");
@@ -15545,7 +15546,7 @@ void lanePilotIsNeverHit()
         ledges = ledges && ledgeHeights.size() == 2 && !passed.empty()
                  && std::includes(ridden.begin(), ridden.end(), passed.begin(), passed.end());
         clean = clean && course.hits() == 0 && !course.over();
-        everyKind = everyKind && kinds.size() == 6;
+        everyKind = everyKind && kinds.size() == 9;
         wideRows = wideRows && widths.count(2) == 1 && widths.count(3) == 1;
         topPace = topPace && course.speed() > LaneCourse::kCruiseSpeed && course.speed() < LaneCourse::kMaxSpeed;
         scoreAddsUp = scoreAddsUp && course.coinsTaken() > 0 && paid >= course.coinsTaken() * RunnerCourse::kCoinPoints
@@ -15554,7 +15555,7 @@ void lanePilotIsNeverHit()
     unpinDealSeed();
     check(clean, "lane runner: a perfect runner is never hit, on any seed, for four minutes");
     check(ledges, "lane runner: and rides every ledge it passes, at both heights (GHUB-0491)");
-    check(everyKind, "lane runner: and meets roots, lintels, blocks, pits, boulders and sliding blocks on the way");
+    check(everyKind, "lane runner: and meets roots, lintels, blocks, pits, boulders, sliding blocks, logs, vines and cracked tiles");
     check(wideRows, "lane runner: rows come one, two and three lanes wide");
     check(wayThrough, "lane runner: and a full row never holds a block, so there is always a way through");
     check(topPace, "lane runner: in four minutes the pace rises past its cruise, short of its cap");
@@ -16347,6 +16348,238 @@ void runnersMeetNewKinds()
           "lane runner: a boulder rests far off, then rolls at the runner faster than the path comes");
 }
 
+void runnersMeetSeasons()
+{
+    using C = RunnerCourse;
+    using L = LaneCourse;
+    using Biomes::Look;
+    section("Ruin Runners: seasons");
+    struct Row {
+        double near;
+        double far;
+        double pace;
+        int chunk;
+        int pattern;
+        int width;
+        bool lesson;
+    };
+    bool clean = true;
+    bool seasons = true;
+    bool alone = true;
+    bool wayThrough = true;
+    bool wideLog = false;
+    int dry = 0;
+    int other = 0;
+    int dryFloors = 0;
+    int otherFloors = 0;
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+        const SeedPin pin(seed);
+        C side;
+        L lanes;
+        side.start();
+        lanes.start();
+        std::vector<Row> obstacles;
+        std::vector<Row> rows;
+        for (int frame = 0; frame < 600 * 60; ++frame) {
+            runnerFrame(side, side.pilot());
+            laneFrame(lanes, lanes.pilot());
+            if (runnerSaw(side.takeEvents(), C::EventKind::ShieldBroke)
+                || laneSaw(lanes.takeEvents(), L::EventKind::ShieldBroke))
+                clean = false;
+            for (const auto& o : side.obstacles()) {
+                const double at = (side.distance() + o.x - C::kRunnerX) / C::kUnitsPerMetre;
+                if (!obstacles.empty() && at < obstacles.back().near + 0.01)
+                    continue;
+                const Look look = Biomes::at(at).main();
+                const bool log = o.kind == C::Kind::Log;
+                const bool vine = o.kind == C::Kind::Vine;
+                const bool floor = o.kind == C::Kind::Crumble;
+                seasons = seasons && (!log || look == Look::Autumn)
+                          && (!vine || (look == Look::Jungle && at > Biomes::kMetresEach));
+                if (at >= C::kCrumbleFromMetres) {
+                    ++(look == Look::Dry ? dry : other);
+                    if (floor)
+                        ++(look == Look::Dry ? dryFloors : otherFloors);
+                }
+                obstacles.push_back({ at, at + o.width / C::kUnitsPerMetre,
+                                      side.paceAhead(o.x - C::kRunnerX) / C::kUnitsPerMetre, o.chunk, o.pattern, 1,
+                                      log || vine || (look == Look::Dry && floor)
+                                          || (look == Look::Winter && o.kind == C::Kind::Arch) });
+            }
+            for (const auto& o : lanes.obstacles()) {
+                if (o.row <= int(rows.size()))
+                    continue;
+                const double at = lanes.distance() + o.z;
+                const Look look = Biomes::at(at).main();
+                Row row { at, at, lanes.paceAhead(o.z), o.chunk, o.pattern, 0, false };
+                int logs = 0;
+                for (const auto& tile : lanes.obstacles()) {
+                    if (tile.row != o.row)
+                        continue;
+                    ++row.width;
+                    row.far = std::max(row.far, at + tile.depth);
+                    const bool log = tile.kind == L::Kind::Log;
+                    const bool vine = tile.kind == L::Kind::Vine;
+                    const bool floor = tile.kind == L::Kind::Crumble;
+                    logs += log;
+                    seasons = seasons && (!log || look == Look::Autumn) && (!floor || look == Look::Dry)
+                              && (!vine || (look == Look::Jungle && at > Biomes::kMetresEach));
+                    row.lesson = row.lesson || log || vine || floor || (look == Look::Winter && tile.kind == L::Kind::Block);
+                }
+                if (row.lesson && look != Look::Winter)
+                    wayThrough = wayThrough && row.width < L::kLanes && (logs < 2 || at > L::kHardestMetres);
+                wideLog = wideLog || logs == 2;
+                rows.push_back(row);
+            }
+        }
+        clean = clean && side.hits() == 0 && lanes.hits() == 0 && !side.over() && !lanes.over();
+        for (const auto* course : { &obstacles, &rows }) {
+            std::set<Look> met;
+            for (size_t i = 1; i + 1 < course->size(); ++i) {
+                const Row& row = (*course)[i];
+                const Look season = Biomes::at(row.near).main();
+                if (!row.lesson || !met.insert(season).second)
+                    continue;
+                const Row& before = (*course)[i - 1];
+                const Row& after = (*course)[i + 1];
+                const auto& pattern = Rhythm::chunks()[size_t(row.pattern)];
+                const double fair = course == &obstacles ? C::kAirTime + C::kRecoverSeconds
+                                                         : L::kAirTime / 2.0 + L::kHardRecoverSeconds;
+                const double rest = fair + Rhythm::kRestSeconds - 0.03;
+                if (pattern.count != 1 || pattern.tier != Rhythm::Tier::Easy || row.width != 1
+                    || before.chunk == row.chunk || after.chunk == row.chunk
+                    || (row.near - before.far) / before.pace < rest || (after.near - row.far) / row.pace < rest) {
+                    std::printf("      seed %u, %s at %.1f m: season %d not alone\n", seed,
+                                course == &obstacles ? "side" : "lanes", row.near, int(season));
+                    alone = false;
+                }
+            }
+            seasons = seasons && met.size() == Biomes::kLooks;
+            alone = alone && met.size() == Biomes::kLooks;
+        }
+    }
+    std::printf("      crumbling floors: dry %d/%d, elsewhere %d/%d\n", dryFloors, dry, otherFloors, other);
+    check(seasons && clean, "seasons: all four challenges in season and ten clean minutes on every seed");
+    check(alone, "seasons: each first challenge has an easy chunk to itself and a rest either side");
+    check(wayThrough && wideLog, "seasons: signed rows leave a lane open and late logs span two lanes");
+    check(dryFloors * other > 2 * otherFloors * dry, "seasons: crumbling floors more than twice as common in the dry");
+}
+
+void runnersSeasonTiming()
+{
+    using C = RunnerCourse;
+    using L = LaneCourse;
+    const SeedPin pin(3);
+    bool sideLogs = true;
+    bool sideVines = true;
+    bool laneLogs = true;
+    bool laneVines = true;
+    bool tiles = true;
+    for (const double share : { 0.75, 1.0 }) {
+        const double v = C::kMaxSpeed * share;
+        const double pace = L::kMaxSpeed * share;
+        int jumps = 0;
+        int ducks = 0;
+        int leaps = 0;
+        int changes = 0;
+        int hops = 0;
+        for (int wait = 0; wait <= 60; ++wait) {
+            C log;
+            C vine;
+            L trunk;
+            L sweep;
+            L slab;
+            for (auto* c : { &log, &vine }) {
+                c->start();
+                c->setSpeedForTest(v);
+            }
+            for (auto* c : { &trunk, &sweep, &slab }) {
+                c->start();
+                c->setSpeedForTest(pace);
+            }
+            log.layForTest({ { C::Kind::Log, C::kRunnerX + v, C::kStoneWidth } });
+            C::Obstacle swinging { C::Kind::Vine, C::kRunnerX + v, C::kArchWidth };
+            vine.layForTest({ swinging });
+            sideVines = sideVines && std::abs(C::liveX(swinging) - swinging.x) > C::kRunnerHalfWidth;
+            trunk.layForTest({ { L::Kind::Log, 1, pace, L::kRootDepth } });
+            L::Obstacle hanging { L::Kind::Vine, 1, pace, L::kBlockDepth };
+            hanging.from = 0;
+            sweep.layForTest({ hanging });
+            laneVines = laneVines && L::laneNow(hanging) < 0.5;
+            hanging.z = -hanging.depth / 2.0;
+            laneVines = laneVines && L::laneNow(hanging) == hanging.lane;
+            slab.layForTest({ { L::Kind::Crumble, 1, 0.0, pace * L::kAirTime } });
+            for (int f = 0; f < 100; ++f) {
+                runnerFrame(log, { f == wait, false });
+                runnerFrame(vine, { false, f >= wait && f < wait + 42 });
+                laneFrame(trunk, { 0, f == wait, false });
+                laneFrame(sweep, { f == wait ? 1 : 0, false, false });
+                laneFrame(slab, { 0, f == wait, false });
+            }
+            jumps += log.hits() == 0;
+            ducks += vine.hits() == 0;
+            leaps += trunk.hits() == 0;
+            changes += sweep.hits() == 0;
+            hops += slab.hits() == 0;
+        }
+        std::printf("      %.0f%% pace, clear frames: logs %d/%d, vines %d/%d, cracked tiles %d\n",
+                    share * 100, jumps, leaps, ducks, changes, hops);
+        sideLogs = sideLogs && jumps >= 15 && jumps < 60;
+        laneLogs = laneLogs && leaps >= 15 && leaps < 60;
+        sideVines = sideVines && ducks >= 15 && ducks < 60;
+        laneVines = laneVines && changes >= 30 && changes < 60;
+        tiles = tiles && std::abs(hops - 60 * C::kCrumbleSeconds) <= 2;
+    }
+    check(sideLogs && laneLogs, "seasons: falling logs allow at least a quarter second to jump in both runners");
+    check(sideVines && laneVines, "seasons: time to duck under a vine or steer out of its sweep");
+    check(tiles, "seasons: a cracked lane gives the same time to hop as a crumbling floor");
+
+    C side;
+    L lanes;
+    side.start();
+    lanes.start();
+    bool duck = true;
+    bool steer = true;
+    for (const int at : { 100, 500, 850, 1250 }) {
+        while (side.metres() < at && !side.over())
+            runnerFrame(side, side.pilot());
+        while (lanes.metres() < at && !lanes.over())
+            laneFrame(lanes, lanes.pilot());
+        C slide = side;
+        L change = lanes;
+        slide.layForTest({});
+        change.layForTest({});
+        const bool ice = Biomes::at(at).main() == Biomes::Look::Winter;
+        slide.setLedgesForTest({});
+        change.setLedgesForTest({});
+        change.steer(-1);
+        change.steer(-1);
+        change.advance(0.6);
+        slide.setDuck(true);
+        slide.setDuck(false);
+        change.steer(1);
+        change.steer(1);
+        // At every frame after release or steering, is the next move
+        // possible yet? Count the room left in the shortest recovery.
+        int upright = 0;
+        int across = 0;
+        const double carry = ice ? C::kIceDuckSeconds : 0.0;
+        const double cross = 2.0 * (L::kSwitchSeconds + (ice ? L::kIceSwitchExtra : 0.0));
+        for (int f = 1; f <= 60; ++f) {
+            runnerFrame(slide, {});
+            laneFrame(change, {});
+            const double t = f / 60.0;
+            duck = duck && slide.ducking() == (t < carry);
+            steer = steer && (change.lane() > 1.999) == (t >= cross);
+            upright += !slide.ducking() && t < C::kRecoverSeconds + carry;
+            across += change.lane() > 1.999 && t < L::recoverAt(at);
+        }
+        duck = duck && upright >= 30;
+        steer = steer && across >= 20;
+    }
+    check(duck && steer, "seasons: only on ice do released ducks linger and lane changes take longer");
+}
+
 void runnerComesInRhythms()
 {
     struct Seen {
@@ -16408,7 +16641,10 @@ void runnerComesInRhythms()
                     same = same && o.kind == members.front()->kind;
                 if (i + 1 < members.size() && int(i) + 1 < c.count) {
                     // The gap's share of the spread, as the beat says.
-                    const double extra = (members[i + 1]->left - o.right) / o.pace - fair;
+                    const double at = (o.left - RunnerCourse::kRunnerX) / RunnerCourse::kUnitsPerMetre;
+                    const bool ice = o.kind == RunnerCourse::Kind::Arch && Biomes::at(at).main() == Biomes::Look::Winter;
+                    const double extra = (members[i + 1]->left - o.right) / o.pace - fair
+                                         - (ice ? RunnerCourse::kIceDuckSeconds : 0.0);
                     const double want = c.beats[i]
                                         * RunnerCourse::spreadAt((members.front()->left - RunnerCourse::kRunnerX)
                                                                  / RunnerCourse::kUnitsPerMetre);
@@ -17854,6 +18090,8 @@ int main()
     rhythmLadder();
     runnerComesInRhythms();
     runnersMeetNewKinds();
+    runnersMeetSeasons();
+    runnersSeasonTiming();
     laneComesInRhythms();
     runnersHideGems();
 

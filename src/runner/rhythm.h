@@ -49,4 +49,8 @@ inline constexpr double kMiddlingFrom = 0.15;
 inline constexpr double kHardFrom = 0.45;
 int pick(double hardness, std::mt19937& rng);
 
+// Keep a repeated kind in its season, and leave a fresh chunk for the
+// first lesson at a change of season. Both bounds are in metres.
+int pickAt(double hardness, std::mt19937& rng, double metres, double longestBase, double spread);
+
 } // namespace Rhythm

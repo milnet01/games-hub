@@ -1791,7 +1791,7 @@ pictures the size of the scene. The scenery is strips that repeat as they
 scroll, each at its own speed: mountains, temples, a hazed jungle with its
 ruins, a nearer jungle, the path and earth, ferns in front and vines from
 the top. Stones, roots and walls are pictures too, four looks each. A frame
-copies these on whole pixels and draws only the runner, coins, pits and
+copies these on whole pixels and draws the runner, coins, pits, moving obstacles and
 effects. The trees, ruins and plants are Lanes' own art, and ruins stand
 back in the haze, so none shares an obstacle's colour at path level. The
 colours are one `RunnerArt::Palette`.
@@ -1802,10 +1802,23 @@ words painted over it at the window's own sharpness.
 
 **A run passes through the seasons, in both runners** (`biomes.*`,
 GHUB-0260): the jungle, autumn woods, snowfall and the dry season, in that
-order and round again, each `Biomes::kMetresEach` long. `Biomes::at()` says
-where a point of the run is, blending one season into the next over
-`Biomes::kChangeMetres`, and a banner names each as the run enters it. A
-season is the jungle's finished art recoloured once by `Biomes::colour`:
+order and round again, each `Biomes::kMetresEach` long. Both courses and views
+read `Biomes::at()` in `seasons.h`. Its main season at the obstacle's near edge
+sets what can be laid there, and the season under the runner sets how it
+moves. The picture blends over `Biomes::kChangeMetres`. A banner names the
+season and gives one line of advice.
+
+The opening jungle teaches the controls. Each new challenge first comes
+alone with a rest on either side. `Rhythm::pickAt()` keeps a repeated kind
+within its season and leaves room for these introductions. In autumn a
+growing shadow warns of a log that falls into the place of a low obstacle,
+down before take-off. On winter ice a duck lasts `kIceDuckSeconds` past
+release, so a lintel leaves that much extra room before the next jump.
+The dry season brings many more crumbling floors. When the jungle returns,
+a hanging vine swings under its anchor. Both the drawing and the duck
+use `liveX()`.
+
+The jungle's finished art is recoloured once by `Biomes::colour`:
 leaves change colour, the light warms or cools, and snow settles on the tops
 of things. The grass along the path keeps its hue and takes only the light
 (`Part::Ground`), since autumn and the dry season would turn it root orange
@@ -1842,6 +1855,14 @@ through**: a row filling all three lanes never holds a block. Rows are spaced
 so a runner who has just got past one can cross two lanes before the next.
 `pilot()` steers to the cheapest lane of the next row, then jumps or slides.
 The self-test runs it as Ruin Runner's is run, and fails on a single hit.
+
+In autumn a log falls across one lane or, late on, two. Winter ice adds
+`kIceSwitchShare` to the time to change lane and the cost of two such
+delays to the gap between rows. Dry-season tiles give way after the same
+`kCrumbleSeconds` as a floor side-on. A hop or a change of lane saves the
+runner. In the returning jungle the signs and pilot read a vine's lane
+at the turning point of its swing, where it meets the runner. Rows with
+logs, vines or cracked tiles always leave a lane open.
 
 **The run gets harder as it goes on** (GHUB-0259). The pace rises to a cap,
 but rows are spaced in seconds, so pace alone never asks a player to decide

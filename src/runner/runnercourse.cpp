@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace {
 // The physics step: small enough that at the top pace the course moves less
@@ -52,7 +53,8 @@ void RunnerCourse::newGame()
     m_airborne = false;
     m_onLedge = false;
     m_ledges.clear();
-    m_duck = false;
+    m_duck = m_duckHeld = false;
+    m_iceLeft = 0.0;
     m_jumpQueued = 0.0;
     m_hurtLeft = 0.0;
     m_obstacles.clear();
@@ -68,6 +70,7 @@ void RunnerCourse::newGame()
     m_chunkRest = Rhythm::kRestSeconds;
     m_boulderMet = false;
     m_crumbleMet = false;
+    m_season = Biomes::Look::Jungle;
     m_intro.reset();
     m_crumbleStand = 0.0;
 
@@ -116,7 +119,12 @@ bool RunnerCourse::jump()
 
 void RunnerCourse::setDuck(bool held)
 {
-    m_duck = held && m_phase != Phase::Over;
+    if (held && !m_duckHeld) {
+        const bool ice = Biomes::at(m_distance / kUnitsPerMetre).main() == Biomes::Look::Winter;
+        m_iceLeft = ice ? kIceDuckSeconds : 0.0;
+    }
+    m_duckHeld = held;
+    m_duck = (held || m_iceLeft > 0.0) && m_phase != Phase::Over;
 }
 
 void RunnerCourse::setRelaxed(bool relaxed)
@@ -144,21 +152,36 @@ QRectF RunnerCourse::runnerBox() const
     return { kRunnerX - kRunnerHalfWidth, m_feetY - h, 2.0 * kRunnerHalfWidth, h };
 }
 
+double RunnerCourse::liveX(const Obstacle& o)
+{
+    const double ahead = o.centre() - kRunnerX;
+    if (o.kind == Kind::Boulder)
+        return o.x + ahead * kRollShare;
+    if (o.kind == Kind::Vine) {
+        // Half a swing in the visible course, even at the top pace.
+        constexpr double halfSwing = kWidth - kRunnerX;
+        return o.x - kArchWidth * std::sin(std::numbers::pi * ahead / halfSwing);
+    }
+    return o.x;
+}
+
 QRectF RunnerCourse::hitBox(const Obstacle& o)
 {
-    const double left = o.x + kForgive;
+    const double left = liveX(o) + kForgive;
     const double width = o.width - 2.0 * kForgive;
     switch (o.kind) {
+    case Kind::Log:
     case Kind::Root:
         return { left, kGroundY - kRootHeight + kForgive, width, kRootHeight - kForgive };
     case Kind::Stone:
         return { left, kGroundY - kStoneHeight + kForgive, width, kStoneHeight - kForgive };
+    case Kind::Vine:
     case Kind::Arch:
         // From well above the screen down to the lintel's underside, so it
         // cannot be jumped over.
         return { left, -kHeight, width, kHeight + kGroundY - kArchClearance };
     case Kind::Boulder:
-        return { liveX(o) + kForgive, kGroundY - kBoulderSize + kForgive, width, kBoulderSize - kForgive };
+        return { left, kGroundY - kBoulderSize + kForgive, width, kBoulderSize - kForgive };
     case Kind::Gap:
     case Kind::Crumble:
         break;
@@ -236,7 +259,7 @@ RunnerCourse::Input RunnerCourse::pilot() const
     // The nearest obstacle not yet behind the runner. They are kept in the
     // order they were laid, which is left to right.
     const auto next = std::find_if(m_obstacles.begin(), m_obstacles.end(), [&](const Obstacle& o) {
-        return !o.spent && o.right() > back;
+        return !o.spent && liveX(o) + o.width > back;
     });
     // A ledge before the next obstacle is taken: jumped onto so the jump
     // lands kLedgeLanding past its near end.
@@ -253,8 +276,8 @@ RunnerCourse::Input RunnerCourse::pilot() const
     }
     if (next == m_obstacles.end())
         return in;
-    if (next->kind == Kind::Arch) {
-        in.duck = next->x - front < m_speed * 0.15 + 8.0;
+    if (next->overhead()) {
+        in.duck = liveX(*next) - front < m_speed * 0.15 + 8.0;
     } else if (next->kind == Kind::Crumble) {
         // Hops as soon as it stands on it. That hop can land back on the
         // floor, and the next one carries it off.
@@ -304,6 +327,11 @@ void RunnerCourse::step(double dt)
 
     m_hurtLeft = std::max(0.0, m_hurtLeft - dt);
     m_jumpQueued = std::max(0.0, m_jumpQueued - dt);
+
+    if (!m_duckHeld && m_duck) {
+        m_iceLeft = std::max(0.0, m_iceLeft - dt);
+        m_duck = m_iceLeft > 0.0;
+    }
 
     // Off the end of a ledge, or through it with duck held, or off the edge
     // of a pit, the runner starts to fall.
@@ -562,8 +590,17 @@ bool RunnerCourse::overOpenGap() const
     });
 }
 
-RunnerCourse::Kind RunnerCourse::pickKind()
+RunnerCourse::Kind RunnerCourse::pickKind(double at)
 {
+    const auto place = Biomes::at(at);
+    const auto season = place.main();
+    constexpr double seasonalShare = 0.3;
+    if (season != Biomes::Look::Winter && place.stretch > 0
+        && randomFraction() < seasonalShare) {
+        if (season == Biomes::Look::Dry)
+            return Kind::Crumble;
+        return season == Biomes::Look::Autumn ? Kind::Log : Kind::Vine;
+    }
     // Drawn from rng() directly rather than a distribution, so one seed lays
     // the same course on every compiler (see shuffleCards).
     std::vector<Kind> open { Kind::Root };
@@ -582,6 +619,15 @@ RunnerCourse::Kind RunnerCourse::pickKind()
 
 std::optional<RunnerCourse::Kind> RunnerCourse::introDue(double metres) const
 {
+    const auto place = Biomes::at(metres);
+    if (place.main() != m_season && place.stretch <= Biomes::kLooks) {
+        switch (place.main()) {
+        case Biomes::Look::Autumn: return Kind::Log;
+        case Biomes::Look::Winter: return Kind::Arch;
+        case Biomes::Look::Dry: return Kind::Crumble;
+        case Biomes::Look::Jungle: return Kind::Vine;
+        }
+    }
     if (!m_boulderMet && metres >= kBoulderFromMetres)
         return Kind::Boulder;
     if (!m_crumbleMet && metres >= kCrumbleFromMetres)
@@ -600,8 +646,10 @@ RunnerCourse::Obstacle* RunnerCourse::crumbleUnderFeet()
 void RunnerCourse::startChunk(double x)
 {
     const double metresThere = (m_distance + x - kRunnerX) / kUnitsPerMetre;
-    m_pattern = Rhythm::pick(hardness(metresThere), m_rng);
     m_chunkSpread = spreadAt(metresThere);
+    const double longest = crumbleWidth(maxSpeed()) + maxSpeed() * (kAirTime + kRecoverSeconds);
+    m_pattern = Rhythm::pickAt(hardness(metresThere), m_rng, metresThere, longest / kUnitsPerMetre,
+                               maxSpeed() * m_chunkSpread / kUnitsPerMetre);
     m_chunkRest = restAt(metresThere);
     ++m_chunks;
     m_beat = 0;
@@ -614,14 +662,19 @@ void RunnerCourse::spawnAhead()
         // beats, and each beat gets an obstacle. A new kind is first met
         // alone (GHUB-0487): a chunk of one, a rest before it and after it.
         if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count) {
-            m_intro = introDue((m_distance + m_nextX - kRunnerX) / kUnitsPerMetre);
+            const double at = (m_distance + m_nextX - kRunnerX) / kUnitsPerMetre;
+            m_intro = introDue(at);
+            m_season = Biomes::at(at).main();
             if (m_intro) {
                 m_nextX += paceAhead(m_nextX - kRunnerX) * Rhythm::kRestSeconds;
                 m_chunkSpread = spreadAt((m_distance + m_nextX - kRunnerX) / kUnitsPerMetre);
                 m_pattern = 0;
                 ++m_chunks;
                 m_beat = 0;
-                (*m_intro == Kind::Boulder ? m_boulderMet : m_crumbleMet) = true;
+                if (*m_intro == Kind::Boulder)
+                    m_boulderMet = true;
+                if (*m_intro == Kind::Crumble)
+                    m_crumbleMet = true;
             } else {
                 startChunk(m_nextX);
             }
@@ -631,14 +684,17 @@ void RunnerCourse::spawnAhead()
         const double v = paceAhead(m_nextX - kRunnerX);
         const Rhythm::Chunk& chunk = Rhythm::chunks()[size_t(m_pattern)];
         Obstacle o;
-        o.kind = m_intro ? *m_intro : chunk.same && m_beat > 0 ? m_chunkKind : pickKind();
+        const double at = (m_distance + m_nextX - kRunnerX) / kUnitsPerMetre;
+        o.kind = m_intro ? *m_intro : chunk.same && m_beat > 0 ? m_chunkKind : pickKind(at);
         if (m_beat == 0)
             m_chunkKind = o.kind;
         o.pattern = m_pattern;
         o.chunk = m_chunks;
         o.x = m_nextX;
-        const double hard = hardness((m_distance + o.x - kRunnerX) / kUnitsPerMetre);
+        const double hard = hardness(at);
         switch (o.kind) {
+        case Kind::Log: o.width = kStoneWidth; break;
+        case Kind::Vine: o.width = kArchWidth; break;
         case Kind::Root: o.width = kRootWidth; break;
         case Kind::Stone: o.width = kStoneWidth; break;
         case Kind::Gap: o.width = gapWidth(v, hard); break;
@@ -652,7 +708,7 @@ void RunnerCourse::spawnAhead()
         m_obstacles.push_back(o);
         // Half the things to jump carry a line of coins along the jump that
         // clears them: a hint at the timing as well as a prize.
-        if (o.kind != Kind::Arch && o.kind != Kind::Crumble && m_rng() % 2 == 0)
+        if (!o.overhead() && o.kind != Kind::Crumble && m_rng() % 2 == 0)
             addCoinArc(o, v);
 
         // Landed, recovered, and then a while longer: by the chunk's beat
@@ -663,7 +719,7 @@ void RunnerCourse::spawnAhead()
         // after it (GHUB-0491). The roll is made only then, so a seed lays
         // what it always did up the ladder.
         Obstacle end = o;
-        if (last && !m_intro && o.kind != Kind::Arch && o.kind != Kind::Crumble && hard > 1.0
+        if (last && !m_intro && !o.overhead() && o.kind != Kind::Crumble && hard > 1.0
             && randomFraction() < Pacing::duckAfterShare(hard)) {
             end = Obstacle {};
             end.kind = Kind::Arch;
@@ -680,16 +736,22 @@ void RunnerCourse::spawnAhead()
             extra += m_chunkRest;
         if (last && m_intro)
             extra += Rhythm::kRestSeconds;
+        const bool ice = end.kind == Kind::Arch
+                         && Biomes::at((m_distance + end.x - kRunnerX) / kUnitsPerMetre).main() == Biomes::Look::Winter;
+        if (ice)
+            extra += kIceDuckSeconds;
         double next = end.right() + v * (kAirTime + kRecoverSeconds + extra);
         // Coins on the ground between the two, clear of both jumps.
-        const double rowFrom = (end.kind == Kind::Arch      ? end.right()
+        const double rowFrom = (end.overhead()              ? end.right()
                                 : end.kind == Kind::Crumble ? end.right() + v * kAirTime
                                                             : end.centre() + jumpLead(v))
                                + 24.0;
         // A ledge due over it (GHUB-0491) lengthens the stretch to hold it:
         // off its end, time to come down and recover before the next jump.
         // Only between chunks, so a chunk keeps its beats.
-        const std::optional<Ledge> ledge = last ? planLedge(rowFrom, v) : std::nullopt;
+        const std::optional<Ledge> ledge = last && !m_intro
+                                               ? planLedge(rowFrom + (ice ? v * kIceDuckSeconds : 0.0), v)
+                                               : std::nullopt;
         if (ledge)
             next = std::max(next, ledge->right() + v * (secondsOff(kGroundY - ledge->top) + kRecoverSeconds)
                                       + jumpLead(v));

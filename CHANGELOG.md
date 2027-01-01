@@ -34,6 +34,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Ruin Runners: each season plays differently** (GHUB-0488)
+  Autumn drops logs onto the path, with a growing shadow first. On winter ice
+  a duck lasts a moment after you let go, and in Lanes a lane change takes
+  longer. The dry season brings many more crumbling floors, and cracked tiles
+  in Lanes. When the jungle comes round again, vines swing across the path. A
+  banner names each season's danger, and each is met first on its own.
+
 - **Ruin Runners keep getting harder for the whole run** (GHUB-0486)
   The pace and the obstacles no longer level off. Difficulty rises in waves,
   each ending in an easier stretch to catch your breath.

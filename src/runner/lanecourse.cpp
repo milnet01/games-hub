@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace {
 // The physics step: small enough that at the top pace the course comes less
@@ -41,6 +42,7 @@ void LaneCourse::newGame()
     m_nextMilestone = kMilestoneMetres;
     m_lane = 1.0;
     m_target = 1;
+    m_switchSeconds = kSwitchSeconds;
     m_height = 0.0;
     m_rise = 0.0;
     m_airborne = false;
@@ -61,6 +63,7 @@ void LaneCourse::newGame()
     m_beat = Rhythm::chunks()[0].count;
     m_boulderMet = false;
     m_sliderMet = false;
+    m_season = Biomes::Look::Jungle;
     m_intro.reset();
 
     // A line of coins down the middle lane to run through first.
@@ -91,6 +94,8 @@ bool LaneCourse::steer(int direction)
     if (to == m_target)
         return false;
     m_target = to;
+    const bool ice = Biomes::at(m_distance).main() == Biomes::Look::Winter;
+    m_switchSeconds = kSwitchSeconds + (ice ? kIceSwitchExtra : 0.0);
     record(EventKind::Switched, m_height);
     return true;
 }
@@ -220,14 +225,16 @@ LaneCourse::Input LaneCourse::pilot() const
     // What is in each lane of that row: nothing, something to jump or slide,
     // or a block to go round.
     const Obstacle* inLane[kLanes] = {};
-    // A sliding block is read where it is now, as a player sees it.
+    // Read a sliding block where it is now, but a vine where its sign
+    // says it will sweep when the row reaches the runner.
     for (const Obstacle& o : m_obstacles)
         if (o.row == row)
-            inLane[std::lround(laneNow(o))] = &o;
+            inLane[o.kind == Kind::Vine ? o.lane : std::lround(laneNow(o))] = &o;
     const auto cost = [&](int lane) {
         if (inLane[lane] == nullptr)
             return 0;
-        return inLane[lane]->kind == Kind::Block || inLane[lane]->kind == Kind::Slider ? 9 : 1;
+        const Kind kind = inLane[lane]->kind;
+        return kind == Kind::Block || kind == Kind::Slider || kind == Kind::Vine ? 9 : 1;
     };
 
     // Go round only before the row arrives; while it is passing, hold on.
@@ -246,6 +253,7 @@ LaneCourse::Input LaneCourse::pilot() const
         return in;
     switch (mine->kind) {
     case Kind::Root:
+    case Kind::Log:
     case Kind::Pit:
     case Kind::Boulder: {
         // A boulder's `z` is where a still obstacle would be, so the same
@@ -259,6 +267,8 @@ LaneCourse::Input LaneCourse::pilot() const
         break;
     case Kind::Block:
     case Kind::Slider:
+    case Kind::Vine:
+    case Kind::Crumble:
         break;
     }
     return in;
@@ -277,6 +287,13 @@ int LaneCourse::slideFrom(const std::array<int, kLanes>& row, int lane, int side
 
 double LaneCourse::laneNow(const Obstacle& o)
 {
+    if (o.kind == Kind::Vine) {
+        // The signed lane is the turning point of the swing, so the whole
+        // sweep through the runner's depth stays in that lane.
+        const int beside = o.from;
+        const double swing = std::cos(std::numbers::pi * o.middle() / kVineHalfSwing);
+        return o.lane + (beside - o.lane) * (1.0 - swing) / 2.0;
+    }
     if (o.kind != Kind::Slider || o.from < 0)
         return o.lane;
     const double t = std::clamp((o.z - kSlideEndZ) / (kSlideStartZ - kSlideEndZ), 0.0, 1.0);
@@ -321,7 +338,7 @@ void LaneCourse::step(double dt)
     m_jumpQueued = std::max(0.0, m_jumpQueued - dt);
 
     // Across to the lane the runner is heading for, at a steady rate.
-    const double across = dt / kSwitchSeconds;
+    const double across = dt / m_switchSeconds;
     m_lane = m_lane < m_target ? std::min(double(m_target), m_lane + across)
                                : std::max(double(m_target), m_lane - across);
 
@@ -363,20 +380,15 @@ void LaneCourse::step(double dt)
         }
     }
 
-    // On the ground over a pit: the runner falls in, costs a heart, and
+    // Over a pit or a tile giving way the runner falls in, costs a heart, and
     // scrambles out with a hop onto the far side, which the spent pit no
     // longer takes away. In the safe moment after a hit the fall costs
     // nothing, but the pit is spent and the hop out is the same.
-    if (!m_airborne && !m_onLedge && overOpenPit()) {
-        for (Obstacle& o : m_obstacles) {
-            if (o.kind == Kind::Pit && !o.spent && touches(o)) {
-                if (m_hurtLeft > 0.0)
-                    o.spent = true;
-                else
-                    takeHit(o, EventKind::Fell);
-                break;
-            }
-        }
+    if (Obstacle* floor = fallingThrough(dt)) {
+        if (m_hurtLeft > 0.0)
+            floor->spent = true;
+        else
+            takeHit(*floor, EventKind::Fell);
         if (over())
             return;
         m_airborne = true;
@@ -388,7 +400,7 @@ void LaneCourse::step(double dt)
 
     if (m_hurtLeft <= 0.0) {
         for (Obstacle& o : m_obstacles) {
-            if (o.spent || o.kind == Kind::Pit || !touches(o))
+            if (o.spent || o.kind == Kind::Pit || o.kind == Kind::Crumble || !touches(o))
                 continue;
             takeHit(o, EventKind::Hit);
             if (over())
@@ -522,10 +534,12 @@ bool LaneCourse::within(const Obstacle& o, double lanes, double depth, double he
         return false;
     const double top = m_height + (m_slide ? kSlideHeight : kStandHeight);
     switch (o.kind) {
+    case Kind::Log:
     case Kind::Root:
         return m_height < kRootHeight - kForgive + height;
     case Kind::Boulder:
         return m_height < kBoulderSize - kForgive + height;
+    case Kind::Vine:
     case Kind::Block:
     case Kind::Slider:
         return m_height < kBlockHeight + height;
@@ -533,8 +547,9 @@ bool LaneCourse::within(const Obstacle& o, double lanes, double depth, double he
         // Down from well above any jump to the underside, so it cannot be
         // jumped over.
         return top > kLintelClearance + kForgive - height;
+    case Kind::Crumble:
     case Kind::Pit:
-        // Only the runner's middle over the hole counts; overOpenPit() asks.
+        // Only the runner's middle over the hole or tile counts.
         return std::abs(o.lane - m_lane) < 0.5 + lanes && o.z + kForgive - depth < 0.0 && o.far() - kForgive > 0.0;
     }
     return false;
@@ -551,7 +566,7 @@ void LaneCourse::judgeNearMisses()
             continue;
         }
         // A pit is marked close by jump() and the landing instead.
-        if (o.kind != Kind::Pit) {
+        if (o.kind != Kind::Pit && o.kind != Kind::Crumble) {
             if (touches(o))
                 o.touched = true;   // in the safe moment after a hit
             else if (within(o, kNearLanes, kNearDepth, kNearHeight))
@@ -587,11 +602,20 @@ bool LaneCourse::rowHasJump(int row) const
     });
 }
 
-bool LaneCourse::overOpenPit() const
+LaneCourse::Obstacle* LaneCourse::fallingThrough(double dt)
 {
-    return std::any_of(m_obstacles.begin(), m_obstacles.end(), [this](const Obstacle& o) {
-        return o.kind == Kind::Pit && !o.spent && touches(o);
-    });
+    for (Obstacle& o : m_obstacles) {
+        if (o.spent || (o.kind != Kind::Pit && o.kind != Kind::Crumble))
+            continue;
+        if (m_airborne || m_onLedge || !touches(o)) {
+            o.stand = 0.0;
+            continue;
+        }
+        o.stand += dt;
+        if (o.kind == Kind::Pit || o.stand > RunnerCourse::kCrumbleSeconds)
+            return &o;
+    }
+    return nullptr;
 }
 
 void LaneCourse::takeHit(Obstacle& o, EventKind kind)
@@ -642,6 +666,15 @@ LaneCourse::Kind LaneCourse::pickKind(bool allowBlock)
 
 std::optional<LaneCourse::Kind> LaneCourse::introDue(double metres) const
 {
+    const auto place = Biomes::at(metres);
+    if (place.main() != m_season && place.stretch <= Biomes::kLooks) {
+        switch (place.main()) {
+        case Biomes::Look::Autumn: return Kind::Log;
+        case Biomes::Look::Winter: return Kind::Block;
+        case Biomes::Look::Dry: return Kind::Crumble;
+        case Biomes::Look::Jungle: return Kind::Vine;
+        }
+    }
     if (!m_boulderMet && metres >= kBoulderFromMetres)
         return Kind::Boulder;
     if (!m_sliderMet && metres >= kSliderFromMetres)
@@ -649,7 +682,7 @@ std::optional<LaneCourse::Kind> LaneCourse::introDue(double metres) const
     return std::nullopt;
 }
 
-std::array<int, LaneCourse::kLanes> LaneCourse::layRow(double hard)
+std::array<int, LaneCourse::kLanes> LaneCourse::layRow(double hard, double at)
 {
     // How many lanes the row fills, more often two or three the harder the
     // course (GHUB-0259). A full row is never a block, so every row leaves a
@@ -662,6 +695,20 @@ std::array<int, LaneCourse::kLanes> LaneCourse::layRow(double hard)
         count = roll < full ? 3 : roll < full + two ? 2 : 1;
     }
     std::array<int, kLanes> fills { -1, -1, -1 };
+    const auto place = Biomes::at(at);
+    const auto season = place.main();
+    constexpr double seasonalShare = 0.4;
+    if (count < kLanes && season != Biomes::Look::Winter && place.stretch > 0
+        && randomFraction() < seasonalShare) {
+        const Kind kind = season == Biomes::Look::Jungle ? Kind::Vine
+                          : season == Biomes::Look::Autumn ? Kind::Log : Kind::Crumble;
+        const bool pair = count >= 2 && (kind != Kind::Log || at >= kHardestMetres);
+        const int lane = int(m_rng() % (pair ? kLanes - 1 : kLanes));
+        fills[size_t(lane)] = int(kind);
+        if (pair)
+            fills[size_t(lane + 1)] = int(kind);
+        return fills;
+    }
     const int first = int(m_rng() % kLanes);
     const Kind fullKind = count == kLanes ? pickKind(false) : Kind::Root;
     for (int i = 0; i < count; ++i)
@@ -676,7 +723,8 @@ double LaneCourse::hardness(double metres)
 
 double LaneCourse::recoverAt(double metres)
 {
-    return kRecoverSeconds + (kHardRecoverSeconds - kRecoverSeconds) * std::min(1.0, hardness(metres));
+    const double ice = Biomes::at(metres).main() == Biomes::Look::Winter ? 2.0 * kIceSwitchExtra : 0.0;
+    return kRecoverSeconds + (kHardRecoverSeconds - kRecoverSeconds) * std::min(1.0, hardness(metres)) + ice;
 }
 
 double LaneCourse::spreadAt(double metres)
@@ -704,13 +752,19 @@ void LaneCourse::spawnAhead()
         // beats, and each beat gets a row. A new kind is first met alone
         // (GHUB-0487): a row of one, a rest before it and after it.
         if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count) {
-            m_intro = introDue(m_distance + m_nextZ);
+            const double at = m_distance + m_nextZ;
+            m_intro = introDue(at);
+            m_season = Biomes::at(at).main();
             if (m_intro) {
                 m_nextZ += paceAhead(m_nextZ) * Rhythm::kRestSeconds;
                 m_pattern = 0;
-                (*m_intro == Kind::Boulder ? m_boulderMet : m_sliderMet) = true;
+                if (*m_intro == Kind::Boulder)
+                    m_boulderMet = true;
+                if (*m_intro == Kind::Slider)
+                    m_sliderMet = true;
             } else {
-                m_pattern = Rhythm::pick(hardness(m_distance + m_nextZ), m_rng);
+                const double longest = kAirTime + kAirTime / 2.0 + kRecoverSeconds + 2.0 * kIceSwitchExtra;
+                m_pattern = Rhythm::pickAt(hardness(at), m_rng, at, maxSpeed() * longest, maxSpeed() * kSpreadSeconds);
             }
             ++m_chunks;
             m_beat = 0;
@@ -732,7 +786,7 @@ void LaneCourse::spawnAhead()
             m_chunkRow = { -1, -1, -1 };
             m_chunkRow[m_rng() % kLanes] = int(*m_intro);
         } else if (!chunk.same || m_beat == 0) {
-            m_chunkRow = layRow(hard);
+            m_chunkRow = layRow(hard, at);
         }
         bool taken[kLanes] = {};
         std::array<bool, kLanes> claimed {};   // open lanes a sliding block starts in
@@ -749,6 +803,13 @@ void LaneCourse::spawnAhead()
             o.pattern = m_pattern;
             o.chunk = m_chunks;
             switch (o.kind) {
+            case Kind::Crumble: o.depth = v * kAirTime; break;
+            case Kind::Vine:
+                o.depth = kBlockDepth;
+                // Paired vines swing together, never through one another.
+                o.from = lane + (m_chunkRow.back() < 0 ? 1 : -1);
+                break;
+            case Kind::Log:
             case Kind::Root: o.depth = kRootDepth; break;
             case Kind::Lintel: o.depth = kLintelDepth; break;
             case Kind::Block: o.depth = kBlockDepth; break;
@@ -772,7 +833,8 @@ void LaneCourse::spawnAhead()
 
             // Half the things to jump carry coins along the jump that clears
             // them: a hint at the timing as well as a prize.
-            if ((o.kind == Kind::Root || o.kind == Kind::Pit || o.kind == Kind::Boulder) && m_rng() % 2 == 0) {
+            if ((o.kind == Kind::Root || o.kind == Kind::Pit || o.kind == Kind::Boulder || o.kind == Kind::Log)
+                && m_rng() % 2 == 0) {
                 for (int k = -2; k <= 2; ++k) {
                     const double t = k * 0.1;
                     const double h = kJumpHeight - kGravity * t * t / 2.0 + kStandHeight * 0.4;
@@ -843,7 +905,7 @@ void LaneCourse::spawnAhead()
         // lengthened to hold it: off its end, time to come down and recover,
         // and a little more, so the next row's line of coins starts past it.
         if (last) {
-            if (const std::optional<Ledge> l = planLedge(rowFar + v * (kAirTime / 2.0 + recover), v)) {
+            if (const auto l = m_intro ? std::nullopt : planLedge(rowFar + v * (kAirTime / 2.0 + recover), v)) {
                 m_ledges.push_back(*l);
                 for (double c = l->z + kLedgeLanding; c < l->far() - 0.5; c += kCoinPitch)
                     m_coins.push_back({ l->lane, c, l->top + kCoinHeight, false });

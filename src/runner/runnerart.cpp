@@ -1027,6 +1027,80 @@ void paintWeather(QPainter& p, Biomes::Look look, double share, double time, dou
     p.restore();
 }
 
+// The shadow grows first. At the top pace the log is down with time to
+// read the jump, and its near edge stays where the course laid it.
+void paintLog(QPainter& p, QRectF trunk, double aheadSeconds, double outline)
+{
+    constexpr double warn = 1.5;
+    constexpr double drop = 1.07;
+    constexpr double down = 0.66;
+    if (aheadSeconds > warn)
+        return;
+    const double shadow = std::clamp((warn - aheadSeconds) / (warn - down), 0.0, 1.0);
+    const double h = trunk.height();
+    p.setPen(Qt::NoPen);
+    p.setBrush(QColor(0, 0, 0, int(80 + 130 * shadow)));
+    p.drawEllipse(QPointF(trunk.center().x(), trunk.bottom()), trunk.width() * (0.25 + 0.4 * shadow),
+                  h * (0.1 + shadow * 0.18));
+    if (aheadSeconds > drop)
+        return;
+    const double fall = std::min(1.0, (drop - aheadSeconds) / (drop - down));
+    trunk.translate(0, -9.0 * h * (1.0 - fall * fall));
+    QLinearGradient bark(trunk.topLeft(), trunk.bottomLeft());
+    bark.setColorAt(0, kRoot.lighter(145));
+    bark.setColorAt(0.35, kRoot);
+    bark.setColorAt(1, kRoot.darker(165));
+    p.setPen(QPen(kOutline, outline));
+    p.setBrush(bark);
+    p.drawRoundedRect(trunk, h * 0.32, h * 0.32);
+    p.setPen(QPen(kRoot.darker(200), outline * 0.7, Qt::SolidLine, Qt::RoundCap));
+    for (int i = 1; i <= 3; ++i) {
+        const double y = trunk.top() + h * i / 4.0;
+        p.drawLine(QPointF(trunk.left() + h * 0.12, y), QPointF(trunk.right() - h * 0.42, y - h * 0.08));
+    }
+    const QPointF end(trunk.right() - 0.29 * h, trunk.center().y());
+    p.setPen(QPen(kOutline, outline));
+    p.setBrush(QColor(0xff, 0xd0, 0x83));
+    p.drawEllipse(end, 0.32 * h, 0.5 * h);
+    p.setBrush(kRoot);
+    p.setPen(QPen(kRoot.darker(170), outline * 0.8));
+    p.drawEllipse(end, 0.15 * h, 0.28 * h);
+}
+
+void paintVine(QPainter& p, QPointF anchor, QPointF tip, double width, double outline)
+{
+    // A twisted stem with a cluster of leaves round a heavy, banded pod.
+    const QColor berry(0xd8, 0x30, 0x55);
+    const QPointF centre = tip - QPointF(0, width * 0.45);
+    const QLineF stem(anchor, centre);
+    const double cord = width * 0.2;
+    p.setPen(QPen(kOutline, cord + 2 * outline, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(stem);
+    p.setPen(QPen(berry, cord, Qt::SolidLine, Qt::RoundCap));
+    p.drawLine(stem);
+    p.setPen(QPen(kOutline, outline, Qt::SolidLine, Qt::RoundCap));
+    for (double d = width * 0.6; d < stem.length(); d += width * 0.55) {
+        const QPointF root = stem.pointAt(1.0 - d / stem.length());
+        for (int side : { -1, 1 }) {
+            p.setBrush(side < 0 ? berry.lighter(140) : berry);
+            const QPointF leaf = root + QPointF(side * width * 0.4, -width * 0.27);
+            QPainterPath shape(root);
+            shape.quadTo(leaf.x(), root.y(), leaf.x(), leaf.y());
+            shape.quadTo(root.x(), leaf.y(), root.x(), root.y());
+            p.drawPath(shape);
+        }
+    }
+    QRadialGradient body(centre - QPointF(width * 0.15, width * 0.2), width * 0.65);
+    body.setColorAt(0, berry.lighter(165));
+    body.setColorAt(0.5, berry);
+    body.setColorAt(1, berry.darker(170));
+    p.setBrush(body);
+    p.drawEllipse(centre, width * 0.5, width * 0.45);
+    p.setBrush(kGold);
+    p.drawRoundedRect(QRectF(centre.x() - width * 0.46, centre.y() + width * 0.1, width * 0.92, width * 0.15),
+                      width * 0.06, width * 0.06);
+}
+
 void drawStrip(QPainter& p, const Strip& strip, const Viewport& frame, double scroll, int sceneWidth)
 {
     if (strip.image.isNull())

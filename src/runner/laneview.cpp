@@ -232,7 +232,7 @@ void LaneView::newGame()
     m_shake = m_flash = m_hitStop = 0.0;
     m_cameraX = laneX(m_course.lane()) * kCameraFollow;
     m_stride = 0.0;
-    m_bannerAge = 10.0;
+    m_seasonAge = m_bannerAge = 10.0;
     m_landAge = 10.0;
     m_lookShown = Biomes::at(m_course.distance()).main();
     m_banner.clear();
@@ -351,7 +351,7 @@ bool LaneView::advanceForShot(int turns)
     m_particles.clear();
     m_popups.clear();
     m_shake = m_flash = m_hitStop = 0.0;
-    m_bannerAge = 10.0;
+    m_seasonAge = m_bannerAge = 10.0;
     m_landAge = 10.0;
     m_lookShown = Biomes::at(m_course.distance()).main();
     m_cameraX = laneX(m_course.lane()) * kCameraFollow;
@@ -397,8 +397,7 @@ void LaneView::tick(double dt)
     const Biomes::Look look = Biomes::at(m_course.distance()).main();
     if (look != m_lookShown) {
         m_lookShown = look;
-        m_banner = Biomes::name(look);
-        m_bannerAge = 0.0;
+        m_seasonAge = 0.0;
     }
 
     m_cameraX += (laneX(m_course.lane()) * kCameraFollow - m_cameraX) * std::min(1.0, dt * 8.0);
@@ -447,6 +446,7 @@ void LaneView::tick(double dt)
     m_shake = std::max(0.0, m_shake - dt * 2.5);
     m_flash = std::max(0.0, m_flash - dt * 3.0);
     m_bannerAge += dt;
+    m_seasonAge += dt;
 
     refresh();
     update();
@@ -593,9 +593,12 @@ std::array<LaneView::Sign, LaneCourse::kLanes> LaneView::signs() const
         switch (o.kind) {
         case Course::Kind::Root:
         case Course::Kind::Pit:
+        case Course::Kind::Crumble:
+        case Course::Kind::Log:
         case Course::Kind::Boulder: out[size_t(o.lane)] = Sign::Jump; break;
         case Course::Kind::Lintel: out[size_t(o.lane)] = Sign::Slide; break;
-        // A sliding block's sign is under the lane it will settle in.
+        // Sign the lane at arrival, even while a vine or block is moving.
+        case Course::Kind::Vine:
         case Course::Kind::Block:
         case Course::Kind::Slider: out[size_t(o.lane)] = Sign::GoRound; break;
         }
@@ -944,6 +947,7 @@ void LaneView::paintGround(QPainter& p) const
         const double clear = clearness(z0);
         const double fog = std::max(1.0 - clear, std::clamp((z0 - 20.0) / 70.0, 0.0, 0.5));
         const bool shifted = (row % 2) != 0;
+        const bool ice = Biomes::at(travelled + z0).main() == Biomes::Look::Winter;
         const int stones = shifted ? 4 : 3;
         for (int i = 0; i < stones; ++i) {
             double x0 = -kPathHalf + i * kLaneWidth - (shifted ? kLaneWidth / 2.0 : 0.0);
@@ -955,7 +959,8 @@ void LaneView::paintGround(QPainter& p) const
             if (gb <= ga)
                 continue;
             const double shade = tileHash(row * 7 + i, 3);
-            QColor stone = kPath.lighter(92 + int(shade * 22));
+            const QColor surface = ice ? QColor(0x9a, 0xd1, 0xf5) : kPath;
+            QColor stone = surface.lighter(92 + int(shade * 22));
             if (tileHash(row * 7 + i, 4) < 0.15)
                 stone = stone.darker(112);
             p.setBrush(hazed(stone, fog));
@@ -978,7 +983,11 @@ void LaneView::paintGround(QPainter& p) const
             p.drawPolygon(quad(project(mx - 0.4, 0, ga + 0.4), project(mx + 0.4, 0, ga + 0.4),
                                project(mx + 0.4, 0, gb - 0.4), project(mx - 0.4, 0, gb - 0.4)));
             const double mark = tileHash(row * 7 + i, 5);
-            if (mark < 0.12) {
+            if (ice) {
+                p.setBrush(QColor(255, 255, 255, 145));
+                p.drawPolygon(quad(project(x0 + 0.1, 0, ga + 0.1), project(x0 + 0.3, 0, ga + 0.1),
+                                   project(x1 - 0.1, 0, gb - 0.1), project(x1 - 0.3, 0, gb - 0.1)));
+            } else if (mark < 0.12) {
                 p.setPen(QPen(QColor(0x5a, 0x44, 0x2a, 160), std::max(0.6, sizeAt(z0) * 0.03)));
                 p.drawPolyline(QPolygonF({ project(x0 + 0.3, 0, ga + 0.3), project(mx, 0, ga + 0.9),
                                            project(mx + 0.2, 0, gb - 0.6), project(x1 - 0.3, 0, gb - 0.2) }));
@@ -1034,9 +1043,29 @@ void LaneView::paintGround(QPainter& p) const
         p.drawLine(project(inner, kKerbHeight, near), project(inner, kKerbHeight, far * 0.85));
     }
 
-    for (const Course::Obstacle& o : m_course.obstacles())
-        if (o.kind == Course::Kind::Pit && o.far() > near)
+    for (const Course::Obstacle& o : m_course.obstacles()) {
+        if (o.far() <= near)
+            continue;
+        if (o.kind == Course::Kind::Pit)
             paintPit(p, o);
+        if (o.kind != Course::Kind::Crumble)
+            continue;
+        const double cx = laneX(o.lane);
+        const double half = kLaneWidth * 0.47;
+        p.setOpacity(clearness(o.z));
+        p.setPen(QPen(kOutline, outline * 1.3));
+        p.setBrush(o.spent ? kOutline : QColor(0xd6, 0xd8, 0xdc));
+        p.drawPolygon(quad(project(cx - half, 0, o.z), project(cx + half, 0, o.z),
+                           project(cx + half, 0, o.far()), project(cx - half, 0, o.far())));
+        p.setPen(QPen(kOutline, outline * (1.5 + o.stand / RunnerCourse::kCrumbleSeconds)));
+        for (double z = o.z; z < o.far() - 0.01; z += kFlagstone) {
+            const double end = std::min(z + kFlagstone, o.far());
+            p.drawLine(project(cx - half, 0, z), project(cx + half, 0, z));
+            p.drawPolyline(QPolygonF({ project(cx - 0.25, 0, z), project(cx + 0.25, 0, (z + end) / 2),
+                                       project(cx - 0.1, 0, (z + end) / 2), project(cx + 0.3, 0, end) }));
+        }
+        p.setOpacity(1.0);
+    }
 }
 
 void LaneView::paintPit(QPainter& p, const Course::Obstacle& o) const
@@ -1151,7 +1180,8 @@ void LaneView::paintWorld(QPainter& p) const
 
     const auto& obstacles = m_course.obstacles();
     for (size_t i = 0; i < obstacles.size(); ++i)
-        if (obstacles[i].kind != Course::Kind::Pit && obstacles[i].far() > kNearest)
+        if (obstacles[i].kind != Course::Kind::Pit && obstacles[i].kind != Course::Kind::Crumble
+            && obstacles[i].far() > kNearest)
             // An obstacle the runner has reached is drawn after it: a lintel
             // overhead hides the runner's head, not the other way round.
             items.push_back({ Course::liveNear(obstacles[i]) > 0.0 ? Course::liveNear(obstacles[i]) : -0.5,
@@ -1247,13 +1277,26 @@ void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
     const double cx = laneX(Course::laneNow(o));
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 70));
-    p.drawPolygon(quad(project(cx - kLaneWidth * 0.5, 0, z0 - 0.2), project(cx + kLaneWidth * 0.5, 0, z0 - 0.2),
-                       project(cx + kLaneWidth * 0.46, 0, z1 + 0.4), project(cx - kLaneWidth * 0.46, 0, z1 + 0.4)));
+    if (o.kind != Course::Kind::Log)
+        p.drawPolygon(quad(project(cx - kLaneWidth * 0.5, 0, z0 - 0.2), project(cx + kLaneWidth * 0.5, 0, z0 - 0.2),
+                           project(cx + kLaneWidth * 0.46, 0, z1 + 0.4), project(cx - kLaneWidth * 0.46, 0, z1 + 0.4)));
 
     const size_t look = size_t(o.look) % 4;
     switch (o.kind) {
+    case Course::Kind::Crumble:
     case Course::Kind::Pit:
         break;   // part of the ground
+    case Course::Kind::Vine: {
+        const double anchor = laneX((o.from + o.lane) / 2.0);
+        RunnerArt::paintVine(p, project(anchor, 5.0, z0), project(cx, 0.18, z0), kLaneWidth * 0.9 * sizeAt(z0), outline);
+        break;
+    }
+    case Course::Kind::Log: {
+        const double half = kLaneWidth * 0.48;
+        RunnerArt::paintLog(p, QRectF(project(cx - half, Course::kRootHeight, z0), project(cx + half, 0, z0)),
+                            o.z / m_course.speed(), outline);
+        break;
+    }
     case Course::Kind::Root: {
         // A fallen trunk across the lane; its cut ends show pale wood.
         const double half = kLaneWidth * 0.46;
@@ -1896,7 +1939,17 @@ void LaneView::paintOverlay(QPainter& p) const
         shadowedText(p, r, Qt::AlignCenter | Qt::TextWordWrap, text, c, 220);
     };
 
-    if (m_bannerAge < 1.8 && !m_banner.isEmpty() && !m_course.over() && !m_pause->isChecked()) {
+    if (m_seasonAge < 3.0 && !m_course.over() && !m_pause->isChecked()) {
+        QString hint;
+        switch (m_lookShown) {
+        case Biomes::Look::Jungle: hint = tr("Vines sweep the marked lanes"); break;
+        case Biomes::Look::Autumn: hint = tr("Jump or dodge falling logs"); break;
+        case Biomes::Look::Winter: hint = tr("Ice slows lane changes"); break;
+        case Biomes::Look::Dry: hint = tr("Hop off cracked tiles"); break;
+        }
+        line(QRectF(f.left(), f.top() + 62 * s, f.width(), 36 * s), Biomes::name(m_lookShown), 24, kGold);
+        line(QRectF(f.left(), f.top() + 99 * s, f.width(), 28 * s), hint, 18, kInk);
+    } else if (m_bannerAge < 1.8 && !m_banner.isEmpty() && !m_course.over() && !m_pause->isChecked()) {
         const double fade = std::clamp(std::min(m_bannerAge * 5.0, (1.8 - m_bannerAge) * 2.5), 0.0, 1.0);
         p.save();
         p.setOpacity(fade);
@@ -2091,8 +2144,12 @@ QString LaneView::rulesText() const
         "<li>Further in, the rows come closer together, and more of them fill two "
         "or three lanes. A row never fills all three with blocks, so there is "
         "always a way through.</li>"
-        "<li>Every few hundred metres the season changes: the jungle, autumn woods, "
-        "snowfall and the dry season. The obstacles look the same in every one.</li>"
+        "<li>In autumn, a growing shadow warns of a falling log. Jump it or change lane. "
+        "Later, logs can cover two lanes.</li>"
+        "<li>Winter ice slows lane changes. Start across early.</li>"
+        "<li>In the dry season, jump the cracked tiles or change lane before they give way.</li>"
+        "<li>When the jungle returns, avoid swinging vines. The signs show the lanes "
+        "they will sweep as you arrive.</li>"
         "<li>Go round the tall carved blocks by changing lane.</li>"
         "<li>Jump over fallen trunks and pits.</li>"
         "<li>Further in, a grey boulder rolls down a lane at you, faster than the "

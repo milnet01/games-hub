@@ -216,6 +216,7 @@ private:
     double m_hitStop = 0.0;
     // Seconds since a banner went up, and what it says.
     double m_bannerAge = 10.0;
+    double m_seasonAge = 10.0;
     QString m_banner;
     QString m_statusShown;
 

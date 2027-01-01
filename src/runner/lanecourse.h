@@ -2,6 +2,7 @@
 
 #include "dealseed.h"
 #include "runner/runperks.h"
+#include "runner/seasons.h"
 
 #include <algorithm>
 #include <array>
@@ -34,6 +35,9 @@ public:
     static constexpr int kLanes = 3;
     // A lane switch takes this long, start to finish.
     static constexpr double kSwitchSeconds = 0.16;
+    // Ice adds this share to a change, and two such shares to the gap.
+    static constexpr double kIceSwitchShare = 0.25;
+    static constexpr double kIceSwitchExtra = kSwitchSeconds * kIceSwitchShare;
 
     // The runner, from the feet: standing and sliding heights, and half its
     // width across, in lanes.
@@ -112,6 +116,8 @@ public:
     static constexpr double kSlideStartZ = 34.0;
     static constexpr double kSlideEndZ = 20.0;
     static constexpr int kSliderFromMetres = 650;
+    // Metres for a hanging vine to cross from one lane to the other.
+    static constexpr double kVineHalfSwing = 20.0;
 
     // How far ahead the course is laid, and so how far the view can see.
     static constexpr double kSightDepth = 80.0;
@@ -199,8 +205,9 @@ public:
 
     enum class Phase { Ready, Running, Over };
     // Root: jump. Lintel: slide. Block: change lane. Pit: jump. Boulder:
-    // jump. Slider: change lane.
-    enum class Kind { Root, Lintel, Block, Pit, Boulder, Slider };
+    // jump. Slider and vine: change lane. Log: jump. Cracked tile: hop
+    // or change lane before it gives way.
+    enum class Kind { Root, Lintel, Block, Pit, Boulder, Slider, Log, Vine, Crumble };
 
     // PickedUp, PowerEnded and ShieldBroke carry the RunPerks::Power in
     // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
@@ -234,7 +241,7 @@ public:
         // outside the rhythm (GHUB-0491): a slide held from the landing, or
         // begun in the air after a late jump.
         bool followUp = false;
-        // A sliding block's lane before it slides into `lane`.
+        // A sliding block's starting lane, or the other end of a vine's swing.
         int from = -1;
         // The gem it carries (GHUB-0425): its shape, or -1 for none; and
         // whether the runner has taken it, which counts once the obstacle
@@ -246,6 +253,7 @@ public:
         bool close = false;
         bool touched = false;
         bool judged = false;
+        double stand = 0.0;   // seconds standing on this cracked tile
         double far() const { return z + depth; }
         double middle() const { return z + depth / 2.0; }
     };
@@ -257,7 +265,7 @@ public:
         return o.kind == Kind::Boulder ? o.z + std::min(o.middle(), kRollFromZ) * kRollShare : o.z;
     }
     static double liveFar(const Obstacle& o) { return liveNear(o) + o.depth; }
-    // Which lane an obstacle is in, between two while a block slides.
+    // Which lane an obstacle is in as a block slides or a vine swings.
     static double laneNow(const Obstacle& o);
     // The lane a sliding block in `lane` of `row` starts in: beside it,
     // `side` first, one the row leaves open and no other sliding block has
@@ -422,8 +430,9 @@ private:
     // run, if one is.
     std::optional<Kind> introDue(double metres) const;
     // What a new row holds, lane by lane: a Kind, or -1 for an open lane.
-    std::array<int, kLanes> layRow(double hard);
-    bool overOpenPit() const;
+    std::array<int, kLanes> layRow(double hard, double metres);
+    // A pit or a tile that has just given way underfoot.
+    Obstacle* fallingThrough(double dt);
     // The runner is across the ledge's lane and level with it along the path.
     bool overLedge(const Ledge& l) const;
     // The ledge to lay in the rest beginning at `from`, at pace `v`, if one
@@ -490,6 +499,7 @@ private:
 
     double m_lane = 1.0;
     int m_target = 1;
+    double m_switchSeconds = kSwitchSeconds;
     double m_height = 0.0;
     double m_rise = 0.0;      // metres a second, up positive
     bool m_airborne = false;
@@ -515,6 +525,7 @@ private:
     // The new kinds met so far, and the one the chunk being laid introduces.
     bool m_boulderMet = false;
     bool m_sliderMet = false;
+    Biomes::Look m_season = Biomes::Look::Jungle;
     std::optional<Kind> m_intro;
     std::vector<Event> m_events;
 };

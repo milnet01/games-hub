@@ -2,6 +2,7 @@
 
 #include "dealseed.h"
 #include "runner/runperks.h"
+#include "runner/seasons.h"
 
 #include <QPointF>
 #include <QRectF>
@@ -44,6 +45,9 @@ public:
     static constexpr double kGravity = 1900.0;      // units a second, squared
     static constexpr double kJumpSpeed = 720.0;     // units a second, upward
     static constexpr double kAirTime = 2.0 * kJumpSpeed / kGravity;
+    // A duck begun on ice lasts this share of a jump past the release.
+    static constexpr double kIceDuckShare = 0.32;
+    static constexpr double kIceDuckSeconds = kIceDuckShare * kAirTime;
     // Ducking in the air falls this many times faster.
     static constexpr double kFastFall = 2.6;
     // A jump pressed this soon before landing happens on landing.
@@ -174,7 +178,9 @@ public:
     static constexpr double kSpreadSeconds = 1.4;
 
     enum class Phase { Ready, Running, Over };
-    enum class Kind { Root, Stone, Gap, Arch, Boulder, Crumble };
+    // A log lands as low as a root. A vine swings under its anchor,
+    // with the same clearance as a lintel.
+    enum class Kind { Root, Stone, Gap, Arch, Boulder, Crumble, Log, Vine };
 
     // PickedUp, PowerEnded and ShieldBroke carry the RunPerks::Power in
     // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
@@ -215,6 +221,7 @@ public:
         bool close = false;
         bool touched = false;
         bool judged = false;
+        bool overhead() const { return kind == Kind::Arch || kind == Kind::Vine; }
         double right() const { return x + width; }
         double centre() const { return x + width / 2.0; }
     };
@@ -252,7 +259,7 @@ public:
     // Jumps if the runner is on the ground; in the air, remembers the press
     // for kJumpBuffer. A Ready run starts instead of jumping.
     bool jump();
-    // Held: ducks on the ground, falls faster in the air.
+    // Held: ducks on the ground, falls faster in the air. Ice extends the duck.
     void setDuck(bool held);
 
     // Chooses the Relaxed pace or the full one. A run keeps the pace it began
@@ -336,13 +343,9 @@ public:
     // The box that hurts. Empty for a gap, which is a hole rather than a box,
     // and for a crumbling floor, which is ground until it gives way.
     static QRectF hitBox(const Obstacle& o);
-    // Where an obstacle's left edge really is: `x`, but for a rolling
-    // boulder, which closes kRollShare faster and reaches the runner when a
-    // still obstacle at `x` would.
-    static double liveX(const Obstacle& o)
-    {
-        return o.kind == Kind::Boulder ? o.x + (o.centre() - kRunnerX) * kRollShare : o.x;
-    }
+    // A boulder rolls and a vine swings. Both meet the runner over the
+    // centre of the still obstacle used to space the course.
+    static double liveX(const Obstacle& o);
     // A crumbling floor's length at a pace: one jump begun on it within
     // kCrumbleSeconds, or just before it, lands past its far end or near
     // enough to run off it in time.
@@ -381,7 +384,7 @@ public:
 private:
     void step(double dt);
     void spawnAhead();
-    Kind pickKind();
+    Kind pickKind(double metres);
     // The new kind (GHUB-0487) whose first meeting is due `metres` into the
     // run, if one is.
     std::optional<Kind> introDue(double metres) const;
@@ -455,6 +458,8 @@ private:
     double m_rise = 0.0;      // vertical speed, units a second, up negative
     bool m_airborne = false;
     bool m_duck = false;
+    bool m_duckHeld = false;
+    double m_iceLeft = 0.0;
     double m_jumpQueued = 0.0;
     double m_hurtLeft = 0.0;
 
@@ -479,6 +484,7 @@ private:
     // The new kinds met so far, and the one the chunk being laid introduces.
     bool m_boulderMet = false;
     bool m_crumbleMet = false;
+    Biomes::Look m_season = Biomes::Look::Jungle;
     std::optional<Kind> m_intro;
     // Seconds stood on a crumbling floor since the runner last landed on it.
     double m_crumbleStand = 0.0;

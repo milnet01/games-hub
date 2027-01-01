@@ -97,6 +97,11 @@ QImage softDot(int size, const QColor& colour);
 void paintWeather(QPainter& p, Biomes::Look look, double share, double time, double drift, const QRectF& area,
                   double unit, const QImage& mote);
 
+// Moving obstacles, in the coordinates of either view. The log's rectangle
+// is where it comes to rest. The vine's tip is the bottom of its pod.
+void paintLog(QPainter& p, QRectF trunk, double aheadSeconds, double outline);
+void paintVine(QPainter& p, QPointF anchor, QPointF tip, double width, double outline);
+
 // Copies `strip` across a scene `sceneWidth` pixels wide, `scroll` course
 // units along. The painter is in scene pixels.
 void drawStrip(QPainter& p, const Strip& strip, const Viewport& frame, double scroll, int sceneWidth);

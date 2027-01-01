@@ -1,5 +1,7 @@
 #include "rhythm.h"
 
+#include "runner/seasons.h"
+
 #include <algorithm>
 
 namespace Rhythm {
@@ -60,6 +62,21 @@ int pick(double hardness, std::mt19937& rng)
         ++count;
     }
     return first + int(rng() % unsigned(count));
+}
+
+int pickAt(double hardness, std::mt19937& rng, double metres, double longestBase, double spread)
+{
+    const int pattern = pick(hardness, rng);
+    const Chunk& chunk = kChunks[size_t(pattern)];
+    const auto start = Biomes::at(metres);
+    if (chunk.same || start.stretch < Biomes::kLooks) {
+        double last = metres;
+        for (int i = 0; i < chunk.count - 1; ++i)
+            last += longestBase + chunk.beats[size_t(i)] * spread;
+        if (start.stretch != Biomes::at(last).stretch)
+            return 0;
+    }
+    return pattern;
 }
 
 } // namespace Rhythm
