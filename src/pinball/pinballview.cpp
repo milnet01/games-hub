@@ -3,10 +3,12 @@
 #include "dealseed.h"
 #include "effects.h"
 #include "legibility.h"
+#include "runner/framepacer.h"
 #include "scores.h"
 #include "sound.h"
 #include "theme.h"
 
+#include <QFocusEvent>
 #include <QKeyEvent>
 #include <QLocale>
 #include <QMouseEvent>
@@ -17,15 +19,12 @@
 #include <QPixmapCache>
 #include <QPushButton>
 #include <QRadialGradient>
-#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
 namespace {
-constexpr int kFrameMs = 16;
-
 // Qt gives both Shift keys one key code, so only the hardware scan code tells
 // right Shift from left, and the code differs by platform (GHUB-0234, owner's
 // call 2026-11-04). A Shift whose side cannot be read works the left flipper,
@@ -108,9 +107,7 @@ PinballView::PinballView(QWidget* parent)
     setMinimumSize(PinballView::minimumSizeHint());
     setFocusPolicy(Qt::StrongFocus);
 
-    m_timer = new QTimer(this);
-    m_timer->setInterval(kFrameMs);
-    connect(m_timer, &QTimer::timeout, this, &PinballView::tick);
+    m_pacer = new FramePacer(this, [this](double dt) { tick(dt); });
 
     buildActions();
     buildLamps();
@@ -135,6 +132,8 @@ void PinballView::buildActions()
 void PinballView::newGame()
 {
     cancelAnnouncements();
+    recordBest();
+    m_newBest = false;
     m_table.newGame();
     m_callouts.clear();
     m_sparks.clear();
@@ -147,7 +146,7 @@ void PinballView::newGame()
     // A key let go of while the game-over box had focus never reached the
     // table, so its hold would keep a flipper up into the new game.
     releaseHolds();
-    m_timer->start();
+    m_pacer->start();
     setFocus();
     update();
     refresh();
@@ -156,16 +155,23 @@ void PinballView::newGame()
 void PinballView::activate()
 {
     setFocus();
-    m_timer->start();
+    m_pacer->start();
     refresh();
 }
 
 void PinballView::deactivate()
 {
-    m_timer->stop();
+    m_pacer->stop();
+    recordBest();
     // A key let go of while another game had focus never reaches this view,
     // so its hold would keep the flipper up, or the plunger charging, for good.
     releaseHolds();
+}
+
+void PinballView::focusOutEvent(QFocusEvent* event)
+{
+    releaseHolds();
+    GameView::focusOutEvent(event);
 }
 
 void PinballView::releaseHolds()
@@ -191,10 +197,8 @@ void PinballView::hold(bool left, unsigned source, bool down)
     m_table.setFlipper(left, holds != 0);
 }
 
-void PinballView::tick()
+void PinballView::tick(double frame)
 {
-    const double frame = kFrameMs / 1000.0;
-
     if (m_plungerHeld)
         m_table.chargePlunger(frame);
 
@@ -391,6 +395,12 @@ void PinballView::handleEvents()
     }
 }
 
+void PinballView::recordBest()
+{
+    if (m_table.score() > 0 && Scores::instance().recordHigh(Scores::pinballBestScore(), m_table.score()))
+        m_newBest = true;
+}
+
 void PinballView::announceGameOver()
 {
     if (m_announced)
@@ -398,11 +408,11 @@ void PinballView::announceGameOver()
     m_announced = true;
 
     Sound::instance().play(Sound::kLose);
-    const bool newBest = Scores::instance().recordHigh(Scores::pinballBestScore(), m_table.score());
+    recordBest();
 
     announceEndLater(
         150, tr("Game over"), tr("Out of balls."),
-        [this, newBest] {
+        [this, newBest = m_newBest] {
             return newBest ? tr("Score: %1 — a new best!").arg(m_table.score())
                            : tr("Score: %1   Best: %2")
                                  .arg(m_table.score())
@@ -520,7 +530,7 @@ void PinballView::paintPlayfieldArt(QPainter& p) const
     // A radial falloff, so the warning has no edges of its own to look like
     // an object painted on the board.
     // The ball saver paints its own glow here while it runs.
-    if (m_table.ballSaveLeft() > 0.0 && !m_table.gameOver())
+    if (m_table.ballSaveLeft() > 0.0 && !m_table.gameOver() && !m_table.tilted())
         return;
     const QPointF mouth = toScreen({ 200, 712 });
     QRadialGradient fade(mouth, 96 * s);
@@ -726,7 +736,7 @@ void PinballView::paintPlungerMeter(QPainter& p) const
 void PinballView::paintBallSaver(QPainter& p) const
 {
     const double left = m_table.ballSaveLeft();
-    if (left <= 0.0 || m_table.gameOver())
+    if (left <= 0.0 || m_table.gameOver() || m_table.tilted())
         return;
     const double s = scale();
     const double share = left / PinballTable::kBallSaveSeconds;
@@ -862,7 +872,7 @@ void PinballView::paintSpinner(QPainter& p) const
 void PinballView::paintKickback(QPainter& p) const
 {
     const double s = scale();
-    const bool lit = m_table.kickbackLit();
+    const bool lit = m_table.kickbackLit() && !m_table.tilted();
     const double pulse = 0.5 + 0.5 * std::sin(m_animSeconds * 5.0);
     const double level = lit ? 0.7 + 0.3 * pulse : 0.12;
     const QPointF tip = toScreen({ 32, 598 });
@@ -1420,6 +1430,7 @@ void PinballView::paintEvent(QPaintEvent*)
     p.setPen(QColor(0xe6, 0xed, 0xf6));
     p.drawText(glass.adjusted(12, 0, -12, 0), Qt::AlignRight | Qt::AlignVCenter,
                tr("BALLS %1").arg(std::max(0, m_table.ballsLeft())));
+    m_pacer->painted();
 }
 
 void PinballView::keyPressEvent(QKeyEvent* event)

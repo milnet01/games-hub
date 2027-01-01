@@ -2528,6 +2528,20 @@ void pinballFlipperStrongerTowardTip()
           "pinball: a flipper hits harder the nearer the tip the ball sits");
 }
 
+void pinballFallingBladeDoesNotKick()
+{
+    PinballTable t;
+    t.setFlipper(true, true);
+    t.advance(0.1);
+    const auto& f = t.leftFlipper();
+    const QPointF blade = t.flipperTip(f) - f.pivot;
+    const QPointF up = QPointF(blade.y(), -blade.x()) / std::hypot(blade.x(), blade.y());
+    t.setFlipper(true, false);
+    t.placeBall(f.pivot + blade * 0.5 + up * 17.9, {});
+    t.advance(0.0001);
+    check(t.velocity().y() >= 0.0, "pinball: a retreating blade gives no upward kick");
+}
+
 // A held flipper catches: a ball rolling down the inlane onto a raised blade
 // comes to rest in the crook at its base. Before GHUB-0432 the blade was
 // frictionless, so a ball arriving at 600 skated up the blade, off its tip and
@@ -2910,6 +2924,13 @@ void finishMissions(PinballTable& t)
 void pinballMissions()
 {
     using Mission = PinballTable::Mission;
+    PinballTable resetting = pinballInPlay();
+    dropBank(resetting);
+    for (int lane = 0; lane < PinballTable::kTopLanes; ++lane)
+        rollThrough(resetting, lane);
+    check(resetting.mission() == int(Mission::Bank) && resetting.missionProgress() == 0,
+          "pinball: a bank still resetting shows zero progress");
+
     PinballTable t = pinballInPlay();
     check(t.mission() == int(Mission::Lanes) && t.missionGoal() == PinballTable::kTopLanes
               && t.missionProgress() == 0,
@@ -2968,8 +2989,13 @@ void pinballMissions()
 
     PinballTable drained = pinballInPlay();
     finishMissions(drained);
+    drained.takeEvents();
     drained.placeBall({ 200, 700 }, { 0, 400 });
     drained.advance(0.2);
+    events = drained.takeEvents();
+    check(events.size() >= 2 && events[events.size() - 2].kind == PinEvent::Kind::FinaleEnd
+              && events.back().kind == PinEvent::Kind::Bonus,
+          "pinball: the bonus stays visible after the finale ends");
     check(drained.finaleRunning() == false && drained.round() == 2 && drained.mission() == int(Mission::Lanes),
           "pinball: losing the ball ends the finale, never the missions' progress");
 }
@@ -3084,12 +3110,20 @@ void pinballLockAndMultiball()
     // The lock is kept when the ball after it is lost.
     PinballTable kept = pinballInPlay();
     dropInSaucer(kept);
+    holdBalls(kept, 60 * 11);
+    check(kept.ballSaveLeft() == PinballTable::kBallSaveSeconds,
+          "pinball: a lock serves a full saver that waits for launch");
     kept.launch();
+    holdBalls(kept, 60);
+    check(kept.ballSaveLeft() > 0 && kept.ballSaveLeft() < PinballTable::kBallSaveSeconds,
+          "pinball: the fresh saver counts down in play");
+    holdBalls(kept, 60 * 10);
     kept.placeBall({ 200, 700 }, { 0, 400 });
     kept.advance(0.2);
     check(kept.ballsLeft() == 2 && kept.locked() == 1, "pinball: a locked ball stays locked when the next ball is lost");
 
     t.launch();
+    holdBalls(t, 60 * 11); // let the fresh saver expire before testing drains
     dropInSaucer(t);
     events = t.takeEvents();
     check(pinballCount(events, PinEvent::Kind::MultiballStart) == 1 && t.multiball() && t.locked() == 0,
@@ -3129,6 +3163,7 @@ void pinballKicksClearOfSaucer()
     PinballTable t = pinballInPlay();
     dropInSaucer(t);
     t.launch();
+    holdBalls(t, 60 * 11); // let the fresh saver expire before testing drains
     dropInSaucer(t);
     check(t.multiball() && t.inSaucer() == 2 && t.balls().size() == 1,
           "pinball saucer: multiball starts with two balls waiting to be kicked");
@@ -14396,6 +14431,19 @@ void holdLineWavesHaveTheirOwnFormations()
           "hold the line: after the big attacker the formations come round again");
 }
 
+void holdLineLoneBossMovesQuietly()
+{
+    HoldLineField field;
+    field.startWaveForTest(HoldLineField::kBossEvery);
+    const double interval = field.marchInterval();
+    field.clearAttackersForTest();
+    for (int i = 0; i < 60; ++i)
+        field.advance(1.0 / 60.0);
+    check(field.marchInterval() == interval && field.marchCount() == 1
+              && !holdLineSaw(field.takeEvents(), HoldLineField::EventKind::Marched),
+          "hold the line: the lone boss moves calmly without march sounds");
+}
+
 // GHUB-0434: only the big attacker's weak side takes a hit, and it swaps
 // sides; felling it clears the wave and drops a pick-up.
 void holdLineBossHasAWeakSide()
@@ -18550,6 +18598,7 @@ int main()
     pinballBounceRestitution();
     pinballFlipperNeverTunnelled();
     pinballFlipperStrongerTowardTip();
+    pinballFallingBladeDoesNotKick();
     pinballHeldFlipperCatches();
     pinballSkillShot();
     pinballBallSaver();
@@ -18716,6 +18765,7 @@ int main()
     holdLineChainRewardsQuickKills();
     holdLineBonusShipCrosses();
     holdLineWavesHaveTheirOwnFormations();
+    holdLineLoneBossMovesQuietly();
     holdLineBossHasAWeakSide();
     holdLineBossWaveKeepsTheBombCap();
     holdLinePickupsHelp();

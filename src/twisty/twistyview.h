@@ -83,6 +83,7 @@ protected:
     QSize minimumSizeHint() const override { return { 380, 380 }; }
 
 private:
+    friend void reviewChecks();
     struct Anim {
         twisty::Move move;
         double t = 0.0;

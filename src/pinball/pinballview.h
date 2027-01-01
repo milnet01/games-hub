@@ -10,8 +10,8 @@
 #include <random>
 #include <vector>
 
+class FramePacer;
 class QPainter;
-class QTimer;
 
 // Draws PinballTable and feeds it input. All the physics lives in the table.
 class PinballView : public GameView
@@ -37,7 +37,7 @@ public:
     const PinballTable& table() const { return m_table; }
     // For the UI test: one frame on, the table to set a hit up on, and what
     // the effects are showing (GHUB-0431).
-    void tickForTest() { tick(); }
+    void tickForTest() { tick(0.016); }
     PinballTable& tableForTest() { return m_table; }
     int sparksShown() const { return int(m_sparks.size()); }
     int hitPointsShown() const { return int(m_hitPoints.size()); }
@@ -52,6 +52,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void focusOutEvent(QFocusEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     void keyReleaseEvent(QKeyEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
@@ -60,10 +61,12 @@ protected:
     QSize minimumSizeHint() const override { return { 300, 460 }; }
 
 private:
+    friend void reviewChecks();
     void buildActions();
     void newGame();
-    void tick();
+    void tick(double frame);
     void refresh();
+    void recordBest();
     void announceGameOver();
     // Every launch route goes through here, so each one sounds the same.
     void launchBall();
@@ -145,7 +148,7 @@ private:
     double glassHeight() const;
 
     QList<QAction*> m_actions;
-    QTimer* m_timer = nullptr;
+    FramePacer* m_pacer = nullptr;
     PinballTable m_table;
     std::vector<Lamp> m_lamps;
 
@@ -197,5 +200,6 @@ private:
     bool m_plungerHeld = false;
     unsigned m_leftHolds = 0;
     unsigned m_rightHolds = 0;
+    bool m_newBest = false;
     bool m_announced = false;
 };

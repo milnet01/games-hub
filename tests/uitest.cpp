@@ -5488,6 +5488,7 @@ void holdLinePausesAndKeepsItsTable()
     for (int i = 0; i < 30 && !game.field().over(); ++i)
         game.advanceForShot(60);
     check(game.field().over(), "hold the line: a game played on comes to an end");
+    check(pause && !pause->isEnabled(), "hold the line: pause is disabled at game over");
     // A --shot run is not a game anyone played (GHUB-0287): the pilot's score
     // is shown on the panel but never stored.
     check(game.field().score() > 0, "hold the line: the pilot scored, so the next check means something");
@@ -5495,6 +5496,7 @@ void holdLinePausesAndKeepsItsTable()
           "hold the line: a --shot run writes no best score");
     check(HoldLineView::highScores().isEmpty(), "hold the line: and the saved table stays empty");
     pressKey(&game, Qt::Key_Space);
+    check(pause && pause->isEnabled(), "hold the line: restarting enables pause");
     check(game.field().phase() == HoldLineField::Phase::Ready && game.field().score() == 0,
           "hold the line: Space after the end starts a fresh game");
     // Played for real, with nobody at the keys, the score is stored.
@@ -11179,6 +11181,126 @@ void canastaTakesTheKeyboard()
 
 void reviewChecks()
 {
+    {
+        PinballView pin;
+        HoldLineView line;
+        line.activate();
+        // Deliver one timeout after both clocks have passed the cap. No
+        // event loop runs in between, so a longer stall makes no difference.
+        QThread::msleep(120);
+        QMetaObject::invokeMethod(pin.findChild<QTimer*>(), "timeout");
+        QMetaObject::invokeMethod(line.findChild<QTimer*>(), "timeout");
+        pin.tickForTest();
+        line.tickForTest();
+        check(qFuzzyCompare(pin.m_animSeconds, 0.116), "pinball: a stalled frame advances 100 ms plus a 16 ms test tick");
+        check(qFuzzyCompare(line.m_time, 0.116), "hold the line: a stalled frame advances 100 ms plus a 16 ms test tick");
+    }
+    {
+        PinballView view;
+        auto& table = view.tableForTest();
+        QTest::keyPress(&view, Qt::Key_Left);
+        QTest::keyPress(&view, Qt::Key_Space);
+        QFocusEvent lost(QEvent::FocusOut);
+        QApplication::sendEvent(&view, &lost);
+        view.tickForTest();
+        check(!table.leftFlipper().pressed && table.plunger() == 0, "pinball: losing focus releases flipper and plunger");
+
+        const auto score = [&] {
+            table.launch();
+            table.placeBall(table.rollovers().front().at - QPointF(0, 4), { 0, 300 });
+            view.tickForTest();
+            return table.score();
+        };
+        const QString key = Scores::pinballBestScore();
+        const int first = score();
+        view.gameActions().first()->trigger();
+        check(first > 0 && QSettings().value(key).toInt() == first, "pinball: New Game keeps a running best");
+        QSettings().remove(key);
+        const int second = score();
+        view.deactivate();
+        check(second > 0 && QSettings().value(key).toInt() == second, "pinball: leaving keeps a running best");
+
+        view.resize(640, 900);
+        table.nudge();
+        table.nudge();
+        table.nudge();
+        QPixmap art(view.size());
+        art.fill(Qt::transparent);
+        QPainter painter(&art);
+        view.paintPlayfieldArt(painter);
+        view.paintBallSaver(painter);
+        view.paintKickback(painter);
+        painter.end();
+        const QImage image = art.toImage();
+        const QColor drain = image.pixelColor(view.toScreen({ 200, 712 }).toPoint());
+        const QColor halo = image.pixelColor(view.toScreen({ 47, 606 }).toPoint());
+        check(table.tilted() && drain.red() > drain.green() && halo.alpha() == 0,
+              "pinball: tilt shows the red drain and dims the kickback");
+    }
+    {
+        HoldLineView view;
+        const QString scoring = view.rulesText().section(QStringLiteral("<h3>Scoring</h3>"), 1, 1);
+        check(scoring.contains(QString::number(HoldLineField::kBossHitPoints) + QStringLiteral(" points"))
+                  && scoring.contains(QString::number(HoldLineField::kBossPoints) + QStringLiteral(" points")),
+              "hold the line: scoring lists both boss awards");
+
+        view.fieldForTest().sendBonusShipForTest(40, 1);
+        QPixmap shell(400, 400);
+        shell.fill(Qt::transparent);
+        QPainter painter(&shell);
+        painter.scale(10, 10);
+        painter.translate(-20, 20 - HoldLineField::kBonusShipY);
+        view.paintBonusShip(painter);
+        painter.end();
+        // Just inside the top band, between its rounded end and the spiral.
+        const QColor band = shell.toImage().pixelColor(171, 153);
+        check(band.blue() > band.red(), "hold the line: the spiral leaves the inner violet band visible");
+
+        const bool large = Legibility::instance().enabled();
+        Legibility::instance().setEnabledForSession(true);
+        view.resize(600, 800);
+        const auto ink = [&](auto paint) {
+            QPixmap canvas(view.size());
+            canvas.fill(Qt::transparent);
+            QPainter p(&canvas);
+            (view.*paint)(p);
+            p.end();
+            const QImage image = canvas.toImage();
+            QRect bounds;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (qAlpha(image.pixel(x, y)))
+                        bounds |= QRect(x, y, 1, 1);
+            return bounds;
+        };
+        view.m_popups.push_back({ { 200, 200 }, QStringLiteral("Slower bombs"), 0, Qt::white });
+        check(ink(&HoldLineView::paintEffects).width() > 62, "hold the line: long pickup names extend beyond 60 units");
+        view.fieldForTest().startWaveForTest(5);
+        view.showBannerForTest(QStringLiteral("Wave 5:\nBrood Mother"));
+        view.m_bannerAge = 1.0;
+        check(ink(&HoldLineView::paintOverlay).height() > 52 * view.scale(),
+              "hold the line: Large play shows both lines of a wrapped banner");
+        Legibility::instance().setEnabledForSession(large);
+    }
+    {
+        TwistyView view;
+        view.setShape(twisty::Shape::Cube3);
+        view.playTurn({ 0, true });
+        view.settle();
+        const QByteArray saved = view.saveState();
+        const auto level = effects::level();
+        effects::setLevel(effects::Level::Full);
+        view.throwConfetti();
+        const bool thrown = !view.m_confetti.empty();
+        const int generation = view.m_announcementGeneration;
+        view.setShape(twisty::Shape::Cube5);
+        check(generation != view.m_announcementGeneration, "twisty: a new shape cancels the solved announcement");
+        check(thrown && view.m_confetti.empty(), "twisty: a new scramble clears celebration confetti");
+        effects::setLevel(level);
+        check(view.restoreState(saved) && view.puzzle().shape() == twisty::Shape::Cube3
+                  && QSettings().value(QStringLiteral("twisty/shape")).toInt() == int(twisty::Shape::Cube5),
+              "twisty: restoring a cube preserves the last chosen shape");
+    }
     {
         ChessView view;
         view.m_actions.last()->trigger();

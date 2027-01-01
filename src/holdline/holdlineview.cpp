@@ -2,6 +2,7 @@
 
 #include "effects.h"
 #include "legibility.h"
+#include "runner/framepacer.h"
 #include "runner/runnerchrome.h"
 #include "sound.h"
 
@@ -15,14 +16,12 @@
 #include <QPainterPath>
 #include <QRadialGradient>
 #include <QSettings>
-#include <QTimer>
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
 
 namespace {
-constexpr int kFrameMs = 16;
 using Field = HoldLineField;
 
 // A function for the reason scores.h's own keys are: nothing is built at
@@ -133,10 +132,7 @@ HoldLineView::HoldLineView(QWidget* parent)
     setMinimumSize(HoldLineView::minimumSizeHint());
     setFocusPolicy(Qt::StrongFocus);
 
-    m_timer = new QTimer(this);
-    m_timer->setInterval(kFrameMs);
-    m_timer->setTimerType(Qt::PreciseTimer);
-    connect(m_timer, &QTimer::timeout, this, &HoldLineView::tick);
+    m_pacer = new FramePacer(this, [this](double dt) { tick(dt); });
 
     // Stars at a continuous depth, far ones small and slow.
     for (int i = 0; i < 150; ++i)
@@ -185,6 +181,7 @@ void HoldLineView::newGame()
     m_banner.clear();
     m_leftHeld = m_rightHeld = m_fireHeld = false;
     // A new game starts unpaused, as Snake's does (GHUB-0230).
+    m_pause->setEnabled(true);
     m_pause->setChecked(false);
     runClock();
     setFocus();
@@ -220,9 +217,9 @@ void HoldLineView::runClock()
     // stops at game over, rather than repainting the whole window behind the
     // panel sixty times a second (runners-holdline-34).
     if (m_active && !m_pause->isChecked() && !(m_field.over() && effectsSettled()))
-        m_timer->start();
+        m_pacer->start();
     else
-        m_timer->stop();
+        m_pacer->stop();
 }
 
 bool HoldLineView::effectsSettled() const
@@ -241,6 +238,7 @@ void HoldLineView::gameOver()
     if (m_recorded)
         return;
     m_recorded = true;
+    m_pause->setEnabled(false);
     // A --shot run is not a game anyone played: it shows its rank on the
     // panel and stores nothing (GHUB-0287).
     m_rank = RunnerChrome::recordScore(tableKey(), m_field.score(), !m_shooting, &m_table);
@@ -284,9 +282,8 @@ bool HoldLineView::advanceForShot(int turns)
     return true;
 }
 
-void HoldLineView::tick()
+void HoldLineView::tick(double dt)
 {
-    const double dt = kFrameMs / 1000.0;
     // A hit holds the picture for a few frames, and the field waits too.
     if (m_hitStop > 0.0) {
         m_hitStop = std::max(0.0, m_hitStop - dt);
@@ -715,6 +712,7 @@ void HoldLineView::paintEvent(QPaintEvent*)
     paintHud(p);
     paintOverlay(p);
     paintStatusCaption(p, QRectF(rect()));
+    m_pacer->painted();
 }
 
 void HoldLineView::paintStars(QPainter& p) const
@@ -998,6 +996,7 @@ void HoldLineView::paintBonusShip(QPainter& p) const
         spiral.lineTo(coil + QPointF(std::cos(turn) * r, std::sin(turn) * r * 0.85));
     }
     p.setPen(QPen(kShipBand.darker(130), 1.3, Qt::SolidLine, Qt::RoundCap));
+    p.setBrush(Qt::NoBrush);
     p.drawPath(spiral);
 
     // The hood to the front, and its eye.
@@ -1446,9 +1445,9 @@ void HoldLineView::paintEffects(QPainter& p) const
         c.setAlphaF(float(std::clamp(1.2 - u.age, 0.0, 1.0)));
         const QRectF box(u.at.x() - 30, u.at.y() - 10, 60, 20);
         p.setPen(QColor(0, 0, 0, int(c.alpha() * 0.8)));
-        p.drawText(box.translated(0.8, 0.8), Qt::AlignCenter, u.text);
+        p.drawText(box.translated(0.8, 0.8), Qt::AlignCenter | Qt::TextDontClip, u.text);
         p.setPen(c);
-        p.drawText(box, Qt::AlignCenter, u.text);
+        p.drawText(box, Qt::AlignCenter | Qt::TextDontClip, u.text);
     }
 }
 
@@ -1567,7 +1566,7 @@ void HoldLineView::paintOverlay(QPainter& p) const
         const double fade = std::clamp(std::min(m_bannerAge * 4.0, (2.0 - m_bannerAge) * 2.0), 0.0, 1.0);
         p.save();
         p.setOpacity(fade);
-        const QRectF r(f.left(), f.top() + 250 * s, f.width(), 50 * s);
+        const QRectF r(f.left(), f.top() + 225 * s, f.width(), 100 * s);
         line(r, m_banner, 30, kGold);
         p.restore();
     }
@@ -1777,6 +1776,8 @@ QString HoldLineView::rulesText() const
         "its points times the chain, up to %6 times. A running chain shows at the bottom left, "
         "with a bar for the time left.</li>"
         "<li>The gold shell: %7 points in the first wave, more in later waves.</li>"
+        "<li>The Brood Mother awards %12 points per hit and an extra %13 points for bringing her down, "
+        "more in later waves.</li>"
         "<li>Your %4 best scores are kept, and shown when a game ends.</li>"
         "</ul>"
 
@@ -1800,5 +1801,7 @@ QString HoldLineView::rulesText() const
         .arg(Field::kBossEvery)
         .arg(Field::kBossHitsPerSide)
         .arg(Field::kDropEvery)
-        .arg(QLocale().toString(Field::kPowerSeconds));
+        .arg(QLocale().toString(Field::kPowerSeconds))
+        .arg(Field::kBossHitPoints)
+        .arg(Field::kBossPoints);
 }

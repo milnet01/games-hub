@@ -279,6 +279,7 @@ void TwistyView::newScramble(bool animate)
     m_queue.clear();
     m_reveal.reset();
     m_celebrate = -1.0;
+    m_confetti.clear();
     m_puzzle.scramble(m_rng);
     if (animate) {
         m_reveal = twisty::Puzzle(m_puzzle.shape());
@@ -1123,7 +1124,6 @@ bool TwistyView::restoreState(const QByteArray& blob)
     m_cursor = cursor;
     for (QAction* a : m_shapeGroup->actions())
         a->setChecked(a->data().toInt() == int(m_puzzle.shape()));
-    QSettings().setValue(QStringLiteral("twisty/shape"), int(m_puzzle.shape()));
     // The hub restores while this page is still hidden, so the clock waits
     // for activate() like any other return to the game.
     m_clock.restore(elapsed);

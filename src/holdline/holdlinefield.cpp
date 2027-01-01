@@ -133,6 +133,8 @@ double HoldLineField::marchInterval() const
     // full wave did. Later waves start a little brisker, with a floor.
     const double base = std::max(0.42, 0.85 * std::pow(0.92, m_wave - 1));
     const double share = double(attackersLeft()) / double(m_waveStrength);
+    if (share == 0.0)
+        return base;
     return std::max(0.06, base * (0.12 + 0.88 * share));
 }
 
@@ -222,6 +224,9 @@ void HoldLineField::step(double dt)
 
 void HoldLineField::march()
 {
+    ++m_marchCount;
+    if (attackersLeft() == 0)
+        return; // The lone boss still changes pose, quietly.
     double lowest = 0.0;
     double leftmost = kWidth;
     double rightmost = 0.0;
@@ -245,7 +250,6 @@ void HoldLineField::march()
     }
     if (atEdge)
         m_marchDirection = -m_marchDirection;
-    ++m_marchCount;
     record(EventKind::Marched, QPointF());
 
     attackersCrushShelters();

@@ -374,6 +374,8 @@ int PinballTable::missionProgress() const
     case Mission::Lanes:
         return int(std::count_if(m_rollovers.begin(), m_rollovers.end(), [](const Rollover& r) { return r.lit; }));
     case Mission::Bank:
+        if (m_bankClock >= 0.0)
+            return 0;
         return int(std::count_if(m_targets.begin(), m_targets.end(), [](const DropTarget& t) { return t.down; }));
     case Mission::Spinner:
         return m_missionCount;
@@ -729,6 +731,8 @@ void PinballTable::catchInSaucer()
         if (!laneBall()) {
             m_balls.push_back(Ball());
             parkBall(m_balls.back());
+            m_saveLeft = kBallSaveSeconds;
+            m_saveCounting = false;
         }
         return;
     }
@@ -866,16 +870,15 @@ void PinballTable::loseBall()
         resetBall();
         return;
     }
-    // The ball is over: its bonus is counted, times the multiplier, and a
-    // finale still running ends with it.
+    // Report the bonus last so the finale callout cannot push it off the table.
+    if (finaleRunning())
+        endFinale();
     if (m_bonus > 0) {
         const int total = m_bonus * m_multiplier;
         m_score += total;
         report({ Event::Kind::Bonus, QPointF(kDomeCentreX, 440), total, m_multiplier });
         m_bonus = 0;
     }
-    if (finaleRunning())
-        endFinale();
     --m_ballsLeft;
     m_ballLost = true;
     if (m_ballsLeft <= 0) {
@@ -991,9 +994,9 @@ void PinballTable::collideFlipper(Ball& b, Flipper& f, double dt)
     }
 
     // The assist on top of the bounce. The blade's rate is fixed, so this is
-    // the same 468 on every mid-swing contact, and the cap cannot bind at that
+    // the same 468 on every forward contact, and the cap cannot bind at that
     // rate: it guards a rate someone raises later. Do not inflate angularSpeed
     // or the surface term above to get more kick (GHUB-0165).
-    if (swing > 0.5)
+    if (swing > 0.5 && dot(surface, normal) > 0.0)
         b.velocity += normal * std::min(swing * 26.0, 520.0);
 }

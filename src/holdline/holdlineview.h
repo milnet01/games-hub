@@ -12,8 +12,8 @@
 #include <random>
 #include <vector>
 
+class FramePacer;
 class QPainter;
-class QTimer;
 
 // Hold the Line: shoot the marching wave down before it lands. Draws
 // HoldLineField and feeds it input; every rule lives in the field.
@@ -38,7 +38,7 @@ public:
     // synchronously and silently, and leaves no explosion in the air.
     bool advanceForShot(int turns) override;
     // One tick of the clock, for a test that plays a game to its end.
-    void tickForTest() { tick(); }
+    void tickForTest() { tick(0.016); }
     // Whether the wave banner is painted now (GHUB-0320).
     bool bannerDrawn() const;
     // Seconds the picture still holds after a hit (GHUB-0433).
@@ -67,9 +67,10 @@ protected:
     QSize minimumSizeHint() const override { return { 360, 440 }; }
 
 private:
+    friend void reviewChecks();
     void buildActions();
     void newGame();
-    void tick();
+    void tick(double dt);
     void runClock();
     // No particle, ring, popup, shake, flash or muzzle glow is left to fade.
     bool effectsSettled() const;
@@ -108,7 +109,7 @@ private:
 
     QList<QAction*> m_actions;
     QAction* m_pause = nullptr;
-    QTimer* m_timer = nullptr;
+    FramePacer* m_pacer = nullptr;
 
     HoldLineField m_field;
 
