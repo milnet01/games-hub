@@ -56,7 +56,7 @@ DonateDialog::DonateDialog(bool offerToStopAsking, QWidget* parent)
         auto* button = new QPushButton(
             tr("Open %1 in your browser").arg(QString::fromLatin1(link.label)), this);
         button->setToolTip(url);
-        connect(button, &QPushButton::clicked, this, [url] {
+        connect(button, &QPushButton::clicked, this, [url, button] {
             // These are generated from FUNDING.yml at configure time, so the
             // scheme is not in doubt today. The check is here because openUrl
             // hands whatever it is given to the desktop, which will launch a
@@ -68,7 +68,8 @@ DonateDialog::DonateDialog(bool offerToStopAsking, QWidget* parent)
                 qWarning("Refusing to open \"%s\": not a web address.", qPrintable(url));
                 return;
             }
-            QDesktopServices::openUrl(target);
+            if (!QDesktopServices::openUrl(target))
+                button->setText(tr("Could not open the browser. Please copy the address below."));
         });
         outer->addWidget(button);
 

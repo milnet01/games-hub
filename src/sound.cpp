@@ -1,7 +1,7 @@
 #include "sound.h"
 
 #include <QCoreApplication>
-#include <QSettings>
+#include "preferencewrite.h"
 #include <QSoundEffect>
 #include <QUrl>
 #include <cmath>
@@ -69,14 +69,14 @@ void Sound::setMuted(bool muted)
     if (m_muted == muted)
         return;
     m_muted = muted;
-    QSettings().setValue(mutedKey(), muted);
+    PreferenceWrite::save(mutedKey(), muted);
 }
 
 void Sound::setVolume(double volume, bool store)
 {
     m_volume = qBound(0.0, volume, 1.0);
     if (store)
-        QSettings().setValue(volumeKey(), m_volume);
+        PreferenceWrite::save(volumeKey(), m_volume);
     for (Voices& voices : m_effects)
         for (QSoundEffect* effect : voices.players)
             effect->setVolume(float(m_volume));

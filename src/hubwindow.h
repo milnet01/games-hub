@@ -107,6 +107,7 @@ private:
     // Hidden pages stop deciding how small the window can be made. See the
     // definition for what goes wrong without it.
     void onlyTheOpenPageSetsTheFloor();
+    bool writeWindowGeometry(QSettings& s);
     void restoreGeometryOnce();
     // Puts the window back to the size the player chose once a page that forced
     // it bigger has gone. `before` is the size from just before the switch.
@@ -120,6 +121,7 @@ private:
     // it did not. QSettings reports that nowhere else.
     void checkSettingsWritable(QSettings& s);
     // Puts the "settings cannot be saved" banner up, once a run.
+    void pollPreferenceWrites();
     void reportSettingsTrouble();
     // Writes one key only when its value has actually moved, and reports
     // whether it wrote. Everything worth keeping goes through here, so the

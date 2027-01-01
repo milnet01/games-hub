@@ -1,6 +1,6 @@
 #include "donate.h"
 
-#include <QSettings>
+#include "preferencewrite.h"
 
 namespace {
 
@@ -29,7 +29,7 @@ bool asksEnabled()
 
 void setAsksEnabled(bool on)
 {
-    QSettings().setValue(QLatin1String(kAskKey), on);
+    PreferenceWrite::save(QLatin1String(kAskKey), on);
 }
 
 bool recordLaunchAndAsk()

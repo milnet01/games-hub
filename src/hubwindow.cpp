@@ -7,6 +7,7 @@
 #include "hubtiles.h"
 #include "preferencesdialog.h"
 #include "scores.h"
+#include "preferencewrite.h"
 #include "sound.h"
 #include "cards/card.h"
 #include "chess/chessart.h"
@@ -75,6 +76,7 @@ constexpr QColor kTileHover { 0x3c, 0x45, 0x4d };
 // A tile button that paints its own miniature of the game it opens.
 class GameTile : public QPushButton
 {
+    Q_DECLARE_TR_FUNCTIONS(GameTile)
 public:
     GameTile(const QString& name, const QString& blurb,
              std::function<void(QPainter&, const QRectF&)> art, QWidget* parent)
@@ -95,10 +97,7 @@ public:
         // the tile prints under it.
         setAccessibleName(name);
         setAccessibleDescription(blurb);
-        // Sighted readers get the same sentence on hover, which costs nothing
-        // and is useful once the grid scrolls. The grid replaces it with the
-        // blurb plus the favourites hint once the tile is built.
-        setToolTip(blurb);
+        describe();
     }
 
     // A word across the top of the miniature -- "In progress" -- or none when
@@ -128,6 +127,27 @@ public:
     // the tile still opens the game.
     void onStar(std::function<void()> f) { m_onStar = std::move(f); }
 
+    QFont titleFont() const
+    {
+        QFont title = font();
+        title.setBold(true);
+        growByPoints(title, 1.0);
+        return title;
+    }
+
+    int blurbHeight(int width) const
+    {
+        return fontMetrics().boundingRect(0, 0, width - 24, 0, Qt::TextWordWrap, m_blurb).height();
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        const QFontMetrics title(titleFont());
+        const int width = qMax(190, title.horizontalAdvance(m_name) + 8);
+        // Keep 100 pixels of art plus the same insets and gap used in paintEvent.
+        return QSize(width, qMax(190, 100 + 44 + title.height() + blurbHeight(width)));
+    }
+
 protected:
     void paintEvent(QPaintEvent*) override
     {
@@ -144,26 +164,25 @@ protected:
         }
 
         // Square art area on top, captions underneath.
-        const double artSide = std::min(r.width() - 32, r.height() - 74);
+        const QFont title = titleFont();
+        const int nameHeight = QFontMetrics(title).height();
+        const int linesHeight = blurbHeight(width());
+        // Leave the top inset, caption gap and bottom inset around the art and text.
+        const double artSide = std::min(r.width() - 32, r.height() - 36 - nameHeight - linesHeight);
         const QRectF art((r.center().x() - artSide / 2), r.top() + 14, artSide, artSide);
         p.save();
         m_art(p, art);
         p.restore();
 
-        QFont title = font();
-        title.setBold(true);
-        growByPoints(title, 1.0);
         p.setFont(title);
         p.setPen(QColor(0xf0, 0xf2, 0xf4));
-        const QRectF nameRect(r.left(), art.bottom() + 8, r.width(), 22);
+        const QRectF nameRect(r.left(), art.bottom() + 8, r.width(), nameHeight);
         p.drawText(nameRect, Qt::AlignHCenter | Qt::AlignVCenter, m_name);
 
-        QFont sub = font();
-        growByPoints(sub, -1.0);
-        p.setFont(sub);
-        p.setPen(QColor(0x9e, 0xa8, 0xb2));
-        const QRectF blurbRect(r.left() + 8, nameRect.bottom(), r.width() - 16, 20);
-        p.drawText(blurbRect, Qt::AlignHCenter | Qt::AlignTop, m_blurb);
+        p.setFont(font());
+        p.setPen(QColor(0xbe, 0xc8, 0xd2));
+        const QRectF blurbRect(r.left() + 8, nameRect.bottom(), r.width() - 16, linesHeight);
+        p.drawText(blurbRect, Qt::AlignHCenter | Qt::AlignTop | Qt::TextWordWrap, m_blurb);
 
         paintStar(p, starRect());
 
@@ -219,7 +238,8 @@ protected:
     void keyPressEvent(QKeyEvent* event) override
     {
         if (event->key() == Qt::Key_F && event->modifiers() == Qt::NoModifier && m_onStar) {
-            m_onStar();
+            if (!event->isAutoRepeat())
+                m_onStar();
             event->accept();
             return;
         }
@@ -278,6 +298,9 @@ private:
         else if (badge)
             text = tr("%1. %2").arg(m_blurb, m_badge);
         setAccessibleDescription(text);
+        setToolTip(m_favourite
+                       ? tr("%1. Click the star, or press F, to remove it from your favourites.").arg(m_blurb)
+                       : tr("%1. Click the star, or press F, to add it to your favourites.").arg(m_blurb));
     }
 
     QString m_name;
@@ -311,6 +334,8 @@ HubWindow::HubWindow(QWidget* parent)
     setWindowTitle(hubTitle());
     buildEntries();
     buildChrome();
+    connect(m_soundAction, &QAction::triggered, this, &HubWindow::pollPreferenceWrites);
+    connect(m_legibilityAction, &QAction::triggered, this, &HubWindow::pollPreferenceWrites);
 
     // Progress used to reach the disk only on the way out, so a crash, an
     // out-of-memory kill or a pkill lost the game you were actually in -- and
@@ -324,6 +349,7 @@ HubWindow::HubWindow(QWidget* parent)
     connect(m_autosave, &QTimer::timeout, this, &HubWindow::autosaveTick);
 
     showMenu();
+    pollPreferenceWrites();
 }
 
 void HubWindow::buildEntries()
@@ -549,7 +575,6 @@ void HubWindow::buildTileGrid()
         // Found by name in the tests, which must tell a tile from a filter button.
         tile->setObjectName(QStringLiteral("tile/") + e.name);
         tile->onStar([this, i] { toggleFavourite(i); });
-        tile->setToolTip(tr("%1. Click the star, or press F, to add it to your favourites.").arg(e.blurb));
         m_tiles << tile;
     }
     outer->addLayout(m_grid);
@@ -707,6 +732,7 @@ void HubWindow::buildMenus()
     connect(preferencesAction, &QAction::triggered, this, [this] {
         PreferencesDialog dialog(this);
         runGameDialog(dialog);
+        pollPreferenceWrites();
         // The dialog sets Sound directly. The toolbar switch follows here; its
         // own toggled handler then writes the matching label. Large play needs
         // no such line -- its switch listens to Legibility::changed.
@@ -774,10 +800,18 @@ void HubWindow::buildNotices()
     m_troubleNotice->hide();
     m_stack->installEventFilter(this);
     connect(&Legibility::instance(), &Legibility::changed, this, [this] {
-        if (!m_troubleNotice->isHidden())
-            layOutTroubleNotice();
-        if (!m_resumeNotice->isHidden())
-            layOutResumeNotice();
+        // Views update their own minima later in this same signal delivery.
+        // A screenshot sets its requested size after the switch, before show().
+        const QSize before = isVisible() ? (clampedByPage() ? m_chosenSize : size()) : QSize();
+        QTimer::singleShot(0, this, [this, before] {
+            onlyTheOpenPageSetsTheFloor();
+            if (before.isValid())
+                keepChosenSize(before);
+            if (!m_troubleNotice->isHidden())
+                layOutTroubleNotice();
+            if (!m_resumeNotice->isHidden())
+                layOutResumeNotice();
+        });
     });
 }
 
@@ -896,6 +930,8 @@ void HubWindow::applyFilter()
 void HubWindow::toggleFavourite(int index)
 {
     const QString& name = m_entries[index].name;
+    if (m_remembering)
+        m_favourites = QSettings().value(favouritesKey()).toStringList();
     if (m_favourites.contains(name))
         m_favourites.removeAll(name);
     else
@@ -925,9 +961,11 @@ void HubWindow::layOutResumeNotice()
     f.setBold(true);
     growByPoints(f, Legibility::instance().enabled() ? 9.0 : 5.0);
     m_resumeNotice->setFont(f);
-    m_resumeNotice->adjustSize();
-    const QSize size = m_resumeNotice->size();
-    m_resumeNotice->move((m_stack->width() - size.width()) / 2, 24);
+    m_resumeNotice->setWordWrap(false);
+    const int width = qMin(m_resumeNotice->sizeHint().width(), qMax(1, m_stack->width() - 48));
+    m_resumeNotice->setWordWrap(true);
+    m_resumeNotice->resize(width, m_resumeNotice->heightForWidth(width));
+    m_resumeNotice->move((m_stack->width() - width) / 2, 24);
 }
 
 void HubWindow::layOutTroubleNotice()
@@ -948,7 +986,21 @@ bool HubWindow::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched == m_troubleNotice && event->type() == QEvent::MouseButtonPress) {
         m_troubleNotice->hide();
+        qApp->removeEventFilter(this);
         return true;
+    }
+    // Any key but Escape, which still means All Games, puts the banner away and
+    // does nothing else. A bare modifier is the start of a shortcut, not a key.
+    if (event->type() == QEvent::KeyPress && !m_troubleNotice->isHidden()) {
+        auto* widget = qobject_cast<QWidget*>(watched);
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        const bool modifier = key == Qt::Key_Shift || key == Qt::Key_Control || key == Qt::Key_Alt
+            || key == Qt::Key_Meta || key == Qt::Key_AltGr;
+        if (widget != nullptr && widget->window() == this && key != Qt::Key_Escape && !modifier) {
+            m_troubleNotice->hide();
+            qApp->removeEventFilter(this);
+            return true;
+        }
     }
     if (watched == m_stack && event->type() == QEvent::Resize) {
         if (!m_troubleNotice->isHidden())
@@ -984,10 +1036,7 @@ void HubWindow::rememberPage()
         m_oldSizesForgotten = true;
         wrote = true;
     }
-    // A size the open page forced is not one to keep: stored, it would become
-    // every game's size from then on. What is on disk already is the player's.
-    if (!clampedByPage())
-        wrote = writeIfChanged(s, geometryKey(), saveGeometry()) || wrote;
+    wrote = writeWindowGeometry(s) || wrote;
     if (wrote)
         checkSettingsWritable(s);
 
@@ -1027,9 +1076,12 @@ void HubWindow::reportSettingsTrouble()
     const QString warning =
         tr("Settings cannot be saved — games, best scores and window sizes will not be remembered.");
     m_status->setText(warning);
-    m_troubleNotice->setText(tr("%1\nClick here to hide this message.").arg(warning));
+    m_troubleNotice->setText(tr("%1\nClick here, or press any key but Escape, to hide this message.").arg(warning));
     m_troubleNotice->show();
     layOutTroubleNotice();
+    // Keys go to the open game, not the banner, so watch them app-wide
+    // while it is up (review finding 40).
+    qApp->installEventFilter(this);
 }
 
 bool HubWindow::writeIfChanged(QSettings& s, const QString& key, const QByteArray& value)
@@ -1049,8 +1101,16 @@ bool HubWindow::writeIfChanged(QSettings& s, const QString& key, const QByteArra
     return true;
 }
 
+void HubWindow::pollPreferenceWrites()
+{
+    // The tile grid has no autosave tick, so poll after a player action there too.
+    if (PreferenceWrite::takeFailed())
+        reportSettingsTrouble();
+}
+
 void HubWindow::autosaveTick()
 {
+    pollPreferenceWrites();
     // A best score the store refused (GHUB-0401): Scores cannot show anything
     // itself, so the hub says it here, on the play surface.
     if (Scores::instance().takeWriteFailed())
@@ -1059,7 +1119,7 @@ void HubWindow::autosaveTick()
         return;
 
     QSettings s;
-    bool wrote = !clampedByPage() && writeIfChanged(s, geometryKey(), saveGeometry());
+    bool wrote = writeWindowGeometry(s);
     for (const Entry& e : m_entries) {
         if (!isOpen(e))
             continue;
@@ -1127,6 +1187,32 @@ void HubWindow::onlyTheOpenPageSetsTheFloor()
     }
 }
 
+namespace {
+const QString positionKey = QStringLiteral("window/clampedPosition"); // untranslated: settings key
+const QString maximisedKey = QStringLiteral("window/clampedMaximised"); // untranslated: settings key
+}
+
+bool HubWindow::writeWindowGeometry(QSettings& s)
+{
+    // A size the open page forced is not one to keep: stored, it would become
+    // every game's size from then on. Only where the window sits is kept then.
+    if (clampedByPage()) {
+        const QPoint place = isMaximized() ? normalGeometry().topLeft() : pos();
+        if (s.value(positionKey) == place && s.value(maximisedKey) == isMaximized())
+            return false;
+        s.setValue(positionKey, place);
+        s.setValue(maximisedKey, isMaximized());
+        return true;
+    }
+
+    const bool wrote = writeIfChanged(s, geometryKey(), saveGeometry());
+    if (!s.contains(maximisedKey))
+        return wrote;
+    s.remove(positionKey);
+    s.remove(maximisedKey);
+    return true;
+}
+
 void HubWindow::restoreGeometryOnce()
 {
     if (m_geometryReady)
@@ -1145,11 +1231,18 @@ void HubWindow::restoreGeometryOnce()
     const bool restored = saved.isValid() && restoreGeometry(saved.toByteArray());
     if (!restored)
         resize(880, 680); // first run, or nothing readable remembered
+    if (s.contains(maximisedKey)) {
+        setWindowState(windowState() & ~Qt::WindowMaximized);
+        move(s.value(positionKey).toPoint());
+        if (s.value(maximisedKey).toBool())
+            setWindowState(windowState() | Qt::WindowMaximized);
+    }
 }
 
 bool HubWindow::clampedByPage() const
 {
-    return m_chosenSize.isValid() && size() == m_clampedTo;
+    const QSize normal = isMaximized() || isFullScreen() ? normalGeometry().size() : size();
+    return m_chosenSize.isValid() && normal == m_clampedTo;
 }
 
 void HubWindow::keepChosenSize(const QSize& before)
@@ -1258,17 +1351,14 @@ void HubWindow::openGame(int index)
             resumed = e.view->restoreState(state);
             if (!resumed)
                 refused = e.view->refusedSaveText();
-            // Opening is not a move, so it writes nothing (GHUB-0285, GHUB-0288).
-            // Recorded as already written, the position the restore left is
-            // skipped by writeIfChanged until the player changes it. Otherwise
-            // the first tick rewrote a save that had just loaded, over a newer
-            // one from a second copy, and a save this build refused was
-            // replaced by the fresh deal or removed on the way out. The view's
-            // own bytes rather than the stored ones: a game that re-serialises
-            // differently would otherwise be written anyway. A game with a
-            // clock still writes at its first tick, as its state has moved.
-            m_written.insert(saveKey(e.name), e.view->saveState());
         }
+        // Opening is not a move, so it writes nothing (GHUB-0285, GHUB-0288):
+        // recorded as already written, the position is skipped by
+        // writeIfChanged until the player changes it. Otherwise the first tick
+        // writes over a newer save from a second copy -- a fresh deal's too,
+        // or a save this build refused. The view's own bytes, as a game that
+        // re-serialises differently would otherwise be written anyway.
+        m_written.insert(saveKey(e.name), e.view->saveState());
     }
 
     setGameActions(e.view);

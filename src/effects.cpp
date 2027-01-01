@@ -1,6 +1,6 @@
 #include "effects.h"
 
-#include <QSettings>
+#include "preferencewrite.h"
 
 namespace effects {
 
@@ -43,7 +43,7 @@ Level level()
 void setLevel(Level chosen)
 {
     current() = chosen;
-    QSettings().setValue(settingsKey(), nameOf(chosen));
+    PreferenceWrite::save(settingsKey(), nameOf(chosen));
 }
 
 // Gentle's share of each game's own figure. A third of a shake is a nudge

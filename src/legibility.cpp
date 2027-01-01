@@ -1,6 +1,6 @@
 #include "legibility.h"
 
-#include <QSettings>
+#include "preferencewrite.h"
 
 namespace {
 // Top level, beside window/ and saved/ rather than under a game's group: this
@@ -29,7 +29,7 @@ void Legibility::setEnabled(bool on)
 {
     if (on == m_enabled)
         return;
-    QSettings().setValue(settingsKey(), on);
+    PreferenceWrite::save(settingsKey(), on);
     setEnabledForSession(on);
 }
 

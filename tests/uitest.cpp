@@ -97,6 +97,7 @@
 #include <QThread>
 #include <QThreadPool>
 #include <QToolBar>
+#include <QDesktopServices>
 #include <QTranslator>
 
 #include <algorithm>
@@ -2163,6 +2164,14 @@ void refusedBestScoreIsNotKept()
         pump(1400); // past the autosave interval, where the hub looks
         check(banner != nullptr && banner->isVisible(),
               "refused best: the hub shows its settings banner");
+        // Review finding 40: a keyboard player can put it away too, with any
+        // key but Escape, which still means All Games.
+        auto* snake = hub.findChild<SnakeView*>();
+        pressKey(snake, Qt::Key_Escape);
+        pressKey(snake, Qt::Key_Shift);
+        check(banner != nullptr && banner->isVisible(), "trouble banner: Escape and a bare Shift leave it up");
+        pressKey(snake, Qt::Key_A);
+        check(banner != nullptr && !banner->isVisible(), "trouble banner: any other key puts it away");
         QFile::setPermissions(dirPath, was);
     }
     QFile::setPermissions(dirPath, was);
@@ -2308,6 +2317,16 @@ void smallHubFixes()
             check(QFile::setPermissions(dirPath, QFile::ReadOwner | QFile::ExeOwner),
                   "favourite write: the test store can be made read-only");
             {
+                {
+                    HubWindow preferences;
+                    preferences.setRemembering(false);
+                    preferences.show();
+                    Legibility::instance().setEnabled(!Legibility::instance().enabled());
+                    QMetaObject::invokeMethod(preferences.findChild<QTimer*>(QStringLiteral("autosave")), "timeout");
+                    check(preferences.findChild<QLabel*>(QStringLiteral("settingsTroubleNotice"))->isVisible(),
+                          "preferences: failed write reported");
+                    Legibility::instance().setEnabledForSession(!Legibility::instance().enabled());
+                }
                 HubWindow hub;
                 hub.show();
                 pump(20);
@@ -2877,14 +2896,17 @@ void savesFromOlderBuildsStillLoad()
 class MarkingTranslator : public QTranslator
 {
 public:
+    mutable bool tileContext = false;
     static QString mark() { return QStringLiteral("[tr]"); }
 
     // Not empty, so installTranslator() takes it as a real translation.
     bool isEmpty() const override { return false; }
 
-    QString translate(const char* /*context*/, const char* sourceText,
+    QString translate(const char* context, const char* sourceText,
                       const char* /*disambiguation*/, int /*n*/) const override
     {
+        if (qstrcmp(context, "GameTile") == 0)
+            tileContext = true;
         return mark() + QString::fromUtf8(sourceText);
     }
 };
@@ -2950,6 +2972,7 @@ void idsAndKeysSurviveATranslation()
             std::printf("      untranslated tiles: %s\n", qPrintable(plain.join(QStringLiteral(", "))));
         check(!tiles.isEmpty() && plain.isEmpty(), "translation: every tile shows its translated label");
 
+        check(marker.tileContext, "translation: GameTile context");
         check(hub.openGameNamed(id), "translation: a game still opens by its id");
         hub.show();
         pump(40);
@@ -12669,17 +12692,60 @@ int main(int argc, char* argv[])
 
             hub.openGameNamed(QStringLiteral("Canasta"));
             pump(60);
+            // Choose a size distinct from either floor, so the resize is a real choice.
+            const QSize normal = hub.size() + QSize(20, 20);
+            Legibility::instance().setEnabled(true);
+            pump(40);
+            if (back != nullptr)
+                back->trigger();
+            pump(40);
+            check(hub.size() == small, "clamp: large play returns chosen size");
+            hub.openGameNamed(QStringLiteral("Canasta"));
+            Legibility::instance().setEnabled(false);
+            pump(40);
+            hub.resize(normal);
+            pump(40);
+            check(hub.size() == normal, "clamp: player can choose a size between floors");
+            Legibility::instance().setEnabled(true);
+            pump(40);
+            if (back != nullptr)
+                back->trigger();
+            pump(40);
+            check(hub.size() == normal, "clamp: visible toggle returns normal size");
+            hub.openGameNamed(QStringLiteral("Chess"));
+            hub.resize(540, 460);
+            pump(40);
+            Legibility::instance().setEnabled(false);
+            pump(40);
+            check(hub.width() < 720, "clamp: hidden Canasta stays small");
+            if (back != nullptr)
+                back->trigger();
+            hub.resize(small);
+            hub.openGameNamed(QStringLiteral("Canasta"));
+            hub.move(42, 49);
             hub.close(); // closed while canasta holds the window large
             pump(10);
         }
         HubWindow next;
         next.show();
         pump(30);
-        check(next.size() == small,
+        check(next.pos() == QPoint(42, 49), "clamp: position survives");
+        const QSize reopened = next.size();
+        next.openGameNamed(QStringLiteral("Canasta"));
+        next.showMaximized();
+        pump(40);
+        next.close();
+        HubWindow restored;
+        restored.show();
+        pump(40);
+        check(restored.isMaximized() && restored.normalGeometry().size() == small,
+              "clamp: maximised with chosen normal size");
+        restored.close();
+        check(reopened == small,
               qPrintable(QStringLiteral("clamp: closing on canasta stores your size, not its "
                                         "floor -- got %1x%2")
-                             .arg(next.size().width())
-                             .arg(next.size().height())));
+                             .arg(reopened.width())
+                             .arg(reopened.height())));
         next.close();
         pump(10);
         QSettings().remove(QStringLiteral("window/geometry"));
@@ -14521,6 +14587,16 @@ int main(int argc, char* argv[])
         // asked for it.
         {
             DonateDialog invited(false, nullptr);
+            for (auto* button : invited.findChildren<QPushButton*>()) {
+                if (button->toolTip().startsWith(QStringLiteral("https://"))) {
+                    QDesktopServices::setUrlHandler(QStringLiteral("https"), &invited, "missingHandler");
+                    button->click();
+                    QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+                    check(button->text().contains(QStringLiteral("copy"), Qt::CaseInsensitive),
+                          "donate: failed launch explains copy");
+                    break;
+                }
+            }
             check(invited.findChild<QCheckBox*>(QStringLiteral("donateKeepAsking")) == nullptr,
                   "donate: the Help menu entry offers no \"stop asking\" switch");
         }
@@ -14673,6 +14749,10 @@ int main(int argc, char* argv[])
             pump(20);
             check(notice->isVisible() && !notice->text().isEmpty(),
                   "resumed: opening a saved game says so on the board");
+            markHub.resize(380, 480);
+            pump(20);
+            check(notice->wordWrap() && notice->width() <= notice->parentWidget()->width() - 48,
+                  "resume: wraps within board");
             check(timer->isActive() && timer->interval() >= 4000,
                   "resumed: and leaves it up long enough to read slowly");
 
@@ -14702,10 +14782,30 @@ int main(int argc, char* argv[])
     // partition -- every game under exactly one kind -- rather than as a list
     // that would need editing whenever a game is added.
     {
+        const QString key = QStringLiteral("saved/Chess");
+        QSettings().remove(key);
+        {
+            HubWindow idle;
+            idle.openGameNamed(QStringLiteral("Chess"));
+            QSettings().setValue(key, QByteArrayLiteral("second copy"));
+            idle.close();
+            check(QSettings().value(key).toByteArray() == QByteArrayLiteral("second copy"),
+                  "idle Chess preserves other save");
+        }
+        QSettings().remove(key);
         QSettings().remove(QStringLiteral("hub"));
         QSettings().sync();
 
         HubWindow filterHub;
+        {
+            HubWindow peer;
+            const QString stars = QStringLiteral("hub/favourites");
+            QSettings().setValue(stars, QStringList { QStringLiteral("Hearts") });
+            pressKey(peer.findChild<QPushButton*>(QStringLiteral("tile/Chess")), Qt::Key_F);
+            check(QSettings().value(stars).toStringList().contains(QStringLiteral("Hearts")),
+                  "tile: preserves other stars");
+            QSettings().remove(stars);
+        }
         filterHub.show();
         pump(30);
         const auto filterButton = [&filterHub](const char* id) {
@@ -14763,7 +14863,15 @@ int main(int argc, char* argv[])
             QPushButton* chess = tileFor(QStringLiteral("Chess"));
             check(chess != nullptr, "favourites: Chess has a tile");
             if (chess != nullptr) {
+                QFont enlarged = chess->font();
+                enlarged.setPixelSize(28);
+                chess->setFont(enlarged);
+                check(chess->minimumSizeHint().height() > 190, "tile: larger captions get room");
                 pressKey(chess, Qt::Key_F);
+                check(chess->toolTip().contains(QStringLiteral("remove")), "tile: explains removal");
+                QKeyEvent repeated(QEvent::KeyPress, Qt::Key_F, Qt::NoModifier, QString(), true);
+                QApplication::sendEvent(chess, &repeated);
+                check(chess->accessibleDescription().contains(QStringLiteral("Favourite")), "tile: ignores repeat");
                 pump(5);
                 check(shown() == QStringList { QStringLiteral("Chess") },
                       "favourites: F on a tile stars it");
