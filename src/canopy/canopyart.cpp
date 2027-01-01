@@ -48,7 +48,7 @@ void crown(QPainter& p, Kind kind, bool night)
     const bool birch = kind == Kind::Birch;
     const QColor dark = night ? QColor(5, 16, 35) : QColor(14, 48, 39);
     const QColor mid = night ? QColor(11, 32, 54) : pine ? QColor(28, 83, 59)
-        : birch ? QColor(109, 142, 46) : QColor(47, 107, 47);
+        : birch ? QColor(109, 142, 47) : QColor(47, 107, 47);
     const QColor light = night ? QColor(34, 62, 87) : birch ? QColor(234, 205, 63)
         : pine ? QColor(99, 146, 71) : QColor(162, 184, 58);
     if (pine) {
@@ -89,10 +89,10 @@ void crown(QPainter& p, Kind kind, bool night)
 void tree(QPainter& p, Kind kind, bool night)
 {
     const bool birch = kind == Kind::Birch;
-    const QColor dark = night ? QColor(5, 13, 29) : birch ? QColor(73, 77, 69) : QColor(46, 29, 25);
+    const QColor dark = night ? QColor(5, 13, 29) : birch ? QColor(73, 77, 69) : QColor(47, 29, 25);
     const QColor mid = night ? QColor(24, 38, 59) : birch ? QColor(191, 187, 156) : QColor(108, 64, 38);
     const QColor light = night ? QColor(65, 92, 122) : birch ? QColor(255, 246, 201) : QColor(223, 148, 76);
-    QLinearGradient bark(-46, 0, 46, 0);
+    QLinearGradient bark(-47, 0, 47, 0);
     bark.setColorAt(0, dark);
     bark.setColorAt(0.56, mid);
     bark.setColorAt(0.88, light);
@@ -109,7 +109,7 @@ void tree(QPainter& p, Kind kind, bool night)
     }
     QPainterPath trunk;
     trunk.moveTo(-110, -10);
-    trunk.quadTo(-50, -28, -46, -144);
+    trunk.quadTo(-50, -28, -47, -144);
     trunk.lineTo(-18, -854);
     trunk.lineTo(22, -854);
     trunk.lineTo(43, -145);
@@ -129,7 +129,7 @@ void tree(QPainter& p, Kind kind, bool night)
     p.restore();
     for (unsigned i = 0; i < 85; ++i) {
         const double x = (fraction(i + 80) - 0.5) * 250;
-        p.setPen(QPen(night ? QColor(20, 46, 52) : i % 2 ? QColor(107, 131, 40) : QColor(43, 70, 30), 4));
+        p.setPen(QPen(night ? QColor(20, 47, 52) : i % 2 ? QColor(107, 131, 40) : QColor(43, 70, 30), 4));
         p.drawLine(QPointF(x, -6), QPointF(x + 28 * fraction(i + 35) - 14, -10 - fraction(i + 134) * 28));
     }
     crown(p, kind, night);
@@ -143,7 +143,7 @@ void bike(QPainter& p, bool night)
     p.setBrush(QColor(2, 9, 22, 155));
     p.drawEllipse(QPointF(0, -8), 86, 8);
     p.setPen(edge);
-    p.setBrush(QColor(46, 50, 59));
+    p.setBrush(QColor(47, 50, 59));
     p.drawRoundedRect(QRectF(-16, -82, 32, 78), 11, 11);
     for (int y = -13; y > -60; y -= 10) {
         p.setPen(QPen(QColor(141, 150, 156), 4));
@@ -155,11 +155,11 @@ void bike(QPainter& p, bool night)
         p.scale(side, 1);
         p.setPen(edge);
         p.setBrush(shade(-99, -28, QColor(65, 73, 94), kInk));
-        p.drawPolygon(QPolygonF { { 12, -101 }, { 46, -95 }, { 42, -37 }, { 23, -35 } });
+        p.drawPolygon(QPolygonF { { 12, -101 }, { 47, -95 }, { 42, -37 }, { 23, -35 } });
         p.setBrush(QColor(227, 230, 218));
         p.drawRoundedRect(QRectF(19, -72, 18, 45), 7, 7);
         RunnerChrome::outlinedLine(p, { 31, -145 }, { 62, -110 }, 19, orange, 6);
-        RunnerChrome::outlinedLine(p, { 46, -110 }, { 79, -117 }, 8, Qt::white, 5);
+        RunnerChrome::outlinedLine(p, { 47, -110 }, { 79, -117 }, 8, Qt::white, 5);
         dot(p, { 61, -111 }, 11, kInk);
         p.restore();
     }
@@ -177,7 +177,7 @@ void bike(QPainter& p, bool night)
     p.setPen(QPen(kInk, 14));
     p.drawLine(-19, -69, 19, -69);
     if (night)
-        bloom(p, { 0, -69 }, 46, QColor(255, 24, 10));
+        bloom(p, { 0, -69 }, 47, QColor(255, 24, 10));
     p.setPen(QPen(night ? Qt::white : Qt::red, 7));
     p.drawLine(-15, -69, 15, -69);
 }

@@ -14,6 +14,8 @@
 namespace {
 
 constexpr QColor kSeam(5, 16, 32);
+// The lightest stop of an opened square: the worst case for the digits.
+constexpr QColor kWellLight(23, 49, 75);
 constexpr QColor kIce(115, 243, 255);
 constexpr QColor kGold(255, 215, 101);
 constexpr QColor kDigits[] = {
@@ -32,7 +34,7 @@ void paintBackdrop(QPainter& p, const QRectF& area, const QRectF& board)
     const double reach = std::max(area.width(), area.height());
     QRadialGradient light(area.center() - QPointF(area.width() * 0.16, area.height() * 0.28), reach * 0.85);
     light.setColorAt(0, QColor(20, 105, 132));
-    light.setColorAt(0.52, QColor(17, 46, 77));
+    light.setColorAt(0.52, QColor(17, 47, 77));
     light.setColorAt(1, QColor(6, 11, 30));
     p.fillRect(area, light);
 
@@ -109,7 +111,7 @@ void paintOpen(QPainter& p, QFont font, int digit, bool large)
     QLinearGradient well(0, 0, 12, 98);
     well.setColorAt(0, QColor(4, 13, 29));
     well.setColorAt(0.18, QColor(13, 31, 54));
-    well.setColorAt(1, QColor(23, 49, 75));
+    well.setColorAt(1, kWellLight);
     p.setPen(QPen(QColor(43, 77, 104), 2));
     p.setBrush(well);
     p.drawRoundedRect(QRectF(2, 2, 96, 96), 8, 8);

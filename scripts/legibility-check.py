@@ -193,9 +193,9 @@ PAIRS: list[tuple[str, object, object, float]] = [
     ("Sudoku kOwnInk on kPaper",
      lambda: named_colour("sudoku/sudokuview.cpp", "kOwnInk"),
      lambda: named_colour("sudoku/sudokuview.cpp", "kPaper"), 3.0),
-    ("Minesweeper kNumberColours[1] on kDug",
-     lambda: array_colour("minesweeper/minesweeperview.cpp", "kNumberColours", 1),
-     lambda: named_colour("minesweeper/minesweeperview.cpp", "kDug"), 3.0),
+    ("Minesweeper kDigits[1] on kWellLight",
+     lambda: array_colour("minesweeper/mineart.cpp", "kDigits", 1),
+     lambda: named_colour("minesweeper/mineart.cpp", "kWellLight"), 3.0),
     # Required at 4.5, the normal-text bar: the caption is a sentence a
     # partially sighted player reads slowly, not a glyph they spot. Its two
     # colours exist only to be read against each other, so nothing else pulls
