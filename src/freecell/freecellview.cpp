@@ -214,7 +214,7 @@ void FreeCellView::undo()
     }
     m_table.undo();
     clampCursor();
-    m_won = false;
+    m_won = m_table.won();
     m_undoAction->setEnabled(m_table.canUndo());
     update();
     refresh();
@@ -675,6 +675,8 @@ void FreeCellView::mouseMoveEvent(QMouseEvent* event)
 
 void FreeCellView::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (event->button() != Qt::LeftButton)
+        return;
     if (!m_dragging) {
         // A press that never became a drag is a click, and a click on a card
         // picks it up (GHUB-0069): the press put the cursor on it, so this is

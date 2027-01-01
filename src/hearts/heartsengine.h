@@ -119,6 +119,7 @@ public:
         LeadSpadeForQueen, // a low spade, to draw the queen out
         Duck,              // stays under the winning card
         TakeSafeTrick,     // last to play and no points: wins with its highest
+        KeepQueen,         // win without taking the queen's points
         CannotDuck,        // every card would win: spends its lowest
         PlaysLowest,       // plays its lowest, without looking further
         GetRidOfHigh,      // no points on the trick yet: spends a high card
@@ -126,6 +127,7 @@ public:
         ShedQueen,         // none of the suit led: gives away the queen
         ShedHighSpade,     // none of the suit led: a spade above the queen
         ShedHeart,         // none of the suit led: a heart
+        ShedShortSuit,     // discard from a shortest suit to run out of it
         ShedHigh           // none of the suit led: its highest card
     };
     struct AiPlay {

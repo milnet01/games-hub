@@ -533,8 +533,9 @@ HeartsEngine::AiPlay HeartsEngine::chooseAiPlay(int player) const
             // Nothing to lose: take it with the highest card and keep the low
             // ones. Crafty keeps the queen's guards while she is out.
             std::vector<Card> pool = legal;
-            if (lvl == Level::Hard && lead == Suit::Spades && pool.size() > 1)
-                std::erase_if(pool, [](const Card& c) { return c == kQueenOfSpades; });
+            if (lvl == Level::Hard && lead == Suit::Spades && pool.size() > 1
+                && std::erase(pool, kQueenOfSpades) != 0)
+                return { highest(pool), Why::KeepQueen, winning };
             return { highest(pool), Why::TakeSafeTrick, winning };
         }
         return { lowest(legal), Why::CannotDuck, winning };
@@ -564,7 +565,7 @@ HeartsEngine::AiPlay HeartsEngine::chooseAiPlay(int player) const
             const int sb = countSuit(hand, b.suit);
             return sa != sb ? sa > sb : trickValue(a) < trickValue(b);
         });
-        return shed(top);
+        return { top, Why::ShedShortSuit, winning };
     }
     return shed(*std::max_element(legal.begin(), legal.end(),
                                   [](const Card& a, const Card& b) { return danger(a) < danger(b); }));
@@ -655,6 +656,11 @@ bool HeartsEngine::load(QDataStream& in)
     if (tricksPlayed < 0 || tricksPlayed > kCardsPerHand)
         return false;
     // The thirteenth trick scores the hand and leaves the Playing phase.
+    if (phase == qint8(Phase::Passing) && (tricksPlayed != 0 || !trick.empty() || hand % 4 == 3))
+        return false;
+    if ((phase == qint8(Phase::HandOver) || phase == qint8(Phase::GameOver))
+        && tricksPlayed != kCardsPerHand)
+        return false;
     if (phase == qint8(Phase::Playing) && tricksPlayed == kCardsPerHand)
         return false;
     if (heartsBroken != 0 && heartsBroken != 1)

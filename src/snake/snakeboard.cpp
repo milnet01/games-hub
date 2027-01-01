@@ -61,8 +61,7 @@ void SnakeBoard::placeBonus()
     std::erase(free, m_food);
     if (free.empty())
         return;
-    std::uniform_int_distribution<std::size_t> pick(0, free.size() - 1);
-    m_bonus = free[pick(m_rng)];
+    m_bonus = free[m_rng() % free.size()];
     m_bonusLeft = kBonusSteps;
 }
 
@@ -71,10 +70,7 @@ void SnakeBoard::placeBlocks()
     // Short straight pieces at random, laid again until the layout is fair.
     // Two hundred tries is far more than a fair one takes; should every try
     // fail, the game is played on an open board rather than an unfair one.
-    std::uniform_int_distribution<int> length(2, 4);
-    std::uniform_int_distribution<int> across(0, 1);
-    std::uniform_int_distribution<int> columns(0, kWidth - 1);
-    std::uniform_int_distribution<int> rows(0, kHeight - 1);
+    // Direct draws in a fixed order keep seeded layouts the same across libraries.
     const QPoint start = m_snake.front();
     const auto inStartLane = [&](QPoint p) {
         return std::abs(p.y() - start.y()) <= 1 && p.x() >= start.x() - kStartLength;
@@ -82,9 +78,10 @@ void SnakeBoard::placeBlocks()
     for (int attempt = 0; attempt < 200; ++attempt) {
         m_blocks.clear();
         for (int piece = 0; piece < kBlockPieces; ++piece) {
-            const QPoint step = across(m_rng) ? QPoint(1, 0) : QPoint(0, 1);
-            QPoint p(columns(m_rng), rows(m_rng));
-            for (int n = length(m_rng); n > 0; --n, p += step) {
+            const QPoint step = m_rng() % 2 ? QPoint(1, 0) : QPoint(0, 1);
+            QPoint p { int(m_rng() % kWidth), int(m_rng() % kHeight) };
+            const int length = 2 + int(m_rng() % 3);
+            for (int n = length; n > 0; --n, p += step) {
                 if (inBounds(p) && !inStartLane(p) && !occupies(p) && !blocked(p))
                     m_blocks.push_back(p);
             }
@@ -261,9 +258,8 @@ void SnakeBoard::placeFood()
             m_bonusLeft = 0;
         }
         // Otherwise the board is full. step() ends the game as a win before
-        // calling this, so this guard only keeps pick() off an empty range.
+        // calling this, so this guard only keeps the draw off an empty range.
         return;
     }
-    std::uniform_int_distribution<std::size_t> pick(0, free.size() - 1);
-    m_food = free[pick(m_rng)];
+    m_food = free[m_rng() % free.size()];
 }

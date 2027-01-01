@@ -174,19 +174,28 @@ bool PyramidTable::restore(const std::vector<Slot>& pyramid, const std::vector<C
     cardcodec::gather(all, waste);
     if (!cardcodec::fitsPack(all, 1, 4))
         return false;
-    // fitsPack is a SUBSET test, so a short table passes it -- which is why
-    // cardcodec.h asks a game that removes cards to pair it with a count of its
-    // own, as Spider and Hearts do. Without it, 28 pyramid slots with an empty
-    // stock and waste loses 24 cards in silence, and a table with every slot
-    // removed and no pairs reports cleared() at once: a crafted save handing out
-    // a win and a best score. A pair takes two cards, but a King goes alone and
-    // counts as one all the same, so the exact total is not derivable from
-    // `pairs` -- the bound is. Both shapes above are still refused: the first is
-    // 24 cards short of anything this range allows, the second 52.
-    const int live = int(std::count_if(pyramid.begin(), pyramid.end(),
-                                       [](const Slot& s) { return !s.removed; }))
-        + int(stock.size()) + int(waste.size());
-    if (live > kPackSize - pairs || live < kPackSize - 2 * pairs)
+    // fitsPack is a subset test, so a short table passes it. Without an exact
+    // count a crafted save could lose cards in silence, or clear every slot
+    // and hand out a win and a best. A King taken alone removes one card and
+    // counts as a pair; every other pair removes two.
+    const auto king = [](const Card& c) { return c.rank == kKing; };
+    int kings = int(std::count_if(stock.begin(), stock.end(), king)
+                    + std::count_if(waste.begin(), waste.end(), king));
+    int live = int(stock.size() + waste.size());
+    for (int row = 0; row < kRows; ++row) {
+        for (int i = 0; i <= row; ++i) {
+            const Slot& slot = pyramid[std::size_t(slotIndex(row, i))];
+            if (!slot.removed) {
+                ++live;
+                kings += king(slot.card);
+            } else if (row + 1 < kRows) {
+                const auto below = std::size_t(slotIndex(row + 1, i));
+                if (!pyramid[below].removed || !pyramid[below + 1].removed)
+                    return false;
+            }
+        }
+    }
+    if (kPackSize - live != 2 * pairs - (4 - kings))
         return false;
 
     m_pyramid = pyramid;

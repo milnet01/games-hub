@@ -63,6 +63,7 @@ public:
 
 protected:
     void paintEvent(QPaintEvent* event) override;
+    void resizeEvent(QResizeEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
     void keyPressEvent(QKeyEvent* event) override;
     bool canCancelWithEscape() const override
@@ -156,8 +157,7 @@ private:
     void setLevel(HeartsEngine::Level level);
     void undoLastCard();
     QString whySentence(int seat, const HeartsEngine::AiPlay& play, Suit led) const;
-    // The felt between the trick and your hand, where the line goes.
-    QRectF whyArea() const;
+    QRectF areaForCaption(const QString& text, const QFont* sentence) const;
     // How long the computers wait after a card of theirs: long enough to
     // read why, while the line is on.
     int pauseAfterComputer(bool trickDone) const;

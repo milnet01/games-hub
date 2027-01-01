@@ -273,7 +273,9 @@ bool FreeCellTable::restore(const std::array<std::vector<Card>, kColumns>& colum
                             const std::array<std::vector<Card>, kFoundations>& foundations,
                             int moves)
 {
-    if (moves < 0)
+    // Even at one move a second, a million moves takes over eleven days.
+    constexpr int kMaxSavedMoves = 1'000'000;
+    if (moves < 0 || moves > kMaxSavedMoves)
         return false;
     for (const std::vector<Card>& c : cells) {
         // A cell holds one card or none. Nothing else is a position the rules

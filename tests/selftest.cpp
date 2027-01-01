@@ -60,6 +60,7 @@
 #include <cstdio>
 #include <algorithm>
 #include <numbers>
+#include <limits>
 #include <array>
 #include <bit>
 #include <optional>
@@ -3315,6 +3316,17 @@ void pinballScoring()
 // coverage at all, in this file OR the UI test.
 // ---------------------------------------------------------------------------
 
+void snakeSeedFixesTheLayout()
+{
+    const SeedPin pin(1);
+    SnakeBoard board;
+    check(board.food() == QPoint(22, 0), "snake seed: first apple at (22,0)");
+    board.setMode(SnakeBoard::Mode::Blocks);
+    board.newGame();
+    check(board.blocks().size() == 27 && board.blocks().front() == QPoint(12, 4)
+              && board.blocks().back() == QPoint(8, 2), "snake seed: blocks from (12,4) to (8,2)");
+}
+
 void snakeStartsLegal()
 {
     section("Snake");
@@ -3475,6 +3487,8 @@ void snakeBonusComesAndGoes()
             if (board.step() == SnakeBoard::Step::Ate)
                 ++apples;
         }
+        if (seed == 1)
+            check(board.hasBonus() && board.bonus() == QPoint(8, 17), "snake seed: first star on free square 161");
         comes += board.hasBonus() && apples == SnakeBoard::kApplesPerBonus;
         freeSquare += board.bonusStepsLeft() == SnakeBoard::kBonusSteps && !board.occupies(board.bonus())
             && board.bonus() != board.food();
@@ -3497,12 +3511,13 @@ void snakeBonusComesAndGoes()
         };
         const auto towards = [](QPoint from, QPoint to) { return std::abs(to.x() - from.x()) + std::abs(to.y() - from.y()); };
 
-        // Left alone, it goes: steer for the apple, and see the star's time run.
+        // Circle towards the tail. Chasing apples can trap the growing snake
+        // before the star's time runs out.
         SnakeBoard leave = board;
         int lasted = 0;
         bool eaten = false;
         while (leave.hasBonus() && !leave.over() && lasted <= SnakeBoard::kBonusSteps) {
-            steer(leave, [&](QPoint n) { return (n == leave.bonus() ? 500 : 0) + towards(n, leave.food()); });
+            steer(leave, [&](QPoint n) { return (n == leave.bonus() ? 500 : 0) + towards(n, leave.snake().back()); });
             eaten = leave.step() == SnakeBoard::Step::AteBonus || eaten;
             ++lasted;
         }
@@ -7373,14 +7388,26 @@ void pyramidExposesOnBothSupports()
     const int rightSlot = PT::slotIndex(PT::kRows - 1, 1);
     const int above = PT::slotIndex(PT::kRows - 2, 0);
 
-    std::vector<PT::Slot> pyramid = table.pyramid();
+    std::vector<Card> deck = makeDeck(1, 4);
+    std::swap(deck[leftSlot], deck[kKing - 1]);
+    std::swap(deck[rightSlot], deck[2 * kKing - 1]);
+    std::vector<PT::Slot> pyramid;
+    for (int i = 0; i < PT::kPyramidCards; ++i)
+        pyramid.push_back({ deck[std::size_t(i)], false });
+    const std::vector<Card> stock(deck.begin() + PT::kPyramidCards, deck.end());
     pyramid[std::size_t(leftSlot)].removed = true;
-    check(table.restore(pyramid, table.stock(), table.waste(), 1, 0),
+    std::swap(pyramid[leftSlot], pyramid[above]);
+    check(!table.restore(pyramid, stock, {}, 1, 0), "pyramid: refuse a covered missing king");
+    std::swap(pyramid[leftSlot], pyramid[above]);
+    std::swap(pyramid[leftSlot].card, pyramid[above].card);
+    check(!table.restore(pyramid, stock, {}, 1, 0), "pyramid: refuse a lone missing non-king");
+    std::swap(pyramid[leftSlot].card, pyramid[above].card);
+    check(table.restore(pyramid, stock, {}, 1, 0),
           "pyramid: a position with one support gone is legal");
     check(!table.isExposed(above), "pyramid: one support gone leaves the card above covered");
 
     pyramid[std::size_t(rightSlot)].removed = true;
-    check(table.restore(pyramid, table.stock(), table.waste(), 2, 0),
+    check(table.restore(pyramid, stock, {}, 2, 0),
           "pyramid: and so is one with both gone");
     check(table.isExposed(above), "pyramid: both supports gone exposes it");
 }
@@ -7604,6 +7631,8 @@ void freecellMoveSizeIsTheRule()
     // Everything into two columns, leaving six empty and every cell free.
     for (std::size_t i = 0; i < deck.size(); ++i)
         columns[i % 2].push_back(deck[i]);
+    check(!table.restore(columns, cells, foundations, std::numeric_limits<int>::max()),
+          "freecell: refuse a move count that would overflow");
     check(table.restore(columns, cells, foundations, 0),
           "freecell: the hand-built position is one the rules could reach");
     check(table.maxMoveSize(false) == 5 * (1 << 6),
@@ -13113,6 +13142,28 @@ void heartsLevelsGiveTheirReasons()
     const Suit S = Suit::Spades;
     bool ok = false;
 
+    {
+        const std::array<std::vector<Card>, 4> hands { {
+            { hc(D, 2), hc(D, 3), hc(D, 4) }, { hc(D, 5), hc(D, 6) },
+            { hc(C, 5), hc(D, 9), hc(D, kKing) }, { hc(D, 7), hc(D, 8), hc(D, 10) },
+        } };
+        HeartsEngine e = heartsAt(hands, { { 1, hc(S, 10) } }, 1, false, ok);
+        e.setSeatLevel(2, L::Hard);
+        const auto play = e.chooseAiPlay(2);
+        check(ok && play.card == hc(C, 5) && play.why == W::ShedShortSuit,
+              "hearts: shedding a short suit is distinct from shedding highest");
+    }
+    {
+        const std::array<std::vector<Card>, 4> hands { {
+            { hc(S, kQueen), hc(S, 9) }, { hc(D, 2) }, { hc(D, 3) }, { hc(D, 4) },
+        } };
+        HeartsEngine e = heartsAt(hands, { { 1, hc(S, 2) }, { 2, hc(S, 3) }, { 3, hc(S, 4) } }, 1, false, ok);
+        e.setSeatLevel(0, L::Hard);
+        const auto play = e.chooseAiPlay(0);
+        check(ok && play.card == hc(S, 9) && play.why == W::KeepQueen,
+              "hearts: keeping the queen has its own reason");
+    }
+
     // West led the 10 of clubs; North holds the 2, 9 and jack of clubs.
     {
         const std::array<std::vector<Card>, 4> hands { {
@@ -13199,6 +13250,7 @@ struct HeartsSave {
     HeartsEngine::Phase phase = HeartsEngine::Phase::Playing;
     int current = 0;
     int leader = 0;
+    int hand = 0;
     int tricksPlayed = 0;
 };
 
@@ -13234,7 +13286,7 @@ bool heartsLoads(const HeartsSave& s)
             out << qint8(played.first);
             cardcodec::writeCard(out, played.second);
         }
-        out << qint8(s.phase) << qint32(0) << qint8(s.current) << qint8(s.leader)
+        out << qint8(s.phase) << qint32(s.hand) << qint8(s.current) << qint8(s.leader)
             << qint8(-1) << qint8(s.tricksPlayed) << qint8(0);
     }
     QDataStream in(blob);
@@ -13278,8 +13330,19 @@ void heartsLoadChecksWhoseTurnItIs()
     played.phase = HeartsEngine::Phase::HandOver;
     check(heartsLoads(played), "hearts load: thirteen tricks played at the end of a hand loads");
 
+    played.phase = HeartsEngine::Phase::Passing;
+    check(!heartsLoads(played), "hearts: no passing after tricks");
+    good.phase = HeartsEngine::Phase::Passing;
+    check(!heartsLoads(good), "hearts: no passing with a card down");
     HeartsSave passing = heartsDealt();
+    passing.phase = HeartsEngine::Phase::HandOver;
+    check(!heartsLoads(passing), "hearts: hand over requires thirteen tricks");
+    passing.phase = HeartsEngine::Phase::GameOver;
+    check(!heartsLoads(passing), "hearts: game over requires thirteen tricks");
     passing.phase = HeartsEngine::Phase::Passing;
+    passing.hand = 3;
+    check(!heartsLoads(passing), "hearts: no passing on hold");
+    passing.hand = 0;
     const std::vector<Card>& h1 = passing.hands[1];
     passing.passes[1] = { h1[0], h1[1], h1[2] };
     check(heartsLoads(passing), "hearts load: a pass of three different cards loads");
@@ -18570,6 +18633,7 @@ int main()
     canastaSaveAndResume();
     canastaSeesWhoThrewIt();
 
+    snakeSeedFixesTheLayout();
     snakeStartsLegal();
     snakeRefusesAReversal();
     snakeDiesAtTheWall();

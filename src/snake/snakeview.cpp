@@ -379,7 +379,7 @@ void SnakeView::gameOver()
     m_from.assign(m_board.snake().begin(), m_board.snake().end());
     const bool won = m_board.won();
     Sound::instance().play(won ? Sound::kWin : Sound::kLose);
-    const bool newBest = Scores::instance().recordHigh(bestKey(), m_board.score());
+    const bool newBest = m_board.score() > 0 && Scores::instance().recordHigh(bestKey(), m_board.score());
     update();
     refresh();
 
@@ -397,6 +397,7 @@ void SnakeView::gameOver()
 
 void SnakeView::refresh()
 {
+    m_pause->setEnabled(m_started && !m_board.over());
     QString state;
     if (m_board.won())
         state = tr("You win");

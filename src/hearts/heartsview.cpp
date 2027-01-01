@@ -53,7 +53,7 @@ struct LevelChoice {
 };
 const LevelChoice kLevels[] = {
     { HeartsEngine::Level::Easy, "easy", QT_TRANSLATE_NOOP("HeartsView", "Easy"), // untranslated: settings value
-      QT_TRANSLATE_NOOP("HeartsView", "Hasty players: they play their lowest card and often take points they could have ducked") },
+      QT_TRANSLATE_NOOP("HeartsView", "When following suit, they play high with no points on the trick and low otherwise") },
     { HeartsEngine::Level::Medium, "medium", QT_TRANSLATE_NOOP("HeartsView", "Medium"), // untranslated: settings value
       QT_TRANSLATE_NOOP("HeartsView", "Careful players: they duck under every trick they can") },
     { HeartsEngine::Level::Hard, "hard", QT_TRANSLATE_NOOP("HeartsView", "Hard"), // untranslated: settings value
@@ -154,18 +154,16 @@ void HeartsView::buildActions()
     // Three levels, each with a style of its own; the choice is kept.
     auto* group = new QActionGroup(this);
     const QString stored = QSettings().value(kLevelKey).toString();
+    for (const LevelChoice& choice : kLevels)
+        if (stored == QLatin1String(choice.key))
+            m_level = choice.level;
     for (const LevelChoice& choice : kLevels) {
         auto* a = new QAction(tr(choice.label), this);
         a->setObjectName(QStringLiteral("hearts-level-%1").arg(QLatin1String(choice.key))); // untranslated: an object name
         a->setToolTip(tr(choice.tip));
         a->setCheckable(true);
         group->addAction(a);
-        const bool chosen = stored == QLatin1String(choice.key)
-            || (stored.isEmpty() && choice.level == HeartsEngine::Level::Medium);
-        if (chosen) {
-            a->setChecked(true);
-            m_level = choice.level;
-        }
+        a->setChecked(choice.level == m_level);
         const HeartsEngine::Level level = choice.level;
         const QString key = QLatin1String(choice.key);
         connect(a, &QAction::toggled, this, [this, level, key](bool on) {
@@ -236,6 +234,7 @@ QString HeartsView::whySentence(int seat, const HeartsEngine::AiPlay& play, Suit
     case Why::LeadSpadeForQueen: why = tr("a spade below the queen, to draw the queen of spades out"); break;
     case Why::Duck: why = tr("it stays under %1, so the trick goes to someone else").arg(beaten); break;
     case Why::TakeSafeTrick: why = tr("there are no points in the trick, so it wins it with its highest card"); break;
+    case Why::KeepQueen: why = tr("it can win without taking the queen of spades and her thirteen points"); break;
     case Why::CannotDuck: why = tr("every card it had would beat %1, so it spent its lowest").arg(beaten); break;
     case Why::PlaysLowest: why = tr("there are points in the trick, so it plays its lowest card"); break;
     case Why::GetRidOfHigh: why = tr("there are no points in the trick yet, so it gets rid of a high card"); break;
@@ -243,17 +242,10 @@ QString HeartsView::whySentence(int seat, const HeartsEngine::AiPlay& play, Suit
     case Why::ShedQueen: why = tr("it has no %1, so it gives away the queen of spades").arg(suitName(led)); break;
     case Why::ShedHighSpade: why = tr("it has no %1, so it gets rid of a spade above the queen").arg(suitName(led)); break;
     case Why::ShedHeart: why = tr("it has no %1, so it gets rid of a heart").arg(suitName(led)); break;
+    case Why::ShedShortSuit: why = tr("it has no %1, so it plays high from a short suit to run out of it").arg(suitName(led)); break;
     case Why::ShedHigh: why = tr("it has no %1, so it gets rid of its highest card").arg(suitName(led)); break;
     }
     return tr("%1 played %2: %3.").arg(tr(kSeatNames[seat]), cardInWords(play.card), why);
-}
-
-QRectF HeartsView::whyArea() const
-{
-    const double lift = m_selected.empty() ? 0.0 : cardHeight() * kPassLift;
-    const double bottom = height() - cardHeight() - 16 - lift;
-    const double top = std::min(trickCardRect(0).bottom() + 4.0, bottom);
-    return { 0.0, top, double(width()), bottom - top };
 }
 
 // GHUB-0016. The rules as HeartsEngine enforces them, what its computer
@@ -299,9 +291,9 @@ QString HeartsView::rulesText() const
         "<p><b>The computer players.</b> Choose how they play on the toolbar. The "
         "choice is kept.</p>"
         "<ul>"
-        "<li><b>Easy</b> players are hasty. They play their lowest card, lead their "
-        "lowest card whatever it is, and get rid of their highest card when they "
-        "cannot follow, so they take points a careful player would not.</li>"
+        "<li><b>Easy</b> players are hasty. When they follow suit, they play high "
+        "if the trick has no points yet and play their lowest card otherwise. "
+        "They lead low and discard their highest card when they cannot follow.</li>"
         "<li><b>Medium</b> players are careful. They pass the Queen of spades, the "
         "King and Ace of spades and high hearts. They play the highest card that "
         "still loses the trick, and take a trick only when it holds no points. "
@@ -463,10 +455,8 @@ void HeartsView::step()
     }
 
     const int seat = m_engine.currentPlayer();
-    if (seat == 0) {
-        refresh();
+    if (seat == 0)
         return; // the player's move
-    }
 
     // The sound says a card went down, so it must not play unless one did.
     // A refused computer play would otherwise be silent-but-audible: the noise
@@ -527,6 +517,8 @@ void HeartsView::announceHand()
     m_announced = true;
 
     QTimer::singleShot(300, this, [this] {
+        if (m_engine.phase() != HeartsEngine::Phase::HandOver && m_engine.phase() != HeartsEngine::Phase::GameOver)
+            return;
         // deactivate() stops m_timer, and cannot stop this. Leaving Hearts
         // inside the 300 ms would otherwise open a modal box over whatever game
         // the hub moved to, and its Next Hand would then run a whole hand on a
@@ -665,6 +657,8 @@ QString HeartsView::captionText() const
     }
 
     const std::vector<std::pair<int, Card>>& trick = m_engine.trick();
+    if (m_engine.trickComplete())
+        return tr("Trick complete.");
     const QString turn = m_engine.currentPlayer() == 0
         ? tr("Your turn.")
         : tr("%1 is thinking…").arg(tr(kSeatNames[m_engine.currentPlayer()]));
@@ -824,6 +818,15 @@ QRectF HeartsView::opponentStackRect(int seat) const
 
 QRectF HeartsView::captionArea() const
 {
+    return areaForCaption(captionText(), nullptr);
+}
+
+QRectF HeartsView::areaForCaption(const QString& text, const QFont* sentence) const
+{
+    const auto fits = [&](const QRectF& area) {
+        const QRectF plate = Theme::captionRect(area, text, sentence ? *sentence : captionFont(area));
+        return area.contains(plate);
+    };
     // The hand is anchored to the bottom, so the caption goes in the gap above
     // it rather than in a reserved band — a band here would come off the cards.
     // Two things live in that gap and the caption must yield to both.
@@ -860,7 +863,7 @@ QRectF HeartsView::captionArea() const
     // Seat 0's rect is derived ONCE, here. The attempt before this one raised
     // the trick by a shortfall it worked out separately; the two derivations
     // disagreed about the same geometry and it reddened the Windows leg twice.
-    if (Theme::captionRect(gap, captionText(), captionFont(gap)).height() <= gap.height())
+    if (fits(gap))
         return gap;
 
     // The gap cannot hold it. Rather than drop the sentence -- the switch
@@ -884,9 +887,7 @@ QRectF HeartsView::captionArea() const
     }
     const double left = opponentRect(1).right() + 10.0;
     const QRectF beside(left, trickTop, leftmost - left - 10.0, trickBottom - trickTop);
-    if (beside.width() > 140.0 && beside.height() > 0.0
-        && Theme::captionRect(beside, captionText(), captionFont(beside)).height()
-            <= beside.height())
+    if (beside.width() > 140.0 && beside.height() > 0.0 && fits(beside))
         return beside;
 
     // Neither place will hold it, so nothing is drawn -- an empty area is what
@@ -960,8 +961,7 @@ void HeartsView::paintEvent(QPaintEvent*)
             CardArt::paintBack(p, r.translated(fanOffset(seat, i)));
 
         p.setFont(seatLabelFont());
-        p.setPen(m_engine.currentPlayer() == seat ? QColor(0xff, 0xd5, 0x4f)
-                                                  : QColor(0xd6, 0xdd, 0xe6));
+        p.setPen(litSeat() == seat ? QColor(0xff, 0xd5, 0x4f) : QColor(0xd6, 0xdd, 0xe6));
 
         // Anchor each label to the edge its seat sits against, or the left and
         // right names run off the window.
@@ -1041,9 +1041,12 @@ void HeartsView::paintEvent(QPaintEvent*)
 
     // GHUB-0441: why the last computer played its card, large, with the
     // usual sentence under it when large play is on.
-    if (scores.isEmpty() && m_sayWhy && !m_why.isEmpty()) {
-        const QString text = legible ? m_why + QLatin1Char('\n') + captionText() : m_why;
-        HintGlow::paintFittedCaption(p, whyArea(), text, HintGlow::sentenceFont(font(), QRectF(rect()), legible));
+    if (scores.isEmpty() && (!m_reason.isEmpty() || (m_sayWhy && !m_why.isEmpty()))) {
+        QString text = m_reason.isEmpty() ? m_why : m_reason;
+        if (legible && m_reason.isEmpty())
+            text += QLatin1Char('\n') + captionText();
+        const QFont sentence = HintGlow::sentenceFont(font(), QRectF(rect()), legible);
+        Theme::paintCaption(p, areaForCaption(text, &sentence), text, sentence);
     } else if (scores.isEmpty()) {
         paintStatusCaption(p, captionArea());
     }
@@ -1084,6 +1087,13 @@ void HeartsView::landDeal()
 {
     cardflight::landFlights(m_flights, m_flightTimer);
     update();
+}
+
+void HeartsView::resizeEvent(QResizeEvent* event)
+{
+    if (isVisible() && !m_flights.empty())
+        landDeal();
+    GameView::resizeEvent(event);
 }
 
 void HeartsView::applyLegibility(bool enabled)
@@ -1280,7 +1290,7 @@ bool HeartsView::restoreState(const QByteArray& blob)
     // A lift is at most three cards and only ever cards you are holding --
     // the same rule confirmPass() plays by, checked here because the blob has
     // not been through it.
-    if (selected.size() > 3)
+    if (selected.size() > 3 || (!selected.empty() && engine.phase() != HeartsEngine::Phase::Passing))
         return false;
     for (std::size_t i = 0; i < selected.size(); ++i) {
         const std::vector<Card>& held = engine.hand(0);

@@ -6130,6 +6130,13 @@ void heartsRestoreTrustsTheTableNotTheFlags()
     for (std::size_t i = 0; i < pack.size(); ++i)
         hands[i / 13].push_back(pack[i]);
 
+    {
+        HeartsView view;
+        check(!view.restoreState(heartsViewBlob(hands, {}, HeartsEngine::Phase::Playing, 0, 0,
+                                                { hands[0].front() }, false)),
+              "hearts: no lifted cards during play");
+    }
+
     // A selection naming one card twice: confirmPass() would hand it on twice.
     {
         const std::vector<Card>& mine = hands[0];
@@ -6158,6 +6165,7 @@ void heartsRestoreTrustsTheTableNotTheFlags()
         check(view.restoreState(heartsViewBlob(held, trick, HeartsEngine::Phase::Playing, 0, 1, {},
                                                false)),
               "hearts restore: a full trick saved without the collect flag loads");
+        check(!view.captionText().contains(QLatin1String("Your turn")), "hearts: full trick waits for nobody");
         view.activate();
         pump(3000);
         HeartsEngine after;
@@ -6192,6 +6200,55 @@ HeartsEngine heartsEngineOf(const HeartsView& view)
     return engine;
 }
 } // namespace
+
+void heartsShowsTheCurrentTurnAndRefusal()
+{
+    struct Probe : HeartsView {
+        using HeartsView::handCardRect;
+        using HeartsView::trickCardRect;
+        using HeartsView::seatLabelRect;
+    };
+    QSettings().setValue(QStringLiteral("hearts/level"), QStringLiteral("unknown"));
+    QSettings().remove(QStringLiteral("hearts/say_why"));
+    Probe view;
+    QSettings().remove(QStringLiteral("hearts/level"));
+    auto* medium = view.findChild<QAction*>(QStringLiteral("hearts-level-medium"));
+    check(medium && medium->isChecked(), "hearts: unknown level ticks Medium");
+    auto* easy = view.findChild<QAction*>(QStringLiteral("hearts-level-easy"));
+    check(easy && easy->toolTip().contains(QLatin1String("high")) && view.rulesText().contains(QLatin1String("follow suit, they play high")),
+          "hearts: Easy explains following high without points");
+
+    std::array<std::vector<Card>, 4> hands;
+    const auto pack = makeDeck(1, 4);
+    for (std::size_t i = 0; i < pack.size(); ++i)
+        hands[i / 13].push_back(pack[i]);
+    std::swap(hands[0].back(), hands[3].back());
+    view.resize(1900, 564);
+    view.show();
+    check(view.restoreState(heartsViewBlob(hands, {}, HeartsEngine::Phase::Passing, 3, 0, {}, false)),
+          "hearts: passing after East won loads");
+    const QRect label = view.seatLabelRect(3).toAlignedRect();
+    const QImage passing = renderOf(&view).copy(label);
+    check(view.restoreState(heartsViewBlob(hands, {}, HeartsEngine::Phase::Passing, 0, 0, {}, false))
+              && renderOf(&view).copy(label) == passing, "hearts: passing ignores last winner for gold name");
+    check(view.restoreState(heartsViewBlob(hands, {}, HeartsEngine::Phase::Playing, 3, 3, {}, false)),
+          "hearts: East leads the two of clubs");
+    auto* timer = view.findChild<QTimer*>();
+    QMetaObject::invokeMethod(timer, "timeout");
+    const QImage why = renderOf(&view);
+    const QRect trick = view.trickCardRect(0).toAlignedRect().adjusted(1, 1, -1, -1);
+    const QByteArray played = view.saveState();
+    clickAt(&view, view.handCardRect(0).topLeft() + QPointF(5, 5), Qt::LeftButton);
+    const QString refusal = view.captionText();
+    check(refusal.contains(QLatin1String("follow")) && renderOf(&view) != why,
+          "hearts: refusal replaces Say Why on ordinary felt");
+    QMetaObject::invokeMethod(timer, "timeout");
+    check(view.captionText() == refusal, "hearts: idle turn tick keeps refusal");
+    check(view.restoreState(played) && !played.isEmpty(), "hearts: restore without Say Why");
+    const QImage plain = renderOf(&view);
+    check(why != plain && why.copy(trick) == plain.copy(trick),
+          "hearts: Say Why leaves the trick clear on short tables");
+}
 
 // GHUB-0441: Hearts' level is chosen on the toolbar and kept, the line
 // saying why a computer played comes with Say Why on, and Undo takes back
@@ -6730,6 +6787,25 @@ void heartsRecordsAWinWhileHidden()
             << qint8(1) << qint8(12) << qint8(0);
         cardcodec::writePile(out, {});
         out << qint8(0) << qint8(0) << qint8(0);
+    }
+    {
+        HeartsView view;
+        view.show();
+        check(view.restoreState(blob), "hearts: last trick loads before restart");
+        pressKey(&view, Qt::Key_Space);
+        QMetaObject::invokeMethod(view.findChild<QTimer*>(), "timeout");
+        view.gameActions().first()->trigger();
+        bool stale = false;
+        QTimer closer;
+        QObject::connect(&closer, &QTimer::timeout, [&] {
+            if (auto* box = view.findChild<QMessageBox*>()) {
+                stale = true;
+                box->reject();
+            }
+        });
+        closer.start(10);
+        pump(400);
+        check(!stale, "hearts: restart cancels old result");
     }
     QSettings().remove(Scores::heartsBestScore());
     {
@@ -7602,6 +7678,20 @@ void pinballLeavingDropsThePlunger()
 void snakeGlidesBurstsAndKeepsItsSpeed()
 {
     {
+        QSettings().remove(QStringLiteral("snake/mode"));
+        SnakeView view;
+        QAction* pause = view.gameActions().at(1);
+        check(!pause->isEnabled(), "snake: Pause waits for first move");
+        const QString key = SnakeView::bestKeyFor(view.mode());
+        QSettings().remove(key);
+        SnakeBoard& board = view.boardForTest();
+        pressKey(&view, board.food().y() == board.head().y() ? Qt::Key_Up : Qt::Key_Right);
+        check(pause->isEnabled(), "snake: Pause works after starting");
+        for (int i = 0; i < SnakeBoard::kWidth && !board.over(); ++i)
+            view.stepForTest();
+        check(board.dead() && board.score() == 0 && !QSettings().contains(key), "snake: zero is no record");
+    }
+    {
         SnakeView v;
         v.resize(720, 560);
         const QPoint head = v.boardForTest().head();
@@ -8394,12 +8484,126 @@ void minesweeperNoGuessAndHint()
     QSettings().remove(QStringLiteral("minesweeper/level"));
 }
 
+void freecellUndoRestoresTheWin()
+{
+    QByteArray blob;
+    QDataStream out(&blob, QIODevice::WriteOnly);
+    out << quint32(1) << qint32(51);
+    cardcodec::writePile(out, { Card { Suit::Clubs, kKing, true } });
+    for (int i = 1; i < FreeCellView::kColumns + FreeCellView::kCells; ++i)
+        cardcodec::writePile(out, {});
+    for (Suit suit : { Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades }) {
+        std::vector<Card> pile;
+        for (int rank = kAce; rank <= (suit == Suit::Clubs ? kQueen : kKing); ++rank)
+            pile.push_back({ suit, rank, true });
+        cardcodec::writePile(out, pile);
+    }
+    FreeCellView view;
+    view.resize(900, 640);
+    view.show();
+    check(view.restoreState(blob), "freecell: last king loads");
+    doubleClickAt(&view, view.cursorRect().center());
+    check(view.celebrationForTest().active(), "freecell: last king wins");
+    view.celebrationForTest().stop();
+    const double width = view.smallestCardWidth();
+    const QPointF cell(12 + width / 2, 12 + width / 2);
+    const QPointF home = cell + QPointF(4 * 1.12 * width, 0);
+    QTest::mousePress(&view, Qt::LeftButton, {}, home.toPoint());
+    QMouseEvent move(QEvent::MouseMove, cell, view.mapToGlobal(cell), Qt::NoButton, Qt::LeftButton, {});
+    QCoreApplication::sendEvent(&view, &move);
+    QMouseEvent right(QEvent::MouseButtonRelease, cell, view.mapToGlobal(cell), Qt::RightButton, Qt::LeftButton, {});
+    QCoreApplication::sendEvent(&view, &right);
+    check(view.holdingARun(), "freecell: right release keeps left drag");
+    QTest::mouseRelease(&view, Qt::LeftButton, {}, cell.toPoint());
+    check(view.gameActions().at(1)->isEnabled(), "freecell: king moved to cell");
+    view.gameActions().at(1)->trigger();
+    check(view.saveState().isEmpty(), "freecell: undo back to all home saves nothing");
+}
+
+void pyramidKeepsFinishedPairs()
+{
+    const QString key = QStringLiteral("pyramid/best_pairs");
+    QSettings().remove(key);
+    PyramidView view;
+    view.resize(860, 640);
+    check(view.restoreState(handBuiltPyramid()), "pyramid: pair deal loads");
+    pressKey(&view, Qt::Key_H);
+    check(view.hintForTest().showing(), "pyramid: hint appears");
+    view.deactivate();
+    check(!view.hintForTest().showing(), "pyramid: leaving stops hint");
+    view.activate();
+    // Without fonts, a zero and a one paint the same box. Read the paint commands.
+    const auto shows = [&view](const QString& text) {
+        QPicture picture;
+        view.render(&picture);
+        QByteArray label;
+        QDataStream stream(&label, QIODevice::WriteOnly);
+        stream << text;
+        return QByteArray::fromRawData(picture.data(), int(picture.size())).contains(label);
+    };
+    pressKey(&view, Qt::Key_Space);
+    pressKey(&view, Qt::Key_Right);
+    pressKey(&view, Qt::Key_Space);
+    view.deactivate();
+    check(shows(QStringLiteral("Pairs 1")) && !QSettings().contains(key),
+          "pyramid: live pairs on board without banking a suspended deal");
+    view.gameActions().first()->trigger();
+    check(QSettings().value(key).toInt() == 1, "pyramid: new deal banks unwon pairs");
+    check(view.restoreState(handBuiltPyramid()) && shows(QStringLiteral("Best 1")),
+          "pyramid: best stays on board after redeal");
+    QSettings().remove(key);
+}
+
+void pyramidEmptyPilesOfferNoRedeal()
+{
+    PyramidView view;
+    view.resize(860, 640);
+    const auto position = [](int redeals, bool lastDraw) {
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out << quint32(1) << qint32(25) << qint32(redeals) << qint32(PyramidTable::kPyramidCards);
+        // Only 10, jack and queen are exposed after the final draw.
+        auto deck = makeDeck(1, 4);
+        std::swap(deck[3], deck[11]);
+        std::swap(deck[4], deck[10]);
+        std::swap(deck[5], deck[9]);
+        std::vector<Card> stock;
+        if (lastDraw) {
+            stock.push_back(deck[5]);
+            deck.erase(deck.begin() + 5);
+        }
+        for (int i = 0; i < PyramidTable::kPyramidCards; ++i) {
+            cardcodec::writeCard(out, deck[std::size_t(i)]);
+            out << qint8(i >= (lastDraw ? 5 : 6));
+        }
+        cardcodec::writePile(out, stock);
+        cardcodec::writePile(out, {});
+        return blob;
+    };
+    check(view.restoreState(position(0, false)), "pyramid: empty piles load");
+    const QImage before = renderOf(&view);
+    clickAt(&view, QPointF(360, 570), Qt::LeftButton);
+    check(view.lastStatus().contains(QLatin1String("empty")), "pyramid: empty waste explained");
+    check(view.restoreState(position(PyramidTable::kMaxRedeals, false)) && renderOf(&view) == before,
+          "pyramid: empty waste hides Redeal");
+    const QString key = QStringLiteral("pyramid/best_pairs");
+    QSettings().remove(key);
+    check(view.restoreState(position(PyramidTable::kMaxRedeals, true)), "pyramid: last draw loads");
+    clickAt(&view, QPointF(360, 570), Qt::LeftButton);
+    check(QSettings().value(key).toInt() == 25, "pyramid: no moves banks pairs immediately");
+    QSettings().remove(key);
+}
+
 void solitaireSmallFixes()
 {
     flightsLandOnResize<SpiderView>("spider");
     flightsLandOnResize<KlondikeView>("klondike");
     flightsLandOnResize<FreeCellView>("freecell");
     flightsLandOnResize<PyramidView>("pyramid");
+    flightsLandOnResize<HeartsView>("hearts");
+    freecellUndoRestoresTheWin();
+    pyramidKeepsFinishedPairs();
+    pyramidEmptyPilesOfferNoRedeal();
 
     // A king with the ace of hearts on it in column 0, where the cursor opens.
     std::vector<Card> deck = makeDeck(1, 4);
@@ -17104,6 +17308,7 @@ int main(int argc, char* argv[])
     winCelebrationFallsAndSkips();
     klondikeShowsItsStatistics();
     klondikeWinCascades();
+    heartsShowsTheCurrentTurnAndRefusal();
     heartsLevelsUndoAndWhy();
     winnableDealsOnlyIsKept<KlondikeView>(QStringLiteral("klondike"));
     winnableDealsOnlyIsKept<FreeCellView>(QStringLiteral("freecell"));

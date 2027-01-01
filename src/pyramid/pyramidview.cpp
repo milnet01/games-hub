@@ -112,7 +112,8 @@ QString PyramidView::rulesText() const
         "<p>You win when the pyramid is gone. Cards left in the stock or waste do not "
         "matter. If you run out of moves, start a new deal.</p>"
         "<p>The game counts the pairs you take. A King taken alone counts as one. "
-        "Your best is kept.</p>"
+        "Your best includes games you win, games with no moves left and games you end "
+        "by choosing New Deal.</p>"
 
         "<h3>Controls</h3>"
         "<p><b>With the mouse:</b></p>"
@@ -151,6 +152,8 @@ QString PyramidView::rulesText() const
 
 void PyramidView::newGame()
 {
+    if (!m_won && (m_table.canUndo() || m_resumed))
+        Scores::instance().recordHigh(bestKey(), m_table.pairs());
     dealTable();
     launchDeal();
 }
@@ -184,6 +187,7 @@ void PyramidView::deactivate()
 {
     m_record.suspend();
     m_celebration.skip();
+    m_hint.clear();
     clearFlights();
 }
 
@@ -471,7 +475,7 @@ void PyramidView::dealFromStock()
 {
     const bool redealing = m_table.stock().empty();
     if (!m_table.drawFromStock()) {
-        refresh(tr("No redeals left."));
+        refresh(m_table.waste().empty() ? tr("The stock and waste are empty.") : tr("No redeals left."));
         return;
     }
     launchDraw(redealing);
@@ -561,8 +565,13 @@ void PyramidView::clearFlights()
 
 void PyramidView::checkEnd()
 {
-    if (!m_table.cleared() || m_won)
+    if (m_won)
         return;
+    if (!m_table.cleared()) {
+        if (m_table.stock().empty() && m_table.hint().why == HintWhy::None)
+            Scores::instance().recordHigh(bestKey(), m_table.pairs());
+        return;
+    }
 
     m_won = true;
     Sound::instance().play(Sound::kWin);
@@ -573,7 +582,9 @@ void PyramidView::checkEnd()
         return;
     m_announced = true;
     // GHUB-0440: the cards fall, and the statistics follow on the table.
-    const QString note = newBest ? tr("A new best.") : tr("Pairs taken: %1.").arg(m_table.pairs());
+    const QString note = newBest ? tr("Pairs taken: %1 — a new best.").arg(m_table.pairs())
+                                 : tr("Pairs taken: %1.   Best: %2.")
+                                       .arg(m_table.pairs()).arg(Scores::instance().best(bestKey()));
     const SolitaireRecord::Win win = m_record.won();
     // The last card home lands at once: the cards leave from where it lands.
     clearFlights();
@@ -645,7 +656,7 @@ void PyramidView::paintEvent(QPaintEvent*)
     const std::vector<Card>& stock = m_table.stock();
     if (stock.empty() || cardflight::suppressAt(m_flights, m_flightConsumed, kStockKey, stock.back()))
         CardArt::paintSlot(p, stockRect(),
-                           m_table.redealsLeft() ? redealCue() : QString());
+                           m_table.redealsLeft() && !m_table.waste().empty() ? redealCue() : QString());
     else
         CardArt::paintBack(p, stockRect());
 
@@ -662,6 +673,13 @@ void PyramidView::paintEvent(QPaintEvent*)
         if (m_hasSelection && m_selectedSource == Source::Waste)
             CardArt::paintHighlight(p, wasteRect(), kHighlight);
     }
+
+    const double left = wasteRect().right() + kMargin;
+    const QRectF scores(left, pileTop(), width() - left - kMargin, cardHeight());
+    p.setFont(HintGlow::sentenceFont(font(), QRectF(rect()), Legibility::instance().enabled()));
+    p.setPen(Qt::white);
+    p.drawText(scores, Qt::AlignCenter, tr("Pairs %1\nBest %2")
+                                          .arg(m_table.pairs()).arg(Scores::instance().best(bestKey())));
 
     // Cards in the air, above the table: taken ones on their way out, drawn
     // ones face up, and a redealt stock face down.
