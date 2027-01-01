@@ -190,10 +190,11 @@ struct ScoreStrip {
     std::array<double, RunPerks::kPowers> powers {};
     // The run's clock, for the pulse of a power about to end.
     double time = 0.0;
-    // The score multiplier (GHUB-0420), shown large beside the score once
-    // above one, with the coins in the current row as a bar of
+    // The score multiplier (GHUB-0420) and its base beside the score,
+    // with the coins in the current row as a bar of
     // RunPerks::kChainCoins steps under it.
     int multiplier = 1;
+    int base = 0; // zero for games without a multiplier
     int chain = 0;
 };
 

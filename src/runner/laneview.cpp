@@ -180,19 +180,26 @@ void LaneView::foundGem(int shape)
 
 void LaneView::followGoals()
 {
-    const unsigned met = m_goals.update(tallyOf(m_course));
+    const auto tally = tallyOf(m_course);
+    const unsigned met = m_goals.update(tally);
     if (met == 0)
         return;
     for (int i = 0; i < RunGoals::kGoals; ++i) {
         if ((met & (1U << unsigned(i))) == 0U)
             continue;
         m_banner = tr("Goal met: %1!").arg(goalText(m_goals.goals()[size_t(i)]));
-        m_bannerAge = 0.0;
         // Kept at once, so a run left unfinished still counts what it met.
         if (!m_heldForShot)
             RunnerView::addGoalsMet(1);
     }
-    Sound::instance().play(Sound::kWin);
+    if (m_goals.renew(tally, m_goalRng)) {
+        m_course.completedGoals();
+        // The base rise takes the place of the last goal's banner.
+        m_banner = tr("All three met! Base x%1").arg(m_course.perks().base());
+    }
+    m_bannerAge = 0.0;
+    if (!m_heldForShot)
+        Sound::instance().play(Sound::kWin);
 }
 
 void LaneView::choosePace(bool relaxed)
@@ -344,10 +351,9 @@ bool LaneView::advanceForShot(int turns)
             m_course.jump();
         m_course.setSlide(in.slide);
         m_course.advance(1.0 / 60.0);
+        followGoals();
     }
     m_course.takeEvents();
-    // The goals follow the run silently; a shot stores nothing.
-    m_goals.update(tallyOf(m_course));
     m_particles.clear();
     m_popups.clear();
     m_shake = m_flash = m_hitStop = 0.0;
@@ -585,6 +591,14 @@ std::array<LaneView::Sign, LaneCourse::kLanes> LaneView::signs() const
     const auto next = std::find_if(obstacles.begin(), obstacles.end(), [](const Course::Obstacle& o) {
         return o.far() > -Course::kRunnerDepth / 2.0;
     });
+    // The runner can hide a trunk straight ahead on the middle dais.
+    for (const Course::Ledge& l : m_course.ledges()) {
+        if (l.root && l.rootCentre() > Course::kRunnerDepth && l.rootCentre() <= m_course.speed() * kSignSeconds
+            && (next == obstacles.end() || l.rootCentre() < next->z)) {
+            out[size_t(l.lane)] = Sign::Jump;
+            return out;
+        }
+    }
     if (next == obstacles.end() || next->z < Course::kRunnerDepth || next->z > m_course.speed() * kSignSeconds)
         return out;
     for (const Course::Obstacle& o : obstacles) {
@@ -1235,7 +1249,7 @@ void LaneView::paintWorld(QPainter& p) const
     }
 }
 
-void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
+void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o, double floor) const
 {
     const double outline = outlineWidth();
     // A boulder is drawn where it has rolled to.
@@ -1277,7 +1291,7 @@ void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
     const double cx = laneX(Course::laneNow(o));
     p.setPen(Qt::NoPen);
     p.setBrush(QColor(0, 0, 0, 70));
-    if (o.kind != Course::Kind::Log)
+    if (o.kind != Course::Kind::Log && floor == 0.0)
         p.drawPolygon(quad(project(cx - kLaneWidth * 0.5, 0, z0 - 0.2), project(cx + kLaneWidth * 0.5, 0, z0 - 0.2),
                            project(cx + kLaneWidth * 0.46, 0, z1 + 0.4), project(cx - kLaneWidth * 0.46, 0, z1 + 0.4)));
 
@@ -1300,7 +1314,7 @@ void LaneView::paintObstacle(QPainter& p, const Course::Obstacle& o) const
     case Course::Kind::Root: {
         // A fallen trunk across the lane; its cut ends show pale wood.
         const double half = kLaneWidth * 0.46;
-        const QRectF front = box(cx - half, cx + half, 0.0, Course::kRootHeight, kRoot, QColor(0xf4, 0x9a, 0x50),
+        const QRectF front = box(cx - half, cx + half, floor, floor + Course::kRootHeight, kRoot, QColor(0xf4, 0x9a, 0x50),
                                  QColor(0xe8, 0xb8, 0x80));
         carved(art.trunkFaces[look], front);
         break;
@@ -1397,6 +1411,15 @@ void LaneView::paintLedge(QPainter& p, const Course::Ledge& l) const
         p.setPen(QPen(QColor(0xf6, 0xe8, 0xc4), std::max(1.0, sizeAt(z0) * 0.05), Qt::SolidLine, Qt::RoundCap));
         p.drawLine(front.topLeft(), front.topRight());
     }
+    if (l.root) {
+        Course::Obstacle trunk;
+        trunk.kind = Course::Kind::Root;
+        trunk.lane = l.lane;
+        trunk.z = l.far() - Course::kRootDepth;
+        trunk.depth = Course::kRootDepth;
+        trunk.look = l.look;
+        paintObstacle(p, trunk, l.top);
+    }
     p.setOpacity(1.0);
 }
 
@@ -1410,14 +1433,14 @@ void LaneView::paintCoin(QPainter& p, const Course::Coin& c) const
     const double k = sizeAt(z);
     const QPointF at = project(laneX(lane), height, z);
     const double turn = std::abs(std::cos(m_time * 3.0 + c.z * 0.5));
-    const double ry = 0.26 * k;
+    const double ry = (c.highRoute ? 0.33 : 0.26) * k;
     const double rx = ry * (0.3 + 0.7 * turn);
     // Fades as it passes the runner, gone by kCoinGone.
     const double passing = z >= 0.0 ? 1.0 : std::clamp(1.0 - z / kCoinGone, 0.0, 1.0);
     p.setOpacity(clearness(z) * passing);
     // A soft glow, the rim, the face, and a stamped star.
     QRadialGradient glow(at, ry * 2.2);
-    glow.setColorAt(0.0, QColor(255, 220, 120, 90));
+    glow.setColorAt(0.0, QColor(255, 220, 120, c.highRoute ? 170 : 90));
     glow.setColorAt(1.0, QColor(255, 220, 120, 0));
     p.setPen(Qt::NoPen);
     p.setBrush(glow);
@@ -1428,7 +1451,7 @@ void LaneView::paintCoin(QPainter& p, const Course::Coin& c) const
     QRadialGradient shine(at + QPointF(-rx * 0.3, -ry * 0.35), ry * 1.1);
     shine.setColorAt(0.0, QColor(0xff, 0xf4, 0xb0));
     shine.setColorAt(0.5, kGold);
-    shine.setColorAt(1.0, QColor(0xd8, 0x98, 0x18));
+    shine.setColorAt(1.0, c.highRoute ? kGold : QColor(0xd8, 0x98, 0x18));
     p.setPen(Qt::NoPen);
     p.setBrush(shine);
     p.drawEllipse(at, rx * 0.78, ry * 0.78);
@@ -1856,6 +1879,7 @@ void LaneView::paintHud(QPainter& p) const
                          m_course.perks().left(RunPerks::Power::Double) },
              .time = m_time,
              .multiplier = m_course.perks().multiplier(),
+             .base = m_course.perks().base(),
              .chain = m_course.perks().chain() });
     // The set of the season the runner is in (GHUB-0425).
     const Biomes::Look season = Biomes::at(m_course.distance()).main();
@@ -1885,8 +1909,7 @@ QRectF LaneView::readyPanelRect() const
     // never over the score plate: the taller legible card would reach it.
     QRectF r = panelRect(readyUnits(), 126.0);
     const double s = scale();
-    const QRectF strip = hudStripRect();
-    const double plateBottom = strip.bottom() + 2 * s;
+    const double plateBottom = scorePlaqueRect().bottom();
     if (r.top() < plateBottom + 2 * s)
         r.moveTop(plateBottom + 2 * s);
     r.setBottom(std::min(r.bottom(), canvasRect().bottom() - 4 * s));
@@ -1958,10 +1981,6 @@ void LaneView::paintOverlay(QPainter& p) const
     }
 
     // Panels sit in the sky, above the path, so the runner stays in view.
-    const auto panelAt = [&](double heightUnits, double centre = 150.0) {
-        return panelRect(heightUnits, centre);
-    };
-
     if (m_course.over()) {
         paintRunSummary(p, { .panel = summaryRect(),
                              .s = s,
@@ -1976,15 +1995,8 @@ void LaneView::paintOverlay(QPainter& p) const
         return;
     }
 
-    if (m_pause->isChecked()) {
-        const QRectF panel = panelAt(80);
-        paintPanel(p, panel);
-        line(panel.adjusted(0, 8 * s, 0, -panel.height() / 2), tr("Paused"), 24, kGold);
-        line(panel.adjusted(0, panel.height() / 2, 0, -8 * s), tr("Press P to carry on"), 15, kInk, false);
-        return;
-    }
-
-    if (m_course.phase() == Course::Phase::Ready) {
+    const bool paused = m_pause->isChecked();
+    if (paused || m_course.phase() == Course::Phase::Ready) {
         // Higher than the others, so the runner waiting below shows under it.
         const QRectF panel = readyPanelRect();
         paintPanel(p, panel);
@@ -1996,7 +2008,7 @@ void LaneView::paintOverlay(QPainter& p) const
             y += units * u;
             return r;
         };
-        line(row(32), tr("Ruin Runner Lanes"), 28, kGold);
+        line(row(32), paused ? tr("Paused") : tr("Ruin Runner Lanes"), 28, kGold);
         line(row(20), tr("Left and Right change lane."), 15, kInk, false);
         line(row(20), tr("Space or Up jumps.  Down slides."), 15, kInk, false);
         if (m_course.relaxed())
@@ -2017,7 +2029,7 @@ void LaneView::paintOverlay(QPainter& p) const
         const double inset = panel.width() * 0.16;
         for (const RunGoals::Goal& g : m_goals.goals())
             paintGoalLine(p, row(19).adjusted(inset, 0, -inset / 2.0, 0), g, canvasFont(14, false), s);
-        line(row(26), tr("Press Space to start"), 17, kGold);
+        line(row(26), paused ? tr("Press P to carry on") : tr("Press Space to start"), 17, kGold);
     }
 }
 
@@ -2157,6 +2169,9 @@ QString LaneView::rulesText() const
         "<li>Later still, a carved block slides across from the next lane. The sign "
         "under the lanes shows where it will stop; go round it there.</li>"
         "<li>Slide under the gateways. Each has a gold band along its lower edge.</li>"
+        "<li>Large bright coins lead up a row of stone platforms in one lane. "
+        "Jump onto the first, then jump the trunks and gaps for extra coins. "
+        "For an easier way through, take either other lane.</li>"
         "<li>Every row leaves a way through. A line of coins often leads to it.</li>"
         "<li>Now and then a gem sits low just before a fallen trunk: a teal jewel, "
         "round, a diamond or a triangle. Only a jump begun late takes it, and it is "
@@ -2188,19 +2203,19 @@ QString LaneView::rulesText() const
         "<li>%4 points for a near miss: passing very close to something without "
         "touching it. A spark and the words Close! show it.</li>"
         "<li>%5 coins in a row, or a near miss, raise the score multiplier by one, "
-        "up to %6 times. It shows large beside the score, with a bar under it that "
+        "up to %6 times at the starting base. A bar beside the score "
         "fills with the coins in the row. Coins and near misses pay times the "
-        "multiplier. A coin passed by starts the row again; a hit puts the "
-        "multiplier back to one.</li>"
+        "multiplier. A missed coin starts the row again. A hit without a shield "
+        "puts the multiplier back to its base.</li>"
         "<li>Your %3 best scores are kept, and shown when a run ends, with how far "
         "short of your best the run came.</li>"
-        "<li>Each run sets three goals, listed on the start card: collect so many "
+        "<li>Each run sets three goals, listed at the start and when paused: collect so many "
         "coins, run so far, make so many near misses, and the like. An empty ring "
         "marks a goal still to do, and a gold disc with a tick one met. A banner "
         "cheers each goal as you meet it, and the end of the run shows how far each "
-        "came. The more goals you meet, the bigger the next ones; the count is kept "
-        "between runs and shared by both Ruin Runners. Goals add nothing to the "
-        "score.</li>"
+        "came. Meet all three to raise the base and the maximum by one for the "
+        "rest of the run and get three fresh goals at the same level. Both runners "
+        "count goals together to set the level of your next run.</li>"
         "</ul>"
 
         "<h3>Controls</h3>"

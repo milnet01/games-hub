@@ -28,6 +28,12 @@ constexpr double kDropBehind = 60.0;
 constexpr double kPitBehind = 60.0;
 }
 
+void RunnerCourse::completedGoals()
+{
+    m_perks.raiseBase();
+    m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
+}
+
 void RunnerCourse::newGame()
 {
     m_phase = Phase::Ready;
@@ -53,6 +59,7 @@ void RunnerCourse::newGame()
     m_airborne = false;
     m_onLedge = false;
     m_ledges.clear();
+    m_nextRouteMetres = kHardestMetres;
     m_duck = m_duckHeld = false;
     m_iceLeft = 0.0;
     m_jumpQueued = 0.0;
@@ -256,6 +263,11 @@ RunnerCourse::Input RunnerCourse::pilot() const
         return in;
     const double back = kRunnerX - kRunnerHalfWidth;
     const double front = kRunnerX + kRunnerHalfWidth;
+    if (m_onLedge) {
+        const Ledge* shelf = ledgeUnderFeet();
+        in.jump = shelf && shelf->root && shelf->rootCentre() - kRunnerX <= jumpLead(m_speed);
+        return in;
+    }
     // The nearest obstacle not yet behind the runner. They are kept in the
     // order they were laid, which is left to right.
     const auto next = std::find_if(m_obstacles.begin(), m_obstacles.end(), [&](const Obstacle& o) {
@@ -387,7 +399,7 @@ void RunnerCourse::step(double dt)
                 m_feetY = kGroundY;
                 m_rise = -kJumpSpeed * 0.7;
                 if (pit != nullptr) {
-                    takeHit(*pit, EventKind::Fell);
+                    takeHit(pit->spent, EventKind::Fell);
                     if (over())
                         return;
                 }
@@ -408,7 +420,7 @@ void RunnerCourse::step(double dt)
         if (m_hurtLeft > 0.0)
             floor->spent = true;
         else
-            takeHit(*floor, EventKind::Fell);
+            takeHit(floor->spent, EventKind::Fell);
         if (over())
             return;
         m_airborne = true;
@@ -420,10 +432,21 @@ void RunnerCourse::step(double dt)
         for (Obstacle& o : m_obstacles) {
             if (o.spent || o.kind == Kind::Gap || !hitBox(o).intersects(box))
                 continue;
-            takeHit(o, EventKind::Hit);
+            takeHit(o.spent, EventKind::Hit);
             if (over())
                 return;
             break;
+        }
+        for (Ledge& l : m_ledges) {
+            if (!l.root || l.rootSpent || m_feetY > l.top)
+                continue;
+            const Obstacle root { Kind::Root, l.right() - kRootWidth, kRootWidth };
+            if (hitBox(root).translated(0, l.top - kGroundY).intersects(box)) {
+                takeHit(l.rootSpent, EventKind::Hit);
+                if (over())
+                    return;
+                break;
+            }
         }
     }
 
@@ -563,9 +586,9 @@ bool RunnerCourse::layPickup(double x)
     return true;
 }
 
-void RunnerCourse::takeHit(Obstacle& o, EventKind kind)
+void RunnerCourse::takeHit(bool& spent, EventKind kind)
 {
-    o.spent = true;
+    spent = true;
     if (m_perks.absorbKnock()) {
         record(EventKind::ShieldBroke, middle(), int(RunPerks::Power::Shield));
         return;
@@ -708,8 +731,7 @@ void RunnerCourse::spawnAhead()
         m_obstacles.push_back(o);
         // Half the things to jump carry a line of coins along the jump that
         // clears them: a hint at the timing as well as a prize.
-        if (!o.overhead() && o.kind != Kind::Crumble && m_rng() % 2 == 0)
-            addCoinArc(o, v);
+        const bool arc = !o.overhead() && o.kind != Kind::Crumble && m_rng() % 2 == 0;
 
         // Landed, recovered, and then a while longer: by the chunk's beat
         // within it, at random between chunks, and with a rest after a hard
@@ -755,13 +777,16 @@ void RunnerCourse::spawnAhead()
         if (ledge)
             next = std::max(next, ledge->right() + v * (secondsOff(kGroundY - ledge->top) + kRecoverSeconds)
                                       + jumpLead(v));
+        const bool route = ledge && layHighRoute(*ledge, end, next, v);
+        if (arc && !route)
+            addCoinArc(o, v);
         const double rowTo = next - jumpLead(v) - 24.0;
         // Now and then a pick-up stands in the middle of it instead; under a
         // ledge, a rider passes over it, so it is the ground's prize against
         // the ledge's coins.
         if (rowTo - rowFrom > 3.0 * kCoinPitch && m_rng() % 2 == 0 && !layPickup((rowFrom + rowTo) / 2.0))
             addCoinRow(rowFrom, rowTo);
-        if (ledge) {
+        if (ledge && !route) {
             m_ledges.push_back(*ledge);
             addCoinRow(ledge->x + kLedgeLanding, ledge->right() - 10.0, ledge->top - 20.0);
         }
@@ -769,6 +794,50 @@ void RunnerCourse::spawnAhead()
         if (last)
             m_intro.reset();
     }
+}
+
+bool RunnerCourse::layHighRoute(const Ledge& ledge, const Obstacle& end, double next, double v)
+{
+    // The jump over a low obstacle already comes down at shelf height
+    // beyond its far edge. An earlier jump misses the shelf and stays low.
+    if (end.overhead() || end.kind == Kind::Gap)
+        return false;
+    // On crumbling ground the second hop is the way up.
+    const double takeOff = end.kind == Kind::Crumble ? end.x + v * kAirTime : end.centre() - jumpLead(v);
+    const double landing = takeOff + v * secondsOnto(kLedgeHigh);
+    const double stride = v * (kAirTime + Pacing::kRouteRunSeconds);
+    const double finish = landing + 2 * stride + v * Pacing::kRouteExitSeconds;
+    const double from = (m_distance + takeOff - kRunnerX) / kUnitsPerMetre;
+    const double to = (m_distance + next - kRunnerX) / kUnitsPerMetre;
+    if (from < m_nextRouteMetres || hardness(from) <= 1.0 || hardness(to) <= 1.0 || introDue(to)
+        || finish + v * (secondsOff(kLedgeHigh) + 0.05) + jumpLead(v) > next || m_routeRng() % 4 == 0)
+        return false;
+    m_nextRouteMetres = from + Pacing::kWaveMetres;
+    const double top = kGroundY - kLedgeHigh;
+    const auto coin = [&](double x, double y) {
+        m_coins.push_back({ .at = { x, y }, .highRoute = true });
+    };
+    for (int i = 0; i < 6; ++i) {
+        const double t = i * 0.09;
+        coin(takeOff + v * t, kGroundY - 24.0 - (kJumpSpeed - kGravity * t / 2) * t);
+    }
+    for (int i = 0; i < 3; ++i) {
+        const double at = landing + i * stride;
+        const double x = at - (i == 0 ? kLedgeLanding : v * Pacing::kRouteLandingSeconds);
+        const double jump = at + v * Pacing::kRouteRunSeconds;
+        const double right = i == 2 ? finish : jump + jumpLead(v) + kRootWidth / 2;
+        m_ledges.push_back({ x, right - x, top, ledge.look, true, i != 2 });
+        for (double c = at - kLedgeLanding; c < jump; c += kCoinPitch)
+            coin(c, top - 24.0);
+        if (i != 2) {
+            // At foot height the arc stays below the score strip.
+            for (int k = 1; k < 7; ++k) {
+                const double t = kAirTime * k / 7;
+                coin(jump + v * t, top + 8.0 - (kJumpSpeed - kGravity * t / 2) * t);
+            }
+        }
+    }
+    return true;
 }
 
 void RunnerCourse::addCoinRow(double from, double to, double y)

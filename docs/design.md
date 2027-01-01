@@ -1695,6 +1695,17 @@ Each carries a line of coins, and shortens to half as the course hardens,
 so its rest tightens with the run. `pilot()` rides every one; the
 self-test wants every ledge passed ridden, at both heights, on every seed.
 
+**A high route offers more coins** (GHUB-0489). Past the ladder's top,
+a separate seeded draw can turn a long enough ledge rest into three high
+ledges, at least a wave apart and clear of breathers and first lessons.
+The next obstacle stays where it was. Larger, brighter gold coins mark the
+way up and the jumps over roots at the lips of the first two ledges.
+Side-on, the jump over a low obstacle or the last hop off crumbling ground
+leads up. The ground underneath is clear, even after dropping through.
+In Lanes the daises follow an opening in the last row, all in one lane,
+leaving two ways round. The self-test checks every landing and counts a
+knock even when a shield takes it.
+
 **Built for slow reading.** Every obstacle carries a dark outline and a
 colour none of the scenery uses, and its hit box is smaller than its drawing.
 A wall's underside has a gold band. Before an obstacle comes into view, a
@@ -1731,14 +1742,19 @@ and that `pilot()` still runs clean. A double doubles coins, not metres.
 Each token wears a magenta rim no scenery, obstacle or coin uses, and an
 emblem of its own shape (`RunnerChrome::paintPickup`).
 
-**Three goals a run** (`rungoals.*`, GHUB-0421). `RunGoals` picks three
+**Three goals at a time** (`rungoals.*`, GHUB-0421). `RunGoals` picks three
 of different kinds each run and sizes them by a level, which rises with the
 goals met over all runs. That count is `runner/goals_met`, shared by both
 runners and stored the moment a goal is met, so a run left unfinished still
 counts. The course counts what the goals ask for (jumps, pick-ups, near
 misses, the top multiplier) and `tallyOf()` hands it over; the view brings
-the goals up to it each frame. Goals pay no points, so the score tables
-measure runs alone. The start card lists the goals, and the end of a run is
+the goals up to it each frame. Completing all three raises the multiplier's
+base by one for the rest of the run, keeping the bonus already earned.
+`RunGoals` picks three more at the same level. Counts start afresh for
+each set. Only the first set can ask for a multiplier, since the run's
+peak could already meet that goal without any more play. A banner
+announces the rise and the score strip shows the base. The start and pause
+cards list the current goals, and the end of a run is
 one panel for both runners (`RunnerChrome::paintRunSummary`): the score
 against the best before the run, the table beside the goals, each marked by
 shape as well as colour.
@@ -1772,7 +1788,7 @@ obstacle passed close and never touched pays once, as it goes by; one that
 cost a heart, or was touched in the safe moment after a hit, pays nothing.
 A pit's is a jump begun at its very edge or a landing just past it. Coins
 in a row and near misses raise `RunPerks`' multiplier, a coin passed by
-breaks the row, and a knock with no shield puts it back to one. The
+breaks the row, and a knock with no shield returns it to the current base. The
 self-test tries every jump or duck timing against one obstacle: some pay a
 near miss, none that cost a heart does, and `pilot()`'s timing pays none.
 
@@ -1893,7 +1909,8 @@ colour, so they stand out from the jungle.
 **The lane signs are the side-on badge's counterpart.** `signs()` reads the
 next row, the one `pilot()` reads, and shows a sign under each lane it fills
 for the last `kSignSeconds` before it arrives. A clear lane has no sign.
-The signs are painted over the stretched scene at the window's own
+On a high route a nearer trunk gets the jump sign, since the runner can
+hide it in the middle lane. The signs are painted over the stretched scene at the window's own
 sharpness, like the words, because the player reads them to choose a move.
 
 **The play is painted into a picture of its own, no sharper than 1920 by

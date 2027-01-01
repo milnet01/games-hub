@@ -152,19 +152,26 @@ void RunnerView::foundGem(int shape)
 
 void RunnerView::followGoals()
 {
-    const unsigned met = m_goals.update(tallyOf(m_course));
+    const auto tally = tallyOf(m_course);
+    const unsigned met = m_goals.update(tally);
     if (met == 0)
         return;
     for (int i = 0; i < RunGoals::kGoals; ++i) {
         if ((met & (1U << unsigned(i))) == 0U)
             continue;
         m_banner = tr("Goal met: %1!").arg(goalText(m_goals.goals()[size_t(i)]));
-        m_bannerAge = 0.0;
         // Kept at once, so a run left unfinished still counts what it met.
         if (!m_heldForShot)
             addGoalsMet(1);
     }
-    Sound::instance().play(Sound::kWin);
+    if (m_goals.renew(tally, m_goalRng)) {
+        m_course.completedGoals();
+        // The base rise takes the place of the last goal's banner.
+        m_banner = tr("All three met! Base x%1").arg(m_course.perks().base());
+    }
+    m_bannerAge = 0.0;
+    if (!m_heldForShot)
+        Sound::instance().play(Sound::kWin);
 }
 
 void RunnerView::choosePace(bool relaxed)
@@ -356,10 +363,9 @@ bool RunnerView::advanceForShot(int turns)
             m_course.jump();
         m_course.setDuck(in.duck);
         m_course.advance(1.0 / 60.0);
+        followGoals();
     }
     m_course.takeEvents();
-    // The goals follow the run silently; a shot stores nothing.
-    m_goals.update(tallyOf(m_course));
     m_particles.clear();
     m_popups.clear();
     m_shake = m_flash = m_hitStop = 0.0;
@@ -779,6 +785,11 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
     q.setTransform(units);
     paintBoulders(q);
     paintLedges(q);
+    q.setTransform(pixels);
+    for (const Course::Ledge& l : m_course.ledges())
+        if (l.root)
+            RunnerArt::drawPiece(q, art.roots[size_t(l.look)], frame, { l.right() - Course::kRootWidth, l.top });
+    q.setTransform(units);
     paintCoins(q);
     paintPickups(q);
     paintGems(q);
@@ -1006,10 +1017,10 @@ void RunnerView::paintLedges(QPainter& p) const
 void RunnerView::paintCoins(QPainter& p) const
 {
     const double outline = m_looks[0].frame.outline;
-    const double r = Course::kCoinRadius;
     for (const Course::Coin& c : m_course.coins()) {
         if (c.taken)
             continue;
+        const double r = Course::kCoinRadius * (c.highRoute ? 1.25 : 1.0);
         // A coin a magnet has caught flies to the runner's middle.
         const double e = c.pull * c.pull * (3.0 - 2.0 * c.pull);
         const QPointF spot = c.at + (m_course.middle() - c.at) * e;
@@ -1017,7 +1028,7 @@ void RunnerView::paintCoins(QPainter& p) const
         // rim shows as it turns.
         const double turn = std::abs(std::cos(m_time * 3.0 + c.at.x() * 0.04));
         const double rx = r * (0.35 + 0.65 * turn);
-        p.setOpacity(0.5 + 0.2 * std::sin(m_time * 4.0 + c.at.x() * 0.05));
+        p.setOpacity(c.highRoute ? 1.0 : 0.5 + 0.2 * std::sin(m_time * 4.0 + c.at.x() * 0.05));
         p.drawImage(QRectF(spot - QPointF(r * 2.2, r * 2.2), QSizeF(r * 4.4, r * 4.4)), m_looks[0].glow);
         p.setOpacity(1.0);
         p.setPen(QPen(kOutline, outline));
@@ -1025,7 +1036,7 @@ void RunnerView::paintCoins(QPainter& p) const
         p.drawEllipse(spot + QPointF(0.6 + 2.0 * (1.0 - turn), 0), rx, r);
         QRadialGradient shine(spot + QPointF(-rx * 0.3, -r * 0.3), r * 1.2);
         shine.setColorAt(0.0, kGold.lighter(145));
-        shine.setColorAt(1.0, kGold.darker(118));
+        shine.setColorAt(1.0, c.highRoute ? kGold : kGold.darker(118));
         p.setBrush(shine);
         p.drawEllipse(spot, rx, r);
         p.setPen(QPen(kGold.darker(150), 1.2));
@@ -1434,6 +1445,7 @@ void RunnerView::paintHud(QPainter& p) const
                                                    m_course.perks().left(RunPerks::Power::Double) },
                                        .time = m_time,
                                        .multiplier = m_course.perks().multiplier(),
+                                       .base = m_course.perks().base(),
                                        .chain = m_course.perks().chain() });
     // The set of the season the runner is in (GHUB-0425).
     const Biomes::Look season = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
@@ -1534,8 +1546,6 @@ void RunnerView::paintOverlay(QPainter& p) const
         p.restore();
     }
 
-    const auto panelAt = [&](double heightUnits) { return panelRect(heightUnits); };
-
     if (m_course.over()) {
         paintRunSummary(p, { .panel = summaryRect(),
                              .s = s,
@@ -1550,15 +1560,8 @@ void RunnerView::paintOverlay(QPainter& p) const
         return;
     }
 
-    if (m_pause->isChecked()) {
-        const QRectF panel = panelAt(80);
-        paintPanel(p, panel);
-        line(panel.adjusted(0, 8 * s, 0, -panel.height() / 2), tr("Paused"), 24, kGold);
-        line(panel.adjusted(0, panel.height() / 2, 0, -8 * s), tr("Press P to carry on"), 15, kInk, false);
-        return;
-    }
-
-    if (m_course.phase() == Course::Phase::Ready) {
+    const bool paused = m_pause->isChecked();
+    if (paused || m_course.phase() == Course::Phase::Ready) {
         const QRectF panel = readyPanelRect();
         paintPanel(p, panel);
         // Rows in course units, scaled to the card's own height.
@@ -1569,7 +1572,7 @@ void RunnerView::paintOverlay(QPainter& p) const
             y += units * u;
             return r;
         };
-        line(row(32), tr("Ruin Runner"), 28, kGold);
+        line(row(32), paused ? tr("Paused") : tr("Ruin Runner"), 28, kGold);
         line(row(22), tr("Space or Up jumps.  Down ducks."), 15, kInk, false);
         line(row(22), tr("Three hearts.  P pauses."), 15, kInk, false);
         if (m_course.relaxed())
@@ -1578,7 +1581,7 @@ void RunnerView::paintOverlay(QPainter& p) const
         const double inset = panel.width() * 0.16;
         for (const RunGoals::Goal& g : m_goals.goals())
             paintGoalLine(p, row(20).adjusted(inset, 0, -inset / 2.0, 0), g, courseFont(14, false), s);
-        line(row(26), tr("Press Space to start"), 17, kGold);
+        line(row(26), paused ? tr("Press P to carry on") : tr("Press Space to start"), 17, kGold);
     }
 }
 
@@ -1704,6 +1707,9 @@ QString RunnerView::rulesText() const
         "<li>Every jump is the same height. A jump pressed just before landing "
         "happens as soon as you land.</li>"
         "<li>Some coins follow the curve of a good jump, as a hint of when to go.</li>"
+        "<li>Large bright coins lead up to a high route. Jump onto the first "
+        "shelf, then jump the roots and gaps for extra coins. Duck to drop "
+        "through to safe ground, or stay low and run underneath.</li>"
         "<li>Now and then a gem sits low just before a root or a stone: a teal jewel, "
         "round, a diamond or a triangle. Only a jump begun late takes it, and it is "
         "yours only if you then clear that obstacle without a knock; run into it and "
@@ -1726,19 +1732,19 @@ QString RunnerView::rulesText() const
         "<li>%4 points for a near miss: passing very close to something without "
         "touching it. A spark and the words Close! show it.</li>"
         "<li>%5 coins in a row, or a near miss, raise the score multiplier by one, "
-        "up to %6 times. It shows large beside the score, with a bar under it that "
+        "up to %6 times at the starting base. A bar beside the score "
         "fills with the coins in the row. Coins and near misses pay times the "
-        "multiplier. A coin passed by starts the row again; a hit puts the "
-        "multiplier back to one.</li>"
+        "multiplier. A missed coin starts the row again. A hit without a shield "
+        "puts the multiplier back to its base.</li>"
         "<li>Your %3 best scores are kept, and shown when a run ends, with how far "
         "short of your best the run came.</li>"
-        "<li>Each run sets three goals, listed on the start card: collect so many "
+        "<li>Each run sets three goals, listed at the start and when paused: collect so many "
         "coins, run so far, make so many near misses, and the like. An empty ring "
         "marks a goal still to do, and a gold disc with a tick one met. A banner "
         "cheers each goal as you meet it, and the end of the run shows how far each "
-        "came. The more goals you meet, the bigger the next ones; the count is kept "
-        "between runs and shared by both Ruin Runners. Goals add nothing to the "
-        "score.</li>"
+        "came. Meet all three to raise the base and the maximum by one for the "
+        "rest of the run and get three fresh goals at the same level. Both runners "
+        "count goals together to set the level of your next run.</li>"
         "</ul>"
 
         "<h3>Controls</h3>"

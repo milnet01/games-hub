@@ -207,32 +207,33 @@ void paintPowers(QPainter& p, const ScoreStrip& h)
         x += plate.width() + 8.0 * s;
     }
 }
-// Right of the score's plaque, the multiplier in large figures once it is above
-// one, and under them the coins in the current row, as a bar of
+// Right of the score plaque, the multiplier and its base. Under them the
+// coins in the current row, as a bar of
 // RunPerks::kChainCoins steps that fills towards the next rise.
-void paintMultiplier(QPainter& p, const ScoreStrip& h, double scoreW, bool withUnder)
+void paintMultiplier(QPainter& p, const ScoreStrip& h, double scoreW)
 {
-    if (h.multiplier <= 1)
-        return;
     const double s = h.s;
-    QFont f = h.big;
-    f.setPixelSize(std::max(1, int(std::lround(h.big.pixelSize() * 1.35))));
+    const QFont& f = h.big;
     p.setFont(f);
     const QString text = QChar(0x00D7) + QString::number(h.multiplier);
-    const double w = std::max(QFontMetricsF(f).horizontalAdvance(text) + 24.0 * s, 72.0 * s);
+    const QString base = QCoreApplication::translate("RunnerChrome", "Base x%1").arg(h.base);
+    const double w = std::max({ QFontMetricsF(f).horizontalAdvance(text) + 16 * s,
+                                QFontMetricsF(h.small).horizontalAdvance(base) + 12 * s, 72.0 * s });
     const QRectF plate(h.strip.center().x() + scoreW / 2.0 + 8.0 * s, h.strip.top() - 2.0 * s, w,
-                       scorePlaqueHeight(h.strip, s, withUnder));
+                       scorePlaqueHeight(h.strip, s, true));
     p.setPen(QPen(kPickupRim, 2.0 * std::max(1.0, s * 0.6)));
     p.setBrush(QColor(0x14, 0x0e, 0x08, 190));
     p.drawRoundedRect(plate, 8 * s, 8 * s);
-    const QRectF figures(plate.left(), plate.top(), plate.width(), plate.height() - 12.0 * s);
+    const QRectF figures(plate.left(), plate.top(), plate.width(), 22.0 * s);
     shadowedText(p, figures, Qt::AlignCenter, text, QColor(0xff, 0xe0, 0xf6));
-    if (h.multiplier >= RunPerks::kMaxMultiplier)
+    p.setFont(h.small);
+    shadowedText(p, figures.translated(0, 19.0 * s), Qt::AlignCenter, base, kGold);
+    if (h.multiplier - h.base >= RunPerks::kMaxMultiplier - 1)
         return;
     const double gap = 1.5 * s;
     const double left = plate.left() + 8.0 * s;
     const double step = (plate.width() - 16.0 * s) / RunPerks::kChainCoins;
-    const QRectF bar(left, plate.bottom() - 12.0 * s, step * RunPerks::kChainCoins, 6.0 * s);
+    const QRectF bar(left, plate.bottom() - 10.0 * s, step * RunPerks::kChainCoins, 6.0 * s);
     const int filled = h.chain % RunPerks::kChainCoins;
     p.setPen(Qt::NoPen);
     for (int i = 0; i < RunPerks::kChainCoins; ++i) {
@@ -280,7 +281,8 @@ void paintScoreStrip(QPainter& p, const ScoreStrip& h)
     shadowedText(p, strip, Qt::AlignHCenter | Qt::AlignVCenter, h.score, kInk);
     shadowedText(p, strip, Qt::AlignRight | Qt::AlignVCenter, h.best, kGold);
     paintPowers(p, h);
-    paintMultiplier(p, h, scoreW, withUnder);
+    if (withUnder && h.base > 0)
+        paintMultiplier(p, h, scoreW);
     if (!withUnder)
         return;
     p.setFont(h.small);

@@ -85,6 +85,7 @@
 #include <QElapsedTimer>
 #include <QPainter>
 #include <QPainterPath>
+#include <QPicture>
 #include <QPixmap>
 #include <QPushButton>
 #include <QStatusBar>
@@ -8900,6 +8901,13 @@ void laneRunnerSteersAndSharesTheTable()
     }
     check(sawSign, "lane runner: a row coming up is signed under the lanes");
     check(signsMatch, "lane runner: each sign says what is in its lane, and an empty lane has none");
+    pinDealSeed(3);
+    LaneView route;
+    unpinDealSeed();
+    route.advanceForShot(441); // arriving on the first dais in the centre lane
+    const auto& ledges = route.course().ledges();
+    check(!ledges.empty() && ledges.front().root && route.signs()[size_t(ledges.front().lane)] == LaneView::Sign::Jump,
+          "lane runner: marks the jump over the first trunk on a high route");
     QPixmap signedShot(signed_.size());
     signed_.render(&signedShot);
 
@@ -9005,6 +9013,30 @@ template <typename View>
 void runnerGoalsAreKept(const char* name)
 {
     const QString key = QStringLiteral("runner/goals_met");
+    {
+        QSettings().setValue(key, 0);
+        pinDealSeed(1);
+        View run;
+        unpinDealSeed();
+        run.resize(1000, 740);
+        run.show();
+        run.activate();
+        using Kind = RunGoals::Kind;
+        run.goalsForTest().setForTest({ RunGoals::Goal { Kind::Metres, 1 }, RunGoals::Goal { Kind::Metres, 2 },
+                                       RunGoals::Goal { Kind::Metres, 3 } });
+        // Play on past the renewal so the stored count includes any spurious credit.
+        run.runUnattendedForTest(1.0);
+        // Read the text in the recorded paint commands, even without fonts.
+        QPicture picture;
+        run.render(&picture, {}, QRegion(run.scorePlaqueRect().toAlignedRect()));
+        QByteArray label;
+        QDataStream stream(&label, QIODevice::WriteOnly);
+        stream << QStringLiteral("Base x2");
+        check(QByteArray::fromRawData(picture.data(), int(picture.size())).contains(label)
+                  && QSettings().value(key).toInt() == 3 && run.goals().metCount() == 0,
+              (std::string(name) + ": the score strip shows Base x2 after three goals").c_str());
+        run.deactivate();
+    }
     QSettings().setValue(key, 2 * RunGoals::kMetPerLevel);
     View game;
     game.resize(1000, 740);

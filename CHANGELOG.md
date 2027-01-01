@@ -34,6 +34,13 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Ruin Runners: goals raise your multiplier, and a high route appears** (GHUB-0489)
+  Meet all three of a run's goals and the score multiplier's base rises by one
+  for the rest of the run, and three fresh goals appear. A knock puts the
+  multiplier back to the base rather than to one. Now and then, late in a run,
+  large bright coins lead up onto a high route of three ledges with roots to
+  jump and more coins; the ground below stays a safe way through.
+
 - **Ruin Runners: each season plays differently** (GHUB-0488)
   Autumn drops logs onto the path, with a growing shadow first. On winter ice
   a duck lasts a moment after you let go, and in Lanes a lane change takes

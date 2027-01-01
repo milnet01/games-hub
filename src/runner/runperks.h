@@ -23,9 +23,9 @@ public:
     static constexpr double kPullSeconds = 0.3;
 
     // The multiplier starts at one. Every kChainCoins coins taken in a row,
-    // and every near miss, raise it by one, up to kMaxMultiplier. A coin
+    // and every near miss, raise it by one, up to kMaxMultiplier at base one. A coin
     // passed by breaks the row but keeps the multiplier; a knock with no
-    // shield up puts it back to one.
+    // shield up puts it back to the base.
     static constexpr int kMaxMultiplier = 5;
     static constexpr int kChainCoins = 10;
     // A near miss pays this, times the multiplier, before it rises.
@@ -42,10 +42,13 @@ public:
     bool active(Power power) const { return left(power) > 0.0; }
     // A knock the runner took. True when a shield was up: it takes the knock
     // and is gone, the course charges no heart and the multiplier stays.
-    // False otherwise, and the multiplier goes back to one.
+    // False otherwise, and the multiplier goes back to the base.
     bool absorbKnock();
 
-    int multiplier() const { return m_multiplier; }
+    // Each completed set of goals lifts the base, keeping the earned bonus.
+    void raiseBase() { ++m_base; }
+    int base() const { return m_base; }
+    int multiplier() const { return m_base + m_bonus; }
     // Coins taken since the row was last broken.
     int chain() const { return m_chain; }
     // A coin taken, worth `base`: returns what it pays, times the
@@ -65,6 +68,7 @@ private:
     bool raise();
 
     std::array<double, kPowers> m_left {};
-    int m_multiplier = 1;
+    int m_base = 1;
+    int m_bonus = 0;
     int m_chain = 0;
 };

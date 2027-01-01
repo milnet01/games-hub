@@ -3,7 +3,7 @@
 #include <array>
 #include <random>
 
-// Three goals a run, for both runners (GHUB-0421): small things a run can do,
+// Three goals at a time, for both runners (GHUB-0421): small things a run can do,
 // such as collecting so many coins or making so many near misses. Each run
 // picks three of different kinds afresh. Goals grow with the level, which
 // rises with every kMetPerLevel goals met over all runs; the view keeps that
@@ -47,6 +47,9 @@ public:
     // Brings each goal's progress up to `tally`. Returns the goals this call
     // met, one bit each, bit 0 for the first; a goal is met only once.
     unsigned update(const Tally& tally);
+    // Once all three are met, start a fresh set at this run's level. Only
+    // the first set can ask for the multiplier, since its peak lasts all run.
+    bool renew(const Tally& tally, std::mt19937& rng);
 
     const std::array<Goal, kGoals>& goals() const { return m_goals; }
     int metCount() const;
@@ -60,6 +63,10 @@ public:
     void setForTest(const std::array<Goal, kGoals>& goals) { m_goals = goals; }
 
 private:
+    void draw(std::mt19937& rng, bool includeMultiplier);
+
+    int m_level = 0;
+    Tally m_start;
     std::array<Goal, kGoals> m_goals {};
 };
 

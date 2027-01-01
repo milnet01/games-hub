@@ -278,6 +278,11 @@ public:
         double top = 0.0;     // its walking surface, above the path
         bool spent = false;   // already cost a heart, so its face can hurt no more
         int look = 0;         // which of a few drawings; no effect on play
+        // High route: the first two carry a trunk at the far lip.
+        bool highRoute = false;
+        bool root = false;
+        bool rootSpent = false;
+        double rootCentre() const { return far() - kRootDepth / 2.0; }
         double far() const { return z + depth; }
     };
     struct Coin {
@@ -289,6 +294,7 @@ public:
         double pull = 0.0;
         // Gone by untaken, which broke the row of coins.
         bool missed = false;
+        bool highRoute = false; // larger, brighter gold
     };
     struct Pickup {
         RunPerks::Power power = RunPerks::Power::Shield;
@@ -378,6 +384,8 @@ public:
     const std::vector<Pickup>& pickups() const { return m_pickups; }
     const std::vector<Ledge>& ledges() const { return m_ledges; }
     const RunPerks& perks() const { return m_perks; }
+    // All three goals met: lift the base for the rest of this run.
+    void completedGoals();
 
     // A pit's depth at a given pace and hardness: about a third of a jump up
     // the ladder, deepening past its top to Pacing::kWidestShare of one jump,
@@ -438,6 +446,8 @@ private:
     // The ledge to lay in the rest beginning at `from`, at pace `v`, if one
     // is due there.
     std::optional<Ledge> planLedge(double from, double v);
+    // Fit a chain in place of a single ledge without moving the next row.
+    bool layHighRoute(const Ledge& ledge, double rowFar, double v);
     // Whether row `row` holds a root or a pit.
     bool rowHasJump(int row) const;
     bool touches(const Obstacle& o) const;
@@ -471,7 +481,11 @@ private:
     // Ledges draw from theirs, so the course's own draws are the same
     // whether a ledge is laid or not. A ledge's longer rest still moves the
     // rows after it further on.
-    std::mt19937 m_ledgeRng { dealSeed() + 11U };
+    // Separate streams from one seed keep later deals unchanged.
+    unsigned m_ledgeSeed = dealSeed();
+    std::mt19937 m_ledgeRng { m_ledgeSeed + 11U };
+    std::mt19937 m_routeRng { m_ledgeSeed + 13U };
+    double m_nextRouteMetres = kHardestMetres;
     bool m_onLedge = false;
     std::vector<Ledge> m_ledges;
 

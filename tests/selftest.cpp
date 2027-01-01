@@ -73,6 +73,7 @@
 #include <random>
 #include <set>
 #include <cstdint>
+#include <type_traits>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -16380,9 +16381,17 @@ void runnersMeetSeasons()
         lanes.start();
         std::vector<Row> obstacles;
         std::vector<Row> rows;
+        std::set<int> sideRoutes;
+        std::set<int> laneRoutes;
         for (int frame = 0; frame < 600 * 60; ++frame) {
             runnerFrame(side, side.pilot());
             laneFrame(lanes, lanes.pilot());
+            for (const auto& l : side.ledges())
+                if (l.highRoute && l.x <= C::kRunnerX && l.right() >= C::kRunnerX)
+                    sideRoutes.insert(side.metres());
+            for (const auto& l : lanes.ledges())
+                if (l.highRoute && l.z <= 0 && l.far() >= 0)
+                    laneRoutes.insert(lanes.metres());
             if (runnerSaw(side.takeEvents(), C::EventKind::ShieldBroke)
                 || laneSaw(lanes.takeEvents(), L::EventKind::ShieldBroke))
                 clean = false;
@@ -16446,7 +16455,10 @@ void runnersMeetSeasons()
                 const double fair = course == &obstacles ? C::kAirTime + C::kRecoverSeconds
                                                          : L::kAirTime / 2.0 + L::kHardRecoverSeconds;
                 const double rest = fair + Rhythm::kRestSeconds - 0.03;
+                const auto& routes = course == &obstacles ? sideRoutes : laneRoutes;
+                const auto route = routes.lower_bound(int(before.far));
                 if (pattern.count != 1 || pattern.tier != Rhythm::Tier::Easy || row.width != 1
+                    || (route != routes.end() && *route <= after.near)
                     || before.chunk == row.chunk || after.chunk == row.chunk
                     || (row.near - before.far) / before.pace < rest || (after.near - row.far) / row.pace < rest) {
                     std::printf("      seed %u, %s at %.1f m: season %d not alone\n", seed,
@@ -16783,9 +16795,154 @@ bool runnerCountsForGoals(Course& course, Frame frame)
            && t.multiplier == top && t.coins == course.coinsTaken() && t.metres == course.metres();
 }
 
+template <typename Course, typename Frame>
+bool highRoutesAreFair(Frame frame)
+{
+    constexpr bool side = std::is_same_v<Course, RunnerCourse>;
+    const auto nearEdge = [](const auto& l) {
+        if constexpr (side)
+            return l.x - RunnerCourse::kRunnerX;
+        else
+            return l.z;
+    };
+    const auto farEdge = [](const auto& l) {
+        if constexpr (side)
+            return l.right() - RunnerCourse::kRunnerX;
+        else
+            return l.far();
+    };
+    constexpr double units = side ? RunnerCourse::kUnitsPerMetre : 1.0;
+    int routes = 0;
+    for (unsigned seed = 1; seed <= 8; ++seed) {
+        const SeedPin pin(seed);
+        Course course;
+        course.start();
+        double last = 0.0;
+        double end = 0.0;
+        int before = 0;
+        int ridden = 0;
+        bool riding = false;
+        for (int f = 0; f < 600 * 60; ++f) {
+            frame(course, course.pilot());
+            const auto events = course.takeEvents();
+            const auto fail = [&](const char* reason) {
+                std::printf("      seed %u at %d m: %s\n", seed, course.metres(), reason);
+                return false;
+            };
+            if (course.hits() || std::any_of(events.begin(), events.end(), [](const auto& e) {
+                    return e.kind == Course::EventKind::ShieldBroke;
+                }))
+                return fail("pilot knocked");
+            const auto& shelves = course.ledges();
+            for (size_t i = 2; i < shelves.size(); ++i) {
+                const auto& first = shelves[i - 2];
+                const auto& middle = shelves[i - 1];
+                const auto& final = shelves[i];
+                if (!first.highRoute || !middle.highRoute || !final.highRoute)
+                    continue;
+                const double start = (course.distance() + nearEdge(first)) / units;
+                if (start < last + 1.0)
+                    continue;
+                end = (course.distance() + farEdge(final)) / units;
+                if (start - last < Pacing::kWaveMetres || start <= Course::kHardestMetres
+                    || Course::hardness(start) <= 1 || Course::hardness(end) <= 1)
+                    return fail("route too early, too frequent or in a breather");
+                constexpr double top = side ? RunnerCourse::kGroundY - RunnerCourse::kLedgeHigh : LaneCourse::kLedgeHigh;
+                if (nearEdge(middle) <= farEdge(first) || nearEdge(final) <= farEdge(middle)
+                    || first.top != top || middle.top != top || final.top != top || !first.root
+                    || std::count_if(course.coins().begin(), course.coins().end(),
+                                     [](const auto& c) { return c.highRoute; }) < 15)
+                    return fail("missing gap, height, obstacle or coin trail");
+                if constexpr (!side)
+                    if (first.lane != middle.lane || first.lane != final.lane)
+                        return fail("route changes lane");
+                last = start;
+                ridden = 0;
+                before = course.coinsTaken();
+            }
+            const double here = course.distance() / units;
+            if (end > 0 && here >= last) {
+                if (course.onLedge() && !riding) {
+                    ++ridden;
+                    if (ridden == 1) {
+                        Course straight = course;
+                        straight.advance(Course::kAirTime);
+                        const auto knocks = straight.takeEvents();
+                        if (!straight.hits() && std::none_of(knocks.begin(), knocks.end(), [](const auto& e) {
+                                return e.kind == Course::EventKind::ShieldBroke;
+                            }))
+                            return fail("running into the first root cost nothing");
+                    }
+                    if constexpr (side) {
+                        Course drop = course;
+                        drop.setDuck(true);
+                        drop.advance(Course::secondsOff(Course::kLedgeHigh));
+                        if (drop.airborne() || drop.feetY() != Course::kGroundY || drop.hits())
+                            return fail("unsafe drop through shelf");
+                    }
+                }
+                riding = course.onLedge();
+                for (const auto& o : course.obstacles())
+                    if (nearEdge(o) <= 0 && farEdge(o) >= 0)
+                        return fail("obstacle on the ground");
+                if (here >= end) {
+                    if (ridden != 3 || course.coinsTaken() - before < RunPerks::kChainCoins)
+                        return fail("missed a landing or its coins");
+                    ++routes;
+                    end = 0;
+                }
+            }
+        }
+    }
+    std::printf("      %d high routes in eight ten-minute runs\n", routes);
+    return routes >= 8 * 3;
+}
+
+template <typename Course>
+bool goalSetsPay()
+{
+    std::mt19937 rng(3);
+    Course course;
+    RunGoals goals;
+    goals.pick(2, rng);
+    RunGoals::Tally tally;
+    for (int set = 1; set <= RunPerks::kMaxMultiplier + 1; ++set) {
+        tally.coins += 100;
+        tally.metres += 1000;
+        tally.nearMisses += 10;
+        tally.pickups += 5;
+        tally.jumps += 50;
+        tally.multiplier = course.perks().base() + RunPerks::kMaxMultiplier - 1;
+        goals.update(tally);
+        if (goals.metCount() != RunGoals::kGoals)
+            return false;
+        course.completedGoals();
+        if (course.perks().base() != set + 1 || course.topMultiplier() != set + 1 || !goals.renew(tally, rng))
+            return false;
+        for (const auto& g : goals.goals())
+            if (g.met || g.progress || g.target != RunGoals::target(g.kind, 2))
+                return false;
+        const unsigned met = goals.update(tally);
+        if (met != 0 || goals.metCount() != 0 || goals.renew(tally, rng)) {
+            std::printf("      base %d, peak %d: unchanged tally, fresh goals met %d (bits %u)\n",
+                        course.perks().base(), tally.multiplier, goals.metCount(), met);
+            return false;
+        }
+        RunPerks perks = course.perks();
+        bool rose = false;
+        const int paid = perks.nearMiss(rose);
+        if (paid != RunPerks::kNearMissPoints * (set + 1) || !rose || perks.absorbKnock() || perks.multiplier() != set + 1)
+            return false;
+    }
+    course.newGame();
+    return course.perks().base() == 1 && course.perks().multiplier() == 1;
+}
+
 void runnersKeepGoals()
 {
     section("Ruin Runner: three goals a run");
+    check(goalSetsPay<RunnerCourse>(), "ruin runner: each trio raises the base and the same tally meets no fresh goal");
+    check(goalSetsPay<LaneCourse>(), "lane runner: each trio raises the base and the same tally meets no fresh goal");
     using Kind = RunGoals::Kind;
 
     // Three goals of different kinds, sized for the level, the same for a seed.
@@ -18087,6 +18244,8 @@ int main()
     laneNearMissesAreHonest();
     runnersRelaxedPace();
     runnersKeepGoals();
+    check(highRoutesAreFair<RunnerCourse>(runnerFrame), "ruin runner: pilot rides all three shelves over clear ground outside breathers");
+    check(highRoutesAreFair<LaneCourse>(laneFrame), "lane runner: pilot rides all three daises over clear ground outside breathers");
     rhythmLadder();
     runnerComesInRhythms();
     runnersMeetNewKinds();

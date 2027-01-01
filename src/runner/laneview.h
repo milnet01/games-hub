@@ -66,8 +66,7 @@ public:
     // What a lane sign says about the next row: nothing in the lane, jump,
     // slide, or go round.
     enum class Sign { None, Jump, Slide, GoRound };
-    // The signs for the next row, left lane first; all None when no row is
-    // near enough to sign.
+    // The signs for the next row or high trunk, left lane first.
     std::array<Sign, LaneCourse::kLanes> signs() const;
 
 protected:
@@ -122,7 +121,7 @@ private:
     void paintGround(QPainter& p) const;
     void paintPit(QPainter& p, const LaneCourse::Obstacle& o) const;
     void paintWorld(QPainter& p) const;
-    void paintObstacle(QPainter& p, const LaneCourse::Obstacle& o) const;
+    void paintObstacle(QPainter& p, const LaneCourse::Obstacle& o, double floor = 0.0) const;
     // A raised stone dais in one lane (GHUB-0491).
     void paintLedge(QPainter& p, const LaneCourse::Ledge& l) const;
     void paintCoin(QPainter& p, const LaneCourse::Coin& c) const;

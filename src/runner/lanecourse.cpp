@@ -20,6 +20,12 @@ constexpr double kFirstRow = 34.0;
 constexpr double kBehind = 4.0;
 }
 
+void LaneCourse::completedGoals()
+{
+    m_perks.raiseBase();
+    m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
+}
+
 void LaneCourse::newGame()
 {
     m_phase = Phase::Ready;
@@ -48,6 +54,7 @@ void LaneCourse::newGame()
     m_airborne = false;
     m_onLedge = false;
     m_ledges.clear();
+    m_nextRouteMetres = kHardestMetres;
     m_slide = false;
     m_jumpQueued = 0.0;
     m_hurtLeft = 0.0;
@@ -203,18 +210,23 @@ LaneCourse::Input LaneCourse::pilot() const
     });
     // A ledge before the next row is taken (GHUB-0491): into its lane, a jump
     // timed to land kLedgeLanding in, and a ride to its end.
-    if (m_onLedge)
+    if (m_onLedge) {
+        for (const Ledge& l : m_ledges)
+            if (l.root && overLedge(l))
+                in.jump = l.rootCentre() <= jumpLead(m_speed);
         return in;
+    }
     for (const Ledge& l : m_ledges) {
         if (l.far() <= 0.0 || (next != m_obstacles.end() && next->z < l.z))
             continue;
-        if (m_airborne)
+        if (m_airborne && (!l.highRoute || l.lane == m_target))
             return in;
         if (l.z < kRunnerDepth)
             continue;   // missed it; go on as if it were not there
         in.steer = l.lane > m_target ? 1 : l.lane < m_target ? -1 : 0;
         const double ahead = l.z + kLedgeLanding;
-        in.jump = l.lane == m_target && std::abs(m_lane - l.lane) < 0.05
+        // On the high route the lane change can finish during the jump.
+        in.jump = !m_airborne && (l.highRoute || (l.lane == m_target && std::abs(m_lane - l.lane) < 0.05))
                   && ahead <= m_speed * secondsOnto(l.top);
         return in;
     }
@@ -412,6 +424,15 @@ void LaneCourse::step(double dt)
     // moment after a hit it costs nothing, but is spent, so the runner is not
     // knocked inside it.
     for (Ledge& l : m_ledges) {
+        if (l.root && !l.rootSpent && m_hurtLeft <= 0.0 && m_height >= l.top - kForgive
+            && m_height < l.top + kRootHeight - kForgive
+            && std::abs(l.lane - m_lane) < 0.5 - kForgiveLane + kRunnerHalfLane
+            && std::abs(l.rootCentre()) < (kRunnerDepth + kRootDepth) / 2 - kForgive) {
+            knock(l.rootSpent, EventKind::Hit);
+            if (over())
+                return;
+            break;
+        }
         if (l.spent || m_onLedge || m_height >= l.top - kForgive
             || std::abs(l.lane - m_lane) >= 0.5 - kForgiveLane + kRunnerHalfLane
             || l.z + kForgive >= kRunnerDepth / 2.0 || l.far() - kForgive <= -kRunnerDepth / 2.0)
@@ -906,14 +927,55 @@ void LaneCourse::spawnAhead()
         // and a little more, so the next row's line of coins starts past it.
         if (last) {
             if (const auto l = m_intro ? std::nullopt : planLedge(rowFar + v * (kAirTime / 2.0 + recover), v)) {
-                m_ledges.push_back(*l);
-                for (double c = l->z + kLedgeLanding; c < l->far() - 0.5; c += kCoinPitch)
-                    m_coins.push_back({ l->lane, c, l->top + kCoinHeight, false });
                 m_nextZ = std::max(m_nextZ, l->far() + v * (secondsOff(l->top) + recover + 0.1));
+                if (count == kLanes || m_obstacles.back().followUp || !layHighRoute(*l, rowFar, v)) {
+                    m_ledges.push_back(*l);
+                    for (double c = l->z + kLedgeLanding; c < l->far() - 0.5; c += kCoinPitch)
+                        m_coins.push_back({ l->lane, c, l->top + kCoinHeight, false });
+                }
             }
             m_intro.reset();
         }
     }
+}
+
+bool LaneCourse::layHighRoute(const Ledge& ledge, double rowFar, double v)
+{
+    // An open lane through the row lets the runner take off just past it.
+    const double takeOff = rowFar + v * Pacing::kRouteRunSeconds;
+    const double landing = takeOff + v * secondsOnto(kLedgeHigh);
+    const double stride = v * (kAirTime + Pacing::kRouteRunSeconds);
+    const double finish = landing + 2 * stride + v * Pacing::kRouteExitSeconds;
+    const double from = m_distance + takeOff;
+    const double to = m_distance + m_nextZ;
+    if (from < m_nextRouteMetres || hardness(from) <= 1.0 || hardness(to) <= 1.0 || introDue(to)
+        || finish + v * (secondsOff(kLedgeHigh) + kAirTime / 2) > m_nextZ || m_routeRng() % 4 == 0)
+        return false;
+    m_nextRouteMetres = from + Pacing::kWaveMetres;
+    int lane = ledge.lane;
+    while (m_chunkRow[size_t(lane)] >= 0)
+        lane = (lane + 1) % kLanes;
+    const auto coin = [&](double z, double h) {
+        m_coins.push_back({ .lane = lane, .z = z, .height = h + kCoinHeight, .highRoute = true });
+    };
+    for (int i = 0; i < 5; ++i)
+        coin(takeOff + v * i * 0.10, kLedgeHigh * i / 5);
+    for (int i = 0; i < 3; ++i) {
+        const double at = landing + i * stride;
+        const double z = at - (i == 0 ? kLedgeLanding : v * Pacing::kRouteLandingSeconds);
+        const double jump = at + v * Pacing::kRouteRunSeconds;
+        const double far = i == 2 ? finish : jump + jumpLead(v) + kRootDepth / 2;
+        m_ledges.push_back({ lane, z, far - z, kLedgeHigh, false, ledge.look, true, i != 2 });
+        for (double c = at - kLedgeLanding; c < jump; c += kCoinPitch / 2)
+            coin(c, kLedgeHigh);
+        if (i != 2) {
+            for (int k = 1; k < 8; ++k) {
+                const double t = kAirTime * k / 8;
+                coin(jump + v * t, kLedgeHigh + (kJumpSpeed - kGravity * t / 2) * t);
+            }
+        }
+    }
+    return true;
 }
 
 std::optional<LaneCourse::Ledge> LaneCourse::planLedge(double from, double v)

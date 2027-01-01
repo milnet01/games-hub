@@ -15,6 +15,11 @@ namespace Pacing {
 // Each wave is this long, counted from where the ladder starts; its last
 // kBreatherMetres are a breather.
 constexpr double kWaveMetres = 400.0;
+// A high route has three landings. Run briefly on each before jumping
+// again or stepping off the last. The jump key can be buffered on approach.
+constexpr double kRouteRunSeconds = 0.10;
+constexpr double kRouteLandingSeconds = 0.18;
+constexpr double kRouteExitSeconds = 0.12;
 constexpr double kBreatherMetres = 80.0;
 // A breather is laid at this share of the hardness, and never harder than
 // kBreatherMost, so far into a run it is still below the ladder's top.

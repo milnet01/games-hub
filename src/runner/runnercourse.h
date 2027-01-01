@@ -230,6 +230,11 @@ public:
         double width = 0.0;
         double top = 0.0;     // its walking surface, in course y
         int look = 0;         // which of a few drawings; no effect on play
+        // High route: the first two carry a root at the far lip.
+        bool highRoute = false;
+        bool root = false;
+        bool rootSpent = false;
+        double rootCentre() const { return right() - kRootWidth / 2.0; }
         double right() const { return x + width; }
     };
     struct Coin {
@@ -239,6 +244,7 @@ public:
         double pull = 0.0;
         // Gone by untaken, which broke the row of coins.
         bool missed = false;
+        bool highRoute = false; // larger, brighter gold
     };
     struct Pickup {
         RunPerks::Power power = RunPerks::Power::Shield;
@@ -320,6 +326,8 @@ public:
     const std::vector<Pickup>& pickups() const { return m_pickups; }
     const std::vector<Ledge>& ledges() const { return m_ledges; }
     const RunPerks& perks() const { return m_perks; }
+    // All three goals met: lift the base for the rest of this run.
+    void completedGoals();
 
     // Test seam: swaps what is laid for the things given, so a check can put
     // a chosen obstacle or pick-up in the runner's way. What the course lays
@@ -397,6 +405,8 @@ private:
     // The ledge to lay over clear ground beginning at `from`, at pace `v`,
     // if one is due there; the stretch is then laid long enough to hold it.
     std::optional<Ledge> planLedge(double from, double v);
+    // Fit a chain in place of a single ledge without moving the next obstacle.
+    bool layHighRoute(const Ledge& ledge, const Obstacle& end, double next, double v);
     // The ledge whose span holds the runner's middle and whose top is at
     // the runner's feet, or none.
     const Ledge* ledgeUnderFeet() const;
@@ -413,7 +423,7 @@ private:
     void settleGem(const Obstacle& o);
     // Whether a gem is due on an obstacle at course x `x`; if so, its shape.
     int layGem(double x);
-    void takeHit(Obstacle& o, EventKind kind);
+    void takeHit(bool& spent, EventKind kind);
     void record(EventKind kind, QPointF at, int value = 0);
     double randomFraction();
 
@@ -428,7 +438,11 @@ private:
     // Ledges draw from theirs, so the course's own draws are the same
     // whether a ledge is laid or not. A ledge's longer rest still moves
     // what comes after it further on.
-    std::mt19937 m_ledgeRng { dealSeed() + 11U };
+    // Separate streams from one seed keep later deals unchanged.
+    unsigned m_ledgeSeed = dealSeed();
+    std::mt19937 m_ledgeRng { m_ledgeSeed + 11U };
+    std::mt19937 m_routeRng { m_ledgeSeed + 13U };
+    double m_nextRouteMetres = kHardestMetres;
     bool m_onLedge = false;
     std::vector<Ledge> m_ledges;
 

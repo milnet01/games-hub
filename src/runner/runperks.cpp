@@ -5,7 +5,8 @@
 void RunPerks::reset()
 {
     m_left = {};
-    m_multiplier = 1;
+    m_base = 1;
+    m_bonus = 0;
     m_chain = 0;
 }
 
@@ -30,7 +31,7 @@ unsigned RunPerks::advance(double dt)
 bool RunPerks::absorbKnock()
 {
     if (!active(Power::Shield)) {
-        m_multiplier = 1;
+        m_bonus = 0;
         m_chain = 0;
         return false;
     }
@@ -40,14 +41,14 @@ bool RunPerks::absorbKnock()
 
 int RunPerks::pays(int base) const
 {
-    return base * m_multiplier * (active(Power::Double) ? 2 : 1);
+    return base * multiplier() * (active(Power::Double) ? 2 : 1);
 }
 
 bool RunPerks::raise()
 {
-    if (m_multiplier >= kMaxMultiplier)
+    if (m_bonus >= kMaxMultiplier - 1)
         return false;
-    ++m_multiplier;
+    ++m_bonus;
     return true;
 }
 
