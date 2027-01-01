@@ -5738,6 +5738,9 @@ void officialExclusions()
 {
     using namespace mj;
     using mahjong::Fan;
+    const auto& fives = mahjong::ChineseOfficialRules::excludes(Fan::AllFives);
+    check(std::find(fives.begin(), fives.end(), Fan::NoHonours) != fives.end(),
+          "chinese official: All fives directly excludes No honours");
     // South holds all four wind pungs, so its own wind is among them.
     const auto winds = coWin(tiles({ { W(1), 3 }, { W(2), 3 }, { W(3), 3 }, { C(1), 2 }, { W(4), 3 } }));
     check(countOf(winds, Fan::BigFourWinds) == 1 && countOf(winds, Fan::SeatWindPung) == 0
@@ -9788,6 +9791,23 @@ void canastaDeadHand()
     check(scored.team(0).score == -110 && scored.team(1).score == -110,
           "canasta: classic scores that hand where it stands");
 
+    ca::Rules rules = ca::Rules::classic();
+    rules.openMinUnder1500 = 90;
+    hands[1][0] = cd(Suit::Clubs, kAce);
+    hands[1][1] = cd(Suit::Hearts, kAce);
+    hands[1][2] = joker(true);
+    for (int rank = 4; rank <= 11; ++rank)
+        hands[1][std::size_t(rank - 1)] = cd(Suit::Clubs, rank);
+    ca::Engine live { rules };
+    live.newGameFromStock(canastaStock(hands, 0, {}, cd(Suit::Diamonds, kAce)), 0);
+    check(live.canTakePileAtAll(), "canasta: a joker on three aces saves the last turn");
+    rules.noMeldingFirstRound = true;
+    live.applyRules(rules);
+    check(!live.rules().noMeldingFirstRound && live.takePile({ hands[1][0], hands[1][1], hands[1][2] })
+              && live.discard(hands[1][3]) && live.rules().noMeldingFirstRound,
+          "canasta: a blocking edit waits until the next turn");
+    hands[1] = filler(5);
+
     ca::Rules dead = ca::Rules::classic();
     dead.deadHandIfNobodyGoesOut = true;
     ca::Engine e;
@@ -9833,6 +9853,8 @@ void canastaWinningIsReachingTheTarget()
     ca::Rules house = classic;
     house.bothReachingTargetIsADraw = true;
     ca::Engine drawn;
+    ahead.applyRules(house);
+    check(ahead.winner() == 0, "canasta: changing rules cannot change a finished win");
     drawn.setRules(house);
     drawn.newGameFromStock(canastaStock(apart, 0, {}, up), 0);
     check(drawn.phase() == ca::Engine::Phase::GameOver,
@@ -11114,6 +11136,39 @@ void canastaAiHoldsTheKeyOnAnOpenPile()
     hands[2] = filler(10);
     hands[3] = filler(kJack);
 
+    ca::Rules freeOpening = ca::Rules::classic();
+    freeOpening.openMinUnder1500 = 0;
+    ca::Engine freeGame { freeOpening };
+    freeGame.newGameFromStock(canastaStock(hands, 1, spare(), cd(Suit::Diamonds, 9)), 1);
+    for (int seat : { 2, 3, 0 }) {
+        freeGame.drawFromStock();
+        freeGame.discard(freeGame.hand(seat).front());
+    }
+    freeGame.drawFromStock();
+    ca::Ai { ca::Level::Medium }.playAndDiscard(freeGame);
+    check(freeGame.team(1).opened, "canasta: Medium opens at zero");
+
+    ca::Rules strict = ca::Rules::classic();
+    strict.minNaturalsPerMeld = 4;
+    strict.openMinUnder1500 = 0;
+    auto plan = hands;
+    plan[3] = filler(8);
+    for (int i = 0; i < 3; ++i)
+        plan[3][std::size_t(i)] = cd(Suit::Clubs, 4);
+    plan[3][3] = cd(Suit::Clubs, 5);
+    ca::Engine refused { strict };
+    refused.newGameFromStock(canastaStock(plan, 0, spare(), cd(Suit::Diamonds, 9)), 0);
+    refused.drawFromStock();
+    refused.meldCards(std::vector<Card>(hands[1].begin(), hands[1].begin() + 5));
+    refused.discard(hands[1].back());
+    refused.drawFromStock();
+    refused.discard(refused.hand(2).front());
+    refused.drawFromStock();
+    ca::Ai { ca::Level::Easy }.playAndDiscard(refused);
+    check(refused.team(1).opened && !refused.team(1).meldOfRank(8)
+              && refused.currentSeat() != 3,
+          "canasta: a refused meld cancels later plans but still discards");
+
     for (int level = 0; level < 2; ++level) {
         const ca::Level playing = level == 0 ? ca::Level::Medium : ca::Level::Hard;
         ca::Engine e;
@@ -11881,6 +11936,21 @@ void canastaUnopenedPileAndLiveRules()
     const std::vector<Card> pair { cd(Suit::Spades, kKing), cd(Suit::Clubs, kKing),
                                    cd(Suit::Diamonds, kAce), cd(Suit::Spades, kAce),
                                    joker(true) };
+    ca::Rules side = ca::Rules::classic();
+    side.pileMeldCountsToOpen = false;
+    e.applyRules(side);
+    auto spread = pair;
+    spread.erase(spread.begin() + 2, spread.begin() + 4);
+    for (int i = 1; i <= 3; ++i)
+        hands[2][std::size_t(i)] = cd(Suit::Clubs, 4);
+    ca::Engine spareWild { side };
+    spareWild.newGameFromStock(canastaStock(hands, 0, spare(), cd(Suit::Diamonds, 9)), 0);
+    spareWild.drawFromStock();
+    spareWild.discard(cd(Suit::Hearts, kKing));
+    spread.insert(spread.end(), hands[2].begin() + 1, hands[2].begin() + 4);
+    check(spareWild.canTakePile(spread), "canasta: spare joker counts away from the kings");
+    check(e.canTakePileAtAll(), "canasta: search completes a side pair with a wild");
+    e.applyRules(ca::Rules::classic());
     check(e.canTakePile(pair), "canasta: classic lets an unopened side take the pile to open");
 
     // One king and a wild: refused in the classic game, because the pile is
@@ -13175,6 +13245,7 @@ namespace {
 struct CanastaMap {
     std::vector<std::pair<qint64, Card>> hand0;
     std::vector<std::pair<qint64, Card>> stock;
+    qint64 phase = -1;
     qint64 team0Melds = -1;
     qint64 firstMeldRank = -1;
     int firstRank = -1;
@@ -13245,6 +13316,8 @@ CanastaMap canastaMapOf(const QByteArray& blob)
     for (int i = 0; i < ca::kSeats + 1; ++i)
         in >> melded;
     cards(&m.stock);
+    cards(nullptr);
+    m.phase = buf.pos();
     return m;
 }
 
@@ -13288,6 +13361,35 @@ void canastaLoadChecksTheCardsNotJustTheCount()
             redThreeInStock = redThreeInStock || ca::isRedThree(c);
     }
     check(canastaLoads(fresh) && redThreeInStock, "canasta load: a fresh deal loads");
+    ca::Engine invalid;
+    ca::Rules malformed = ca::Rules::classic();
+    malformed.minMeldSize = 0;
+    invalid.newGame(7);
+    invalid.setRules(malformed);
+    check(!canastaLoads(canastaSaveOf(invalid)), "canasta load: refuse zero meld size");
+    malformed = ca::Rules::classic();
+    malformed.decks = 1;
+    malformed.handSize = 20;
+    invalid.setRules(malformed);
+    check(!canastaLoads(canastaSaveOf(invalid)), "canasta load: refuse impossible next deal");
+    const qint64 phase = freshMap.phase;
+    for (int field : { 1, 4, 5 }) {
+        QByteArray corrupt = fresh;
+        putInt(corrupt, phase + field * 4, 2147483647);
+        check(!canastaLoads(corrupt), "canasta load: refuse overflowing counters or invalid out seat");
+    }
+    QByteArray stuck = fresh;
+    putInt(stuck, phase, int(ca::Engine::Phase::Play));
+    putInt(stuck, phase + 12, 0);
+    const int countAt = int(freshMap.hand0.front().first) - 4;
+    const int rest = int(freshMap.hand0.size()) * 5;
+    const QByteArray held = stuck.mid(countAt + 4, rest);
+    stuck.remove(countAt + 4, rest);
+    putInt(stuck, countAt, 0);
+    const int stockAt = int(freshMap.stock.front().first) - rest - 4;
+    putInt(stuck, stockAt, int(freshMap.stock.size() + freshMap.hand0.size()));
+    stuck.insert(stockAt + 4, held);
+    check(!canastaLoads(stuck), "canasta load: refuse Play with an empty hand");
 
     // One hand card made a copy of another: the count is unchanged.
     {
@@ -13349,6 +13451,16 @@ void canastaLoadChecksTheCardsNotJustTheCount()
     const CanastaMap meldMap = canastaMapOf(withMeld);
     check(meldMap.firstMeldRank >= 0 && canastaLoads(withMeld),
           "canasta load: a game with a meld down loads");
+    QByteArray duplicate = withMeld;
+    const int first = int(meldMap.firstMeldRank);
+    QDataStream melds(withMeld.mid(first - 4));
+    qint32 count = 0;
+    melds >> count;
+    putInt(duplicate, first - 4, count + 1);
+    QByteArray extra = withMeld.mid(first, 8);
+    putInt(extra, 4, 0);
+    duplicate.insert(first, extra);
+    check(!canastaLoads(duplicate), "canasta load: refuse two meld entries for the same rank");
     QByteArray misnamed = withMeld;
     putInt(misnamed, meldMap.firstMeldRank, meldMap.firstRank == kKing ? kQueen : kKing);
     check(!canastaLoads(misnamed), "canasta load: a meld whose rank is not its cards' is refused");

@@ -262,12 +262,12 @@ public:
     void setRules(Rules r) { m_pendingRules = std::move(r); }
     const Rules& pendingRules() const { return m_pendingRules; }
     // Changes the rules of the game ALREADY IN PROGRESS, keeping the position
-    // and the scores. Everything that is a permission or a value takes effect
-    // at once; the three numbers that shaped the deal — pack size, jokers and
-    // hand size — cannot change under cards already dealt, so they carry on as
-    // dealt and take effect from the next hand. Nobody should have to abandon a
-    // game at 2335 to correct a house rule.
-    void applyRules(Rules r);
+    // and the scores: nobody should have to abandon a game at 2335 to correct a
+    // house rule. The three numbers that shaped the deal -- pack size, jokers
+    // and hand size -- and each side's opening minimum carry on until the next
+    // hand. Returns false, and waits until the next turn, when the change would
+    // leave this seat no legal move. At game over the choice is for the next game.
+    bool applyRules(Rules r);
 
     void newGame();
     void newGame(unsigned seed);
@@ -433,6 +433,8 @@ public:
 private:
     void deal();
     void dealFrom(std::vector<Card> stock);
+    Rules forCurrentHand(Rules r) const;
+    bool hasLegalAction() const;
     void startTurn();
     void endTurn();
     void advanceSeat();

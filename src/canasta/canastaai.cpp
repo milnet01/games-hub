@@ -664,7 +664,7 @@ std::vector<std::pair<std::vector<Card>, int>> Ai::chooseMelds(const Engine& e) 
                 total += valueOf(g);
             for (auto it = groups.begin(); it != groups.end();) {
                 const int without = total - valueOf(*it);
-                if (without >= need) {
+                if (groups.size() > 1 && without >= need) {
                     total = without;
                     trimmed[std::size_t(it->front().rank)] = true;
                     it = groups.erase(it);
@@ -1147,7 +1147,8 @@ void Ai::playAndDiscard(Engine& e)
 {
     noteHand(e);
     for (const auto& [cards, rank] : chooseMelds(e)) {
-        e.meldCards(cards, rank);
+        if (!e.meldCards(cards, rank))
+            break;
         // Melding out ends the hand; there is nothing left to discard.
         if (e.phase() != Engine::Phase::Play)
             return;

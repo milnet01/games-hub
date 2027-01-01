@@ -222,7 +222,7 @@ a kong. "Set laid down" excludes a concealed kong.
 | 16 | `PureStraight` | 1-2-3, 4-5-6 and 7-8-9 of one suit | — |
 | 16 | `ThreeSuitedTerminalChows` | 1-2-3 and 7-8-9 in each of two suits, and a pair of fives of the third | Two terminal chows, No honours, All chows, Pure double chow |
 | 16 | `PureShiftedChows` | Three chows of one suit, each one higher than the last, or each two higher | — |
-| 16 | `AllFives` | A five in every element | All simples |
+| 16 | `AllFives` | A five in every element | All simples, No honours† |
 | 16 | `TriplePung` | Pungs of one number in all three suits | — |
 | 16 | `ThreeConcealedPungs` | Three pungs, none of them claimed | Two concealed pungs† |
 | 12 | `LesserHonoursKnitted` | Fourteen different tiles, honours and tiles of a knitted straight | All types, Concealed hand |

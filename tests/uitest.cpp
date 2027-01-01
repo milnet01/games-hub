@@ -58,6 +58,7 @@
 #include "twenty48/twenty48view.h"
 
 #include <QApplication>
+#include <QScrollArea>
 #include <QTimer>
 #include <QWheelEvent>
 #include <QAction>
@@ -5845,6 +5846,31 @@ void twistyResumesPausedSave()
 // The legacy versions are now fixed meanings, and a new save carries its counts.
 void canastaSavesCarryTheirOwnLayout()
 {
+    QSettings().setValue(QStringLiteral("canasta/showHints"), false);
+    CanastaView preferences;
+    for (QAction* action : preferences.gameActions()) {
+        if (action->text() == QStringLiteral("Hints")) {
+            check(!action->isChecked(), "canasta: Hints reads the saved choice");
+            action->setChecked(true);
+            check(QSettings().value(QStringLiteral("canasta/showHints")).toBool(),
+                  "canasta: Hints writes the new choice");
+        }
+        if (action->text() == QStringLiteral("House rules…")) {
+            Legibility::instance().setEnabled(true);
+            QTimer::singleShot(0, [&preferences] {
+                auto* dialog = qobject_cast<QDialog*>(QApplication::activeModalWidget());
+                if (dialog == nullptr)
+                    return;
+                auto* scroll = dialog->findChild<QScrollArea*>();
+                check(dialog->font().pointSizeF() > preferences.font().pointSizeF()
+                          && scroll != nullptr && scroll->maximumHeight() > 560,
+                      "canasta: Large grows the House form and scroll limit");
+                dialog->reject();
+            });
+            action->trigger();
+            Legibility::instance().setEnabled(false);
+        }
+    }
     canasta::Engine e;
     e.newGame(5u);
     const auto blobOf = [&e](quint32 version, std::optional<std::pair<int, int>> counts,
@@ -6399,6 +6425,7 @@ void canastaBestScoreIsKeptOnlyForAWin()
         view.advanceForShot(3000);
         if (!view.saveState().isEmpty())
             continue;
+        const bool banked = Scores::instance().has(key);
         for (int tick = 0; tick < 120; ++tick)
             QMetaObject::invokeMethod(timer, "timeout", Qt::DirectConnection);
         const QString status = view.lastStatus();
@@ -6410,6 +6437,12 @@ void canastaBestScoreIsKeptOnlyForAWin()
                                  .arg(Scores::instance().best(key))));
         } else if (status.contains(QStringLiteral("You and North win")) && !sawWin) {
             sawWin = true;
+            check(banked, "canasta: win recorded before the timer settles");
+            for (QAction* action : view.gameActions())
+                if (action->objectName() == QStringLiteral("canasta-ruleset-house"))
+                    action->trigger();
+            check(view.lastStatus().contains(QStringLiteral("next game")),
+                  "canasta: finished table announces next game rules");
             check(Scores::instance().has(key),
                   qPrintable(QStringLiteral("canasta best on a win only: a won game (seed %1) stores its score").arg(seed)));
         }
@@ -6461,6 +6494,19 @@ void canastaUndoStopsAtTheHandBoundary()
     check(yourDraw && undo != nullptr && undo->isEnabled(), "canasta undo: your draw can be undone");
     if (undo == nullptr)
         return;
+    QAction* sort = canasta.findChild<QAction*>(QStringLiteral("canasta-sort"));
+    QAction* target = canasta.findChild<QAction*>(QStringLiteral("canasta-target-2000"));
+    if (sort && target) {
+        const bool wanted = !sort->isChecked();
+        sort->trigger();
+        target->trigger();
+        undo->trigger();
+        check(sort->isChecked() == wanted && target->isChecked()
+                  && engineOf(canasta).rules().targetScore == 2000
+                  && QSettings().value(QStringLiteral("canasta/sortHand")).toBool() == wanted,
+              "canasta: Undo keeps current sort and target");
+        pressKey(&canasta, Qt::Key_Space);
+    }
     // Every seat, yours too, played by the computer to the end of the hand.
     bool handOver = false;
     for (int turn = 0; turn < 2000 && !handOver; ++turn) {
@@ -6507,6 +6553,12 @@ void canastaSaysWhyAMoveIsOutOfTurn()
     }
     check(yourDraw, "canasta out of turn: play reaches your draw");
     settle(canasta);
+    const QByteArray drawPoint = canasta.saveState();
+    const QPointF stock(canasta.width() * 0.5 - 60.0, canasta.height() * 0.47);
+    clickAt(&canasta, stock, Qt::RightButton);
+    check(engineOf(canasta).phase() == canasta::Engine::Phase::Draw,
+          "canasta: right click leaves the stock alone");
+    canasta.restoreState(drawPoint);
 
     pressKey(&canasta, Qt::Key_Return);
     check(canasta.lastStatus().contains(QStringLiteral("Draw first")),
@@ -12591,9 +12643,21 @@ int main(int argc, char* argv[])
         hub.openGameNamed(QStringLiteral("Canasta"));
         pump(150);
         const QSize wide = hub.minimumSizeHint();
+        const QSize normal = hub.size();
+        Legibility::instance().setEnabled(true);
+        pump(50);
 
         hub.openGameNamed(QStringLiteral("Chess"));
         pump(150);
+        Legibility::instance().setEnabled(false);
+        pump(50);
+        check(hub.size() == normal, "canasta: switching Large off from Chess restores the hub");
+        Legibility::instance().setEnabled(true);
+        pump(50);
+        check(hub.minimumSizeHint().width() < wide.width(),
+              "canasta: hidden Large page leaves the floor to Chess");
+        Legibility::instance().setEnabled(false);
+        pump(50);
         const QSize after = hub.minimumSizeHint();
 
         std::printf("      hub floor: chess alone %dx%d, canasta %dx%d, chess again %dx%d\n",
@@ -13948,6 +14012,8 @@ int main(int argc, char* argv[])
 
                 const QPointF stockPile(canasta.width() * 0.5 - 60.0, canasta.height() * 0.47);
                 const QByteArray beforeDraw = canasta.saveState();
+                const QRect strip(0, canasta.height() / 2, canasta.width(), canasta.height() / 6);
+                const QImage thrown = renderOf(&canasta).copy(strip);
                 check(!beforeDraw.isEmpty(), "canasta: the position can be written down");
                 clickAt(&canasta, stockPile, Qt::LeftButton);
                 settle(&canasta, 20000);
@@ -13962,6 +14028,8 @@ int main(int argc, char* argv[])
                 // click that drew moved the cursor onto the stock first, and
                 // Undo puts back the position the move was made from, cursor
                 // there included. The cards are what this check is about.
+                check(renderOf(&canasta).copy(strip) == thrown,
+                      "canasta: undo restores the throw in the centre strip");
                 check(canasta.saveState().chopped(2) == beforeDraw.chopped(2),
                       "canasta: undo puts the table back exactly as it was");
                 check(canasta.cursorSpot() == QPoint(0, CanastaView::kCentreRow),

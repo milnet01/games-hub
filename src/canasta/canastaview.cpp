@@ -468,6 +468,7 @@ void showRulesInForce(QWidget* parent, const ca::Rules& rules)
 bool editHouseRules(QWidget* parent, ca::Rules& rules)
 {
     QDialog dlg(parent);
+    const bool large = growForLargePlay(&dlg);
     dlg.setWindowTitle(QCoreApplication::translate("CanastaView", "House rules"));
 
     auto* form = new QFormLayout;
@@ -592,7 +593,7 @@ bool editHouseRules(QWidget* parent, ca::Rules& rules)
     scroll->setWidgetResizable(true);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    scroll->setMaximumHeight(560);
+    scroll->setMaximumHeight(large ? 720 : 560);
     layout->addWidget(scroll, 1);
 
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel
@@ -690,6 +691,7 @@ CanastaView::CanastaView(QWidget* parent)
         QSettings().value(QStringLiteral("canasta/level"), int(ca::Level::Medium)).toInt(),
         0, kHighestLevel));
     m_useHouse = QSettings().value(QStringLiteral("canasta/useHouse"), false).toBool();
+    m_showHints = QSettings().value(QStringLiteral("canasta/showHints"), true).toBool();
     m_sortHand = QSettings().value(QStringLiteral("canasta/sortHand"), true).toBool();
     m_sharpPartner = QSettings().value(QStringLiteral("canasta/sharpPartner"), false).toBool();
     buildActions();
@@ -865,6 +867,7 @@ void CanastaView::buildActions()
     hints->setChecked(m_showHints);
     connect(hints, &QAction::toggled, this, [this](bool on) {
         m_showHints = on;
+        QSettings().setValue(QStringLiteral("canasta/showHints"), on);
         update();
     });
     m_actions.append(hints);
@@ -884,26 +887,32 @@ void CanastaView::applyLevels()
 // The rule set as the toolbar currently has it. Changing rules must not throw
 // the game away: a rule corrected at 2335 apiece takes effect on the table in
 // front of you, and only the three numbers that shaped the deal wait for the
-// next hand.
+// next hand -- or, when the change would leave this seat no legal move, the
+// whole change waits for the next turn (owner's choice, 2027-01-01).
 void CanastaView::applyRules(Changed what)
 {
     // Every route that changes the rule set comes through here, so this is the
     // one place the choice has to be remembered. A saved game carries its own
     // m_useHouse, but a finished game stores nothing at all — so without this
-    // the table silently goes back to Classic the next time it is opened, and
-    // a player who has set up their family's rules has to pick them again.
+    // the table silently goes back to Classic the next time it is opened.
     QSettings().setValue(QStringLiteral("canasta/useHouse"), m_useHouse);
 
     ca::Rules r = m_useHouse ? m_house : ca::Rules::classic();
     r.targetScore = m_target;
-    m_engine.applyRules(r);
+    if (m_engine.phase() == ca::Engine::Phase::GameOver) {
+        m_engine.setRules(r);
+        announce(tr("Your choice takes effect in the next game."));
+        return;
+    }
+    const bool applied = m_engine.applyRules(r);
 
     // Lowering the canasta size turns melds already on the table into canastas.
     // Re-baseline before refresh() so that arrives as a fact rather than as the
     // flourish and sound for a canasta the player did not just complete.
     m_canastasShown = canastaCount(m_engine.team(0), m_engine.rules());
 
-    announce(what == Changed::Target
+    announce(!applied ? tr("These rules take effect next turn so you can finish this one.")
+             : what == Changed::Target
                  ? tr("Playing to %1 now — this hand carries on.").arg(m_target)
                  : m_useHouse ? tr("House rules now — this hand carries on.")
                               : tr("Classic rules now — this hand carries on."));
@@ -939,11 +948,11 @@ void CanastaView::forgetUndo()
 // many words -- "one undo rewinds both their move and the computer's reply".
 //
 // Canasta keeps no move log, so there is nothing to invert; what it has is a
-// save that serialises the whole engine. restoreState() is therefore the undo,
+// save that serialises the whole engine. restoreTable() is therefore the undo,
 // and reusing it rather than writing a second rewind path means the AI seats'
-// per-hand freeze budget and the toolbar's ticks come back too, and that the
-// restore is all-or-nothing with a pre-flight (GHUB-0052) already proved by the
-// saved-game fuzz.
+// per-hand freeze budget comes back too, and that the restore is
+// all-or-nothing with a pre-flight (GHUB-0052) already proved by the
+// saved-game fuzz. Undo keeps the choices now on the toolbar.
 //
 // The computers do not need stopping. The tick only plays a seat when it is
 // that seat's turn, and every undo point is a position where it is the
@@ -958,7 +967,7 @@ void CanastaView::undo()
     // step available whatever it does.
     const QByteArray point = m_undo;
     forgetUndo();
-    if (!restoreState(point)) {
+    if (!restoreTable(point, true)) {
         announce(tr("That move cannot be taken back."));
         return;
     }
@@ -1009,7 +1018,6 @@ void CanastaView::settleTable()
     m_pressIndex = -1;
     m_dragging = false;
     m_celebrate = 0.0;
-    m_lastThrownBy = -1;
     m_message.clear();
 }
 
@@ -1144,6 +1152,11 @@ bool CanastaView::readSave(const QByteArray& blob, SavedGame& into) const
 
 bool CanastaView::restoreState(const QByteArray& blob)
 {
+    return restoreTable(blob, false);
+}
+
+bool CanastaView::restoreTable(const QByteArray& blob, bool undoing)
+{
     // Read whole before anything is written, so nothing below can fail once
     // the first byte of this game has changed (GHUB-0052). The copy of the
     // engine keeps this one's shuffle sequence, which Engine::load preserves.
@@ -1151,11 +1164,15 @@ bool CanastaView::restoreState(const QByteArray& blob)
     if (!readSave(blob, saved))
         return false;
 
+    if (undoing) {
+        saved.engine.applyRules(m_engine.pendingRules());
+    } else {
+        m_useHouse = saved.useHouse;
+        m_sortHand = saved.sortHand;
+        m_level = ca::Level(std::clamp<int>(saved.level, 0, kHighestLevel));
+        m_target = saved.target;
+    }
     m_engine = saved.engine;
-    m_useHouse = saved.useHouse;
-    m_sortHand = saved.sortHand;
-    m_level = ca::Level(std::clamp<int>(saved.level, 0, kHighestLevel));
-    m_target = saved.target;
     if (saved.hasBudget) {
         for (std::size_t i = 0; i < m_ai.size(); ++i)
             m_ai[i].resumeHand(saved.budget[i].first, saved.budget[i].second);
@@ -1173,6 +1190,8 @@ bool CanastaView::restoreState(const QByteArray& blob)
 
     // Nothing was in the air when the game was put away, and nothing is now.
     settleTable();
+    if (undoing)
+        sortHand();
     m_pause = kAiPause;
     m_canastasShown = canastaCount(m_engine.team(0), m_engine.rules());
     // Rebuilt from the melds, so a resumed game stacks them in the engine's
@@ -1184,6 +1203,8 @@ bool CanastaView::restoreState(const QByteArray& blob)
     // A hand that had just been scored is waiting on a click, exactly as it was.
     m_awaitingContinue = m_engine.phase() == ca::Engine::Phase::HandOver;
 
+    // Undo leaves the current checks in place. Toggling Sort here would
+    // also write the old choice to settings.
     // The toolbar was built before any of this was known. Matched on object
     // name rather than on the label: the labels are what the player reads, so
     // the Qt standard wants tr() around them, and adding it would have broken
@@ -1194,7 +1215,7 @@ bool CanastaView::restoreState(const QByteArray& blob)
     const QString wantedTarget = QStringLiteral("canasta-target-%1").arg(m_target); // untranslated: an object name
     const QString wantedLevel = QStringLiteral("canasta-level-%1").arg(int(m_level)); // untranslated: an object name
     for (QAction* a : m_actions) {
-        if (!a->isCheckable())
+        if (undoing || !a->isCheckable())
             continue;
         const QString name = a->objectName();
         if (name == QStringLiteral("canasta-sort")) // untranslated: an object name
@@ -1304,15 +1325,13 @@ void CanastaView::tick()
 }
 
 // What happens once, as a hand or the game ends and the animations have landed:
-// the sound and high score for a finished game, and the words for a minus.
+// the sound for a finished game, and the words for a minus.
 void CanastaView::handEnded()
 {
     if (m_engine.phase() == ca::Engine::Phase::GameOver) {
         // Only a win gets the winning sound. A draw is not a win, and there is
         // no third effect to reach for, so it plays the losing one.
         Sound::instance().play(m_engine.winner() == 0 ? Sound::kWin : Sound::kLose);
-        if (m_engine.winner() == 0)
-            Scores::instance().recordHigh(Scores::canastaBestScore(), m_engine.team(0).score);
     }
     // Say what just happened in the words the owner's family uses. Only when
     // somebody actually went out: a hand the stock killed catches nobody, and a
@@ -1357,7 +1376,8 @@ void CanastaView::applyLegibility(bool enabled)
     // The minimum is this widget's own and moves whether or not anyone is
     // looking. The WINDOW is shared with every other game, so touching it from
     // a background page resizes whatever is actually on screen and records a
-    // size that never belonged to Canasta. GHUB-0017 INV-2 requires every
+    // size that never belonged to Canasta; the hub puts the player's size back
+    // (review findings 32, 33, 100 and 101). GHUB-0017 INV-2 requires every
     // constructed game to be NOTIFIED, not that every one of them may resize.
     // window() == this is a free-standing view that owns its own window, which
     // is the shape the reversibility check uses and the one case where an
@@ -2088,7 +2108,6 @@ void CanastaView::humanTakePile()
     Sound::instance().play(Sound::kCardPlace);
     clearSelection();
     sortHand();
-    m_lastThrownBy = -1; // the pile it named has gone
 
     // Everything converges on the pile and then leaves it, which is exactly
     // what the move is.
@@ -2175,8 +2194,6 @@ void CanastaView::humanDiscard()
     Sound::instance().play(Sound::kCardPlace);
     clearSelection();
     flyToPile(c, from);
-    m_lastThrown = c;
-    m_lastThrownBy = 0;
     m_pause = kAiPause;
     refresh();
 }
@@ -2193,8 +2210,6 @@ void CanastaView::aiHalfTurn()
     if (phase == ca::Engine::Phase::Draw) {
         const bool took = m_ai[std::size_t(seat)].draw(m_engine);
         const QPointF source = took ? pileCentre() : stockCentre();
-        if (took)
-            m_lastThrownBy = -1; // the pile it named has gone
         Sound::instance().play(took ? Sound::kCardPlace : Sound::kCardDeal);
 
         double delay = 0.0;
@@ -2210,8 +2225,6 @@ void CanastaView::aiHalfTurn()
         if (m_engine.pile().size() > pileBefore) {
             Sound::instance().play(Sound::kCardPlace);
             flyToPile(m_engine.pile().back(), seatAnchor(seat));
-            m_lastThrown = m_engine.pile().back();
-            m_lastThrownBy = seat;
         }
         m_pause = kAiPause;
     }
@@ -2230,6 +2243,10 @@ void CanastaView::announce(const QString& text)
 
 void CanastaView::refresh()
 {
+    const bool finished = m_engine.phase() == ca::Engine::Phase::GameOver;
+    if (finished && !m_resultRecorded && m_engine.winner() == 0)
+        Scores::instance().recordHigh(Scores::canastaBestScore(), m_engine.team(0).score);
+    m_resultRecorded = finished;
     m_turn.setSeat(litSeat(), m_turnFades);
 
     // Before anything reads the layout: a canasta completed since the last
@@ -2320,6 +2337,10 @@ void CanastaView::refresh()
 
 void CanastaView::mousePressEvent(QMouseEvent* event)
 {
+    if (event->button() != Qt::LeftButton) {
+        event->ignore();
+        return;
+    }
     const QPointF pos = event->position();
 
     if (m_awaitingContinue) {
@@ -2417,6 +2438,10 @@ void CanastaView::mouseMoveEvent(QMouseEvent* event)
 
 void CanastaView::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (event->button() != Qt::LeftButton) {
+        event->ignore();
+        return;
+    }
     const QPointF pos = event->position();
     const int pressed = m_pressIndex;
     const bool dragged = m_dragging;
@@ -3143,7 +3168,7 @@ void CanastaView::paintMessagePanel(QPainter& p)
 void CanastaView::paintCentreStrip(QPainter& p)
 {
     const double cw = cardWidth();
-    const bool haveThrow = m_lastThrownBy >= 0 && !m_engine.pile().empty();
+    const int thrownBy = m_engine.pileThrownBy(int(m_engine.pile().size()) - 1);
 
     struct Part {
         QString text;
@@ -3165,15 +3190,16 @@ void CanastaView::paintCentreStrip(QPainter& p)
                               : tr("FIRST ROUND ENDS — the next seat can take"),
                           m_engine.discardCannotBeTaken() ? QColor(0x9f, 0xd8, 0xa8)
                                                           : kAlert });
-    if (haveThrow) {
-        parts.push_back({ tr("%1 threw").arg(seatName(m_lastThrownBy)), kInkDim });
+    if (thrownBy >= 0) {
+        const Card& thrown = m_engine.pile().back();
+        parts.push_back({ tr("%1 threw").arg(seatName(thrownBy)), kInkDim });
         // Suit colours as they are on the card, but lifted off the dark plate:
         // black ink on claret cannot be read at all.
-        parts.push_back({ isJoker(m_lastThrown)
+        parts.push_back({ isJoker(thrown)
                               ? tr("Joker")
-                              : QStringLiteral("%1 %2").arg(rankLabel(m_lastThrown.rank),
-                                                            suitSymbol(m_lastThrown.suit)),
-                          isRed(m_lastThrown) ? QColor(0xff, 0x92, 0x92)
+                              : QStringLiteral("%1 %2").arg(rankLabel(thrown.rank),
+                                                            suitSymbol(thrown.suit)),
+                          isRed(thrown) ? QColor(0xff, 0x92, 0x92)
                                               : QColor(0xf4, 0xea, 0xdd) });
     }
 
@@ -3203,7 +3229,7 @@ void CanastaView::paintCentreStrip(QPainter& p)
     p.fillPath(path, kPanel);
     p.setBrush(Qt::NoBrush);
     QColor edge = Theme::kGold;
-    edge.setAlpha(haveThrow ? 130 : 60);
+    edge.setAlpha(thrownBy >= 0 ? 130 : 60);
     p.setPen(QPen(edge, 1.2));
     p.drawPath(path);
 
@@ -3608,8 +3634,8 @@ QString CanastaView::rulesText() const
 
         "<p><b>Black threes.</b> A black three on top of the pile stops anyone taking it, "
         "so it is a safe card to throw. "
-        "Black threes can only be laid down on the turn you go out, "
-        "three or four of them together, with no wild card.</p>"
+        "Lay down three or four black threes together, with no wild card, "
+        "only when that lay-down empties your hand.</p>"
 
         "<p><b>Canastas.</b> A canasta with no wild card in it is a natural canasta, "
         "and earns a bonus of 500. "

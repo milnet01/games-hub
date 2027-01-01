@@ -230,7 +230,7 @@ are dimmed. Take *every* heart and the queen and you shoot the moon: 26 points
 to everyone else instead of you.
 
 **Canasta.** You and North play West and East. Click cards in your hand to pick
-them up, then **Meld** to lay them down; three of a kind is the smallest meld
+them up, then click **Lay down** to meld them; three of a kind is the smallest meld
 and seven is a canasta. Click the stock to draw, or click the discard pile to
 take the whole thing — which needs two matching cards from your hand while the
 pile is frozen, and only one plus a wild card when it is not. Twos and jokers
@@ -274,7 +274,7 @@ without one.
 
 There are four opponent strengths: Easy, Medium, Hard and Expert. **Expert** counts the pack — it knows which
 ranks are wholly accounted for and throws those, keeps ranks back in hand as
-bait for the pile, takes every pile it legally can, freezes the pile when it
+bait for the pile, takes most piles it can use, freezes the pile when it
 holds the pair to reclaim it, and spends wild cards to close the hand out once
 it has a canasta. Pick it if you have played Canasta for years. Each level is
 measured against the one below it rather than merely labelled.
@@ -323,9 +323,10 @@ a game runs.
 
 **Changing any of this does not restart your game.** A rule corrected mid-game
 takes effect on the hand in front of you, with the scores and the position
-untouched — including switching between Classic and House. Only the three
-numbers that shaped the deal — pack size, jokers and cards dealt — wait for the
-next hand, since they cannot change under cards already dealt.
+untouched — including switching between Classic and House. Pack size, jokers,
+cards dealt and opening minimums wait for the next hand. A change that would
+leave the current player without a move waits for the next turn. Once the
+game ends, your choices apply to the next game.
 
 **Pinball.** Hold `Space` to charge the plunger, release to launch. `Z` and `M`
 (or the left and right arrow keys) work the flippers; clicking the left or

@@ -65,7 +65,7 @@ const std::vector<Row>& rows()
         { F::ThreeSuitedTerminalChows, 16,
           { F::TwoTerminalChows, F::NoHonours, F::AllChowsNoHonours, F::PureDoubleChow } },
         { F::PureShiftedChows, 16, {} },
-        { F::AllFives, 16, { F::AllSimples } },
+        { F::AllFives, 16, { F::AllSimples, F::NoHonours } },
         { F::TriplePung, 16, {} },
         { F::ThreeConcealedPungs, 16, { F::TwoConcealedPungs } },
         // 12
@@ -711,18 +711,19 @@ HandScore ChineseOfficialRules::score(const WinContext& win) const
     addHowWon(win, found);
 
     // Strike what a scored pattern's row rules out (book § 3.9.1, Non-Repeat).
+    std::stable_sort(found.begin(), found.end(),
+                     [](Fan a, Fan b) { return fanValue(a) > fanValue(b); });
+    HandScore s;
     std::vector<Fan> struck;
-    for (Fan f : found)
+    for (Fan f : found) {
+        if (std::find(struck.begin(), struck.end(), f) != struck.end())
+            continue;
+        s.items.push_back({ f, fanValue(f) });
         for (Fan x : excludes(f))
             struck.push_back(x);
-    HandScore s;
-    for (Fan f : found)
-        if (std::find(struck.begin(), struck.end(), f) == struck.end())
-            s.items.push_back({ f, fanValue(f) });
+    }
     if (s.items.empty())
         s.items.push_back({ Fan::ChickenHand, fanValue(Fan::ChickenHand) });
-    std::stable_sort(s.items.begin(), s.items.end(),
-                     [](const ScoreItem& a, const ScoreItem& b) { return a.value > b.value; });
 
     for (Face b : win.bonus)
         if (suitOf(b) == Suit::Flower || suitOf(b) == Suit::Season)

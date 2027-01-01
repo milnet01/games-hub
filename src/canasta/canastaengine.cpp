@@ -332,29 +332,44 @@ void Engine::newGame(unsigned seed)
     deal();
 }
 
-void Engine::applyRules(Rules r)
+Rules Engine::forCurrentHand(Rules r) const
 {
-    m_pendingRules = r;
-
-    // The deal is already on the table, so the numbers that made it stand.
     r.decks = m_rules.decks;
     r.jokers = m_rules.jokers;
     r.handSize = m_rules.handSize;
-    m_rules = std::move(r);
-    // The opening minimums are deliberately NOT recomputed: each side's is
-    // fixed when the hand is dealt, and moving it mid-hand would change what a
-    // player is playing towards after they had started.
+    return r;
+}
+
+bool Engine::hasLegalAction() const
+{
+    if (m_phase == Phase::Draw)
+        return canDrawFromStock() || canTakePileAtAll();
+    if (m_phase == Phase::Play) {
+        const auto& cards = hand(m_current);
+        return !cards.empty() && canDiscard(cards.front());
+    }
+    return true;
+}
+
+bool Engine::applyRules(Rules r)
+{
+    m_pendingRules = r;
+    if (m_phase == Phase::GameOver)
+        return false;
+
+    Rules previous = m_rules;
+    m_rules = forCurrentHand(std::move(r));
+    if (!hasLegalAction()) {
+        m_rules = std::move(previous);
+        return false;
+    }
+    return true;
 }
 
 void Engine::nextHand()
 {
     if (m_phase != Phase::HandOver)
         return;
-    // This is where the three numbers applyRules pins -- pack size, jokers and
-    // hand size -- take effect, so nobody has to abandon a game to correct a
-    // house rule. m_rules differs from m_pendingRules in those three alone,
-    // applyRules having already applied everything else at once, so the whole
-    // assignment is the same edit and mirrors newGame().
     m_rules = m_pendingRules;
     m_dealer = (m_dealer + 1) % kSeats;
     deal();
@@ -512,6 +527,9 @@ bool plausibleRules(const Rules& r)
     if (!(r.decks >= 1 && r.decks <= 8 && r.jokers >= 0 && r.jokers <= 64
           && r.handSize >= 1 && r.handSize <= 20))
         return false;
+    if (r.minMeldSize < 1 || r.canastaSize < 1 || r.minNaturalsPerMeld < 1
+        || r.maxWildsPerMeld < 0 || kSeats * r.handSize > 52 * r.decks + r.jokers)
+        return false;
     for (const int n : { r.targetScore, r.canastaSize, r.minMeldSize, r.maxWildsPerMeld,
                          r.minNaturalsPerMeld, r.openMinBelowZero, r.openMinUnder1500,
                          r.openMinUnder3000, r.openMinAbove3000, r.redThreeValue,
@@ -665,7 +683,8 @@ bool Engine::load(QDataStream& in, int tail)
     if (in.status() != QDataStream::Ok)
         return false;
     if (phase < 0 || phase > qint32(Phase::GameOver) || current < 0 || current >= kSeats
-        || dealer < 0 || dealer >= kSeats)
+        || dealer < 0 || dealer >= kSeats || outSeat < -1 || outSeat >= kSeats
+        || hand < 1 || hand > kScoreLimit || turns < 0 || turns > kScoreLimit)
         return false;
 
     e.m_phase = Phase(phase);
@@ -758,7 +777,7 @@ bool Engine::load(QDataStream& in, int tail)
         if (!take(t.redThrees) || !std::all_of(t.redThrees.begin(), t.redThrees.end(), isRedThree))
             return false;
         for (const Meld& m : t.melds) {
-            if (!take(m.cards) || !meldHoldsItsRank(m))
+            if (t.meldOfRank(m.rank) != &m || !take(m.cards) || !meldHoldsItsRank(m))
                 return false;
         }
         // Scores are summed into each other; see kScoreLimit.
@@ -770,6 +789,9 @@ bool Engine::load(QDataStream& in, int tail)
         if (req < -kRuleLimit || req > kRuleLimit)
             return false;
     }
+
+    if (!e.hasLegalAction())
+        return false;
 
     const std::mt19937 rng = m_rng; // keep this engine's own shuffle sequence
     *this = e;
@@ -944,14 +966,13 @@ bool Engine::placeRedThrees(int seat, bool replace)
 
 void Engine::startTurn()
 {
+    m_rules = forCurrentHand(m_pendingRules);
+    m_phase = Phase::Draw;
     m_meldedBeforeTurn = m_hasMelded[std::size_t(m_current)];
     // With the stock gone, play continues only while someone can still take
     // the pile. When nobody can, the hand is over where it stands.
-    if (m_stock.empty() && !canTakePileAtAll()) {
+    if (!hasLegalAction())
         scoreHand();
-        return;
-    }
-    m_phase = Phase::Draw;
 }
 
 void Engine::advanceSeat()
@@ -1115,19 +1136,17 @@ bool Engine::group(const std::vector<Card>& cards, bool goingOut, int targetRank
 // opening minimum has to be met in a single lay-down, so a player whose 90 was
 // spread across two ranks each needing a wild had no legal way to open at all.
 //
-// Every legal spread comes to the same score — the cards are the same cards and
-// they are all the team's — so the engine places them rather than asking. Each
-// wild goes where it is most needed: the meld furthest from being a meld, and
-// then the one holding the fewest wilds, so a pair of ranks gets one each
-// rather than both landing on the first.
+// Complete the take first. When its rank earns no opening points, spend
+// spare wilds on the other ranks before balancing the melds.
 bool Engine::spreadWilds(std::vector<std::pair<int, std::vector<Card>>>& naturals,
                          const std::vector<Card>& wilds, int priorityRank, QString& error) const
 {
     const Team& t = m_teams[std::size_t(teamOf(m_current))];
 
+    const bool excludeTop = !t.opened && !m_rules.pileMeldCountsToOpen;
     for (const Card& w : wilds) {
         int best = -1;
-        bool bestPriority = false;
+        int bestPriority = 0;
         int bestDeficit = -1;
         int bestWilds = 0;
 
@@ -1152,10 +1171,16 @@ bool Engine::spreadWilds(std::vector<std::pair<int, std::vector<Card>>>& natural
             // Taking the pile depends on the top card's meld standing up, so
             // that rank gets first refusal on a wild whenever it is still
             // short. Everything else is decided by need, then by spread.
-            const bool priority = naturals[i].first == priorityRank && deficit > 0;
+            int priority = 1;
+            if (naturals[i].first == priorityRank) {
+                if (deficit > 0)
+                    priority = 2;
+                else if (excludeTop)
+                    priority = 0;
+            }
             const bool better = best < 0
                 ? true
-                : priority != bestPriority ? priority
+                : priority != bestPriority ? priority > bestPriority
                 : deficit != bestDeficit   ? deficit > bestDeficit
                                            : had < bestWilds;
             if (better) {
@@ -1548,12 +1573,16 @@ bool Engine::canTakePileAtAll() const
 bool Engine::findPileTake(std::vector<Card>& out) const
 {
     out.clear();
-    if (m_pile.empty())
+    if (m_pile.empty() || !meldingAllowed())
         return false;
 
-    const int seat = m_current;
-    const std::vector<Card>& h = m_hands[std::size_t(seat)];
+    const auto& h = hand(m_current);
     const Card top = m_pile.back();
+    const Team& team = m_teams[std::size_t(teamOf(m_current))];
+    const Meld* existing = team.meldOfRank(top.rank);
+    if (isWild(top) || (isBlackThree(top) && m_rules.blackThreeBlocksPile)
+        || (existing && m_rules.canastaMakesRankSafe && existing->isCanasta(m_rules)))
+        return false;
 
     std::vector<Card> matching;
     std::vector<Card> wilds;
@@ -1568,43 +1597,68 @@ bool Engine::findPileTake(std::vector<Card>& out) const
         return cardValue(a, m_rules) < cardValue(b, m_rules);
     });
 
-    std::vector<std::vector<Card>> candidates;
-    if (matching.size() >= 2)
-        candidates.push_back(matching);
-    if (!matching.empty() && !wilds.empty())
-        candidates.push_back({ matching.front(), wilds.front() });
-    candidates.push_back({});
-
     std::vector<Meld> groups;
     QString error;
-    for (const std::vector<Card>& base : candidates) {
-        if (validateTake(base, groups, error)) {
-            out = base;
-            return true;
-        }
-        // The usual reason a legal-looking take fails is the opening minimum.
-        // Laying whole melds down alongside it is how a real player makes up
-        // the difference, so try that before giving up.
-        std::vector<Card> augmented = base;
-        for (int rank = kAce; rank <= kKing; ++rank) {
-            if (rank == 3 || rank == 2 || rank == top.rank)
-                continue;
-            std::vector<Card> same;
-            for (const Card& c : h) {
-                if (c.rank == rank
-                    && std::find(augmented.begin(), augmented.end(), c) == augmented.end())
-                    same.push_back(c);
-            }
-            if (int(same.size()) < m_rules.minMeldSize)
-                continue;
-            augmented.insert(augmented.end(), same.begin(), same.end());
-            if (validateTake(augmented, groups, error)) {
-                out = augmented;
-                return true;
-            }
-        }
+    const bool frozen = m_frozen || (m_rules.pileFrozenUntilOpened && !team.opened);
+    const bool extend = !frozen && existing && m_rules.unfrozenPileTakeableByExtending;
+    const bool withWild = !frozen && m_rules.unfrozenPileTakeableWithWild && !wilds.empty();
+    const int required = extend ? 0 : withWild ? 1 : 2;
+    if (int(matching.size()) < required)
+        return false;
+
+    // Cards of one natural rank are interchangeable. Try the top rank
+    // alone first, then add only ranks that can stand with the wilds in hand.
+    std::vector<std::vector<Card>> ranks { matching };
+    for (int rank = kAce; rank <= kKing; ++rank) {
+        if (rank == 2 || rank == top.rank)
+            continue;
+        std::vector<Card> same;
+        for (const Card& c : h)
+            if (c.rank == rank)
+                same.push_back(c);
+        const Meld* down = team.meldOfRank(rank);
+        const int count = int(same.size()) + (down ? down->naturals() : 0);
+        if (!same.empty() && count >= m_rules.minNaturalsPerMeld
+            && count + int(wilds.size()) + (down ? down->wilds() : 0) >= m_rules.minMeldSize)
+            ranks.push_back(std::move(same));
     }
-    return false;
+
+    // Twos and jokers buy the same space but different opening points.
+    // Try cheaper combinations first for each number of wild cards.
+    const auto tryWilds = [&] {
+        const auto before = out.size();
+        const int limit = std::min(int(wilds.size()), int(ranks.size()) * m_rules.maxWildsPerMeld);
+        for (int n = 0; n <= limit; ++n) {
+            for (int first = 0; first + n <= int(wilds.size()); ++first) {
+                if (first && (n == 0 || wilds[std::size_t(first - 1)].rank
+                                         == wilds[std::size_t(first + n - 1)].rank))
+                    continue;
+                out.insert(out.end(), wilds.begin() + first, wilds.begin() + first + n);
+                if (validateTake(out, groups, error))
+                    return true;
+                out.resize(before);
+            }
+        }
+        return false;
+    };
+
+    const auto search = [&](auto&& self, std::size_t index) -> bool {
+        const auto before = out.size();
+        const auto& cards = ranks[index];
+        const int minimum = index == 0 ? required : 1;
+        // The last two cards may have to stay in hand to leave a discard.
+        for (int n = int(cards.size()); n >= std::max(minimum, int(cards.size()) - 2); --n) {
+            out.insert(out.end(), cards.begin(), cards.begin() + n);
+            if (tryWilds())
+                return true;
+            for (std::size_t next = index + 1; next < ranks.size(); ++next)
+                if (self(self, next))
+                    return true;
+            out.resize(before);
+        }
+        return false;
+    };
+    return search(search, 0);
 }
 
 bool Engine::takePile(const std::vector<Card>& layDown)

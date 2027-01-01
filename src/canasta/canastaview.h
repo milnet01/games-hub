@@ -156,6 +156,7 @@ private:
     void newGame();
     // One step back: the discard, or the last lay-down (GHUB-0018).
     void undo();
+    bool restoreTable(const QByteArray& blob, bool undoing);
     void rememberForUndo(const QByteArray& point);
     void forgetUndo();
     // Lets go of everything in hand or in the air: flights, picked cards, hover,
@@ -351,6 +352,7 @@ private:
     bool m_dragging = false;
     bool m_overButton = false;
     bool m_showHints = true;
+    bool m_resultRecorded = false;
     bool m_sortHand = true;
     // North plays Expert whatever the opponents are set to.
     bool m_sharpPartner = false;
@@ -366,11 +368,6 @@ private:
     // Cleared and refilled every paint, so one flight suppresses exactly one
     // card wherever it is heading.
     mutable std::vector<int> m_consumed;
-
-    // The last card thrown and who threw it, kept on screen until the next one
-    // replaces it. Three computer seats play faster than a card can be read.
-    Card m_lastThrown;
-    int m_lastThrownBy = -1;
 
     // The window size from before the legibility switch clamped it larger, so
     // turning the switch off puts the window back. Invalid while the switch is
