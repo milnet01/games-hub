@@ -6,9 +6,9 @@ name: CI
 # found by the machine rather than at release time.
 # Contract: docs/specs/GHUB-0025-downloadable-builds.md
 
-# A change touching nothing but documentation builds nothing, so it runs
-# nothing here: no test reads a file on this list. docs.yml checks it
-# instead. The list is the pre-push hook's
+# A change touching nothing but documentation skips the build. docs.yml
+# checks references, packaging and scorepad rules instead. The list is the
+# pre-push hook's
 # own documentation set, so CI and the hook agree on what counts. A change
 # touching anything else as well runs everything, workflows included. The list
 # is written out twice here and a third time in .ants/gate.conf,
@@ -174,7 +174,9 @@ jobs:
         with:
           path: ${{ runner.temp }}/Qt
           key: >-
-            qt-${{ env.QT_VERSION }}-${{ matrix.qt_arch }}-${{ hashFiles('scripts/install-qt.py') }}
+            qt-${{ env.QT_VERSION }}-${{ matrix.qt_arch }}-${{
+            env.AQT_SRC }}-${{ hashFiles('scripts/install-qt.py',
+            'scripts/install-qt-requirements.txt') }}
 
       # bash on both runners, so one line serves both. Windows has no
       # python3 worth trusting (it can be the Store stub); Ubuntu has no
@@ -303,7 +305,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
-          key: qt-${{ env.QT_VERSION }}-linux_gcc_64-${{ hashFiles('scripts/install-qt.py') }}
+          key: >-
+            qt-${{ env.QT_VERSION }}-linux_gcc_64-${{
+            env.AQT_SRC }}-${{ hashFiles('scripts/install-qt.py',
+            'scripts/install-qt-requirements.txt') }}
 
       - name: Install Qt
         run: python3 scripts/install-qt.py linux linux_gcc_64
@@ -378,7 +383,10 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: ${{ runner.temp }}/Qt
-          key: qt-${{ env.QT_VERSION }}-linux_gcc_64-${{ hashFiles('scripts/install-qt.py') }}
+          key: >-
+            qt-${{ env.QT_VERSION }}-linux_gcc_64-${{
+            env.AQT_SRC }}-${{ hashFiles('scripts/install-qt.py',
+            'scripts/install-qt-requirements.txt') }}
 
       - name: Install Qt
         run: python3 scripts/install-qt.py linux linux_gcc_64

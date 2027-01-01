@@ -8,6 +8,6 @@ Exec=@CMAKE_INSTALL_FULL_BINDIR@/gameshub
 Icon=gameshub
 Terminal=false
 Categories=Game;BoardGame;
-Keywords=games;reversi;othello;noughts;crosses;tictactoe;mahjong;minesweeper;solitaire;klondike;spider;hearts;pinball;shooter;hover-bike;runner;arcade;cards;puzzle;cube;
+Keywords=games;chess;reversi;othello;draughts;checkers;noughts;crosses;tictactoe;naval;minesweeper;solitaire;klondike;spider;freecell;pyramid;sudoku;cube;mahjong;hearts;canasta;snake;2048;pinball;shooter;canopy;chase;runner;arcade;cards;puzzle;
 StartupNotify=true
 StartupWMClass=gameshub

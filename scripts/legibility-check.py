@@ -177,9 +177,6 @@ def ink_for(value: int | None) -> tuple[int, int, int]:
 
 # The pair list and the thresholds. Graphical objects and large text are held
 # to 3.0. The one row required at 4.5 is the caption, which is body text.
-# Minesweeper's 4.35 is the row to notice: required at 3.0 it passes, and
-# requiring it at 4.5 would fail a game nobody has complained about, which is
-# how a check gets disabled.
 PAIRS: list[tuple[str, object, object, float]] = [
     ("CardArt kRed on kFaceBottom",
      lambda: named_colour("cards/cardart.cpp", "kRed"),
@@ -193,9 +190,10 @@ PAIRS: list[tuple[str, object, object, float]] = [
     ("Sudoku kOwnInk on kPaper",
      lambda: named_colour("sudoku/sudokuview.cpp", "kOwnInk"),
      lambda: named_colour("sudoku/sudokuview.cpp", "kPaper"), 3.0),
-    ("Minesweeper kDigits[1] on kWellLight",
-     lambda: array_colour("minesweeper/mineart.cpp", "kDigits", 1),
-     lambda: named_colour("minesweeper/mineart.cpp", "kWellLight"), 3.0),
+    *((f"Minesweeper kDigits[{digit}] on kWellLight",
+       lambda index=digit: array_colour("minesweeper/mineart.cpp", "kDigits", index),
+       lambda: named_colour("minesweeper/mineart.cpp", "kWellLight"), 3.0)
+      for digit in range(1, 9)),
     # Required at 4.5, the normal-text bar: the caption is a sentence a
     # partially sighted player reads slowly, not a glyph they spot. Its two
     # colours exist only to be read against each other, so nothing else pulls
@@ -217,11 +215,12 @@ def check_contrast() -> int:
         print(f"MISSING  2048 tile list  {missing}")
         failures += 1
         values = []
+    default = f"default (v > {max(values[:-1])})" if values else ""
     for value in values:
         # The inner lambdas bind `value` now; a bare closure would see only the
         # loop's last value when it is called later.
         pairs.append((
-            f"2048 ink on tile {'default (v > 2048)' if value is None else value}",
+            f"2048 ink on tile {default if value is None else value}",
             (lambda v: lambda: ink_for(v))(value),
             (lambda v: lambda: tile_colour(v))(value),
             3.0,

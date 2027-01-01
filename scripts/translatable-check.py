@@ -100,14 +100,17 @@ class Scanner:
         self.problems: list[str] = []
         self.markers: dict[int, str] = {}           # line -> reason
         self.bare: dict[int, list[str]] = {}         # line -> unaccounted literals
-        self.stack: list[tuple[str, str | None]] = []  # (bracket, call name)
+        self.stack: list[tuple[str, str | None, bool]] = []  # bracket, call, translated receiver
         self.prev: tuple[str, str] = ("", "")       # last significant token
+        # A translated receiver survives the dot, method name and arguments.
+        self.member_translation = False
+        self.join_before = False
         self.closed_translation = False              # prev token ended a tr(...)
 
     # -- literals -----------------------------------------------------------
 
     def enclosing_call(self) -> str | None:
-        for bracket, name in reversed(self.stack):
+        for bracket, name, _ in reversed(self.stack):
             if bracket == "{":
                 return None
             if name is None or name in TRANSPARENT:
@@ -130,30 +133,41 @@ class Scanner:
     def punct(self, ch: str, line: int) -> None:
         joins_after = self.closed_translation
         self.closed_translation = False
-        if ch in "+" and joins_after:
+        self.member_translation = ch == "." and joins_after
+        if ch == "+" and joins_after:
             self.problems.append(f"{self.rel}:{line}: a translation call is "
                                  f"joined with '+'; translate the whole sentence")
+        name = self.prev[1] if self.prev[0] == "ident" else None
         if ch in "([{":
-            name = self.prev[1] if self.prev[0] == "ident" else None
             if name in NOT_CALLS:
                 name = None
-            self.stack.append((ch, name))
+            self.stack.append((ch, name, joins_after))
         elif ch in ")]}":
             if self.stack:
-                _, name = self.stack.pop()
-                self.closed_translation = ch == ")" and is_translation(name)
+                _, name, receiver = self.stack.pop()
+                self.closed_translation = ch == ")" and (
+                    is_translation(name) or receiver
+                    or (joins_after and (name is None or name in TRANSPARENT)))
+        self.join_before = ch == "+" or (
+            self.join_before and ch == "(" and (name is None or name in TRANSPARENT))
         self.prev = ("punct", ch)
 
     def token(self, kind: str, value: str = "") -> None:
         """Record `kind` as the last token and clear the tr()-join flag."""
+        self.join_before = False
+        self.member_translation = False
         self.prev = (kind, value)
         self.closed_translation = False
 
     def ident(self, name: str, line: int) -> None:
-        if self.prev == ("punct", "+") and is_translation(name):
+        joined = self.join_before
+        member = self.member_translation
+        if joined and is_translation(name):
             self.problems.append(f"{self.rel}:{line}: '+' joins something to a "
                                  f"translation call; translate the whole sentence")
         self.token("ident", name)
+        self.closed_translation = member
+        self.join_before = joined and name in TRANSPARENT
 
     # -- the walk -----------------------------------------------------------
 
@@ -322,12 +336,18 @@ FIXTURE = '''void f() {
     label->setText(tr("Score") + QString::number(3));
     foo("x"); // untranslated:
     label->setText(tr("Fine"));
+    tr("Score %1").arg(n) + name;
+    (tr("a")) + name;
+    name + QString(tr("a"));
 }
 '''
 FIXTURE_EXPECTED = (
     "fix.cpp:2:",   # the bare literal
     "fix.cpp:3:",   # tr() joined with +
     "fix.cpp:4: '// untranslated:' carries no reason",
+    "fix.cpp:6:",   # member call
+    "fix.cpp:7:",   # grouping
+    "fix.cpp:8:",   # wrapper after +
 )
 
 
@@ -335,7 +355,7 @@ def scanner_catches_known_bad() -> bool:
     scanner = Scanner("fix.cpp", FIXTURE)
     scanner.scan()
     found = scanner.verdict()
-    return (len(found) == 4
+    return (len(found) == len(FIXTURE_EXPECTED) + 1
             and all(any(f.startswith(want) for f in found) for want in FIXTURE_EXPECTED)
             and not any(f.startswith("fix.cpp:5:") for f in found))
 

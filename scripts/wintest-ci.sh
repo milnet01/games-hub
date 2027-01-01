@@ -142,15 +142,13 @@ EOF
 fi
 
 say "== Shipping $REF ($sha) to $HOST:$DEST"
-# Everything except build/ is replaced, so a file deleted in this commit does
-# not linger from the last run and quietly keep compiling. build/ survives on
-# purpose -- a from-scratch Windows build is minutes, an incremental one seconds.
-# One line, deliberately. The remote command line is handed to cmd.exe, which
-# cannot take a multi-line command — split this across lines and the directory
-# is silently not created, leaving tar to fail with "could not chdir".
-prep="New-Item -ItemType Directory -Force -Path '$DEST' | Out-Null; Get-ChildItem -LiteralPath '$DEST' -Force | Where-Object { \$_.Name -ne 'build' } | Remove-Item -Recurse -Force"
+# Keep staging inside the build directory so it never replaces a source path.
+incoming="$DEST/build/incoming"
+prep="\$ErrorActionPreference = 'Stop'; "
+prep+="if (Test-Path '$incoming') { Remove-Item -LiteralPath '$incoming' -Recurse -Force }; "
+prep+="New-Item -ItemType Directory -Force -Path '$incoming' | Out-Null"
 ssh -o BatchMode=yes "$HOST" "powershell -NoProfile -Command \"$prep\""
-git archive --format=tar "$REF" | ssh -o BatchMode=yes "$HOST" "tar -xf - -C $DEST"
+git archive --format=tar "$REF" | ssh -o BatchMode=yes "$HOST" "tar -xf - -C $incoming"
 
 say "== Building and testing on $HOST"
 # The .ps1 hands -Src straight to cd /d, which wants backslashes.
@@ -168,7 +166,7 @@ win_dest=${DEST//\//\\}
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 ssh -tt -o BatchMode=yes -o ServerAliveInterval=30 "$HOST" \
-    "powershell -NoProfile -ExecutionPolicy Bypass -File $DEST/scripts/wintest-build.ps1 -Src \"$win_dest\" -Defines $DEFINES -QtVersion $QT_VERSION" |
+    "powershell -NoProfile -ExecutionPolicy Bypass -File $incoming/scripts/wintest-build.ps1 -Src \"$win_dest\" -Defines $DEFINES -QtVersion $QT_VERSION" |
     tr -d '\r' | tee "$log"
 if ! grep -q '=== Windows leg passed' "$log"; then
     say "== Windows leg FAILED on $HOST ($sha)"

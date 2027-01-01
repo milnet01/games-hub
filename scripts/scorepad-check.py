@@ -150,6 +150,11 @@ def main() -> int:
             else:
                 print(f"ok    {name} matches Rules::{field} ({c})")
 
+    view = read(ROOT / "src" / "canasta" / "canastaview.cpp")
+    target = re.search(r"^\s*constexpr int kDefaultTarget\s*=\s*(\d+);", view, re.M)
+    if not target or int(target[1]) != js_const(app, "DEFAULT_TARGET"):
+        problems.append("canastaview.cpp: kDefaultTarget missing or differs from DEFAULT_TARGET")
+
     for p in problems:
         print(f"FAIL  {p}")
     if problems:

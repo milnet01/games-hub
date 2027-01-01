@@ -24,7 +24,7 @@
 # skips a docs-only push entirely, and that is the push its check is for.
 #
 # Usage:  scripts/local-ci.sh            # lint + docs + build + test, Linux leg
-#         scripts/local-ci.sh --lint     # workflow linters + docs check (docs pushes)
+#         scripts/local-ci.sh --lint     # workflow linters + docs checks (docs pushes)
 #         scripts/local-ci.sh --with-sanitizers   # add the ASan/UBSan fuzz leg
 #         scripts/local-ci.sh --with-tidy         # add the clang-tidy leg
 #         scripts/local-ci.sh --verbose           # print every step's output
@@ -205,7 +205,8 @@ PARSE_RC=$?
 # One task per step read, so `quiet-machine queue` shows how far a run is.
 # Outside a quiet-machine run, or where it is absent, this does nothing.
 tasks() { command -v quiet-machine >/dev/null 2>&1 && quiet-machine tasks "$1" >/dev/null 2>&1; return 0; }
-tasks "$(tr -cd '\0' < "$STEPS_FILE" | wc -c)"
+STEPS_EXPECTED=$(tr -cd '\0' < "$STEPS_FILE" | wc -c)
+tasks "$STEPS_EXPECTED"
 
 while IFS= read -r -d '' REC; do
     [ "$STEPS_READ" -gt 0 ] && tasks +1    # the step before this one is done
@@ -331,7 +332,7 @@ while IFS= read -r -d '' REC; do
     # direction: a step that only passes without it was hiding a failure.
     if [ "$VERBOSE" -eq 1 ]; then
         echo "  → $NAME"
-        if bash --noprofile --norc -eo pipefail -c "$BODY" 2>&1 | sed 's/^/      /'; then
+        if bash --noprofile --norc -eo pipefail -c "$BODY" </dev/null 2>&1 | sed 's/^/      /'; then
             ok "$NAME"
         else
             bad "$NAME"
@@ -343,7 +344,7 @@ while IFS= read -r -d '' REC; do
     LOG_DIR="$(git rev-parse --git-common-dir)/local-ci-logs"
     mkdir -p "$LOG_DIR"
     LOG="$LOG_DIR/$(printf '%s' "$NAME" | tr -c '[:alnum:]-' '_').log"
-    if bash --noprofile --norc -eo pipefail -c "$BODY" > "$LOG" 2>&1; then
+    if bash --noprofile --norc -eo pipefail -c "$BODY" </dev/null > "$LOG" 2>&1; then
         ok "$NAME"
     else
         bad "$NAME — last lines below, whole log: $LOG"
@@ -356,7 +357,9 @@ done < "$STEPS_FILE"
 # 2. Say what was not covered — silence would read as coverage
 # --------------------------------------------------------------------------
 # A step list that came back empty must never read as a pass.
-if [ "$STEPS_READ" -eq 0 ]; then
+if [ "$STEPS_READ" -ne "$STEPS_EXPECTED" ]; then
+    bad "read $STEPS_READ of $STEPS_EXPECTED steps from $WORKFLOW"
+elif [ "$STEPS_READ" -eq 0 ]; then
     bad "no steps were read from $WORKFLOW — the parse produced nothing"
 fi
 

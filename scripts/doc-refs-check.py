@@ -55,11 +55,18 @@ RECORDS = ("CHANGELOG.md", "ROADMAP.md", "docs/reviews/*",
 ABSENT_ON_PURPOSE = {
     # "No ADRs yet, and `docs/decisions/` does not exist."
     ("docs/design.md", "docs/decisions"),
+    # External examples and paths relative to the installed documentation.
+    (".claude/rules/shots.md", "GamesHub/Games.conf"),
+    ("docs/specs/GHUB-0043-self-update.md", "finbreak/docs/specs/FIBR-0054.md"),
+    ("docs/specs/GHUB-0025-downloadable-builds.md", "usr/share/applications/gameshub.desktop"),
+    ("docs/design.md", "cards/hint.h"),
+    ("packaging/THIRD-PARTY.md", "licenses/LGPL-3.0.txt"),
+    ("packaging/THIRD-PARTY.md", "licenses/GPL-3.0.txt"),
 }
 
-FENCE = re.compile(r"^\s*(```|~~~)")
+FENCE = re.compile(r"^\s*(`{3,}|~{3,})(.*)$")
 INLINE_CODE = re.compile(r"(`+).*?\1")
-CODE_SPAN = re.compile(r"`([^`\s]+)`")
+CODE_SPAN = re.compile(r"`([^`]+)`")
 # [text](target) and [text](target "title"); the target cannot hold a space.
 INLINE_LINK = re.compile(
     r"\[(?:[^\[\]]|\[[^\]]*\])*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
@@ -75,7 +82,7 @@ def git_files() -> list[str]:
     return [p for p in out.decode().split("\0") if p]
 
 
-def prose_lines(text: str):
+def prose_lines(text: str, problems: list[str] | None = None, rel: str = ""):
     """Yield (line number, line with code spans blanked, raw line) for each
     line outside fenced code. Blanking the spans keeps a backticked example
     from being read as a link; the raw line is where the paths are."""
@@ -85,11 +92,14 @@ def prose_lines(text: str):
         if m:
             if in_fence is None:
                 in_fence = m.group(1)
-            elif m.group(1) == in_fence:
+                opened = n
+            elif m[1].startswith(in_fence) and not m[2].strip():
                 in_fence = None
             continue
         if in_fence is None:
             yield n, INLINE_CODE.sub("", line), line
+    if in_fence and problems is not None:
+        problems.append(f"{rel}:{opened}: unclosed fence {in_fence}")
 
 
 def slug(heading: str) -> str:
@@ -152,20 +162,23 @@ def check_link(md: Path, target: str, tree: Tree) -> str | None:
 
 class Tree:
     """What the commit tracks: its files, their directories, and the
-    top-level names a backticked span must start with to count as a path."""
+    roots and file extensions that identify a repository path."""
 
     def __init__(self, files: list[str]):
         self.files = set(files)
         self.dirs = {"/".join(p.split("/")[:i])
                      for p in files for i in range(1, p.count("/") + 1)}
+        self.extensions = {Path(p).suffix for p in files} - {''}
         self.tops = {p.split("/")[0] for p in files}
 
     def repo_path(self, span: str) -> str | None:
         """The repository path a code span names, or None when it is not one:
-        it needs a slash, must start at a tracked top-level name, and holds no
+        it needs a slash and a tracked root or extension, and holds no
         glob or placeholder. `file:58` and `file::symbol` name the file."""
         path = span.split(":", 1)[0].rstrip("/.,;")
-        if "/" not in path or path.split("/")[0] not in self.tops:
+        if "/" not in path or path.startswith(("/", "~", "./", "../")):
+            return None
+        if path.split("/")[0] not in self.tops and Path(path).suffix not in self.extensions:
             return None
         if any(c in path for c in "*?[]{}<>$"):
             return None
@@ -178,35 +191,43 @@ class Tree:
 def check(md: Path, rel: str, tree: Tree) -> tuple[list[str], int]:
     problems, count = [], 0
     is_record = any(fnmatch.fnmatch(rel, pat) for pat in RECORDS)
-    prev_n, in_paragraph = 0, False
-    for n, line, raw in prose_lines(md.read_text(encoding="utf-8")):
-        targets = INLINE_LINK.findall(line)
-        # A reference definition cannot interrupt a paragraph, so a wrapped
-        # line that happens to open with `[Unreleased]:` is prose, not a link.
-        # A skipped code block between two lines ends the paragraph too.
-        if n != prev_n + 1:
-            in_paragraph = False
-        m = None if in_paragraph else REF_DEF.match(line)
-        if m:
-            targets.append(m.group(1))
-        # The raw line: one holding only a code span is text, not a blank.
-        in_paragraph = bool(raw.strip()) and not m
-        prev_n = n
+    paragraph: list[str] = []
+    targets: list[tuple[int, str]] = []
+    prev_n = 0
 
-        for target in targets:
-            count += 1
-            why = check_link(md, target, tree)
-            if why:
-                problems.append(f"{rel}:{n}: link {target} -- {why}")
+    def flush() -> None:
+        body = "\n".join(paragraph)
+        for link in INLINE_LINK.finditer(body):
+            start = prev_n - len(paragraph) + 1 + body.count("\n", 0, link.start())
+            targets.append((start, link[1]))
+        paragraph.clear()
+
+    for n, line, raw in prose_lines(md.read_text(encoding="utf-8"), problems, rel):
+        if n != prev_n + 1 or not raw.strip():
+            flush()
+        prev_n = n
+        if not raw.strip():
+            continue
+        definition = None if paragraph else REF_DEF.match(line)
+        if definition:
+            targets.append((n, definition[1]))
+        else:
+            paragraph.append(line)
         if is_record:
             continue
-        for span in CODE_SPAN.findall(raw):
+        for span in " ".join(CODE_SPAN.findall(raw)).split():
             path = tree.repo_path(span)
             if path is None:
                 continue
             count += 1
             if not tree.has(path) and (rel, path) not in ABSENT_ON_PURPOSE:
                 problems.append(f"{rel}:{n}: path `{span}` -- not tracked")
+    flush()
+    for n, target in targets:
+        count += 1
+        why = check_link(md, target, tree)
+        if why:
+            problems.append(f"{rel}:{n}: link {target} -- {why}")
     return problems, count
 
 

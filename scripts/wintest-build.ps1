@@ -64,6 +64,39 @@ Write-Output "MSVC : $inst"
 Write-Output "Qt   : $qt"
 Write-Output "CMake: $cmakeBin"
 
+# Archive timestamps can be older than the objects from a different commit.
+$incoming = Join-Path $Src 'build\incoming'
+function Sync-Source([string]$From, [string]$To) {
+    Get-ChildItem -LiteralPath $To -Force | ForEach-Object {
+        if ($To -eq $Src -and $_.Name -eq 'build') { return }
+        $type = if ($_.PSIsContainer) { 'Container' } else { 'Leaf' }
+        if (-not (Test-Path -LiteralPath (Join-Path $From $_.Name) -PathType $type)) {
+            Remove-Item -LiteralPath $_.FullName -Recurse -Force
+        }
+    }
+    Get-ChildItem -LiteralPath $From -Force | ForEach-Object {
+        $dest = Join-Path $To $_.Name
+        if ($_.PSIsContainer) {
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            Sync-Source $_.FullName $dest
+        } elseif (!(Test-Path -LiteralPath $dest) -or
+                  (Get-FileHash -LiteralPath $_.FullName).Hash -ne (Get-FileHash -LiteralPath $dest).Hash) {
+            Copy-Item -LiteralPath $_.FullName -Destination $dest -Force
+            [IO.File]::SetLastWriteTimeUtc($dest, [DateTime]::UtcNow)
+        }
+    }
+}
+if (!(Test-Path -LiteralPath "$incoming\CMakeLists.txt")) { throw "Missing staged source at $incoming" }
+Sync-Source $incoming $Src
+
+$stamp = Join-Path $Src 'build\wintest-config.txt'
+$configuration = "$QtVersion|$Defines"
+$fresh = ''
+if (!(Test-Path $stamp) -or (Get-Content -LiteralPath $stamp -Raw) -cne $configuration) {
+    $fresh = '--fresh'
+    if (Test-Path $stamp) { Remove-Item -LiteralPath $stamp }
+}
+
 # vcvars64 sets its variables in one cmd session and nowhere else, so the whole
 # recipe has to run as a single batch file rather than as separate calls.
 $bat = @"
@@ -73,8 +106,8 @@ set "PATH=$cmakeBin;$ninjaBin;$qt\bin;%PATH%"
 set "CMAKE_PREFIX_PATH=$qt"
 cd /d "$Src" || exit /b 1
 echo === Configure
-echo cmake -S . -B build -G Ninja $flags
-cmake -S . -B build -G Ninja $flags || exit /b 1
+echo cmake $fresh -S . -B build -G Ninja $flags
+cmake $fresh -S . -B build -G Ninja $flags || exit /b 1
 echo === Build
 cmake --build build || exit /b 1
 echo === Test
@@ -84,4 +117,7 @@ echo === Windows leg passed
 $batPath = Join-Path $env:TEMP 'wintest-build.bat'
 Set-Content -Path $batPath -Value $bat -Encoding ASCII
 & cmd /c $batPath
+if ($LASTEXITCODE -eq 0) {
+    Set-Content -LiteralPath $stamp -Value $configuration -NoNewline -Encoding ASCII
+}
 exit $LASTEXITCODE

@@ -2,8 +2,9 @@
 
 Native packages for openSUSE, Fedora, Debian and Ubuntu, built on the
 [openSUSE Build Service](https://build.opensuse.org) (OBS). The package is
-built from source against each distribution's own Qt 6: nothing is bundled
-and nothing is vendored.
+built against the distribution's own Qt 6 with the updater disabled. The
+source archive also contains the scorepad's Firebase libraries, TweetNaCl
+verification code and licence texts.
 
 **Uploading needs the owner.** `obs-setup.sh` and `obs-submit.sh` write to
 build.opensuse.org, and a committed revision is built and published to

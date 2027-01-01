@@ -20,7 +20,10 @@ cmake --build build                     # build everything
 ./build/gameshub                        # the hub
 ./build/gameshub --game spider          # straight into one game, by its id
                                         # (Klondike's id is "Solitaire")
-cd build && ctest --output-on-failure   # every test, including the Python checks
+ctest --test-dir build --output-on-failure   # every test, including the Python checks
+cmake -S . -B build-default -G Ninja -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX="$HOME/.local" -DGAMESHUB_UPDATER=OFF
+cmake --build build-default --target gameshub
 cmake --install build-default           # refresh the installed copy
 ```
 

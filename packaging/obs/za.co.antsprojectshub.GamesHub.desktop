@@ -7,6 +7,6 @@ Exec=gameshub
 Icon=za.co.antsprojectshub.GamesHub
 Terminal=false
 Categories=Game;BoardGame;CardGame;
-Keywords=games;chess;reversi;othello;draughts;checkers;noughts;crosses;tictactoe;naval;minesweeper;solitaire;klondike;spider;freecell;pyramid;sudoku;cube;mahjong;hearts;canasta;snake;2048;pinball;shooter;hover-bike;runner;arcade;cards;puzzle;
+Keywords=games;chess;reversi;othello;draughts;checkers;noughts;crosses;tictactoe;naval;minesweeper;solitaire;klondike;spider;freecell;pyramid;sudoku;cube;mahjong;hearts;canasta;snake;2048;pinball;shooter;canopy;chase;runner;arcade;cards;puzzle;
 StartupNotify=true
 StartupWMClass=gameshub

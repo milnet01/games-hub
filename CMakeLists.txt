@@ -585,6 +585,9 @@ if(Python3_Interpreter_FOUND)
 
     # GHUB-0044: the OBS recipes, desktop entry and AppStream file agree on
     # the app ID, the release, and the updater staying off.
+    add_test(NAME tooling
+             COMMAND ${Python3_EXECUTABLE}
+                     ${CMAKE_CURRENT_SOURCE_DIR}/tests/tooling-test.py)
     add_test(NAME packaging
              COMMAND ${Python3_EXECUTABLE}
                      ${CMAKE_CURRENT_SOURCE_DIR}/scripts/packaging-check.py)
@@ -676,7 +679,9 @@ endif()
 # from, and bundling Qt makes the LGPL's copy-of-the-licence condition apply.
 # The licenses/ subdirectory is asserted by the release workflow (GHUB-0025
 # INV-8) — installing these flat here would fail that check.
-install(FILES LICENSE packaging/THIRD-PARTY.md
-        DESTINATION ${CMAKE_INSTALL_DOCDIR})
-install(FILES packaging/licenses/LGPL-3.0.txt packaging/licenses/GPL-3.0.txt
-        DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses)
+install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
+if(GAMESHUB_UPDATER)
+    install(FILES packaging/THIRD-PARTY.md DESTINATION ${CMAKE_INSTALL_DOCDIR})
+    install(FILES packaging/licenses/LGPL-3.0.txt packaging/licenses/GPL-3.0.txt
+            DESTINATION ${CMAKE_INSTALL_DOCDIR}/licenses)
+endif()

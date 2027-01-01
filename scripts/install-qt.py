@@ -25,17 +25,16 @@ on LD_LIBRARY_PATH (Linux), and QT_ROOT_DIR / QT_PLUGIN_PATH. CMake finds Qt
 through PATH, linuxdeploy-plugin-qt finds qmake there, and release.yml finds
 windeployqt there.
 """
-import glob
 import os
 import subprocess
 import sys
+from pathlib import Path
 
-REQUIREMENTS = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                            'install-qt-requirements.txt')
+REQUIREMENTS = Path(__file__).resolve().with_name('install-qt-requirements.txt')
 
 
 def run(*cmd):
-    print('+', ' '.join(cmd), flush=True)
+    print('+', ' '.join(map(str, cmd)), flush=True)
     subprocess.run(cmd, check=True)
 
 
@@ -45,7 +44,7 @@ def append_to_file_named_by(var, line):
     Not a change to `var` itself: GITHUB_ENV and GITHUB_PATH each name a file
     the runner reads after the step.
     """
-    with open(os.environ[var], 'a', encoding='utf-8') as f:
+    with Path(os.environ[var]).open('a', encoding='utf-8') as f:
         f.write(line + '\n')
 
 
@@ -55,20 +54,20 @@ def main():
     host, arch = sys.argv[1:]
     version = os.environ['QT_VERSION']
     source = os.environ['AQT_SRC']
-    tmp = os.environ.get('RUNNER_TEMP') or os.getcwd()
-    out = os.path.join(tmp, 'Qt')
+    tmp = Path(os.environ.get('RUNNER_TEMP') or Path.cwd())
+    out = tmp / 'Qt'
 
     def installs():
         exe = 'qmake.exe' if host == 'windows' else 'qmake'
-        return glob.glob(os.path.join(out, version, '*', 'bin', exe))
+        return list((out / version).glob(f'*/bin/{exe}'))
 
     if installs():
         print(f'Qt {version} already in {out} -- skipping the download')
     else:
-        venv = os.path.join(tmp, 'aqt-venv')
+        venv = tmp / 'aqt-venv'
         run(sys.executable, '-m', 'venv', venv)
         bindir = 'Scripts' if os.name == 'nt' else 'bin'
-        py = os.path.join(venv, bindir, 'python')
+        py = venv / bindir / 'python'
         run(py, '-m', 'pip', 'install', '--quiet', '--require-hashes', '-r', REQUIREMENTS)
         run(py, '-m', 'pip', 'install', '--quiet', '--no-deps', '--no-build-isolation', source)
         run(py, '-m', 'pip', 'check')
@@ -78,18 +77,18 @@ def main():
     found = installs()
     if len(found) != 1:
         sys.exit(f'expected one Qt {version} install under {out}, found {found}')
-    root = os.path.dirname(os.path.dirname(found[0]))
+    root = found[0].parents[1]
     print(f'Qt root: {root}')
 
     # Outside Actions (a local trial run) there is nothing to write to. Both
     # files must exist: appending to one without the other raises KeyError.
     if 'GITHUB_ENV' not in os.environ or 'GITHUB_PATH' not in os.environ:
         return
-    append_to_file_named_by('GITHUB_PATH', os.path.join(root, 'bin'))
+    append_to_file_named_by('GITHUB_PATH', str(root / 'bin'))
     append_to_file_named_by('GITHUB_ENV', f'QT_ROOT_DIR={root}')
-    append_to_file_named_by('GITHUB_ENV', f'QT_PLUGIN_PATH={os.path.join(root, "plugins")}')
+    append_to_file_named_by('GITHUB_ENV', f'QT_PLUGIN_PATH={root / "plugins"}')
     if host == 'linux':
-        lib = os.path.join(root, 'lib')
+        lib = root / 'lib'
         old = os.environ.get('LD_LIBRARY_PATH')
         append_to_file_named_by('GITHUB_ENV', f'LD_LIBRARY_PATH={old}:{lib}' if old else f'LD_LIBRARY_PATH={lib}')
 

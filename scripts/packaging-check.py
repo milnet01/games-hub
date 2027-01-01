@@ -58,6 +58,10 @@ if main and "setDesktopFileName(QStringLiteral(GAMESHUB_DESKTOP_ID))" not in mai
 desktop = read(OBS / f"{app_id}.desktop")
 if desktop:
     entries = dict(re.findall(r"^(\w+)=(.*)$", desktop, re.MULTILINE))
+    template = read(ROOT / "packaging" / "gameshub.desktop.in")
+    keywords = one(r"^Keywords=(.+)$", template, "source desktop Keywords")
+    if entries.get("Keywords") != keywords:
+        problems.append("desktop Keywords differ between source and distribution")
     if entries.get("Icon") != app_id:
         problems.append(f"desktop entry: Icon is {entries.get('Icon')!r}, not {app_id!r}")
     if entries.get("Exec", "").split(" ")[0] != "gameshub":
@@ -83,6 +87,8 @@ if metainfo_text:
 
 changelog = read(ROOT / "CHANGELOG.md")
 shipped = re.findall(r"^## \[(\d+\.\d+\.\d+)\] - (\d{4}-\d\d-\d\d)", changelog, re.MULTILINE)
+if not shipped or shipped[0][0] != version:
+    problems.append(f"CHANGELOG.md: newest dated section must be {version}")
 if metainfo_text and releases != shipped:
     problems.append("metainfo: <releases> differs from CHANGELOG.md's dated sections, newest first: "
                     f"metainfo {releases[:3]}..., CHANGELOG {shipped[:3]}...")
@@ -92,16 +98,21 @@ rules = read(OBS / "debian" / "rules")
 for name, recipe in (("gameshub.spec", spec), ("debian/rules", rules)):
     if not recipe:
         continue
+    recipe = re.sub(r"#.*", "", recipe)
     if "-DGAMESHUB_DISTRO_PACKAGE=ON" not in recipe:
         problems.append(f"{name} does not configure with -DGAMESHUB_DISTRO_PACKAGE=ON")
-    if "-DGAMESHUB_UPDATER=OFF" not in recipe or re.search(r"GAMESHUB_UPDATER=(ON|1|TRUE|YES)", recipe, re.I):
+    settings = re.findall(r"-D\s*GAMESHUB_UPDATER(?::\w+)?=([^\s\\]*)", recipe)
+    if not settings or any(value.upper() != "OFF" for value in settings):
         problems.append(f"{name} must configure with -DGAMESHUB_UPDATER=OFF and never turn it on")
 if spec:
     if one(r"^Version:\s*(\S+)", spec, "Version in gameshub.spec") != "0":
         problems.append("gameshub.spec: Version must stay the placeholder 0; _service's set_version writes it")
+    files = re.search(r"^%files[ \t]*\n(.*?)(?=^%(?:files|changelog|package|description|prep|"
+                      r"build|install|check|pre|post)\b|\Z)", spec, re.M | re.S)
+    listed = files.group(1).splitlines() if files else []
     for path in (f"applications/{app_id}.desktop", f"metainfo/{app_id}.metainfo.xml",
                  f"icons/hicolor/scalable/apps/{app_id}.svg"):
-        if f"%{{_datadir}}/{path}" not in spec:
+        if f"%{{_datadir}}/{path}" not in listed:
             problems.append(f"gameshub.spec: %files does not list %{{_datadir}}/{path}")
 
 service = read(OBS / "_service")

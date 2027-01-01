@@ -40,3 +40,7 @@ jobs:
       # runner's python3 and this machine's run the same check.
       - name: Check the links and paths the documents name
         run: python3 scripts/doc-refs-check.py
+      - name: Check dated releases against packaging
+        run: python3 scripts/packaging-check.py
+      - name: Check scorepad database rules
+        run: node tests/scorepad-rules-test.mjs
