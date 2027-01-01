@@ -14562,7 +14562,7 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Kind: enhancement.
   Source: user-request-2027-01-01.
 
-- 🚧 [GHUB-0494] **Minesweeper: a flashier board, with opening ripples, flag pops, chain explosions and a win celebration.**
+- ✅ [GHUB-0494] **Minesweeper: a flashier board, with opening ripples, flag pops, chain explosions and a win celebration.**
   **Layman:** Minesweeper gets glossy squares, areas that ripple open, glowing numbers, a chain of explosions when you lose, a celebration when you win, and the mines left and clock shown large on the board.
   Kind: enhancement.
   Source: user-request-2027-01-01.

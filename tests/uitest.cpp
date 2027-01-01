@@ -218,14 +218,19 @@ public:
     using DraughtsView::boardRect;
     using DraughtsView::cursorCell;
 };
-// Minesweeper has no board rectangle to expose -- fieldRect() is private and
-// nothing clicks it -- so this probe exists for the cursor alone (GHUB-0168).
 class MinesweeperProbe : public MinesweeperView
 {
 public:
     using MinesweeperView::cursorCell;
     using MinesweeperView::field;
     using MinesweeperView::fieldRect;
+
+    QRect square(int row, int col) const
+    {
+        const QRect board = fieldRect();
+        const int side = board.width() / field().width();
+        return { board.x() + col * side, board.y() + row * side, side, side };
+    }
 };
 
 void check(bool ok, const char* what)
@@ -8609,14 +8614,38 @@ void piecesSettleAndGoodMovesGlint()
         check(before <= 1 && activeTimers(&v) == 0, "sudoku settle: only the clock's own timer was still running");
     }
     {
+        pinDealSeed(3);
+        MinesweeperProbe v;
+        unpinDealSeed();
+        v.resize(700, 700);
+        const QRect neighbour = v.square(1, 1);
+        const QImage covered = renderOf(&v).copy(neighbour);
+        clickAt(&v, v.square(0, 0).center(), Qt::LeftButton);
+        check(v.hasPendingAnimation() && v.field().at(1, 1).revealed && renderOf(&v).copy(neighbour) == covered,
+              "minesweeper ripple: a neighbour is open in the field before the wave reaches its face");
+        const auto& squares = v.field().squares();
+        const auto mine = std::find_if(squares.begin(), squares.end(), [](const Minefield::Square& s) { return s.mine; });
+        const int index = int(mine - squares.begin());
+        clickAt(&v, v.square(index / v.field().width(), index % v.field().width()).center(), Qt::RightButton);
+        check(mine != squares.end() && mine->flagged, "minesweeper ripple: a second click flags a real mine immediately");
+        actionNamed(v, "New Game")->trigger();
+        check(!v.hasPendingAnimation() && activeTimers(&v) == 0 && !v.field().minesPlaced() && !v.field().flagCount(),
+              "minesweeper ripple: New Game clears both effects, the clock and the field");
+    }
+    {
         MinesweeperProbe v;
         v.resize(700, 700);
         v.show();
         pump(20);
         pressKey(&v, Qt::Key_F);
-        check(v.settleForTest().landings() == 1, "minesweeper settle: a flag settles as it is planted");
+        check(v.hasPendingAnimation() && v.field().at(0, 0).flagged && activeTimers(&v) == 1,
+              "minesweeper settle: a planted flag pops on one timer");
         pressKey(&v, Qt::Key_F);
-        check(!v.settleForTest().playing(), "minesweeper settle: and taking it up stops it");
+        const QImage lifting = renderOf(&v);
+        check(v.hasPendingAnimation() && !v.field().at(0, 0).flagged && activeTimers(&v) == 1,
+              "minesweeper: a removed flag shrinks after the field has already taken it away");
+        check(settle(&v, 5000) && activeTimers(&v) == 0 && renderOf(&v) != lifting,
+              "minesweeper: the lifted flag disappears and its timer stops");
         pressKey(&v, Qt::Key_Space);
         const Minefield& field = v.field();
         // Every safe square, walked to with the keys, wins the field.
@@ -8630,10 +8659,52 @@ void piecesSettleAndGoodMovesGlint()
                     pressKey(&v, v.cursorCell().y() < row ? Qt::Key_Down : Qt::Key_Up);
                 pressKey(&v, Qt::Key_Space);
             }
-        check(field.state() == Minefield::State::Won && v.settleForTest().glints() == 1,
+        check(field.state() == Minefield::State::Won && v.celebratingForTest(),
               "minesweeper settle: a cleared field glints");
         actionNamed(v, "New Game")->trigger();
-        check(!v.settleForTest().playing(), "minesweeper settle: a new field starts still");
+        check(!v.hasPendingAnimation() && activeTimers(&v) == 0, "minesweeper settle: a new field starts still");
+    }
+    for (const bool win : { true, false }) {
+        pinDealSeed(3);
+        MinesweeperProbe v;
+        unpinDealSeed();
+        v.resize(700, 700);
+        v.show();
+        clickAt(&v, v.square(0, 0).center(), Qt::LeftButton);
+        const Minefield& field = v.field();
+        for (int row = 0; row < field.height(); ++row)
+            for (int col = 0; col < field.width() && field.state() == Minefield::State::Playing; ++col)
+                if (!field.at(row, col).revealed && field.at(row, col).mine != win)
+                    clickAt(&v, v.square(row, col).center(), Qt::LeftButton);
+
+        QStringList titles;
+        QTimer closer;
+        QObject::connect(&closer, &QTimer::timeout, [&] {
+            if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+                titles.append(box->windowTitle());
+                if (win)
+                    check(!box->informativeText().isEmpty(), "minesweeper: Cleared includes the time and best result");
+                box->reject();
+            }
+        });
+        closer.start(1);
+        if (win) {
+            check(v.celebratingForTest(), "minesweeper: Pause interrupts a running celebration");
+            actionNamed(v, "Pause")->trigger();
+            drain();
+            check(titles == QStringList { QStringLiteral("Cleared") }, "minesweeper: Pause still shows Cleared once");
+        } else {
+            check(field.state() == Minefield::State::Lost && v.hasPendingAnimation(),
+                  "minesweeper: leaving interrupts a running explosion");
+            v.deactivate();
+            v.hide();
+            drain();
+            check(titles.isEmpty(), "minesweeper: Boom stays off the other page");
+            v.show();
+            v.activate();
+            drain();
+            check(titles == QStringList { QStringLiteral("Boom") }, "minesweeper: returning shows Boom once");
+        }
     }
     {
         MahjongProbe v;
@@ -12631,7 +12702,7 @@ int main(int argc, char* argv[])
         check(paints(&reversi), "reversi view paints");
         check(!reversi.gameActions().isEmpty(), "reversi view offers toolbar actions");
 
-        MinesweeperView mines;
+        MinesweeperProbe mines;
         check(paints(&mines), "minesweeper view paints");
 
         // Flag red must stay on the flags. QPainter::drawRect fills with the
@@ -12640,9 +12711,10 @@ int main(int argc, char* argv[])
         // The squares are painted row by row, so the flags have to sit ABOVE
         // the dug area for a leaked brush to reach it.
         mines.resize(720, 720);
-        clickAt(&mines, QPointF(360, 500), Qt::LeftButton); // open an area lower down
-        for (int i = 0; i < 12; ++i)
-            clickAt(&mines, QPointF(60 + i * 43, 40), Qt::RightButton); // flags along the top row
+        clickAt(&mines, mines.square(mines.field().height() - 2, 2).center(), Qt::LeftButton);
+        for (int i = 0; i < mines.field().width(); ++i)
+            clickAt(&mines, mines.square(0, i).center(), Qt::RightButton);
+        mines.deactivate();
 
         const QImage shot = renderOf(&mines);
         const int red = countPixels(shot, qRgb(0xe5, 0x3d, 0x3d));
@@ -12909,6 +12981,7 @@ int main(int argc, char* argv[])
             // The field is centred in the widget, so the middle is always a
             // square. The first dig is what lays the minefield and starts the clock.
             clickAt(&minefield, QPointF(minefield.width() / 2.0, minefield.height() / 2.0), Qt::LeftButton);
+            minefield.deactivate();
             const QImage dug = renderOf(&minefield);
             const QByteArray saved = minefield.saveState();
             check(!saved.isEmpty(), "minesweeper: a field in progress is worth saving");

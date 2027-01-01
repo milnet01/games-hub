@@ -2,15 +2,17 @@
 
 #include "boardhint.h"
 #include "gameview.h"
-#include "settle.h"
 #include "minefield.h"
 
 #include "gameclock.h"
 
+#include <QElapsedTimer>
+#include <QPixmap>
+#include <QTimer>
+#include <array>
 #include <memory>
 
 class QActionGroup;
-class QTimer;
 
 class MinesweeperView : public GameView
 {
@@ -44,14 +46,15 @@ public:
         int mines;
     };
 
-    // GHUB-0449: what is settling or glinting, for a test.
-    const Settle& settleForTest() const { return m_settle; }
-    // A flag settling or a cleared field glinting (GHUB-0205).
-    bool hasPendingAnimation() const override { return m_settle.playing(); }
+    bool hasPendingAnimation() const override { return m_frames.isActive(); }
+    // Distinguish the whole-board celebration from the last dig.
+    bool celebratingForTest() const { return m_finish.duration && m_field->state() == Minefield::State::Won; }
 
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mousePressEvent(QMouseEvent* event) override;
+    void mouseMoveEvent(QMouseEvent* event) override;
+    void leaveEvent(QEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
     // GHUB-0168. Arrow keys move the cursor, Space or Return digs, F flags.
     // Flagging needs a key of its own because the mouse flags with the RIGHT
@@ -73,7 +76,8 @@ private:
     void buildActions();
     void newGame(int levelIndex);
     void refresh();
-    void announceEnd(int seconds);
+    void announceEnd();
+    int readoutHeight() const;
     double cellSize() const;
     bool cellAt(QPointF pos, int& row, int& col) const;
     // What a dig on one cell does -- reveal, or chord an already-open number.
@@ -87,17 +91,34 @@ private:
     QString bestTimeKey() const;
 
     BoardHint m_hint { this };
-    // GHUB-0449. Keyed by square, row * width + column; kWholeField is the
-    // glint across a cleared field.
-    static constexpr int kWholeField = -1;
-    Settle m_settle { this, [this](int key) {
-                         const QRectF r(fieldRect());
-                         if (key == kWholeField || !m_field)
-                             return r;
-                         const double cell = cellSize();
-                         return QRectF(r.x() + key % m_field->width() * cell, r.y() + key / m_field->width() * cell,
-                                       cell, cell);
-                     } };
+    struct Motion {
+        qint64 start = 0;
+        int duration = 0;
+        double progress(qint64 now) const { return duration ? double(now - start) / duration : 1.0; }
+    };
+    void clearEffects();
+    void animateDig(int row, int col, const std::vector<Minefield::Square>& before);
+    void nextFrame();
+    void setHover(int key);
+    QElapsedTimer m_elapsed;
+    QTimer m_frames { this };
+    qint64 m_now = 0;
+    std::vector<Motion> m_motion;
+    Motion m_finish;
+    int m_hit = -1;
+    int m_hover = -1;
+    unsigned m_sparkSeed = 0;
+    bool m_newBest = false;
+
+    void prepareArt(const QRect& board, int side, bool legible);
+    void paintReadout(QPainter& p, const QRect& board) const;
+    void paintField(QPainter& p, const QRect& board, int side, const QRect& dirty) const;
+    void paintWin(QPainter& p, const QRectF& board) const;
+    QPixmap m_background, m_covered, m_lit, m_mine, m_detonated;
+    std::array<QPixmap, 9> m_open;
+    QRect m_cachedBoard;
+    QFont m_cachedFont;
+    bool m_cachedLegible = false;
     void toggleFlagAt(int row, int col);
     int m_hintsUsed = 0;
     // The player's choice for new fields; the field knows what it is itself.

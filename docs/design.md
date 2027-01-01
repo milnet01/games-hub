@@ -944,6 +944,12 @@ Mines are laid on the *first reveal*, excluding that square and its neighbours, 
 always safe and always opens a blank area. The flood fill is iterative; a
 recursive one overflows the stack on an Expert-sized blank.
 
+The view draws the lit backdrop and square faces once with QPainter and keeps
+them as pixmaps. It shows mines left and time above the board. A timer runs
+only while squares open, flags move or the field celebrates a win or bursts
+on a loss. These effects never block input. Each move changes the field
+immediately, and a fresh field clears all motion.
+
 **One solver lays the no-guess boards and gives the hints** (GHUB-0446):
 `minesolver.*`. It is handed a `Sight`, the numbers on show, and has no way to
 be given a mine. Its rules go from one number, to two that share squares, to

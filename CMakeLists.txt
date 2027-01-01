@@ -259,6 +259,7 @@ set(GAME_VIEW_SOURCES
     src/hubtiles.cpp
     src/reversi/reversiview.cpp
     src/minesweeper/minesweeperview.cpp
+    src/minesweeper/mineart.cpp
     src/theme.cpp
     src/sound.cpp
     # QtCore-only today, but a rules core has no business reading a display
