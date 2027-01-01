@@ -105,7 +105,7 @@ private:
     // to the table underneath never strands either. See the definition.
     void settleForChange();
 
-    void buildActions();
+    void buildActions(int initialSuits);
     // A deal the player asked for: the table, then the cards flying to it
     // (GHUB-0065). The deal made when the view is built is dealTable() alone,
     // because nobody asked for it and the view has no size yet. Changing the

@@ -27,6 +27,7 @@ namespace {
 // tests/saves/ is version 1, and this is what keeps it readable. Version 3 adds
 // whether the board is a no-guess one (GHUB-0446); an older save is not.
 constexpr quint32 kBlobVersion = 3;
+constexpr qint64 kMaxPlayedMs = qint64(100) * 60 * 60 * 1000;
 
 const MinesweeperView::Level kLevels[] = {
     { QT_TRANSLATE_NOOP("MinesweeperView", "Beginner"), 9, 9, 10 },
@@ -77,8 +78,9 @@ MinesweeperView::MinesweeperView(QWidget* parent)
 
     m_noGuess = QSettings().value(QStringLiteral("minesweeper/noGuess"), false).toBool();
 
+    m_clock.setCap(kMaxPlayedMs);
     buildActions();
-    newGame(m_level);
+    newGame(m_level, false);
 }
 
 void MinesweeperView::buildActions()
@@ -208,14 +210,15 @@ QString MinesweeperView::rulesText() const
         "</ul>");
 }
 
-void MinesweeperView::newGame(int levelIndex)
+void MinesweeperView::newGame(int levelIndex, bool remember)
 {
     cancelAnnouncements();
     m_level = std::clamp(levelIndex, 0, int(std::size(kLevels)) - 1);
     // Every explicit choice of difficulty routes through here, so this is where
     // it is remembered. restoreState() sets m_level directly and deliberately
     // does not write: resuming a saved game should not re-point the preference.
-    QSettings().setValue(QStringLiteral("minesweeper/level"), m_level);
+    if (remember)
+        QSettings().setValue(QStringLiteral("minesweeper/level"), m_level);
     const Level& l = kLevels[m_level];
     m_field = std::make_unique<Minefield>(l.width, l.height, l.mines);
     m_field->askNoGuess(m_noGuess, m_noGuessTries);
@@ -492,7 +495,9 @@ BoardHint::Answer hintAnswer(const minesolver::Sight& sight, const std::vector<b
             "Count the mines that are left, and read the ringed numbers. Press Hint again to see what they settle.");
         break;
     default:
-        if (one)
+        if (one && number(0) == QLatin1String("0"))
+            a.whichText = MinesweeperView::tr("Look at the ringed blank square. Press Hint again to see what it tells you.");
+        else if (one)
             a.whichText = MinesweeperView::tr("Look at the ringed %1. Press Hint again to see what it settles.").arg(number(0));
         else if (twins)
             a.whichText = MinesweeperView::tr("Compare the two ringed %1s. Press Hint again to see what they settle.").arg(number(0));
@@ -514,6 +519,10 @@ BoardHint::Answer hintAnswer(const minesolver::Sight& sight, const std::vector<b
     case Why::None:
         break;
     case Why::NumberFull:
+        if (number(0) == QLatin1String("0")) {
+            a.whyText = MinesweeperView::tr("A blank square touches no mines, so every square next to it is safe.");
+            break;
+        }
         a.whyText = number(0) == QLatin1String("1")
             ? MinesweeperView::tr("The 1 has its mine already, at the cross, so every other square it touches is safe.")
             : MinesweeperView::tr("The %1 has all its %1 mines already, at the crosses, so every other square it touches is safe.").arg(number(0));
@@ -900,7 +909,6 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
     // figure could come back NEGATIVE from that conversion -- and a negative
     // best time is one nothing can ever beat. A hundred hours is past any real
     // game and leaves the arithmetic room to spare.
-    constexpr qint64 kMaxPlayedMs = qint64(100) * 60 * 60 * 1000;
     if (level < 0 || level >= int(std::size(kLevels)) || elapsed < 0
         || elapsed > kMaxPlayedMs)
         return false;
@@ -936,6 +944,12 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
         in >> cursorRow >> cursorCol;
         if (in.status() != QDataStream::Ok || !field->inBounds(cursorRow, cursorCol))
             return false;
+        if (version >= 3) {
+            bool noGuess = false;
+            in >> noGuess;
+            if (in.status() != QDataStream::Ok || !field->restore(std::move(squares), noGuess))
+                return false;
+        }
         m_cursorRow = cursorRow;
         m_cursorCol = cursorCol;
     } else {
@@ -944,13 +958,6 @@ bool MinesweeperView::restoreState(const QByteArray& blob)
         m_cursorRow = std::clamp(m_cursorRow, 0, l.height - 1);
         m_cursorCol = std::clamp(m_cursorCol, 0, l.width - 1);
     }
-    if (version >= 3) {
-        bool noGuess = false;
-        in >> noGuess;
-        if (in.status() != QDataStream::Ok || !field->restore(std::move(squares), noGuess))
-            return false;
-    }
-
     m_field = std::move(field);
     m_hint.clear();
     m_hintsUsed = 0;

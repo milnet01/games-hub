@@ -9,6 +9,7 @@
 #include "theme.h"
 
 #include <QActionGroup>
+#include <QSettings>
 #include <QDataStream>
 #include <QIODevice>
 #include <QKeyEvent>
@@ -40,11 +41,13 @@ SpiderView::SpiderView(QWidget* parent)
     setMinimumSize(SpiderView::minimumSizeHint());
     // Without it setFocus() does nothing and no key ever arrives (GHUB-0168).
     setFocusPolicy(Qt::StrongFocus);
-    buildActions();
-    dealTable(m_table.suits());
+    const int suits = QSettings().value(QStringLiteral("spider/suits"), 1).toInt();
+    const int initial = SpiderTable::validSuitCount(suits) ? suits : 1;
+    buildActions(initial);
+    dealTable(initial);
 }
 
-void SpiderView::buildActions()
+void SpiderView::buildActions(int initialSuits)
 {
     auto* newAction = new QAction(tr("New Deal"), this);
     newAction->setShortcut(QKeySequence::New);
@@ -94,13 +97,14 @@ void SpiderView::buildActions()
         // same shape GHUB-0154 fixed in Canasta.
         a->setObjectName(QStringLiteral("spider-suits-%1").arg(mode.suits));
         a->setCheckable(true);
-        a->setChecked(mode.suits == m_table.suits());
+        a->setChecked(mode.suits == initialSuits);
         group->addAction(a);
         const int suits = mode.suits;
         connect(a, &QAction::triggered, this, [this, suits] {
             // The deal takes the suit count, so changing it and dealing is one
             // step rather than two -- and the same step New Game takes, so the
             // old deal settles and the new one flies in (GHUB-0229).
+            QSettings().setValue(QStringLiteral("spider/suits"), suits);
             dealTable(suits);
             launchDeal();
         });
@@ -457,7 +461,10 @@ void SpiderView::dealRow()
     std::vector<int> harvested;
     if (!m_table.dealRow(&harvested)) {
         // The rule that stops a deal burying an empty column beyond recovery.
+        m_undoAction->setEnabled(m_table.canUndo());
+        clampCursor();
         Q_EMIT statusChanged(tr("Fill every empty column before dealing a new row."));
+        update();
         return;
     }
     m_undoAction->setEnabled(m_table.canUndo());
@@ -749,6 +756,8 @@ void SpiderView::mouseMoveEvent(QMouseEvent* event)
 
 void SpiderView::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (event->button() != Qt::LeftButton)
+        return;
     if (!m_dragging) {
         // A press that never became a drag is a click, and a click on a card
         // picks it up (GHUB-0069): the press put the cursor on it, so this is

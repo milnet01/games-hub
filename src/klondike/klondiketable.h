@@ -94,7 +94,7 @@ public:
 
     // A move the Hint suggests (GHUB-0438): the card at `fromIndex` of pile
     // (fromKind, fromPile), with any run under it, goes to pile (toKind,
-    // toPile). A turn of the stock has fromKind Stock and toPile -1; why None
+    // toPile). Draw goes from Stock to Waste 0, recycle from Waste to Stock 0. None
     // means nothing helps.
     struct Hint {
         HintWhy why = HintWhy::None;

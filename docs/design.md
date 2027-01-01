@@ -541,8 +541,8 @@ Each of these has one home:
 - **Teardown when the hub leaves a game** — § The game contract.
 - **Answering the legibility switch** — § The game contract, for how a game
   hears it; § Legibility, for what a pass may look like.
-- **Randomness** — `dealSeed()`, as a member initialiser. `CLAUDE.md`
-  § Commands owns that rule, beside `--seed`.
+- **Randomness** — `dealSeed()`, as a member initialiser. `.claude/rules/shots.md`
+  owns that rule, beside `--seed`.
 - **Words a player reads** — every one goes through Qt's translation lookup,
   and anything a program reads instead carries `// untranslated: <reason>`.
   `docs/specs/GHUB-0161-translatable-text.md` owns the rules; the
@@ -620,7 +620,7 @@ runner-up was recorded when the project started.
 own surface in a `paintEvent`.
 
 **It includes MSVC.** CI's Windows leg builds with it, so the code has to
-compile there as well as under GCC. `CLAUDE.md` § Traps worth knowing lists
+compile there as well as under GCC. `.claude/rules/code-traps.md` lists
 what that has already cost.
 
 ## Close calls
@@ -1055,7 +1055,7 @@ by a whole pixel, not the typeface — so a figure taken at one size says very
 little about the other, and comparing a large-size measurement on one platform
 against a small-size one on another says nothing at all.
 
-`CLAUDE.md` § Traps worth knowing holds the rest of this story: what the
+`.claude/rules/code-traps.md` holds the rest of this story: what the
 `windows-2022` runner does to font metrics, and the testing rule it taught.
 
 `SudokuView::markFont()` therefore **solves** rather than scales: one metric probe

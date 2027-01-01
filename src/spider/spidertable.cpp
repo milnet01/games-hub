@@ -223,7 +223,9 @@ void SpiderTable::undo()
 bool SpiderTable::restore(const std::array<std::vector<Card>, kColumns>& columns,
                           const std::vector<Card>& stock, int suits, int completed, int moves)
 {
-    if (!validSuitCount(suits) || completed < 0 || completed > kRunsToWin || moves < 0)
+    constexpr int kMaxSavedMoves = 10'000'000; // leave room to count moves after a restore
+    if (!validSuitCount(suits) || completed < 0 || completed > kRunsToWin
+        || moves < 0 || moves > kMaxSavedMoves)
         return false;
 
     std::vector<Card> all;
@@ -233,6 +235,15 @@ bool SpiderTable::restore(const std::array<std::vector<Card>, kColumns>& columns
     if (all.size() != std::size_t(kPackCards - kRunLength * completed)
         || !cardcodec::fitsPack(all, 2, suits))
         return false;
+    // Each removed run takes one of every rank in a single suit.
+    for (Suit suit : { Suit::Clubs, Suit::Diamonds, Suit::Hearts, Suit::Spades }) {
+        std::array<int, kRunLength> counts {};
+        for (const Card& card : all)
+            if (card.suit == suit)
+                ++counts[std::size_t(card.rank - kAce)];
+        if (!std::all_of(counts.begin(), counts.end(), [&](int n) { return n == counts.front(); }))
+            return false;
+    }
     // The stock is dealt a row of ten at a time, so it only ever holds whole
     // rows. A short one would read as empty on screen and still deal.
     if (stock.size() % std::size_t(kColumns) != 0)
@@ -250,6 +261,8 @@ bool SpiderTable::restore(const std::array<std::vector<Card>, kColumns>& columns
             else if (seenFaceUp)
                 return false;
         }
+        if (!column.empty() && !seenFaceUp)
+            return false;
     }
 
     m_columns = columns;

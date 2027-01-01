@@ -36,6 +36,10 @@ public:
     // because a time that restarted at zero would be a score you never earned.
     QByteArray saveState() const override;
     bool restoreState(const QByteArray& blob) override;
+    QString refusedSaveText() const override
+    {
+        return tr("This save could not be read. Start playing to replace it.");
+    }
 
     // Named for the contract rather than exposing the font: GHUB-0017 §9 makes
     // whichever per-game pass lands responsible for its own layout being
@@ -132,6 +136,9 @@ private:
     bool m_highlightErrors = true;
     bool m_solved = false;
     bool m_announced = false;
+    // A ticking clock alone must not replace a save from a newer version.
+    enum class SaveStatus { Fresh, Refused, Playing };
+    SaveStatus m_saveStatus = SaveStatus::Fresh;
 
     // Paused covers the grid, so a puzzle left on screen does not quietly cost
     // you your time. Stopped on the solving move.

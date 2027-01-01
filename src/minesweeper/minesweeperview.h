@@ -38,6 +38,10 @@ public:
     void deactivate() override;
     QByteArray saveState() const override;
     bool restoreState(const QByteArray& blob) override;
+    QString refusedSaveText() const override
+    {
+        return tr("This save could not be read. Start playing to replace it.");
+    }
 
     struct Level {
         const char* name;
@@ -74,7 +78,7 @@ protected:
 
 private:
     void buildActions();
-    void newGame(int levelIndex);
+    void newGame(int levelIndex, bool remember = true);
     void refresh();
     void announceEnd();
     int readoutHeight() const;

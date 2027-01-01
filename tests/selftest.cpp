@@ -8080,6 +8080,24 @@ std::vector<Card> klondikeOnTable(const KT& table)
 void klondikeDealsAWholePack()
 {
     section("Klondike");
+    {
+        std::array<std::vector<Card>, KT::kColumns> piles;
+        std::array<std::vector<Card>, KT::kFoundations> homes;
+        auto pack = makeDeck(1, 4);
+        std::vector<Card> stock;
+        for (int rank : { 5, 1, 7 }) {
+            const auto it = std::find_if(pack.begin(), pack.end(), [rank](Card c) { return c.rank == rank; });
+            stock.push_back(*it);
+            pack.erase(it);
+        }
+        piles[0] = pack;
+        auto ten = std::find_if(piles[0].begin(), piles[0].end(), [](Card c) { return c.rank == 10; });
+        std::iter_swap(ten, piles[0].end() - 1);
+        piles[0].back().faceUp = true;
+        KT draw;
+        check(draw.restore(stock, {}, homes, piles, 3, 0) && draw.hint().why == HintWhy::None,
+              "draw three skips a buried ace");
+    }
 
     KT table;
     check(cardcodec::matchesPack(klondikeOnTable(table), 1, 4),
@@ -8120,6 +8138,12 @@ void klondikeFoundationCardCannotScoreTwice()
         foundations[0].push_back(c);
     }
     KT table;
+    check(!KT().restore(stock, {}, foundations, tableau, 1, INT_MAX), "klondike refuses overflowing scores");
+    tableau[0].push_back(stock.back());
+    stock.pop_back();
+    check(!KT().restore(stock, {}, foundations, tableau, 1, 0), "klondike refuses a hidden top");
+    stock.push_back(tableau[0].back());
+    tableau[0].clear();
     check(table.restore(stock, {}, foundations, tableau, 1, 0),
           "klondike: two clubs up on a foundation is a reachable position");
     const std::size_t depth = table.undoDepth();
@@ -8283,6 +8307,9 @@ void klondikeRefusesMovesThatChangeNothing()
         col = 1 + (col % (KT::kColumns - 1));
     }
 
+    for (int i = 1; i < KT::kColumns; ++i)
+        tableau[std::size_t(i)].back().faceUp = true;
+
     KT table;
     check(table.restore({}, {}, foundations, tableau, 1, 0),
           "klondike: the exhausted-stock position is one the rules could reach");
@@ -8341,6 +8368,9 @@ void klondikeScoreCannotBePumped()
         tableau[std::size_t(col)].push_back(c);
         col = 3 + ((col - 2) % (KT::kColumns - 3));
     }
+
+    for (int i = 3; i < KT::kColumns; ++i)
+        tableau[std::size_t(i)].back().faceUp = true;
 
     KT table;
     check(table.restore({}, waste, foundations, tableau, 1, 100),
@@ -8544,6 +8574,15 @@ std::vector<Card> spiderOnTable(const ST& table)
 void spiderDealsTwoPacks()
 {
     section("Spider");
+    {
+        auto pack = makeDeck(2, 4);
+        pack.erase(pack.begin() + 1, pack.begin() + 14);
+        for (Card& card : pack)
+            card.faceUp = true;
+        std::array<std::vector<Card>, ST::kColumns> piles;
+        piles[0] = pack;
+        check(!ST().restore(piles, {}, 4, 1, 0), "spider requires a complete missing suit");
+    }
 
     for (int suits : { 1, 2, 4 }) {
         ST table;
@@ -8599,6 +8638,8 @@ void spiderStacksByRankButMovesBySuit()
     int at = 3;
     for (const Card& c : deck)
         columns[std::size_t(at++ % (ST::kColumns - 3)) + 3].push_back(c);
+    for (int i = 3; i < ST::kColumns; ++i)
+        columns[std::size_t(i)].back().faceUp = true;
     check(table.restore(columns, {}, 4, 0, 0),
           "spider: the hand-built position is one the rules could reach");
 
@@ -8637,6 +8678,8 @@ void spiderHarvestsAFullRun()
     int at = 2;
     for (const Card& c : deck)
         columns[std::size_t(at++ % (ST::kColumns - 2)) + 2].push_back(c);
+    for (int i = 2; i < ST::kColumns; ++i)
+        columns[std::size_t(i)].back().faceUp = true;
     check(table.restore(columns, {}, 4, 0, 0),
           "spider: the hand-built position is one the rules could reach");
     check(table.completed() == 0, "spider: twelve of a suit is not a run");
@@ -8667,6 +8710,10 @@ void spiderRowNeedsEveryColumnOccupied()
         columns[1].push_back(c);
     }
     columns[0].clear();
+    check(!ST().restore(columns, stock, table.suits(), 0, INT_MAX), "spider refuses overflowing moves");
+    columns[2].back().faceUp = false;
+    check(!ST().restore(columns, stock, table.suits(), 0, 0), "spider refuses a hidden top");
+    columns[2].back().faceUp = true;
     check(table.restore(columns, stock, table.suits(), 0, 0),
           "spider: a position with an empty column is legal");
     check(!table.canDealRow(), "spider: but no row may be dealt over it");
@@ -8716,6 +8763,8 @@ void spiderDealtRowSaysWhichRunsItFinished()
     int at = 0;
     for (const Card& c : deck)
         columns[std::size_t(at++ % (ST::kColumns - 1)) + 1].push_back(c);
+    for (int i = 1; i < ST::kColumns; ++i)
+        columns[std::size_t(i)].back().faceUp = true;
     check(table.restore(columns, stock, 4, 0, 0),
           "spider: the hand-built row position is one the rules could reach");
 

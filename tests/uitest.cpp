@@ -2538,6 +2538,13 @@ void anInterruptedDragPutsTheRunBack(const QString& game)
     if (!lifted)
         return;
 
+    if (dynamic_cast<KlondikeView*>(view) || dynamic_cast<SpiderView*>(view)) {
+        const QPointF point(1, 1);
+        QMouseEvent right(QEvent::MouseButtonRelease, point, view->mapToGlobal(point),
+                          Qt::RightButton, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(view, &right);
+        check(view->holdingARun(), qPrintable(game + QStringLiteral(": right release keeps the drag")));
+    }
     view->deactivate();
     check(!view->holdingARun(),
           qPrintable(game + QStringLiteral(": leaving the game mid-drag puts the run back")));
@@ -3636,6 +3643,7 @@ void boardsTakeTheKeyboard()
                 pressKey(&klondike, Qt::Key_Down);
                 const QRectF r = klondike.cursorRect();
                 doubleClickAt(&klondike, QPointF(r.center().x(), r.top() + 4));
+                check(undoAction(klondike)->isEnabled(), "foundation double click enables undo");
                 check(!klondike.holdingARun() && klondike.flightsInTheAir() > 0,
                       "klondike: a double-click sends the ace home, and nothing is left in hand");
             }
@@ -3716,7 +3724,7 @@ void boardsTakeTheKeyboard()
             cardcodec::writePile(out, {});
         cardcodec::writePile(out, deck);
 
-        SpiderView spider;
+        SolitairePaintProbe<SpiderView> spider;
         spider.resize(900, 640);
         spider.show();
         pump(20);
@@ -3764,7 +3772,12 @@ void boardsTakeTheKeyboard()
             pressKey(&spider, Qt::Key_Up);
             clickCursor(true);
             check(spider.holdingARun(), "spider: the five-four is in hand again");
+            drain();
+            const int heldPaints = spider.paints;
             clickAt(&spider, stock, Qt::LeftButton);
+            drain();
+            check(spider.paints > heldPaints, "spider repaints a refused row");
+            check(!clickUndo->isEnabled(), "refused row clears provisional undo");
             check(!spider.holdingARun()
                       && spider.lastStatus().contains(QStringLiteral("Fill every empty column")),
                   "spider: a click on the stock puts it back and deals");
@@ -6882,6 +6895,47 @@ void sudokuHintUndoAndAutoMarks()
                 return a;
         return nullptr;
     };
+    {
+        SudokuView original;
+        action(original, "Show Errors")->setChecked(false);
+        SudokuView reopened;
+        check(!action(reopened, "Show Errors")->isChecked(), "sudoku remembers Show Errors");
+        action(reopened, "Show Errors")->setChecked(true);
+        check(!original.restoreState(QByteArray(4, 'x')) && original.saveState().isEmpty(),
+              "sudoku protects a refused save");
+        check(!original.refusedSaveText().isEmpty(), "sudoku explains refusal");
+        pressKey(&original, Qt::Key_Delete);
+        check(original.saveState().isEmpty(), "sudoku protects a refused save after an empty delete");
+        for (int row = 0; row < 9 && original.saveState().isEmpty(); ++row) {
+            for (int col = 0; col < 9; ++col) {
+                pressKey(&original, Qt::Key_1);
+                pressKey(&original, Qt::Key_Right);
+            }
+            pressKey(&original, Qt::Key_Down);
+        }
+        check(!original.saveState().isEmpty(), "sudoku saves after a grid edit");
+    }
+    {
+        // A puzzle that needs a trial before a digit can be placed.
+        const char* solution = "162857493534129678789643521475312986913586742628794135356478219241935867897261354";
+        const char* clues = "100007090030020008009600500005300900010080002600004000300000010041000007007000300";
+        QByteArray blob;
+        QDataStream out(&blob, QIODevice::WriteOnly);
+        out << quint32(1);
+        for (const char* digits : { solution, clues, clues })
+            for (int i = 0; i < 81; ++i)
+                out << qint8(digits[i] - '0');
+        for (int i = 0; i < 81; ++i)
+            out << quint16(0);
+        out << qint8(2) << qint8(0) << qint8(0) << qint8(0) << qint8(1) << qint8(0) << qint8(0) << qint64(0);
+        SudokuView trial;
+        check(trial.restoreState(blob), "trial puzzle loads");
+        pressKey(&trial, Qt::Key_H);
+        bool notes = false;
+        for (int i = 0; i < 81; ++i)
+            notes = notes || trial.marksShownAt(i / 9, i % 9) != 0;
+        check(notes, "trial shows its candidate notes");
+    }
     SudokuView view;
     view.resize(1390, 1000);
     view.show();
@@ -8173,6 +8227,36 @@ void minesweeperV1RestoreKeepsTheCursorOnTheField()
     pressKey(&beginner, Qt::Key_Space);
     QByteArray blob = beginner.saveState();
     check(!blob.isEmpty(), "minesweeper: a dug Beginner field is worth saving");
+    {
+        QByteArray longGame = blob;
+        QDataStream out(&longGame, QIODevice::ReadWrite);
+        out.skipRawData(8);
+        out << qint64(360000000);
+        MinesweeperView timed;
+        check(timed.restoreState(longGame), "mines accepts 100 hours");
+        timed.activate();
+        pump(10);
+        timed.deactivate();
+        check(beginner.restoreState(timed.saveState()), "mines keeps 100 hours reloadable");
+    }
+    {
+        QByteArray field = blob;
+        QDataStream out(&field, QIODevice::ReadWrite);
+        out.skipRawData(21); // version, level, time, pause and square count
+        for (int i = 0; i < 81; ++i)
+            out << quint8(i >= 71 ? 1 : i == 0 ? 2 : i == 1 ? 4 : 0);
+        MinesweeperProbe blank;
+        blank.resize(700, 640);
+        blank.show();
+        blank.activate();
+        check(blank.restoreState(field), "mines: a flag beside a blank loads");
+        pressKey(&blank, Qt::Key_H);
+        pumpUntil([&] { return blank.hintForTest().step() != BoardHint::Step::Thinking; }, 20000);
+        check(blank.hintForTest().sentence().contains(QLatin1String("blank")), "mines points to a blank");
+        pressKey(&blank, Qt::Key_H);
+        pressKey(&blank, Qt::Key_H);
+        check(blank.hintForTest().sentence().contains(QLatin1String("no mines")), "mines explains a blank");
+    }
     // Rewrite it as version 1: the version is the leading quint32, and a v1
     // blob ends with the squares, before the two qint16 cursor figures.
     blob.chop(4);
@@ -8187,6 +8271,13 @@ void minesweeperV1RestoreKeepsTheCursorOnTheField()
     for (int i = 0; i < 25; ++i)
         pressKey(&expert, Qt::Key_Right);
     check(expert.cursorCell().x() == 25, "minesweeper: the cursor walks to Expert's column 25");
+    pressKey(&expert, Qt::Key_Space);
+    QByteArray shortSave = expert.saveState();
+    shortSave.chop(1);
+    MinesweeperProbe small;
+    pickLevel(small, QStringLiteral("Beginner"));
+    const QPoint before = small.cursorCell();
+    check(!small.restoreState(shortSave) && small.cursorCell() == before, "truncated field keeps cursor");
     check(expert.restoreState(blob), "minesweeper: a version 1 save reads back");
     const QPoint at = expert.cursorCell();
     check(at.x() >= 0 && at.x() < 9 && at.y() >= 0 && at.y() < 9,
@@ -14045,6 +14136,22 @@ int main(int argc, char* argv[])
             SudokuView resumed;
             resumed.resize(puzzle.size());
             const QImage brandNew = renderOf(&resumed);
+            {
+                QByteArray longGame = saved;
+                QDataStream stream(&longGame, QIODevice::ReadWrite);
+                stream.setVersion(QDataStream::Qt_6_0);
+                SudokuGrid grid;
+                stream.skipRawData(4);
+                check(grid.load(stream), "sudoku clock fixture loads");
+                stream.skipRawData(7);
+                stream << qint64(360000000);
+                SudokuView timed;
+                check(timed.restoreState(longGame), "sudoku accepts 100 hours");
+                timed.activate();
+                pump(10);
+                timed.deactivate();
+                check(resumed.restoreState(timed.saveState()), "sudoku keeps 100 hours reloadable");
+            }
             check(resumed.restoreState(saved), "sudoku: and it reads back");
             check(renderOf(&resumed) == worked, "sudoku: onto the very same grid");
             check(brandNew != worked, "sudoku: which is not just a new puzzle by another name");
@@ -14684,7 +14791,10 @@ int main(int argc, char* argv[])
         // ---- minesweeperRemembersItsDifficulty ----
         {
             {
+                QSettings().remove(QStringLiteral("minesweeper/level"));
                 MinesweeperView fresh;
+                check(!QSettings().contains(QStringLiteral("minesweeper/level")), "opening mines preserves settings");
+                check(!fresh.refusedSaveText().isEmpty(), "mines explains refusal");
                 actionNamed(fresh, "Expert")->trigger();
             }
             {
@@ -15552,11 +15662,19 @@ int main(int argc, char* argv[])
             KlondikeView src;
             KlondikeView dst;
             roundTrip(src, dst, QStringLiteral("klondike-draw-3"), QStringLiteral("klondike"));
+            KlondikeView reopened;
+            check(named(reopened.gameActions(), QStringLiteral("klondike-draw-3"))->isChecked(),
+                  "klondike remembers the chosen variant");
+            QSettings().remove(QStringLiteral("klondike/drawCount"));
         }
         {
             SpiderView src;
             SpiderView dst;
             roundTrip(src, dst, QStringLiteral("spider-suits-4"), QStringLiteral("spider"));
+            SpiderView reopened;
+            check(named(reopened.gameActions(), QStringLiteral("spider-suits-4"))->isChecked(),
+                  "spider remembers the chosen variant");
+            QSettings().remove(QStringLiteral("spider/suits"));
         }
     }
 

@@ -15,9 +15,6 @@ void shuffleInts(std::array<int, N>& values, std::mt19937& rng)
         std::swap(values[i - 1], values[rng() % i]);
 }
 
-// A click waits for the puzzle, so the search for one of the right level is
-// counted.
-constexpr int kPuzzleTries = 60;
 // Older changes are left out of a save.
 constexpr std::size_t kSavedChanges = 2000;
 
@@ -115,11 +112,11 @@ bool SudokuGrid::fitsLevel(sudoku::Technique hardest, Level level)
 
 void SudokuGrid::generate(Level level)
 {
-    for (int i = 0; i < kPuzzleTries; ++i) {
+    // Dig until the puzzle fits: Hard promises no guessing, and a miss is
+    // rare enough that no try limit was ever reached in testing.
+    do {
         dig(level);
-        if (fitsLevel(sudoku::hardest(m_puzzle), level))
-            break;
-    }
+    } while (!fitsLevel(sudoku::hardest(m_puzzle), level));
     restart();
 }
 

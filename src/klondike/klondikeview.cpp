@@ -50,6 +50,7 @@ KlondikeView::KlondikeView(QWidget* parent)
     setMouseTracking(true);
     // Without it setFocus() does nothing and no key ever arrives (GHUB-0168).
     setFocusPolicy(Qt::StrongFocus);
+    m_table.setDrawCount(QSettings().value(QStringLiteral("klondike/drawCount"), 1).toInt());
     buildActions();
     dealTable();
 }
@@ -99,6 +100,7 @@ void KlondikeView::buildActions()
         group->addAction(a);
         connect(a, &QAction::triggered, this, [this, n] {
             m_table.setDrawCount(n);
+            QSettings().setValue(QStringLiteral("klondike/drawCount"), n);
             newGame();
         });
         m_actions.append(a);
@@ -815,6 +817,8 @@ void KlondikeView::mouseMoveEvent(QMouseEvent* event)
 
 void KlondikeView::mouseReleaseEvent(QMouseEvent* event)
 {
+    if (event->button() != Qt::LeftButton)
+        return;
     if (!m_dragging) {
         // A press that never became a drag is a click, and a click on a card
         // picks it up (GHUB-0069): the press put the cursor on it, so this is
@@ -917,6 +921,8 @@ void KlondikeView::mouseDoubleClickEvent(QMouseEvent* event)
 
     if (m_table.sendToFoundation(s.kind, s.pile)) {
         launchToFoundation(moving, fromRect, grownFoundation(before));
+        m_undoAction->setEnabled(m_table.canUndo());
+        Sound::instance().play(Sound::kCardPlace);
         update();
         refresh();
         checkWin();

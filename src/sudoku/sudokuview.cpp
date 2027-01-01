@@ -13,6 +13,7 @@
 #include <QPainter>
 #include <QPushButton>
 #include <QSettings>
+#include <QSignalBlocker>
 #include <QTimer>
 
 #include <algorithm>
@@ -120,8 +121,10 @@ SudokuView::SudokuView(QWidget* parent)
         QSettings().value(QStringLiteral("sudoku/level"), int(m_level)).toInt(),
         int(SudokuGrid::Level::Easy), int(SudokuGrid::Level::Hard)));
 
+    m_highlightErrors = QSettings().value(QStringLiteral("sudoku/showErrors"), true).toBool();
     m_autoMarks = QSettings().value(QStringLiteral("sudoku/autoMarks"), false).toBool();
 
+    m_clock.setCap(kMaxPlayedMs);
     buildActions();
     newGame(m_level, false);
 }
@@ -204,9 +207,10 @@ void SudokuView::buildActions()
 
     m_errorsAction = new QAction(tr("Show Errors"), this);
     m_errorsAction->setCheckable(true);
-    m_errorsAction->setChecked(true);
+    m_errorsAction->setChecked(m_highlightErrors);
     connect(m_errorsAction, &QAction::toggled, this, [this](bool on) {
         m_highlightErrors = on;
+        QSettings().setValue(QStringLiteral("sudoku/showErrors"), on);
         update();
     });
     m_actions.append(m_errorsAction);
@@ -345,6 +349,7 @@ void SudokuView::newGame(SudokuGrid::Level level, bool remember)
         QSettings().setValue(QStringLiteral("sudoku/level"), int(level));
     clearHint();
     m_settle.clear();
+    m_saveStatus = remember ? SaveStatus::Playing : SaveStatus::Fresh;
     m_grid.generate(level);
     resetSession();
     m_row = 4;
@@ -356,6 +361,10 @@ void SudokuView::newGame(SudokuGrid::Level level, bool remember)
 
 void SudokuView::activate()
 {
+    // The hub offers a save before first activation. A failed load later
+    // must leave the puzzle already in play saveable.
+    if (m_saveStatus == SaveStatus::Fresh)
+        m_saveStatus = SaveStatus::Playing;
     // Pick the clock up where it was left, not where it would have got to on
     // its own while another game was on screen.
     if (m_clock.suspended()) {
@@ -545,6 +554,8 @@ void SudokuView::enter(int digit)
         Sound::instance().play(digit == 0 ? Sound::kBack : Sound::kDiscPlace);
     }
 
+    if (m_grid.canUndo())
+        m_saveStatus = SaveStatus::Playing;
     clearHint();
     update();
     refresh();
@@ -605,6 +616,7 @@ void SudokuView::step(int square)
 {
     if (square < 0)
         return;
+    m_saveStatus = SaveStatus::Playing;
     m_row = square / SudokuGrid::kSize;
     m_col = square % SudokuGrid::kSize;
     Sound::instance().play(Sound::kBack);
@@ -632,8 +644,9 @@ std::uint16_t SudokuView::marksShownAt(int row, int col) const
     if (m_grid.value(row, col) != 0)
         return 0;
     // A hint that rules notes out has to show every note it reasons from.
-    if (hintPart() != nullptr && m_hintParts.size() > 1)
-        return m_hintParts[m_hintAt].notes[std::size_t(SudokuGrid::index(row, col))];
+    if (const HintPart* part = hintPart(); part != nullptr
+        && (m_hintParts.size() > 1 || part->step.technique == sudoku::Technique::Trial))
+        return part->notes[std::size_t(SudokuGrid::index(row, col))];
     return m_autoMarks ? m_grid.autoMarks()[std::size_t(SudokuGrid::index(row, col))] : m_grid.marks(row, col);
 }
 
@@ -1135,7 +1148,7 @@ QByteArray SudokuView::saveState() const
 {
     // A solved puzzle is not worth coming back to; New Game is the answer to
     // that. An empty state also clears whatever was stored before.
-    if (m_solved)
+    if (m_solved || m_saveStatus == SaveStatus::Refused)
         return {};
 
     QByteArray blob;
@@ -1157,6 +1170,8 @@ QByteArray SudokuView::saveState() const
 
 bool SudokuView::restoreState(const QByteArray& blob)
 {
+    if (m_saveStatus == SaveStatus::Fresh)
+        m_saveStatus = SaveStatus::Refused;
     QDataStream in(blob);
     in.setVersion(QDataStream::Qt_6_0);
     quint32 version = 0;
@@ -1206,6 +1221,7 @@ bool SudokuView::restoreState(const QByteArray& blob)
     clearHint();
     m_settle.clear();
     m_hintsUsed = 0;
+    m_saveStatus = SaveStatus::Playing;
     m_grid = grid;
     m_level = SudokuGrid::Level(level);
     m_row = row;
@@ -1227,8 +1243,10 @@ bool SudokuView::restoreState(const QByteArray& blob)
         m_pauseAction->setChecked(m_clock.paused());
     if (m_pencilAction != nullptr)
         m_pencilAction->setChecked(m_pencil);
-    if (m_errorsAction != nullptr)
+    if (m_errorsAction != nullptr) {
+        const QSignalBlocker blocker(m_errorsAction);
         m_errorsAction->setChecked(m_highlightErrors);
+    }
     if (m_levelGroup != nullptr)
         m_levelGroup->actions().at(int(m_level))->setChecked(true);
     update();

@@ -288,7 +288,8 @@ bool KlondikeTable::restore(const std::vector<Card>& stock, const std::vector<Ca
                             const std::array<std::vector<Card>, kColumns>& tableau, int drawCount,
                             int score)
 {
-    if ((drawCount != 1 && drawCount != 3) || score < 0)
+    constexpr int kMaxSavedScore = 1'000'000; // leave room for scoring after a restore
+    if ((drawCount != 1 && drawCount != 3) || score < 0 || score > kMaxSavedScore)
         return false;
 
     // Klondike never takes a card out of play, so the whole pack must come
@@ -315,6 +316,8 @@ bool KlondikeTable::restore(const std::vector<Card>& stock, const std::vector<Ca
             else if (seenFaceUp)
                 return false;
         }
+        if (!column.empty() && !seenFaceUp)
+            return false;
     }
 
     // A foundation climbs from the Ace in one suit, and a face-up run descends
@@ -472,8 +475,20 @@ KlondikeTable::Hint KlondikeTable::hint() const
                 return true;
         return false;
     };
-    const bool anyPlays = std::any_of(m_stock.begin(), m_stock.end(), plays)
-        || std::any_of(m_waste.begin(), m_waste.end(), plays);
+    // A partial pass can expose different cards from a fresh pass.
+    const int waste = int(m_waste.size());
+    const int total = waste + int(m_stock.size());
+    const auto reachable = [&](int turned) {
+        while (turned < total) {
+            turned = std::min(total, turned + m_drawCount);
+            const Card& top = turned <= waste ? m_waste[std::size_t(turned - 1)]
+                                              : m_stock[std::size_t(total - turned)];
+            if (plays(top))
+                return true;
+        }
+        return false;
+    };
+    const bool anyPlays = reachable(waste) || (waste > 0 && reachable(0));
     if (!anyPlays)
         return {};
     if (!m_stock.empty())
