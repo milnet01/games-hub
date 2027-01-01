@@ -7,7 +7,7 @@
  *
  * Bump CACHE when any file below changes, or the old copy is served forever.
  */
-const CACHE = "canasta-scorebook-v12";
+const CACHE = "canasta-scorebook-v13";
 const OURS = "canasta-scorebook-";   // every CACHE this file has ever named starts so
 const SHELL = [
   "./",
@@ -21,7 +21,7 @@ const SHELL = [
 ];
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {

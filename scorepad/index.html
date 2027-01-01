@@ -204,6 +204,8 @@ const CODE_LETTERS = "BCDFGHJKMNPQRSTVWXYZ";  // no vowels, and nothing that rea
 let room = null;        // { code, scorer }
 let fb = null, db = null, unlisten = null;
 let sync = "off";       // off | unavailable | connecting | live | error | offline
+let connected = false, readFailed = false, emptyRoom = false;
+let joinError = "";
 let gotBook = false;    // has the scorer's book actually arrived yet
 let scorerHere = "";    // who the shared book says is keeping score
 let heardAt = 0;        // when this phone last heard from the table (its own clock)
@@ -254,9 +256,32 @@ function load() {
     const sc = parseFloat(localStorage.getItem(KEY + "-scale"));
     if (sc >= 0.8 && sc <= 2.2) scale = sc;
     const r = localStorage.getItem(KEY + "-room");
+    room = null;
     if (r) { const v = JSON.parse(r); if (v && v.code) room = v; }
   } catch (e) { /* fall back to a fresh book */ }
 }
+
+async function storageChanged(event) {
+  if (event.key !== KEY && event.key !== KEY + "-room") return;
+  const previous = room;
+  load();
+  if (sheet.open && event.key === KEY) {
+    sheet.close();
+    alert("The book changed in another window. Check the hand before entering it again.");
+  }
+  if (previous?.code !== room?.code || previous?.scorer !== room?.scorer) {
+    shareTry++;
+    clearTimeout(pushTimer);
+    pushTimer = 0;
+    if (unlisten) { unlisten(); unlisten = null; }
+    gotBook = emptyRoom = false;
+    sync = "off";
+    const attempt = shareTry;
+    if (room && await connect() && attempt === shareTry) listen();
+  }
+  render();
+}
+window.addEventListener("storage", storageChanged);
 
 /* Firebase is loaded only if there is a database to talk to, and a failure
    here is never fatal — it downgrades to one book on one phone. */
@@ -337,17 +362,32 @@ function listen() {
   if (!db || !room) return;
   if (unlisten) { unlisten(); unlisten = null; }
   firstValue = true;
-  unlisten = fb.onValue(fb.ref(db, "rooms/" + room.code), (snap) => {
+  sync = "connecting";
+  connected = readFailed = emptyRoom = false;
+  const stopConnection = fb.onValue(fb.ref(db, ".info/connected"), (snap) => {
+    connected = snap.val() === true;
+    if (!connected) sync = "offline";
+    else if (readFailed) sync = "error";
+    else if (sync !== "error") sync = "live";
+    if (S.started || !room.scorer) render();
+  });
+  const stopRoom = fb.onValue(fb.ref(db, "rooms/" + room.code), (snap) => {
     // A throw in here would leave the phone on a stale screen for good.
     try { onRoom(snap.val()); } catch (e) { sync = "error"; render(); }
-  }, () => { sync = "error"; render(); });
+  }, () => { readFailed = true; sync = "error"; render(); });
+  unlisten = () => { stopConnection(); stopRoom(); };
 }
 
 function onRoom(v) {
-  sync = "live";
+  if (!room.scorer || sync !== "error") sync = connected ? "live" : "offline";
   const first = firstValue;
   firstValue = false;
-  if (!v) { if (room.scorer) pushBook(); else render(); return; }
+  emptyRoom = !v;
+  if (!v) {
+    if (room.scorer && first && !pushTimer && sync !== "error") pushBook();
+    render();
+    return;
+  }
   scorerHere = String(v.scorerName || "");
   heardAt = Date.now();
 
@@ -357,7 +397,11 @@ function onRoom(v) {
   // can be a phone that was offline, or a stranger -- so it is put aside
   // first (GHUB-0325).
   if (room.scorer && v.scorerId && v.scorerId !== myId()) {
+    clearTimeout(pushTimer);
+    pushTimer = 0;
     room.scorer = false;
+    sheet.close();
+    alert("Another phone took over scoring. Any unsaved changes were discarded.");
     putAside(S);
     save();
   }
@@ -381,21 +425,31 @@ let pushTimer = 0;
 function pushBook() {
   if (!db || !room || !room.scorer) return;
   clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => {
-    const failed = () => { sync = "error"; render(); };
-    // set() checks the value as it is called and throws there, not through
-    // the promise.
-    try {
-      fb.set(fb.ref(db, "rooms/" + room.code), {
-        book: S, scorerId: myId(),
-        scorerName: "",   // the app never learns which seat the scorer holds; watchers read "Someone else"
-        updatedAt: Date.now()
-      }).then(() => { sync = "live"; }).catch(failed);
-    } catch (e) { failed(); }
-  }, 250);
+  pushTimer = setTimeout(writeBook, 250);
+}
+function writeBook() {
+  pushTimer = 0;
+  if (!room?.scorer) return;
+  const target = room;
+  const failed = () => {
+    if (room === target && room.scorer) { sync = "error"; render(); }
+  };
+  try {
+    fb.set(fb.ref(db, "rooms/" + room.code), {
+      book: S, scorerId: myId(), scorerName: "",
+      updatedAt: fb.serverTimestamp()
+    }).then(() => {
+      if (room !== target || !room.scorer) return;
+      const recovering = sync === "error";
+      sync = connected ? "live" : "offline";
+      if (readFailed) listen();
+      if (recovering) render();
+    }).catch(failed);
+  } catch (e) { failed(); }
 }
 
 async function startSharing() {
+  joinError = "";
   const mine = ++shareTry;
   sync = "connecting"; render();       // paint the indicator before we go away to connect
   // An offline phone may never answer; give up after a while rather than
@@ -434,17 +488,24 @@ async function shareRoom(mine) {
   save(); listen(); pushBook(); render();
 }
 async function joinRoom(code) {
-  sync = "connecting"; render();
-  if (!(await connect())) { render(); return; }
-  room = { code: String(code).toUpperCase().replace(/[^A-Z]/g, "").slice(0, 4), scorer: false };
-  if (room.code.length < 4) {
-    // A short code ends the attempt: the connecting panel has no cancel, so
-    // sync must not stay on "connecting".
-    room = null;
-    sync = db ? "off" : "unavailable";
+  joinError = "";
+  code = String(code).trim();
+  if (!/^[A-Za-z]{4}$/.test(code)) {
+    joinError = "Enter four letters for the table code.";
     render();
     return;
   }
+  const mine = ++shareTry;
+  sync = "connecting"; render();
+  const ok = await connect();
+  if (mine !== shareTry) return;
+  if (!ok) {
+    if (sync === "connecting") sync = "error";
+    joinError = "Cannot join the table. Check the signal and try again.";
+    render();
+    return;
+  }
+  room = { code: code.toUpperCase(), scorer: false };
   // The first value from the room overwrites S wholesale, past games included,
   // and saveLocal() then puts it in storage. So the game in play is filed and
   // the whole book put aside first; Stop sharing offers it back (GHUB-0324).
@@ -456,6 +517,10 @@ async function joinRoom(code) {
   save(); listen(); render();
 }
 function stopSharing() {
+  if (pushTimer) {
+    clearTimeout(pushTimer);
+    writeBook();
+  }
   const watching = room && !room.scorer;
   if (unlisten) { unlisten(); unlisten = null; }
   room = null; sync = db ? "off" : sync;
@@ -698,6 +763,7 @@ function setupView() {
   ${S.hands.length ? `<p class="note">This will keep the ${S.hands.length} hand(s) already recorded.</p>` : ""}
   <div class="panel stack">
     <h2>Or join the table</h2>
+    ${joinError ? `<p class="err" role="alert">${joinError}</p>` : ""}
     <p class="note">If someone else is keeping score, you do not need any of the above &mdash;
        just type their four-letter code. Their book appears here and keeps itself up to date.</p>
     <div class="row">
@@ -712,10 +778,10 @@ function waitingView() {
   return `
     <div class="panel stack" style="text-align:center">
       <h2>Joining ${esc(room.code)}</h2>
-      <div class="loading" aria-hidden="true"><i></i><i></i><i></i></div>
+      ${emptyRoom ? `<p role="status">No book found under ${esc(room.code)}. Check the code with the scorer.</p>` : `<div class="loading" aria-hidden="true"><i></i><i></i><i></i></div>
       <p style="font-size:1.3rem" role="status">Waiting for the score book&hellip;</p>
       <p class="note">This takes a few seconds the first time. It will fill in on its own
-         as soon as the scorer's phone answers &mdash; there is nothing to press.</p>
+         as soon as the scorer's phone answers &mdash; there is nothing to press.</p>`}
       ${sync === "error" ? `<p class="err">Cannot reach the shared book. Check the signal.</p>` : ""}
     </div>
     <div class="actions"><button class="ghost" id="unshare">Stop and keep my own book</button></div>`;
@@ -767,7 +833,7 @@ function gameView() {
     ${S.hands.length ? `<table>
       <thead><tr><th>Hand</th><th>${esc(teamName(0))}</th><th>${esc(teamName(1))}</th></tr></thead>
       <tbody>${rows}</tbody></table>
-      <p class="note">Small figures are the running total. Tap any hand to correct it.</p>`
+      <p class="note">Small figures are the running total.${canEdit() ? " Tap any hand to correct it." : ""}</p>`
       : `<p class="note">Nothing recorded yet.</p>`}
   </div>
 
@@ -833,7 +899,7 @@ function dashboardView() {
     ${S.history.length ? `<table>
       <thead><tr><th>When</th><th colspan="2">Final scores</th></tr></thead>
       <tbody>${games}</tbody></table>
-      <p class="note">Tap a game to put it back as the game in play, if it was filed by mistake.</p>`
+      ${canEdit() ? `<p class="note">Tap a game to put it back as the game in play, if it was filed by mistake.</p>` : ""}`
       : `<p class="note">No games filed yet.</p>`}
   </div>
 
@@ -856,15 +922,16 @@ function sharePanel() {
     off: "", unavailable: "Sharing is not set up on this copy.",
     connecting: "Connecting&hellip;", live: "In step with the table.",
     error: "Cannot reach the shared book right now — this phone is keeping its own.",
-    offline: "No signal, so sharing could not start. This phone is keeping its own book. Try again when it is back online."
+    offline: room ? "Offline. The table may be out of date." : "No signal, so sharing could not start. This phone is keeping its own book. Try again when it is back online."
   }[sync] || "";
 
-  if (sync === "unavailable")
+  if (!room && sync === "unavailable")
     return `<div class="panel"><h2>The table</h2>
+      ${joinError ? `<p class="err" role="alert">${joinError}</p>` : ""}
       <p class="note">${state} The book is kept on this phone alone, which works
       perfectly well — it just will not appear on anyone else's.</p></div>`;
 
-  if (sync === "connecting")
+  if (!room && sync === "connecting")
     return `<div class="panel stack" style="text-align:center"><h2>The table</h2>
       <div class="loading" aria-hidden="true"><i></i><i></i><i></i></div>
       <p role="status">Connecting&hellip;</p></div>`;
@@ -873,6 +940,7 @@ function sharePanel() {
     // `state` carries the error text: show it, so a failed connection is not a
     // button that appears to do nothing.
     return `<div class="panel stack"><h2>The table</h2>
+      ${joinError ? `<p class="err" role="alert">${joinError}</p>` : ""}
       ${sync === "error" || sync === "offline" ? `<p class="note" role="status">${state}</p>` : ""}
       <p class="note">Put the same book on everyone's phone. One person keeps score;
          the rest follow along.</p>
@@ -1060,12 +1128,20 @@ function openHand(index) {
 
   document.getElementById("cancelHand").onclick = () => sheet.close();
   if (editing) document.getElementById("delHand").onclick = () => {
+    if (!canEdit()) return;
     if (!confirm("Delete hand " + (n + 1) + "?")) return;
     S.hands.splice(index, 1); save(); sheet.close(); render();
   };
   document.getElementById("saveHand").onclick = () => {
-    const a = document.getElementById("sa").value.trim();
-    const b = document.getElementById("sb").value.trim();
+    if (!canEdit()) return;
+    const left = document.getElementById("sa");
+    const right = document.getElementById("sb");
+    if (left.validity.badInput || right.validity.badInput) {
+      document.getElementById("err").textContent = "Enter a number for each score or leave it blank.";
+      return;
+    }
+    const a = left.value.trim();
+    const b = right.value.trim();
     if (a === "" && b === "") {
       document.getElementById("err").textContent = "Put a score against at least one side.";
       return;

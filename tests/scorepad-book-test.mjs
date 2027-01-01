@@ -28,7 +28,7 @@ function declaration(name) {
   return lines.slice(start, end + 1).join("\n");
 }
 
-const BASE = ["KEY", "DEFAULT_TARGET", "blank", "asList", "cleanHand", "cleanHands", "sanitise", "canEdit"];
+const BASE = ["writeBook", "load", "storageChanged", "KEY", "DEFAULT_TARGET", "blank", "asList", "cleanHand", "cleanHands", "sanitise", "canEdit"];
 
 // Storage as a phone keeps it; broken = true makes every write throw, as
 // private mode or a full phone does.
@@ -47,7 +47,7 @@ function storage(broken = false) {
 function page(names, stubs = {}) {
   const sandbox = Object.assign({
     S: null, room: null, view: "game", sync: "off", gotBook: false, scorerHere: "", heardAt: 0, firstValue: false, storageBroken: false,
-    deviceId: "", aside: null, pushTimer: 0, unlisten: null, fb: null, db: null, scale: 1,
+    shareTry: 0, connected: false, readFailed: false, joinError: "", emptyRoom: false, sheet: { close() {} }, alert() {}, deviceId: "", aside: null, pushTimer: 0, unlisten: null, fb: null, db: null, scale: 1,
     localStorage: storage(), confirm: () => true, Date, Math, JSON,
     setTimeout: () => 0, clearTimeout: () => {},
     rendered: 0, pushed: 0
@@ -390,7 +390,7 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   const timers = [];
   const names = ["saveLocal", "save", "pushBook", "startSharing", "shareRoom", "newCode",
                  "SHARE_WAIT_MS", "cleanName", "nameOf", "myId"];
-  const fbStub = { ref: () => ({}), set: (r, v) => { sent.push(v); return Promise.resolve(); },
+  const fbStub = { serverTimestamp: () => "server", ref: () => ({}), set: (r, v) => { sent.push(v); return Promise.resolve(); },
                    get: () => new Promise(() => {}) };            // an offline phone: never answers
   const p = page(names, { shareTry: 0, CODE_LETTERS: "BCDF", db: {}, fb: fbStub, connect: async () => true, listen() {},
                           setTimeout: (f, ms) => { timers.push({ f, ms }); return timers.length; } });
@@ -414,7 +414,7 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
 {
   const timers = [];
   const p = page(["pushBook"], { db: {}, sync: "live", room: { code: "BCDF", scorer: true }, myId: () => "me",
-                                 fb: { ref: () => ({}), set: () => { throw new Error("value contains undefined"); } },
+                                 fb: { serverTimestamp: () => "server", ref: () => ({}), set: () => { throw new Error("value contains undefined"); } },
                                  setTimeout: (f) => { timers.push(f); return 1; } });
   p.pushBook();
   const r = attempt(() => timers[0]());
@@ -457,6 +457,118 @@ const aGame = (a) => ({ finishedAt: 1000 + a, players: ["A", "B", "C", "D"], tar
   check(!/gstatic/.test(html + sw + dbm), "nothing in the page, its service worker or the database module loads the library from a remote address");
   check(sw.includes('"./firebase-app.js"') && sw.includes('"./firebase-database.js"'),
         "the service worker's shell list holds both files");
+}
+
+{
+  const callbacks = {}, writes = [], timers = new Map();
+  let next = 0, reads = 0, closed = false, message = "";
+  const fb = {
+    ref: (_, path) => path, serverTimestamp: () => "server",
+    onValue(path, value, error) {
+      callbacks[path] = { value, error };
+      if (path.startsWith("rooms/")) reads++;
+      return () => {};
+    },
+    set(_, value) { writes.push(value); return Promise.resolve(); }
+  };
+  const p = page(["listen", "onRoom", "pushBook", "stopSharing", "save", "saveLocal", "sharePanel"],
+    { fb, db: {}, room: { code: "BCDF", scorer: true }, myId: () => "me",
+      asideBooks: () => [], putAside() {}, sheet: { close() { closed = true; } }, alert(text) { message = text; },
+      setTimeout(f) { timers.set(++next, f); return next; }, clearTimeout(id) { timers.delete(id); } });
+  const tick = () => {
+    for (const [id, f] of [...timers]) { timers.delete(id); attempt(f); }
+  };
+  p.S.started = true;
+  p.listen();
+  const signal = (value) => callbacks[".info/connected"]?.value({ val: () => value });
+  signal(true);
+  check(p.sync === "live", "a connected table shows live status");
+  signal(false);
+  p.onRoom({ scorerId: "me", book: p.S });
+  check(p.sync === "offline", "a local echo stays offline after signal loss");
+  signal(true);
+  p.pushBook();
+  p.onRoom({ scorerId: "other", book: {} });
+  tick();
+  check(!writes.length, "a displaced scorer cancels the pending hand");
+  check(closed && message, "a takeover closes the sheet and explains why");
+  p.room.scorer = true;
+  p.pushBook();
+  writes.length = 0;
+  p.stopSharing();
+  check(writes.length === 1, "stop sends the pending book immediately");
+  p.room = { code: "BCDF", scorer: true };
+  p.listen();
+  callbacks["rooms/BCDF"].error();
+  const before = reads;
+  p.pushBook();
+  tick();
+  await Promise.resolve();
+  check(reads > before, "a successful write restores a cancelled subscription");
+  check(writes.at(-1)?.updatedAt === "server", "room expiry uses server time");
+  fb.set = (_, value) => { p.onRoom(value); p.onRoom(null); return Promise.reject(Error("denied")); };
+  p.pushBook();
+  tick();
+  await new Promise(resolve => setImmediate(resolve));
+  check(!timers.size && p.sync === "error", "rollback to an empty room schedules no retry");
+  p.onRoom(null);
+  check(p.sync === "error", "a late rollback keeps the refusal visible");
+  p.localStorage.setItem(p.get("KEY"), JSON.stringify({ players: ["Z"], hands: [{ a: 45 }] }));
+  p.localStorage.setItem(p.get("KEY") + "-room", "");
+  await p.storageChanged?.({ key: p.get("KEY") });
+  check(!p.room && p.S.hands[0]?.a === 45 && lines.some(l => l.includes('addEventListener("storage", storageChanged')),
+        "another page's save reloads the book and room");
+}
+{
+  const p = page(["joinRoom", "setupView", "sharePanel", "waitingView", "onRoom", "esc"],
+                 { connect: async () => { p.sync = "error"; return false; } });
+  await p.joinRoom("BCDF");
+  check([p.setupView(), p.sharePanel()].every(v => /cannot join/i.test(v)), "both join forms explain connection failure");
+  p.connect = async () => true;
+  await p.joinRoom("BC");
+  check([p.setupView(), p.sharePanel()].every(v => /enter four letters/i.test(v)), "both join forms explain short codes");
+  p.room = { code: "BCDF", scorer: false };
+  p.sync = "connecting";
+  check(/BCDF.*Take over scoring.*Stop sharing/s.test(p.sharePanel()), "room controls remain while connecting");
+  p.onRoom(null);
+  check(/no book.*BCDF/is.test(p.waitingView()), "an empty room identifies the missing book by code");
+}
+{
+  const elements = {};
+  const document = { getElementById: id => elements[id] ??= { value: "", style: {}, focus() {}, querySelectorAll: () => [] } };
+  const p = page(["openHand", "newHand", "DEFAULT_OUT_BONUS", "EXACT_CUT_BONUS", "esc"],
+    { document, sheetBody: {}, sheet: { showModal() {}, close() {} }, teamName: String, nameOf: String, dealerOf: () => 0, save() {} });
+  p.S.hands = [{ a: 10, b: 20 }];
+  p.openHand(0);
+  elements.sa.validity = { badInput: true };
+  document.getElementById("sb").validity = { badInput: false };
+  elements.sb.value = "30";
+  elements.saveHand.onclick();
+  check(p.S.hands[0]?.a === 10 && elements.err.textContent, "malformed scores cannot become zero");
+  elements.sa.validity.badInput = false;
+  p.room = { scorer: false };
+  elements.saveHand.onclick();
+  check(p.S.hands[0]?.a === 10, "a watcher cannot save an open hand");
+  elements.delHand.onclick();
+  check(p.S.hands.length === 1, "a watcher cannot delete an open hand");
+}
+{
+  const p = page(["gameView", "dashboardView", "totalsOfGame", "sideOf", "sideName", "gameUnfinished", "winnerOfGame", "theRecord", "niceDate", "esc", "teamName", "nameOf", "dealerOf", "teamOfSeat", "seatsOf",
+    "cleanName", "handPoints", "totalsAfter", "totals", "winner", "sharePanel", "asidePanel", "storageNote",
+    "OPENING_BANDS", "EXACT_CUT_BONUS", "openingFor", "ASIDE", "asideBooks"], { room: { scorer: false, code: "BCDF" } });
+  p.S.history = [aGame(50)];
+  p.S.hands = aGame(50).hands;
+  check(!p.gameView().includes("Tap any hand") && !p.dashboardView().includes("Tap a game"), "watchers see only available actions");
+}
+{
+  let install, pending, requests;
+  const self = { addEventListener(k, f) { if (k === "install") install = f; }, skipWaiting() {} };
+  const caches = { open: async () => ({ addAll(items) { requests = items; } }) };
+  class Request { constructor(url, options) { this.url = url; this.cache = options.cache; } }
+  vm.runInNewContext(read("../scorepad/sw.js"), { self, caches, Request });
+  install({ waitUntil(p) { pending = p; } });
+  await pending;
+  check(requests.every(r => r.cache === "reload"), "installation reloads every shell file");
 }
 
 console.log(failed ? `${failed} FAILED` : "All scorepad book checks passed.");

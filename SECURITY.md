@@ -58,7 +58,8 @@ claims below as the whole repository's will get the score book wrong.
 `scorepad/` is a phone score book for a real table, and it does not share the
 claims above. It bundles the Firebase library, and sharing a game
 opens a subscription to a hosted Realtime Database and writes the players'
-initials, every hand's scores and a per-device id to it. A room is named by a
+initials and every hand's scores for both the current game and all past games
+on the phone, along with a per-device id. A room is named by a
 four-letter code with no password, so anyone who guesses one can read that
 room, and — depending on the deployed database rules — write to it. The rules the app
 expects are in `scorepad/README.md`, which also sets out the trade and how to
