@@ -14470,7 +14470,7 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Kind: fix.
   Source: ci-hang-2026-11-21.
 
-- 📋 [GHUB-0485] **A new game: Canopy Chase, a first-person hover-bike chase through an alien jungle at 60 fps.**
+- ✅ [GHUB-0485] **A new game: Canopy Chase, a first-person hover-bike chase through an alien jungle at 60 fps.**
   The owner asked 2026-12-31 for a fast first-person chase in the vein of the
   ZX Spectrum's forest bike chases, with modern graphics, and 60 frames a
   second above all. Our own game, name and look: not a copy of any one title.
@@ -14506,7 +14506,7 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Priority: 1.
   Lanes: a block that moves between lanes.
 
-- 📋 [GHUB-0488] **Ruin Runners: each season changes how the run plays, not only how it looks.**
+- ✅ [GHUB-0488] **Ruin Runners: each season changes how the run plays, not only how it looks.**
   Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
   Biomes are visual only today (biomes.h). Give each a mechanic: e.g. Winter ice that lengthens a lane change or slide, Dry crumbling ground, Autumn falling logs, Jungle swinging vines. Keep each readable and signposted.
   **Layman:** Each season of the run plays differently: ice in winter, crumbling ground in the dry season, and so on.
