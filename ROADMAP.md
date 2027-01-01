@@ -14567,11 +14567,12 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Kind: enhancement.
   Source: user-request-2027-01-01.
 
-- 🚧 [GHUB-0495] **Canopy Chase: one steady speed, trees to dodge on the way, and a slow dusk and dawn.**
+- ✅ [GHUB-0495] **Canopy Chase: one steady speed, trees to dodge on the way, and a slow dusk and dawn.**
   After playing GHUB-0493 the owner was barely dodging trees: the
   fair corridor is a clear avenue. Speed changes with Up and Down and
   rises each wave; the owner wants one standard speed. Day and night
   switch in a single frame at a wave change.
+  Shipped in da96d39 (2027-01-01). Owner to try it and say how it feels.
   **Layman:** The bike rides at one fixed pace, trees stand in your path so you keep weaving, and day fades into night over several seconds instead of all at once.
   Kind: enhancement.
   Source: user-request-2027-01-01.
