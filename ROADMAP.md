@@ -14514,7 +14514,7 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Source: user-request-2026-12-31.
   Priority: 1.
 
-- 📋 [GHUB-0489] **Ruin Runners: goals pay off, and a riskier high route appears now and then.**
+- ✅ [GHUB-0489] **Ruin Runners: goals pay off, and a riskier high route appears now and then.**
   Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
   Goals pay nothing today (rungoals). Finishing a run's three goals raises the base multiplier for the rest of the run (as Subway Surfers does). Add an occasional high route with more coins and more risk.
   **Layman:** Finishing your goals raises your score multiplier, and now and then a harder high path offers more coins.
@@ -14522,7 +14522,7 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Source: user-request-2026-12-31.
   Priority: 1.
 
-- 📋 [GHUB-0490] **Ruin Runners: a stone guardian chases you; a rare, hard-to-reach heart restores health.**
+- ✅ [GHUB-0490] **Ruin Runners: a stone guardian chases you; a rare, hard-to-reach heart restores health.**
   Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
   Owner's choice 2026-12-31: a chaser behind you that closes in on each stumble and catches you on a third stumble within a short time; hearts stay as they are. The owner added: there must be a hard-to-get way to restore health, and it must be rare: a heart pickup placed on a demanding line, far apart.
   **Layman:** Something chases you and closes in when you stumble; a rare heart, hard to reach, gives back a life.
