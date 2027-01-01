@@ -1011,8 +1011,7 @@ Core: `sudokugrid.*`, `sudokusolver.*`. View: `sudokuview.*`. All in
 **One solver rates the puzzles and gives the hints** (GHUB-0447).
 `sudokusolver.*` knows the techniques a person uses, in the order of the
 `Technique` enum, and never sees the answer. `generate()` digs puzzles until
-`fitsLevel()` accepts the hardest technique one needs, for a counted number of
-tries. `holds()` checks a step against the grid from scratch, and the self-test
+`fitsLevel()` accepts the hardest technique one needs. `holds()` checks a step against the grid from scratch, and the self-test
 asks for every technique at every position of seeded puzzles. A hint is the
 steps to the next digit, less those the digit does not need. When a hint rules
 notes out, the grid shows the notes it reasons from until it is put away. An old

@@ -121,8 +121,10 @@ Noughts and Crosses on the opponent you last chose, Sea Battle on its level
 and its one-shot or salvo switch, Mahjong Solitaire
 remembers the heap shape and whether you shade the tiles you cannot take yet, and Mahjong
 remembers its rule set and whether you play a full game or an East round (the
-shorter game: one wind of the four, not all four), and
-Twisty Cube reopens on the shape you last chose. You
+shorter game: one wind of the four, not all four). Chess, Draughts and Reversi
+keep the computer's level, Klondike keeps Draw 1 or Draw 3, Spider its number
+of suits, Sudoku its Show Errors switch, and Twisty Cube reopens on the shape
+you last chose. You
 pick them once rather than every time, and finishing a game no longer forgets
 them.
 

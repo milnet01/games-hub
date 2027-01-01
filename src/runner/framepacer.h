@@ -10,7 +10,8 @@ class QTimer;
 class QWidget;
 class QWindow;
 
-// The clock both Ruin Runner views run on (GHUB-0261). It calls `frame` with
+// The frame clock of the arcade games (GHUB-0261): both Ruin Runners, Canopy
+// Chase, Pinball and Hold the Line. It calls `frame` with
 // the wall time since the last call, capped at a tenth of a second: a longer
 // stall slows the run instead of carrying it on unseen.
 //
