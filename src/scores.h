@@ -42,6 +42,7 @@ public:
     void clear();
 
 private:
+    friend class SolitaireRecord;
     bool store(const QString& key, int value);
 
     bool m_writeFailed = false;

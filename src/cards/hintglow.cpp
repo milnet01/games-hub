@@ -148,9 +148,21 @@ void HintGlow::advance(double ms)
     m_owner->update(ringArea().toAlignedRect());
 }
 
+static double ringBand(const QRectF& r, bool legible, double weight)
+{
+    return std::max(legible ? 5.0 : 4.0, std::min(r.width(), r.height()) * 0.035 * weight);
+}
+
+static double ringReach(double band)
+{
+    return 3.0 + band + 0.5; // centre of the dark outline
+}
+
 QRectF HintGlow::ringArea() const
 {
-    const double pad = 12.0;
+    // Allow for the outer half of the outline and antialiasing.
+    const double pad = std::ceil(ringReach(std::max(ringBand(m_card, true, 1.0),
+                                                    ringBand(m_target, true, 1.0))) + 1.0);
     QRectF area = m_card.adjusted(-pad, -pad, pad, pad);
     if (!m_target.isEmpty())
         area |= m_target.adjusted(-pad, -pad, pad, pad);
@@ -165,7 +177,7 @@ void HintGlow::paintRing(QPainter& p, const QRectF& r, double strength, bool leg
     p.setRenderHint(QPainter::Antialiasing, true);
     // A share of the card, so it reads at 4K as it does on a laptop,
     // never thinner than the keyboard cursor's band.
-    const double band = std::max(legible ? 5.0 : 4.0, std::min(r.width(), r.height()) * 0.035 * weight);
+    const double band = ringBand(r, legible, weight);
     const double out = 3.0 + band / 2.0;
     const double radius = std::max(2.0, std::min(r.width(), r.height()) * 0.075) + out;
     QColor c = kHintRing;
@@ -174,7 +186,7 @@ void HintGlow::paintRing(QPainter& p, const QRectF& r, double strength, bool leg
     p.setPen(QPen(c, band));
     p.drawRoundedRect(r.adjusted(-out, -out, out, out), radius, radius);
     // A dark edge outside it, so the ring holds on a pale card or felt.
-    const double edge = out + band / 2.0 + 0.5;
+    const double edge = ringReach(band);
     p.setPen(QPen(QColor(0, 0, 0, 170), 1.5));
     p.drawRoundedRect(r.adjusted(-edge, -edge, edge, edge), radius + edge - out, radius + edge - out);
     p.restore();

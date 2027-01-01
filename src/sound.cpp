@@ -4,6 +4,7 @@
 #include <QSettings>
 #include <QSoundEffect>
 #include <QUrl>
+#include <cmath>
 
 namespace {
 // A function, not a constant: nothing is built at static-initialisation time,
@@ -60,7 +61,7 @@ double Sound::volumeFrom(const QVariant& stored, double fallback)
     // must not mute every sound while the switch still says on.
     bool ok = false;
     const double value = stored.toDouble(&ok);
-    return ok ? qBound(0.0, value, 1.0) : fallback;
+    return ok && std::isfinite(value) ? qBound(0.0, value, 1.0) : fallback;
 }
 
 void Sound::setMuted(bool muted)

@@ -1,19 +1,28 @@
 #include "cards/solitairerecord.h"
 
+#include "scores.h"
+
 #include <QSettings>
 
 #include <algorithm>
+#include <limits>
 #include <utility>
 
 namespace {
 constexpr const char* kPlayed = "stats_played"; // untranslated: settings key
 constexpr const char* kWon = "stats_won"; // untranslated: settings key
 constexpr const char* kStreak = "stats_streak"; // untranslated: settings key
-// 1 while a counted deal is neither won nor given up, so a deal left open
-// when the app closed, and never taken up again, still breaks the run.
+// A win can be undone and saved again. Keep it counted until the next deal moves.
+constexpr int kInProgress = 1;
+constexpr int kAlreadyWon = 2;
 constexpr const char* kOpen = "stats_open"; // untranslated: settings key
 constexpr const char* kBestStreak = "best_streak"; // untranslated: settings key
 constexpr const char* kBestSeconds = "best_seconds"; // untranslated: settings key
+
+int incremented(int count)
+{
+    return std::clamp(count, 0, std::numeric_limits<int>::max() - 1) + 1;
+}
 }
 
 SolitaireRecord::SolitaireRecord(const QString& group, GameClock::TimeSource now)
@@ -39,9 +48,9 @@ int SolitaireRecord::read(const char* leaf, int fallback) const
     return ok ? value : fallback;
 }
 
-void SolitaireRecord::write(const char* leaf, int value) const
+bool SolitaireRecord::write(const char* leaf, int value) const
 {
-    QSettings().setValue(key(leaf), value);
+    return Scores::instance().store(key(leaf), value);
 }
 
 SolitaireRecord::Stats SolitaireRecord::stats() const
@@ -61,10 +70,10 @@ void SolitaireRecord::moved()
 {
     if (m_counted)
         return;
-    if (read(kOpen) != 0)
+    if (read(kOpen) == kInProgress)
         write(kStreak, 0);
-    write(kPlayed, read(kPlayed) + 1);
-    write(kOpen, 1);
+    write(kPlayed, incremented(read(kPlayed)));
+    write(kOpen, kInProgress);
     m_counted = true;
     m_timed = true;
     m_finished = false;
@@ -86,13 +95,14 @@ void SolitaireRecord::newDeal()
 void SolitaireRecord::restored()
 {
     // A save from before the statistics existed was never counted.
-    if (read(kOpen) == 0) {
-        write(kPlayed, read(kPlayed) + 1);
-        write(kOpen, 1);
+    const int state = read(kOpen);
+    if (state == 0) {
+        write(kPlayed, incremented(read(kPlayed)));
+        write(kOpen, kInProgress);
     }
     m_counted = true;
     m_timed = false;
-    m_finished = false;
+    m_finished = state == kAlreadyWon;
     m_clock.reset();
 }
 
@@ -105,20 +115,19 @@ SolitaireRecord::Win SolitaireRecord::won()
         moved();
     m_finished = true;
     m_clock.stop();
-    write(kWon, read(kWon) + 1);
-    write(kOpen, 0);
-    const int streak = read(kStreak) + 1;
+    write(kWon, incremented(read(kWon)));
+    write(kOpen, kAlreadyWon);
+    const int streak = incremented(read(kStreak));
     write(kStreak, streak);
     if (streak > read(kBestStreak)) {
-        write(kBestStreak, streak);
-        result.bestStreak = streak > 1;
+        const bool kept = write(kBestStreak, streak);
+        result.bestStreak = kept && streak > 1;
     }
     if (m_timed && m_clock.started()) {
         result.seconds = int(m_clock.elapsedMs() / 1000);
         const int best = read(kBestSeconds, -1);
         if (best < 0 || result.seconds < best) {
-            write(kBestSeconds, result.seconds);
-            result.bestTime = true;
+            result.bestTime = write(kBestSeconds, result.seconds);
         }
     }
     return result;

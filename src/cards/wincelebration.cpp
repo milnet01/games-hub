@@ -27,11 +27,6 @@ constexpr int kMaxBounces = 6;
 // No more than a pack in the air, however many cards the game holds.
 constexpr int kMostCards = 52;
 
-QString tr(const char* text)
-{
-    return QCoreApplication::translate("WinCelebration", text);
-}
-
 // The panel's layout, measured once for paint() and panelRect() alike.
 struct PanelLayout {
     QFont title;
@@ -44,8 +39,8 @@ struct PanelLayout {
 
 QString footText(bool offersDeal)
 {
-    return offersDeal ? tr("Enter or a click: a new deal.   Esc: look at the table.")
-                      : tr("Esc or a click: back to the table.");
+    return offersDeal ? QCoreApplication::translate("WinCelebration", "Enter or a click: a new deal.   Esc: look at the table.")
+                      : QCoreApplication::translate("WinCelebration", "Esc or a click: back to the table.");
 }
 
 PanelLayout layoutPanel(const QWidget* owner, const WinCelebration::Panel& panel)

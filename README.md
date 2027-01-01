@@ -157,7 +157,9 @@ aiming for, the rules as this collection plays them, and which keys and clicks
 do what.
 
 **Settings → Preferences shows every app-wide setting in one window**: sound,
-its volume, large play, and whether the app asks, now and then, if you would like to support the project.
+its volume, the strength of shake, flashes and bursts, large play, and whether
+the app asks occasionally if you would like to support the project. Builds with
+the updater also offer a daily check for new versions.
 Changes apply at once and are remembered. Each game's own rules stay in that
 game.
 

@@ -34,12 +34,12 @@ GameView::GameView(QWidget* parent)
 
 void GameView::announceLater(int delayMs, std::function<void()> fn)
 {
-    QTimer::singleShot(delayMs, this, [this, left = m_hiddenCount, fn = std::move(fn)] {
+    QTimer::singleShot(delayMs, this, [this, generation = m_announcementGeneration, fn = std::move(fn)] {
         // Read on arrival, not at post time: see the header for why a posted
         // single-shot cannot be cancelled and what the hub guarantees here.
         // Visible is not enough: a player who left and came back inside the
         // delay is on a page the announcement was not written for.
-        if (!isVisible() || left != m_hiddenCount)
+        if (!isVisible() || generation != m_announcementGeneration)
             return;
         fn();
     });
@@ -66,7 +66,7 @@ void GameView::announceEndLater(int delayMs, const QString& title, const QString
 
 void GameView::hideEvent(QHideEvent* event)
 {
-    ++m_hiddenCount;
+    cancelAnnouncements();
     QWidget::hideEvent(event);
 }
 
@@ -124,6 +124,10 @@ bool GameView::event(QEvent* event)
     // with the cursor already up. Shortcuts arrive as ShortcutOverride, not
     // KeyPress, so Ctrl+Z on the toolbar does not count as using the keys.
     if (type == QEvent::KeyPress && !m_keysInUse) {
+        const int key = static_cast<QKeyEvent*>(event)->key();
+        if (key == Qt::Key_Control || key == Qt::Key_Shift || key == Qt::Key_Alt
+            || key == Qt::Key_Meta || key == Qt::Key_AltGr)
+            return QWidget::event(event);
         m_keysInUse = true;
         update();
     } else if (type == QEvent::MouseButtonPress && m_keysInUse) {

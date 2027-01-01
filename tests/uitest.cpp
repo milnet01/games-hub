@@ -25,6 +25,9 @@
 #include "chess/chessart.h"
 #include "chess/chessboard.h"
 #include "chess/chessview.h"
+#include "boardside.h"
+#include <QPaintEvent>
+#include <limits>
 #include "draughts/draughtsview.h"
 #include "freecell/freecellview.h"
 #include "hearts/heartsview.h"
@@ -1891,6 +1894,40 @@ void solitaireRecordKeepsStatistics()
     qint64 now = 0;
     const auto clock = [&now] { return now; };
     SolitaireRecord r(QStringLiteral("test_stats"), clock);
+    {
+        const QString group = QStringLiteral("test_undo_win");
+        SolitaireRecord deal(group);
+        deal.won();
+        SolitaireRecord reload(group);
+        reload.restored();
+        reload.won();
+        check(reload.stats().played == 1 && reload.stats().won == 1 && reload.stats().streak == 1,
+              "restoring an undone win counts the deal once");
+
+        const QString counts = QStringLiteral("test_counts");
+        const int maximum = std::numeric_limits<int>::max();
+        QSettings().setValue(counts + QStringLiteral("/stats_played"), maximum);
+        QSettings().setValue(counts + QStringLiteral("/stats_won"), maximum);
+        QSettings().setValue(counts + QStringLiteral("/stats_streak"), maximum);
+        SolitaireRecord full(counts);
+        full.won();
+        check(full.stats().played == maximum && full.stats().won == maximum && full.stats().streak == maximum,
+              "solitaire counters saturate at the integer limit");
+    }
+#ifndef Q_OS_WIN
+    {
+        const QString app = QCoreApplication::applicationName();
+        QCoreApplication::setApplicationName(QStringLiteral("BlockedStats"));
+        const bool blocked = QDir().mkpath(QSettings().fileName());
+        Scores::instance().takeWriteFailed();
+        SolitaireRecord refused(QStringLiteral("test_refused"), clock);
+        const auto win = refused.won();
+        check(blocked && !win.bestTime && Scores::instance().takeWriteFailed(),
+              "refused statistics raise the settings warning and suppress best time");
+        QDir().rmdir(QSettings().fileName()); // the stand-in for a refused file
+        QCoreApplication::setApplicationName(app);
+    }
+#endif
     r.newDeal();
     check(r.stats().played == 0, "solitaire stats: a deal nobody moves in is not played");
     r.moved();
@@ -2137,8 +2174,63 @@ void refusedBestScoreIsNotKept()
 // GHUB-0290: four small review findings in the hub.
 void smallHubFixes()
 {
-    // hub-06: leaving the page and coming back inside the delay must not
-    // deliver the old announcement.
+    {
+        MinesweeperView game;
+        game.show();
+        bool stale = false;
+        game.announceLater(0, [&stale] { stale = true; });
+        game.gameActions().first()->trigger();
+        QCoreApplication::processEvents();
+        check(!stale, "new game cancels pending announcement");
+    }
+    GameView cursor;
+    for (int key : { Qt::Key_Control, Qt::Key_Shift, Qt::Key_Alt, Qt::Key_Meta, Qt::Key_AltGr }) {
+        QKeyEvent press(QEvent::KeyPress, key, Qt::NoModifier);
+        QApplication::sendEvent(&cursor, &press);
+    }
+    check(!cursor.keyboardCursorShown(), "modifiers leave keyboard cursor hidden");
+    check(Sound::volumeFrom(QVariant(QStringLiteral("nan")), 0.5) == 0.5, "nan uses volume fallback");
+
+    QWidget owner;
+    BoardSide side(&owner, QStringLiteral("test_side"), [] {});
+    const QRectF column(0, 0, 240, 400);
+    QWheelEvent up(column.center(), {}, {}, QPoint(0, 120), Qt::NoButton, Qt::NoModifier,
+                   Qt::NoScrollPhase, false);
+    QPixmap page(240, 400);
+    QPainter painter(&page);
+    BoardSide::Content moves;
+    moves.plies = 100;
+    moves.move = [](int ply) { return QString::number(ply); };
+    moves.widestMove = QStringLiteral("100");
+    side.paint(painter, column, 50, moves, owner.font(), false, false);
+    int steps = 0;
+    while (steps < moves.plies && side.scroll(up, column, moves.plies))
+        ++steps;
+    const int evenSteps = steps;
+    side.showNewest();
+    --moves.plies;
+    side.paint(painter, column, 50, moves, owner.font(), false, false);
+    steps = 0;
+    while (steps < moves.plies && side.scroll(up, column, moves.plies))
+        ++steps;
+    check(steps > 0 && steps == evenSteps, "even and preceding odd move lists scroll equally");
+
+    class Surface : public QWidget {
+    public:
+        QRect dirty;
+        void paintEvent(QPaintEvent* event) override { dirty = event->rect(); }
+    } surface;
+    surface.resize(1000, 900);
+    surface.show();
+    HintGlow glow(&surface);
+    glow.show(QRectF(100, 100, 440, 600), {}, QStringLiteral("hint"));
+    QCoreApplication::processEvents();
+    surface.dirty = {};
+    glow.advanceForTest(10);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::UpdateRequest);
+    check(surface.dirty.contains(QPoint(81, 400)), "large hint repaints outer edge");
+
+    // Returning to a page should also discard announcements from the previous visit.
     {
         GameView view;
         view.resize(200, 120);
@@ -3162,8 +3254,8 @@ void cursorWaitsForTheKeys()
         check(!view->keyboardCursorShown(),
               qPrintable(QStringLiteral("%1: a game just opened shows no cursor").arg(game)));
         const QImage before = renderOf(view);
-        // Shift moves nothing in any game, so the cursor is the only change.
-        pressKey(view, Qt::Key_Shift);
+        // F12 moves nothing in any game, so the cursor is the only change.
+        pressKey(view, Qt::Key_F12);
         check(view->keyboardCursorShown() && renderOf(view) != before,
               qPrintable(QStringLiteral("%1: a key press brings the cursor up").arg(game)));
         clickAt(view, QPointF(2.0, 2.0), Qt::LeftButton);
@@ -12890,10 +12982,10 @@ int main(int argc, char* argv[])
             const double tall = card * 1.4;
             const double columnTop = 12 + tall + tall * 0.22;
             // The keyboard cursor is drawn only once a key has been pressed
-            // (GHUB-0219), and the walk-back below presses one. Shift is no
+            // (GHUB-0219), and the walk-back below presses one. F12 is no
             // FreeCell key, so pressing it here and after the undo puts the
             // cursor in both pictures and moves nothing.
-            pressKey(&freecell, Qt::Key_Shift);
+            pressKey(&freecell, Qt::Key_F12);
             const QImage beforeTheMove = renderOf(&freecell);
             const QPoint cursorBefore = freecell.cursorSpot();
             dragBetween(&freecell, QPointF(12 + card / 2, columnTop + tall * (6 * 0.27 + 0.15)),
@@ -12921,7 +13013,7 @@ int main(int argc, char* argv[])
                 // are a movable run, it comes back one card higher -- so this
                 // check failed on some deals until the cursor was
                 // walked back down before comparing.
-                pressKey(&freecell, Qt::Key_Shift);
+                pressKey(&freecell, Qt::Key_F12);
                 for (int i = 0; i < 4 && freecell.cursorSpot() != cursorBefore; ++i)
                     pressKey(&freecell, Qt::Key_Down);
                 check(renderOf(&freecell) == beforeTheMove,

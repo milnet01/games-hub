@@ -257,6 +257,7 @@ QString SeaBattleView::squareName(Square s) const
 
 void SeaBattleView::newGame()
 {
+    cancelAnnouncements();
     ++m_generation;
     m_thinking = false;
     m_game = Game(seabattle::randomFleet(m_rng), seabattle::randomFleet(m_rng), m_salvoChosen);

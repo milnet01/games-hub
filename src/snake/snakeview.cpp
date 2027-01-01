@@ -200,6 +200,7 @@ void SnakeView::setStartSpeed(StartSpeed speed)
 
 void SnakeView::newGame()
 {
+    cancelAnnouncements();
     m_board.newGame();
     m_speedMs = startIntervalMs(m_startSpeed);
     m_started = false;

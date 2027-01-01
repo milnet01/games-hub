@@ -182,6 +182,7 @@ void Twenty48View::setGridSize(int size)
 
 void Twenty48View::newGame()
 {
+    cancelAnnouncements();
     m_board.newGame();
     stopAnimation();
     m_finished = false;

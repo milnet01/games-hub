@@ -210,6 +210,7 @@ QString MinesweeperView::rulesText() const
 
 void MinesweeperView::newGame(int levelIndex)
 {
+    cancelAnnouncements();
     m_level = std::clamp(levelIndex, 0, int(std::size(kLevels)) - 1);
     // Every explicit choice of difficulty routes through here, so this is where
     // it is remembered. restoreState() sets m_level directly and deliberately

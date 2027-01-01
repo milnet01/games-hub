@@ -953,7 +953,7 @@ void DraughtsView::sideChanged()
 
 void DraughtsView::wheelEvent(QWheelEvent* event)
 {
-    if (!m_side.scroll(*event, boardPlace().column, int(m_record.moves().size())))
+    if (!m_side.scroll(*event, boardPlace().column, int(m_record.moves().size()), m_record.first() == Side::White))
         GameView::wheelEvent(event);
 }
 

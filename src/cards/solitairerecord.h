@@ -59,7 +59,7 @@ public:
 private:
     QString key(const char* leaf) const;
     int read(const char* leaf, int fallback = 0) const;
-    void write(const char* leaf, int value) const;
+    bool write(const char* leaf, int value) const;
 
     QString m_group;
     QString m_variant;

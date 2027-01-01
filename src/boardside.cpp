@@ -33,6 +33,11 @@ QFont sized(const QFont& base, double px)
     return f;
 }
 
+int moveRows(int plies, bool secondFirst)
+{
+    return (plies + int(secondFirst) + 1) / 2;
+}
+
 } // namespace
 
 BoardSide::BoardSide(QWidget* owner, const QString& group, std::function<void()> changed)
@@ -134,8 +139,7 @@ void BoardSide::paintMoves(QPainter& p, const QRectF& area, double cell, const C
                content.fromTheStart ? words(QT_TRANSLATE_NOOP("BoardSide", "Moves"))
                                     : words(QT_TRANSLATE_NOOP("BoardSide", "Moves since the save")));
 
-    const int entries = content.plies + (content.secondFirst ? 1 : 0);
-    const int rows = (entries + 1) / 2;
+    const int rows = moveRows(content.plies, content.secondFirst);
     m_rowsShown = 0;
     if (rows == 0)
         return;
@@ -222,11 +226,11 @@ QRectF BoardSide::paint(QPainter& p, const QRectF& column, double cell, const Co
     return free;
 }
 
-bool BoardSide::scroll(const QWheelEvent& event, const QRectF& column, int plies)
+bool BoardSide::scroll(const QWheelEvent& event, const QRectF& column, int plies, bool secondFirst)
 {
     if (!m_moves || !column.contains(event.position()) || event.angleDelta().y() == 0)
         return false;
-    const int most = std::max(0, (plies + 2) / 2 - m_rowsShown);
+    const int most = std::max(0, moveRows(plies, secondFirst) - m_rowsShown);
     const int back = std::clamp(m_rowsBack + (event.angleDelta().y() > 0 ? 1 : -1), 0, most);
     if (back == m_rowsBack)
         return false;

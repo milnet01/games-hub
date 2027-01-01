@@ -63,7 +63,7 @@ public:
 
     // The wheel looks back through a list longer than the column. Returns
     // whether it moved.
-    bool scroll(const QWheelEvent& event, const QRectF& column, int plies);
+    bool scroll(const QWheelEvent& event, const QRectF& column, int plies, bool secondFirst = false);
     void showNewest() { m_rowsBack = 0; }
 
     static constexpr double kSmallestShare = 0.75;

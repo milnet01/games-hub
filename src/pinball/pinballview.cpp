@@ -134,6 +134,7 @@ void PinballView::buildActions()
 
 void PinballView::newGame()
 {
+    cancelAnnouncements();
     m_table.newGame();
     m_callouts.clear();
     m_sparks.clear();

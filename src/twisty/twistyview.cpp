@@ -274,6 +274,7 @@ void TwistyView::setShape(twisty::Shape shape)
 
 void TwistyView::newScramble(bool animate)
 {
+    cancelAnnouncements();
     m_anim.reset();
     m_queue.clear();
     m_reveal.reset();

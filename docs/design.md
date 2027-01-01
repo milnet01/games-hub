@@ -39,9 +39,9 @@ that offers `gameActions()` for the toolbar and emits `statusChanged`. It also
 declares `applyLegibility(bool)`, called when the hub's legibility switch
 moves; the base constructor is what makes that connection, so **every**
 constructed game hears about it and not just the one on screen. `gameview.cpp`
-holds that constructor, the caption helpers below, and nothing else — a
-Q_OBJECT class needs a matching source file in the build or AUTOMOC generates
-no metaobject for it.
+holds that constructor, the caption helpers below, delayed announcements,
+the hide counter and keyboard cursor handling — a Q_OBJECT class needs a
+matching source file in the build or AUTOMOC generates no metaobject for it.
 
 Four members are what a new game's legibility pass is built from, and using
 them is cheaper than inventing anything. `captionText()` defaults to the last
@@ -69,9 +69,8 @@ switch is already on gets no callback at all. Every game here is safe from
 that because the switch is read **live**, at the point it is used — in the
 game's own `paintEvent`, font accessor or `minimumSizeHint`, or on its behalf
 by the inherited `paintStatusCaption()` and `captionBand()`, which read it
-live inside `gameview.cpp`. **Three games never name `Legibility` at all** —
-Hearts, Pyramid and Snake — and are correct as they stand; inheriting the read
-is compliance, not a gap to paper over with a redundant call.
+live inside `gameview.cpp`. **Snake never names `Legibility` at all** and is
+correct as it stands: inheriting the read is compliance, not a gap.
 **That is the rule, not an accident.** A game that instead caches anything
 derived from the switch must read it in its own constructor as well, and no
 test catches the omission — `everyGameAnswersTheSwitch` builds every game

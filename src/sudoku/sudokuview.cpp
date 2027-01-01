@@ -325,6 +325,7 @@ QString SudokuView::rulesText() const
 // as it had been stopped (GHUB-0160).
 void SudokuView::resetSession()
 {
+    cancelAnnouncements();
     m_solved = false;
     m_announced = false;
     m_hintsUsed = 0;

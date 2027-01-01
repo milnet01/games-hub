@@ -272,12 +272,11 @@ public:
     // announces on a delay — a congratulation, a game-over box — in place of
     // QTimer::singleShot.
     //
-    // A posted single-shot cannot be cancelled, so deactivate() has nothing to
-    // stop and the guard has to be read when the callback ARRIVES. The hub
-    // hides the page it leaves, so `isVisible()` is that guard, and it needs
-    // nothing remembered per game. Without it a game that ends on a clock —
-    // Pinball draining, Snake hitting a wall — opens its modal box over
-    // whichever game the hub moved to (GHUB-0179).
+    // A posted single-shot cannot be cancelled, so the guard is read when the
+    // callback ARRIVES: the generation moves on hide and on a new game, even
+    // if the view is visible again by then. Without it a game that ends on a
+    // clock — Pinball draining, Snake hitting a wall — opens its box over
+    // whichever game or deal came next (GHUB-0179).
     //
     // A suppressed announcement is dropped rather than held: the score is
     // already banked before the post, so what is lost is the sentence, on a
@@ -312,11 +311,12 @@ protected:
     // so no game has to remember to set keyboardCursorShown() itself.
     bool event(QEvent* event) override;
 
-    // Counts the times the view has been hidden, for announceLater().
+    // Drop pending announcements when leaving the page or starting over.
+    void cancelAnnouncements() { ++m_announcementGeneration; }
     void hideEvent(QHideEvent* event) override;
 
 private:
-    int m_hiddenCount = 0;
+    int m_announcementGeneration = 0;
     // The last text emitted through statusChanged, remembered by the base so
     // no game has to keep a second copy of its own status line.
     QString m_lastStatus;
