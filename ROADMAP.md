@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=494 -->
+<!-- ants-roadmap-id-high-water: GHUB=495 -->
 
 # Games Hub — Roadmap
 
@@ -14564,6 +14564,15 @@ text: an owner decision, a measurement, or a better approach than the one tried.
 
 - ✅ [GHUB-0494] **Minesweeper: a flashier board, with opening ripples, flag pops, chain explosions and a win celebration.**
   **Layman:** Minesweeper gets glossy squares, areas that ripple open, glowing numbers, a chain of explosions when you lose, a celebration when you win, and the mines left and clock shown large on the board.
+  Kind: enhancement.
+  Source: user-request-2027-01-01.
+
+- 🚧 [GHUB-0495] **Canopy Chase: one steady speed, trees to dodge on the way, and a slow dusk and dawn.**
+  After playing GHUB-0493 the owner was barely dodging trees: the
+  fair corridor is a clear avenue. Speed changes with Up and Down and
+  rises each wave; the owner wants one standard speed. Day and night
+  switch in a single frame at a wave change.
+  **Layman:** The bike rides at one fixed pace, trees stand in your path so you keep weaving, and day fades into night over several seconds instead of all at once.
   Kind: enhancement.
   Source: user-request-2027-01-01.
 
