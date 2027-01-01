@@ -6687,6 +6687,12 @@ void canastaUndoStopsAtTheHandBoundary()
     QAction* sort = canasta.findChild<QAction*>(QStringLiteral("canasta-sort"));
     QAction* target = canasta.findChild<QAction*>(QStringLiteral("canasta-target-2000"));
     if (sort && target) {
+        // Put the target back afterwards: at 2000 one hand can end the game,
+        // and the checks below need a next hand.
+        QAction* original = nullptr;
+        for (QAction* a : canasta.findChildren<QAction*>())
+            if (a->objectName().startsWith(QStringLiteral("canasta-target-")) && a->isChecked())
+                original = a;
         const bool wanted = !sort->isChecked();
         sort->trigger();
         target->trigger();
@@ -6695,6 +6701,8 @@ void canastaUndoStopsAtTheHandBoundary()
                   && engineOf(canasta).rules().targetScore == 2000
                   && QSettings().value(QStringLiteral("canasta/sortHand")).toBool() == wanted,
               "canasta: Undo keeps current sort and target");
+        if (original != nullptr)
+            original->trigger();
         pressKey(&canasta, Qt::Key_Space);
     }
     // Every seat, yours too, played by the computer to the end of the hand.
