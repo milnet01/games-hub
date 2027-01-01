@@ -82,7 +82,7 @@ int RunPerks::coin(int base, bool& rose)
 
 int RunPerks::nearMiss(bool& rose)
 {
-    const int points = pays(kNearMissPoints);
+    const int points = kNearMissPoints * multiplier();
     rose = raise();
     return points;
 }

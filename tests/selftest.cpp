@@ -15059,6 +15059,7 @@ void runPerksMultiplier()
           "multiplier: a near miss pays at it, then raises it");
     perks.grant(RunPerks::Power::Double);
     check(perks.coin(5, rose) == 5 * 3 * 2, "multiplier: a double doubles on top of it");
+    check(perks.nearMiss(rose) == 3 * RunPerks::kNearMissPoints, "Double leaves near misses at the chain multiplier");
     for (int i = 0; i < 10; ++i)
         perks.nearMiss(rose);
     check(perks.multiplier() == RunPerks::kMaxMultiplier && !rose, "multiplier: it stops at five");

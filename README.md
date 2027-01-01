@@ -109,7 +109,7 @@ solve of each Twisty Cube shape without the guide, top Klondike
 score, fewest Spider and FreeCell moves, most Pyramid pairs cleared, lowest
 winning Hearts total, highest winning Canasta score, the Snake, 2048 and
 Pinball high scores, and the five best scores for each of Hold the Line,
-Canopy Chase and Ruin Runner. Both Ruin Runners share a table.
+Canopy Chase and Ruin Runner. Both Ruin Runners share one table for normal runs and another for Relaxed runs.
 
 **The window remembers itself.** It opens at the size and place you left it,
 and opening a game does not move or resize it. A game that needs more room,
@@ -119,7 +119,7 @@ such as Canasta, widens it while it is open and gives your size back after.
 last played, Canasta on the rule set you last used — Classic or House — and
 Noughts and Crosses on the opponent you last chose, Sea Battle on its level
 and its one-shot or salvo switch, Mahjong Solitaire
-remembers whether you shade the tiles you cannot take yet, and Mahjong
+remembers the heap shape and whether you shade the tiles you cannot take yet, and Mahjong
 remembers its rule set and whether you play a full game or an East round (the
 shorter game: one wind of the four, not all four), and
 Twisty Cube reopens on the shape you last chose. You

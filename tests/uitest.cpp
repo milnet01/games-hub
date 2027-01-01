@@ -9080,6 +9080,15 @@ void runnerSeasonsLeavePathGrassItsColour()
 
 void laneRunnerSteersAndSharesTheTable()
 {
+    const QString key = QStringLiteral("runner/goals_met");
+    const QVariant previous = QSettings().value(key);
+    QSettings().setValue(key, std::numeric_limits<int>::max());
+    RunnerView::addGoalsMet(1);
+    check(RunnerView::goalsMet() == std::numeric_limits<int>::max(), "runner goals saturate at the integer limit");
+    if (previous.isValid())
+        QSettings().setValue(key, previous);
+    else
+        QSettings().remove(key);
     QSettings().remove(QStringLiteral("runner/best_scores"));
     RunnerView::recordScore(40);   // a side-on score already in the table
 

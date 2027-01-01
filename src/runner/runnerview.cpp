@@ -22,6 +22,7 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 
 #if defined(__GLIBC__)
@@ -313,7 +314,7 @@ int RunnerView::goalsMet()
 
 void RunnerView::addGoalsMet(int count)
 {
-    QSettings().setValue(goalsKey(), goalsMet() + count);
+    QSettings().setValue(goalsKey(), std::min<qint64>(std::numeric_limits<int>::max(), qint64(goalsMet()) + count));
 }
 
 unsigned RunnerView::gemsFound()
