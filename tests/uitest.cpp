@@ -11475,7 +11475,6 @@ void reviewChecks()
         view.newGame();
         check(view.m_announcementGeneration != before, "new game cancels stuck box");
     }
-    QSettings().clear();
 }
 
 int main(int argc, char* argv[])
@@ -11504,7 +11503,6 @@ int main(int argc, char* argv[])
     if (settingsDir.isValid())
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, settingsDir.path());
 
-    reviewChecks();
 
     // `--bench` runs the frame-cost figures alone. The rest of this suite takes
     // half a minute, and a painting change wants the numbers taken twice — so
@@ -17630,6 +17628,10 @@ int main(int argc, char* argv[])
     mahjongUndoKeepsItsShapeAndHistory();
     canastaGameOverShowsTheStoredBest();
     canastaBestScoreIsKeptOnlyForAWin();
+    // Last, because it leaves levels and switches stored that earlier checks
+    // take as defaults. Clearing them here instead, under Windows, left the
+    // score store reading a registry key that was gone.
+    reviewChecks();
 
     // Nothing is left behind where the store is the registry.
     QSettings().clear();
