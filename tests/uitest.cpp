@@ -79,6 +79,7 @@
 #include <QMenu>
 #include <QMenuBar>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QFontDatabase>
 #include <QFontInfo>
 #include <QFontMetricsF>
@@ -9919,10 +9920,14 @@ public:
     QHash<QString, QByteArray> bodies;
     QSet<QString> held;
 
-    std::function<void()> get(const QUrl& url, qint64 cap, QIODevice* sink, Progress,
+    std::function<void()> get(const QUrl& url, qint64 cap, QIODevice* sink, Progress progress,
                               Done done) override
     {
         ++requests;
+        if (sink && progress) {
+            progress(0, 100);
+            progress(1, 100);
+        }
         if (held.contains(url.toString())) {
             auto pending = std::make_shared<Done>(std::move(done));
             return [pending] {
@@ -10093,17 +10098,19 @@ void updaterInstallsOnlyWhatVerifies()
         QStringList entries;
         QString relaunched;
         QStringList told;
+        QStringList events;
+        bool progressVisible = false;
         bool executable = false;
         bool finished = false;
         QFileDevice::Permissions mode;
     };
     // Serves the releases list, the .sig, and `payload` as the download
-    // (or no download at all), then runs Help -> Check for updates and
+    // (or no download at all), then runs the startup check and
     // answers Update now.
     // `setup` runs once the old image is in place, before the check.
     using Setup = std::function<void(const QString& dir, const QString& image)>;
     auto run = [&](const std::optional<QByteArray>& payload, const QByteArray& sig,
-                   const Setup& setup = {}) {
+                   const Setup& setup = {}, bool restart = true) {
         Outcome out;
         QWidget window;
         QTemporaryDir dir;
@@ -10124,12 +10131,21 @@ void updaterInstallsOnlyWhatVerifies()
 
         update::Updater u(update::Install::AppImage, image, testKeySpan(), net, &window);
         u.present = [](const update::Offer&) { return update::Updater::Choice::Install; };
-        u.tell = [&](const QString& text, const QUrl&) { out.told << text; };
+        u.tell = [&](const QString& text, const QUrl&) {
+            out.told << text;
+            out.events << QStringLiteral("message");
+            auto* progress = window.findChild<QProgressDialog*>();
+            out.progressVisible = progress && progress->isVisible();
+        };
         u.relaunch = [&](const QString& path) {
             out.relaunched = path;
-            return true;
+            out.events << QStringLiteral("restart");
+            return restart;
         };
-        u.checkNow();
+        QObject::connect(&u, &update::Updater::settled, [&] { out.events << QStringLiteral("settled"); });
+        clearUpdateSettings();
+        u.askConsent = [] { return true; };
+        u.start();
         // Until the chain has ended one way or the other -- the relaunch for an
         // install, the player being told for a refusal -- instead of a fixed
         // 200 ms a slow machine can overrun (GHUB-0252, tests-23). The short
@@ -10150,6 +10166,12 @@ void updaterInstallsOnlyWhatVerifies()
     };
 
     const Outcome good = run(image, signature);
+    check(good.events == QStringList { QStringLiteral("restart"), QStringLiteral("settled") },
+          "update: startup settles after relaunch");
+    const Outcome manual = run(image, signature, {}, false);
+    check(manual.events == QStringList { QStringLiteral("restart"), QStringLiteral("message"),
+                                         QStringLiteral("settled") },
+          "update: startup settles after restart advice");
     check(good.finished, "update: a good download's chain ends, however slow the machine");
     check(good.image == image && good.executable,
           "update: a download that verifies replaces the AppImage, executable");
@@ -10171,6 +10193,7 @@ void updaterInstallsOnlyWhatVerifies()
           "update: and the player is told that nothing changed");
 
     const Outcome cut = run(std::nullopt, signature);
+    check(!cut.progressVisible, "update: progress hidden before download error");
     check(cut.image == oldImage
               && cut.entries == QStringList { QStringLiteral("GamesHub.AppImage") }
               && cut.relaunched.isEmpty(),
@@ -10223,6 +10246,25 @@ void updaterAnswersEveryManualCheck()
     const QString image = dir.path() + QStringLiteral("/GamesHub.AppImage");
     const QString list = QStringLiteral("https://api.github.com/repos/milnet01/games-hub/releases");
     clearUpdateSettings();
+    {
+        FakeNetwork net;
+        net.bodies.insert(list, QByteArray(R"([{"tag_name":"v9.9.9","draft":false,)"
+                                           R"("prerelease":false,"assets":[)"
+                                           R"({"name":"GamesHub-9.9.9-windows-x64.zip",)"
+                                           R"("browser_download_url":"https://github.com/a/b.zip"},)"
+                                           R"({"name":"GamesHub-9.9.9-windows-x64.zip.sig",)"
+                                           R"("browser_download_url":"https://github.com/a/b.zip.sig"}]}])"));
+        update::Updater u(update::Install::Zip, {}, testKeySpan(), net, &window);
+        u.present = [](const update::Offer&) { return update::Updater::Choice::Install; };
+        QString message;
+        u.tell = [&](const QString& text, const QUrl&) { message = text; };
+        bool done = false;
+        QObject::connect(&u, &update::Updater::finished, [&] { done = true; });
+        u.checkNow();
+        pumpUntil([&] { return done; }, 3000);
+        check(message.contains(QStringLiteral("could not be opened")),
+              "update: refused download page explains the failure");
+    }
     {
         FakeNetwork net;
         net.held.insert(list);
@@ -10369,13 +10411,18 @@ void updateNotesLoadNothing()
     offer.newest.version = { 9, 9, 9 };
     offer.newest.notes = QStringLiteral("![x](%1)\n\n<b>raw</b>").arg(local.toString());
     offer.missed = { offer.newest };
+    const bool wasLarge = Legibility::instance().enabled();
+    Legibility::instance().setEnabled(true);
     update::UpdateDialog dialog(offer, update::Install::AppImage);
+    Legibility::instance().setEnabled(wasLarge);
     auto* notes = dialog.findChild<QTextBrowser*>(QStringLiteral("updateNotes"));
     check(notes != nullptr, "update: (setup) the notes box exists");
     if (notes == nullptr)
         return;
     dialog.resize(600, 500);
     dialog.grab();
+    check(notes->document()->defaultFont().pointSizeF() == dialog.font().pointSizeF(),
+          "update: notes use the large dialog font");
     check(notes->document()->resource(QTextDocument::ImageResource, local).isNull(),
           "update: an image link in the notes reads no local file");
     check(notes->toPlainText().contains(QStringLiteral("<b>raw</b>")),

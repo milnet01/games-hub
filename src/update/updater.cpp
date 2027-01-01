@@ -4,7 +4,6 @@
 
 #include <QAction>
 #include <QApplication>
-#include <QDesktopServices>
 #include <QDir>
 #include <QFileInfo>
 #include <QNetworkAccessManager>
@@ -333,8 +332,9 @@ QString Updater::noOfferText(const QList<Release>& releases, const std::optional
 
 void Updater::openPage(const Offer& offer)
 {
-    if (isGitHubPage(offer.newest.page))
-        QDesktopServices::openUrl(offer.newest.page);
+    const QString error = openDownloadPage(offer.newest.page);
+    if (!error.isEmpty())
+        tell(error, {});
 }
 
 // § 4.8. Each step stops the install on failure; nothing replaces $APPIMAGE
@@ -406,10 +406,11 @@ void Updater::onDownloaded(const Network::Reply& reply, const Offer& offer)
 {
     m_cancel = nullptr;
     if (m_progress) {
+        m_progress->hide();
         m_progress->deleteLater();
         m_progress = nullptr;
     }
-    if (!reply.ok || !m_download->flush() || !syncToDisk(*m_download) || !m_download->seek(0)) {
+    if (!reply.ok || !m_download->flush() || !m_download->seek(0)) {
         m_download.reset(); // removes the partial file
         failInstall(tr("The update could not be downloaded, so nothing was changed."), offer);
         return;
@@ -431,7 +432,7 @@ void Updater::onDownloaded(const Network::Reply& reply, const Offer& offer)
     // that cannot start, so it stops the install instead.
     const QFileDevice::Permissions mode = QFileInfo(m_appImage).permissions()
         | QFileDevice::ReadOwner | QFileDevice::WriteOwner | QFileDevice::ExeOwner;
-    if (!m_download->setPermissions(mode)) {
+    if (!m_download->setPermissions(mode) || !syncToDisk(*m_download)) {
         m_download.reset();
         failInstall(tr("The new version could not be put in place, so nothing was changed."),
                     offer);
@@ -455,9 +456,9 @@ void Updater::onDownloaded(const Network::Reply& reply, const Offer& offer)
     m_download.reset();
     syncFolder(QFileInfo(m_appImage).absolutePath());
 
-    finish();
     if (!relaunch(m_appImage))
         tell(tr("The new version is in place. Close Games and open it again to use it."), {});
+    finish();
 }
 
 void Updater::failInstall(const QString& text, const Offer& offer)

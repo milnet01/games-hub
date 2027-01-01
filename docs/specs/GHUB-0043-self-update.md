@@ -8,14 +8,14 @@ with the owner then, recorded in § 3).
 **Pairs with:** GHUB-0025 (the release workflow this adds a signing step to).
 
 **Layman:** Games checks GitHub for a newer release once a day if you let it,
-shows what changed in every version you missed, and on Linux replaces itself
+shows recent changes, and on Linux replaces itself
 and restarts when you say yes.
 
 ## 1. Goal
 
 A player running a downloaded copy learns that a newer version exists without
-visiting the releases page. They see the notes for every version between
-theirs and the newest. On the Linux AppImage, **Update now** downloads the new
+visiting the releases page. They see notes for newer versions on the first
+page of releases. On the Linux AppImage, **Update now** downloads the new
 file, checks its signature, swaps it in and restarts the app. On Windows the
 same offer opens the download page. Every other kind of install — a
 `cmake --install` copy, a build directory, a distribution package, a Flatpak —
@@ -236,8 +236,9 @@ otherwise fills it from the system locale. From the reply:
   than the running `GAMESHUB_VERSION`, is not `update/skipped` (automatic
   checks only), and the release carries both the install's asset and its
   `.sig`.
-- The notes shown are the bodies of **every** release newer than the running
-  version, newest first, each under its version and title.
+- Only GitHub's first page of releases is fetched, newest first.
+  The dialog shows notes for newer versions on that page under each version
+  and title. Older missed notes may be absent.
 
 Any failure — no network, a timeout, a non-200 status, JSON that does not
 parse, a reply over the cap — ends an automatic check silently, as if up to
@@ -274,8 +275,8 @@ In this order, and stopping at the first failure:
    this install asked for, a newline, then the downloaded bytes, and check
    the file starts as a type-2 AppImage does. **On failure, delete the file
    and stop.** Nothing is installed.
-3. Sync the file to disk, give it the old `$APPIMAGE`'s mode plus the
-   owner's read, write and execute, and rename it over `$APPIMAGE`; then
+3. Give the file the old `$APPIMAGE`'s mode plus the owner's read, write and
+   execute, sync it to disk and rename it over `$APPIMAGE`; then
    sync the directory, so a power cut cannot leave the program empty. A mode
    that cannot be set stops the install.
 4. Start a detached waiter, then quit through the normal exit path. The

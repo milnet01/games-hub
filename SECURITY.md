@@ -71,10 +71,10 @@ Nothing here reaches the desktop app: the two share numbers, not a process.
 ## Reporting something
 
 Open a [security advisory](https://github.com/milnet01/games-hub/security/advisories/new),
-or a normal issue if you would rather do it in the open. For the desktop app —
-no network, no credentials — most findings are fine to discuss publicly. A
-finding about the score book's rooms or database rules is not: send that as an
-advisory, because a live room code is somebody's game in progress.
+and report updater flaws and findings about the score book's rooms or database
+rules privately there. The updater downloads new versions, and a live room code
+is somebody's game in progress. For other findings you can open a normal issue
+if you would rather discuss them publicly.
 
 Please include what you did, what happened, and which download or commit you
 were on (`gameshub --version` prints it).

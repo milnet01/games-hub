@@ -66,6 +66,7 @@ UpdateDialog::UpdateDialog(const Offer& offer, Install install, QWidget* parent)
     notes->setOpenLinks(false);
     notes->setOpenExternalLinks(false);
     notes->setDocument(new NotesDocument(notes));
+    notes->document()->setDefaultFont(notes->font());
     notes->document()->setMarkdown(notesMarkdown(offer.missed),
                                    QTextDocument::MarkdownFeatures(
                                        QTextDocument::MarkdownDialectGitHub)
@@ -116,6 +117,14 @@ bool askToCheckDaily(QWidget* parent)
     return box.exec() == QMessageBox::Yes;
 }
 
+QString openDownloadPage(const QUrl& page)
+{
+    if (!isGitHubPage(page) || !QDesktopServices::openUrl(page))
+        return QObject::tr("The download page could not be opened. Please visit the Games "
+                           "releases on GitHub in your browser.");
+    return {};
+}
+
 void tellPlayer(QWidget* parent, const QString& text, const QUrl& page)
 {
     QMessageBox box(QMessageBox::Information, QObject::tr("Updates"), text, QMessageBox::Ok,
@@ -125,8 +134,11 @@ void tellPlayer(QWidget* parent, const QString& text, const QUrl& page)
         open = box.addButton(QObject::tr("Open the download page"), QMessageBox::ActionRole);
     growForLargePlay(&box);
     box.exec();
-    if (open != nullptr && box.clickedButton() == open)
-        QDesktopServices::openUrl(page);
+    if (open != nullptr && box.clickedButton() == open) {
+        const QString error = openDownloadPage(page);
+        if (!error.isEmpty())
+            tellPlayer(parent, error, {});
+    }
 }
 
 } // namespace update

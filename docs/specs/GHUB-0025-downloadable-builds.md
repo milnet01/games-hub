@@ -9,15 +9,16 @@ Accepted 2026-08-12.
 **Kind:** release.
 **Source:** ROADMAP GHUB-0025 (user request, 2026-08-12).
 
-Layman: pushing a version tag puts two files on the GitHub releases page —
+Layman: pushing a version tag puts downloads on the GitHub releases page —
 one for Linux, one for Windows — that someone can download and run without
 installing anything else.
 
 ## 1. Goal
 
-Pushing a tag `v<X.Y.Z>` publishes a GitHub release carrying exactly two
-files: a single-file AppImage for Linux and a portable zip for Windows,
-each self-contained enough to run on a machine with no Qt on it. Separately,
+Pushing a tag `v<X.Y.Z>` publishes a GitHub release carrying a single-file
+AppImage for Linux and a portable zip for Windows, each self-contained enough
+to run on a machine with no Qt on it. When a signing key is configured, each
+download comes with a separate `.sig` file. Separately,
 every push to `master` and every pull request builds and runs the whole test
 suite on both operating systems, so a change that breaks Windows is caught by
 the machine rather than at release time.
@@ -169,7 +170,7 @@ Both runners also need Ninja. It is not guaranteed on the Ubuntu image, so
 the Linux leg adds `ninja-build` to its `apt-get` line; on Windows
 `vcvarsall.bat` puts Visual Studio's own `ninja.exe` on `PATH`.
 
-### 4.3 `.github/workflows/release.yml` — a tag becomes two files
+### 4.3 `.github/workflows/release.yml` — a tag becomes a release
 
 Triggers on `push: tags: ['v*']`, and on `workflow_dispatch` for a trial
 run. A trial run skips `verify`'s two assertions, labels its files
@@ -314,7 +315,7 @@ produced; that is what `publish` downloads.
 
 **`publish`** — needs both, downloads their artifacts with
 `actions/download-artifact` and calls the runner's own `gh release create`
-with the two files and a release body extracted from the `## [<version>]`
+with the downloads, any signatures and a release body extracted from the `## [<version>]`
 block of `CHANGELOG.md` matching the tag — **not** `[Unreleased]`. `gh`
 rather than a third-party publish action: it is already on the runner, so
 it is one less dependency holding write access to this repository's
@@ -771,3 +772,4 @@ assertion, since it carries no offscreen plugin and would fail it.
 | 5 | 2026-08-12 | 2 | 1 | 2 | 1 | 0 | 4 verified, all fixed; 0 dismissed. Loop 2 of this run, and the most valuable finding here is the one that refutes loop 4's own repair. **INV-7's *Breaks when* claimed the running checks would also catch a missing platform plugin. They will not**: both set `QT_QPA_PLATFORM=offscreen`, so they load `libqoffscreen.so` / `qoffscreen.dll` and never touch `libqxcb.so` / `qwindows.dll` — a bundle missing the plugin every real player needs starts perfectly under them and passes. It is the 0.3.0 failure exactly reversed, and it means the staged-tree assertion is the ONLY guard for the desktop plugin rather than a legible duplicate of one. Corrected in INV-7, §10, both workflow comments and `CLAUDE.md`; an implementer who had read the old text could have dropped the by-name check and re-shipped 0.3.0's bug. Also: §7 said the first tag exercises INV-5 to INV-8, which is now false of the halves GHUB-0026 added — they are unobserved until the next tag, and §7 says so. §4.3 never said how the AppImage is renamed, and `mv *.AppImage` cannot work with linuxdeploy's two tools sitting in the same directory — the block now carries `mv Games*.AppImage`, plus the reason the glob is `Games*` (linuxdeploy names its output from the desktop file's `Name=`). And INV-3 claimed a run on "every commit" where `ci.yml` selects `master` pushes and pull requests only. One defect was the orchestrator's own, caught at 4a step 3 before dispatch: the `mv` line introduced `${VERSION}` with nothing saying where it comes from, so the `verify` paragraph now states the job output. Q1 remained out of scope over the release path for the same reason as loop 4. |
 | 6 | 2026-08-12 | 2 | 3 | 3 | 1 | 0 | 7 verified, all fixed; 0 dismissed; nothing deferred. **Loop 3 of this run — the cap binds, and the document is accepted rather than looped again.** The cap binding here is evidence about the subject, not the document: the region under review is a Windows and AppImage release path that cannot be executed on this machine at all, so a cold lane can judge it only for internal consistency, and each loop has found real defects there that only reading the platform's own source could settle. The heaviest is exactly that shape. **The Windows running check would have passed the failure it exists to catch**: liveness is a valid signal on Linux, where a missing platform plugin aborts, but a Windows release build with no console shows a blocking `MessageBox` first — `qguiapplication.cpp` guards it with `!QLibraryInfo::isDebugBuild() && !GetConsoleWindow()`, both true on a runner — and reaches `qFatal` only when somebody dismisses it, which nobody does. Read from the Qt 6.8.3 source to confirm. The step now adds `-NoNewWindow` and asserts the process owns no top-level window, since a healthy offscreen app opens none. Six more: `cmake --install` was said to lay down three files when it lays down seven, which is what INV-8's Linux half rests on; §4.2 claimed the AppImage carries none of the three libraries CI installs, when `libxkbcommon-x11-0` and `libxcb-cursor0` are absent from the excludelist and so ARE bundled — checked against the published list, and adding them to the container would have hidden a future regression; `ci.yml`'s `concurrency` block was recorded nowhere and defeats INV-3's "every commit" as written; §4.6 said the running check needs no stderr handle beside a block that redirects one; §7's "no before exists" had expired, the published 0.3.0 AppImage being a real before for INV-7; and loop 4's own `THIRD-PARTY.md` fix claimed a Qt bump is one edit when `6.8.3` is pinned three times. Two of the seven were this run's own collateral, both from loop 5. |
 | 6-impl | 2026-08-12 | none — no reviewer dispatched | — | — | — | — | Release fold-back, not a review loop. The `v0.3.1` tag ran everything GHUB-0026 added, green on both platforms, and §7 now records it rather than predicting it. What the run confirmed that no cold read could: `EXTRA_PLATFORM_PLUGINS=libqoffscreen.so` is the right variable — the log carries `Deploying extra platform plugin: libqoffscreen.so` and copies both it and `libqxcb.so`; the two smoke steps took 35 s and 21 s, consistent with a 20 s run survived rather than skipped; and the container log carries the offscreen plugin's own `propagateSizeHints()` line, which is Qt initialising inside a machine with no Qt — the property the whole item exists to prove. The published AppImage was downloaded and checked here: `libqoffscreen.so` and `libqxcb.so` both present, where 0.3.0 carried only `libqxcb.so`. **Not confirmed, and not confirmable by a green run:** INV-6's no-top-level-window clause fires only on failure. Separately, the push exposed a defect outside this document — `.githooks/pre-push` takes its range from the last ref pushed, so `--follow-tags` made it diff a bare sha against a clean tree, find nothing, and run lint-only on a release push. Filed as GHUB-0027; not fixed here. |
+| fix | 2027-01-01 | none — no reviewer dispatched | — | — | — | — | Review-fix amendment, not a review loop. review-code 2026-12-23 finding: § 1 and § 4.3 said a release carries exactly two files, but `release.yml` adds a `.sig` per download when a signing key is set (GHUB-0043); the text now says so. |

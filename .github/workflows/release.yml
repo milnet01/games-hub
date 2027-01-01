@@ -204,8 +204,8 @@ jobs:
           # GHUB-0043: without a TLS backend the update check cannot reach
           # GitHub, and fails as "could not be reached" with nothing else to
           # say why. The host's OpenSSL is used; only Qt's plugin is bundled.
-          if [ -z "$(ls -A AppDir/usr/plugins/tls 2>/dev/null)" ]; then
-            echo "no Qt TLS plugin in the AppDir" >&2; exit 1
+          if [ ! -f AppDir/usr/plugins/tls/libqopensslbackend.so ]; then
+            echo "no Qt OpenSSL plugin in the AppDir" >&2; exit 1
           fi
           doc=AppDir/usr/share/doc/gameshub
           for f in "$doc/LICENSE" "$doc/THIRD-PARTY.md" \
