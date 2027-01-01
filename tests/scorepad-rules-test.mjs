@@ -123,6 +123,13 @@ check(!roomWrite("ABCD", push({ ...book, history: [{ ...book.history[0], hands: 
 check(!roomWrite("ABCD", push("a book that is text")), "a book that is not an object is refused");
 check(!roomWrite("ABCD", push({ ...book, hands: [7] })), "a hand that is not an object is refused");
 check(!roomWrite("ABCD", push({ ...book, history: ["x"] })), "a past game that is not an object is refused");
+check(!roomWrite("ABCD", push({ ...book, players: "x".repeat(5000) })), "a player list that is text is refused");
+check(!roomWrite("ABCD", push({ ...book, hands: "x".repeat(5000) })), "a hand list that is text is refused");
+check(!roomWrite("ABCD", push({ ...book, history: "x".repeat(5000) })), "a history that is text is refused");
+check(!roomWrite("ABCD", push({ ...book, history: [{ ...book.history[0], players: "x" }] })),
+      "a past game's player list that is text is refused");
+check(!roomWrite("ABCD", push({ ...book, history: [{ ...book.history[0], hands: "x" }] })),
+      "a past game's hand list that is text is refused");
 
 // GHUB-0273: a room that has not been written for about thirty days cannot be
 // read; a room that does not exist yet can be (the scorer looks before it claims a code).

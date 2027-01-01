@@ -104,12 +104,14 @@ signal, or the SDK unreachable, the book still works on one phone and says so.
         "book": {
           ".validate": "newData.hasChildren()",
           "players": {
+            ".validate": "newData.hasChildren()",
             "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length <= 4" }
           },
           "firstDealer": { ".validate": "newData.isNumber()" },
           "target": { ".validate": "newData.isNumber()" },
           "started": { ".validate": "newData.isBoolean()" },
           "hands": {
+            ".validate": "newData.hasChildren()",
             "$h": {
               ".validate": "$h.matches(/^[0-9][0-9]?[0-9]?$/) && newData.hasChildren()",
               "a": { ".validate": "newData.isNumber()" },
@@ -121,15 +123,18 @@ signal, or the SDK unreachable, the book still works on one phone and says so.
             }
           },
           "history": {
+            ".validate": "newData.hasChildren()",
             "$g": {
               ".validate": "$g.matches(/^[0-9][0-9]?[0-9]?$/) && newData.hasChildren()",
               "finishedAt": { ".validate": "newData.isNumber()" },
               "target": { ".validate": "newData.isNumber()" },
               "firstDealer": { ".validate": "newData.isNumber()" },
               "players": {
+                ".validate": "newData.hasChildren()",
                 "$i": { ".validate": "$i.matches(/^[0-3]$/) && newData.isString() && newData.val().length <= 4" }
               },
               "hands": {
+                ".validate": "newData.hasChildren()",
                 "$h": {
                   ".validate": "$h.matches(/^[0-9][0-9]?[0-9]?$/) && newData.hasChildren()",
                   "a": { ".validate": "newData.isNumber()" },
