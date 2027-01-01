@@ -1,6 +1,6 @@
 <!-- ants-roadmap-format: 1 -->
 <!-- Generated from the Ants Terminal roadmap store. Edit it with roadmap_log; hand edits are discarded by the next write. -->
-<!-- ants-roadmap-id-high-water: GHUB=491 -->
+<!-- ants-roadmap-id-high-water: GHUB=492 -->
 
 # Games Hub — Roadmap
 
@@ -14497,7 +14497,7 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Source: user-request-2026-12-31.
   Priority: 1.
 
-- 📋 [GHUB-0487] **Ruin Runners: new obstacle kinds arrive one at a time as the run goes on.**
+- ✅ [GHUB-0487] **Ruin Runners: new obstacle kinds arrive one at a time as the run goes on.**
   Owner's request 2026-12-31: both runners must keep getting harder and offer more than coins, running and jumping. Both games (Ruin Runner and Ruin Runner Lanes). Research table of practices: /mnt/Emulators/.claude/Scratchpad/Games_Hub/runner-progression-research.md (scratch, not in git). Fairness contract stands: pilot() is never hit; every row leaves a way through.
   Candidates: rolling boulder, falling stones with a shadow warning, crumbling floor, swinging vine; Lanes: a block that moves between lanes. Each new kind is first met alone, in an easy spot, then mixed in. pilot() learns each.
   **Layman:** New dangers appear one at a time as you get further, each shown first in an easy spot.
@@ -14540,6 +14540,17 @@ text: an owner decision, a measurement, or a better approach than the one tried.
   Kind: feature.
   Source: user-request-2026-12-31.
   Priority: 1.
+
+- 📋 [GHUB-0492] **Ruin Runner Lanes: rows really tighten late in a run, not only by a tenth.**
+  Past 3000 m, Lanes rows are only about a tenth tighter than at 1600-2000 m:
+  the room above the fair gap read 0.89 of it over 8 seeds before GHUB-0487,
+  and runnersKeepGettingHarder now accepts under 0.92. Side-on tightens by
+  over a fifth. Make Lanes tighten late as side-on does, keep pilot() never
+  hit, and lower that check's bar to match.
+  **Layman:** Late in a long Lanes run, the rows of obstacles should come noticeably closer together, as they do in the side-on runner.
+  Kind: feature.
+  Source: session-2027-01-01.
+  Priority: 2.
 
 ## P01 — Shipped
 
