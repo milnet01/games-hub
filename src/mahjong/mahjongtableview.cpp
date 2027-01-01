@@ -856,8 +856,10 @@ bool MahjongTableView::apply(const Move& move, bool loud)
     }
     if (!m_game.handInPlay()) {
         const mahjong::HandResult& r = m_game.results().back();
-        if (!r.drawn)
-            Sound::instance().play(r.win.winner == 0 ? Sound::kWin : Sound::kLose);
+        if (!r.drawn) {
+            const auto winners = shownSeats();
+            Sound::instance().play(std::find(winners.begin(), winners.end(), 0) != winners.end() ? Sound::kWin : Sound::kLose);
+        }
     }
     return true;
 }
@@ -932,12 +934,22 @@ QString MahjongTableView::handSentence() const
         const mahjong::HandResult& r = m_game.results().back();
         if (r.drawn)
             return tr("The wall is empty: a drawn hand. Press Next hand.");
+        if (!r.alsoWon.empty()) {
+            const auto winners = shownSeats();
+            if (winners.size() == 2)
+                return tr("%1 and %2 win the hand. Press Next hand.").arg(seatName(winners[0]), seatName(winners[1]));
+            return tr("%1, %2 and %3 win the hand. Press Next hand.")
+                .arg(seatName(winners[0]), seatName(winners[1]), seatName(winners[2]));
+        }
         return r.win.winner == 0 ? tr("You win the hand! Press Next hand.")
                                  : tr("%1 wins the hand. Press Next hand.").arg(seatName(r.win.winner));
     }
     if (h->phase() == Phase::Robbing) {
         const QString who = seatName(h->offeredBy());
         const QString tile = mahjong::tileName(h->offered());
+        if (h->robbingConcealedKong())
+            return h->legalMoves(0).empty() ? tr("%1 declares a concealed kong of the %2.").arg(who, tile)
+                                            : tr("%1 declares a concealed kong of the %2. You may win on it.").arg(who, tile);
         return h->legalMoves(0).empty() ? tr("%1 adds the %2 to a pung.").arg(who, tile)
                                         : tr("%1 adds the %2 to a pung. You may win on it.").arg(who, tile);
     }
@@ -1351,10 +1363,14 @@ QString MahjongTableView::scoreSheetHtml() const
             running[std::size_t(s)] += r.payments[std::size_t(s)];
             html += QStringLiteral("<td align='right'>%1</td>").arg(running[std::size_t(s)]); // untranslated: markup
         }
-        const QString what = r.drawn ? tr("Drawn")
-                                     : tr("%1 won, %2")
-                                           .arg(seatName(r.win.winner), valueText(m_game.ruleSetId(), r.score.total));
-        html += QStringLiteral("<td>%1</td></tr>").arg(what.toHtmlEscaped()); // untranslated: markup
+        const auto won = [&](int seat, int total) {
+            return tr("%1 won, %2").arg(seatName(seat), valueText(m_game.ruleSetId(), total)).toHtmlEscaped();
+        };
+        QStringList what { r.drawn ? tr("Drawn").toHtmlEscaped() : won(r.win.winner, r.score.total) };
+        for (const auto& [win, score] : r.alsoWon)
+            what << won(win.winner, score.total);
+        html += QStringLiteral("<td>%1</td></tr>") // untranslated: markup
+                    .arg(what.join(QStringLiteral("<br>"))); // untranslated: markup
     }
     // A finished game ends on the plates' totals, which hold what the last
     // hand's payments leave out: the riichi sticks left go to the top seat.

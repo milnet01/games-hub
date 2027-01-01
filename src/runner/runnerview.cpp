@@ -215,6 +215,7 @@ void RunnerView::newGame()
     m_lookShown = Biomes::at(m_course.distance() / Course::kUnitsPerMetre).main();
     m_banner.clear();
     releaseKeys();
+    m_pause->setEnabled(true);
     m_pause->setChecked(false);
     runClock();
     setFocus();
@@ -235,6 +236,12 @@ void RunnerView::activate()
     // two Ruin Runners share a table).
     followStoredPace();
     m_gems = gemsFound();
+    if (m_course.phase() == Course::Phase::Ready) {
+        const int met = goalsMet();
+        if (RunGoals::levelFor(met) != RunGoals::levelFor(m_goalsMetBefore))
+            m_goals.pick(RunGoals::levelFor(met), m_goalRng);
+        m_goalsMetBefore = met;
+    }
     if (!m_course.over() && !m_heldForShot)
         m_table = highScores(m_course.relaxed());
     setFocus();
@@ -342,6 +349,7 @@ void RunnerView::gameOver()
     if (m_recorded)
         return;
     m_recorded = true;
+    m_pause->setEnabled(false);
     m_bestBefore = m_table.isEmpty() ? 0 : m_table.first();
     // A --shot run stores nothing (GHUB-0287).
     m_rank = recordScore(m_course.score(), !m_heldForShot, &m_table, m_course.relaxed());
@@ -1557,7 +1565,7 @@ void RunnerView::paintOverlay(QPainter& p) const
         const double fade = std::clamp(std::min(m_bannerAge * 5.0, (1.8 - m_bannerAge) * 2.5), 0.0, 1.0);
         p.save();
         p.setOpacity(fade);
-        line(QRectF(f.left(), f.top() + 70 * s, f.width(), 40 * s), m_banner, 26, kGold);
+        line(RunnerChrome::bannerRect(f, 70, s, courseFont(26, true), m_banner), m_banner, 26, kGold);
         p.restore();
     }
 

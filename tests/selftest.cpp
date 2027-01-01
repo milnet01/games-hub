@@ -15206,6 +15206,26 @@ bool laneSaw(const std::vector<LaneCourse::Event>& events, LaneCourse::EventKind
 void laneSafeMomentCoversPits()
 {
     section("Ruin Runner, three lanes: pits and the safe moment");
+    {
+        RunnerCourse side;
+        side.start();
+        RunnerCourse::Obstacle root;
+        root.kind = RunnerCourse::Kind::Root;
+        root.x = RunnerCourse::kRunnerX + side.speed() * 0.2;
+        root.width = RunnerCourse::kRootWidth;
+        RunnerCourse::Obstacle gap;
+        gap.kind = RunnerCourse::Kind::Gap;
+        gap.x = root.right() + side.speed() * 0.3;
+        gap.width = RunnerCourse::gapWidth(side.speed());
+        side.layForTest({ root, gap });
+        bool hopped = false;
+        for (int frame = 0; frame < 90; ++frame) {
+            runnerFrame(side, {});
+            hopped = hopped || (side.airborne() && side.feetY() < RunnerCourse::kGroundY);
+        }
+        check(hopped && side.hearts() == RunnerCourse::kHearts - 1,
+              "ruin runner: a protected pit still gives a hop but costs no second heart");
+    }
 
     LaneCourse course;
     course.start();
@@ -16136,6 +16156,22 @@ GemTrial laneGemTrial(double pace, double startAhead)
 void runnersHideGems()
 {
     section("Ruin Runner: gems");
+    {
+        LaneCourse course;
+        course.start();
+        LaneCourse::Obstacle root;
+        root.kind = LaneCourse::Kind::Root;
+        root.lane = 1;
+        root.z = 1.1;
+        root.depth = LaneCourse::kRootDepth;
+        root.gem = 1;
+        course.layForTest({ root });
+        laneFrame(course, { .steer = 1 });
+        for (int frame = 0; frame < 60; ++frame)
+            laneFrame(course, {});
+        check(course.hits() == 0 && course.gemsFound() == 0,
+              "gems: steering clear without jumping earns no gem");
+    }
 
     // At every pace a jump begun late finds the gem and clears; the jump the
     // perfect runner makes passes over it at the top pace; running straight
@@ -16796,6 +16832,7 @@ void runnersSeasonTiming()
 
 void runnerComesInRhythms()
 {
+    bool coinsAfterHard = true;
     struct Seen {
         RunnerCourse::Kind kind;
         double left = 0.0;   // on the course, not the screen
@@ -16818,10 +16855,14 @@ void runnerComesInRhythms()
         const SeedPin pin(seed);
         RunnerCourse course;
         course.start();
+        std::set<double> ground;
         std::map<long long, Seen> seen;
         for (int f = 0; f < 300 * 60 && !course.over(); ++f) {
             runnerFrame(course, course.pilot());
             course.takeEvents();
+            for (const auto& coin : course.coins())
+                if (coin.at.y() == RunnerCourse::kGroundY - 20.0)
+                    ground.insert(course.distance() + coin.at.x());
             // A lintel laid straight after a chunk (GHUB-0491) is outside
             // the rhythm.
             for (const RunnerCourse::Obstacle& o : course.obstacles())
@@ -16867,8 +16908,11 @@ void runnerComesInRhythms()
                 }
             }
             // A hard chunk is followed by a rest.
-            if (before != nullptr && Rhythm::chunks()[size_t(before->pattern)].tier == Rhythm::Tier::Hard)
+            if (before != nullptr && Rhythm::chunks()[size_t(before->pattern)].tier == Rhythm::Tier::Hard) {
                 rests = rests && members.front()->left - before->right >= before->pace * (fair + beforeRest) - 0.5;
+                const auto coin = ground.upper_bound(before->right);
+                coinsAfterHard = coinsAfterHard && coin != ground.end() && *coin < members.front()->left;
+            }
             before = members.back();
             beforeRest = RunnerCourse::restAt((members.front()->left - RunnerCourse::kRunnerX)
                                               / RunnerCourse::kUnitsPerMetre);
@@ -16881,12 +16925,14 @@ void runnerComesInRhythms()
     check(same, "ruin runner rhythm: a chunk of one kind keeps to that kind");
     check(onBeat, "ruin runner rhythm: each gap in a chunk keeps its beat");
     check(rests, "ruin runner rhythm: a hard chunk is followed by a rest");
+    check(coinsAfterHard, "ruin runner rhythm: every hard rest has ground coins");
     check(earlyHard == 0, "ruin runner rhythm: the run opens on easy chunks only");
     check(lateChunks > 20 && lateHard * 3 > lateChunks, "ruin runner rhythm: and far in, hard chunks come often");
 }
 
 void laneComesInRhythms()
 {
+    bool coinsAfterHard = true;
     struct Row {
         double near = 0.0;   // on the course, not ahead of the runner
         double far = 0.0;
@@ -16905,10 +16951,14 @@ void laneComesInRhythms()
         const SeedPin pin(seed);
         LaneCourse course;
         course.start();
+        std::set<double> ground;
         std::map<int, Row> rows;
         for (int f = 0; f < 300 * 60 && !course.over(); ++f) {
             laneFrame(course, course.pilot());
             course.takeEvents();
+            for (const auto& coin : course.coins())
+                if (coin.height == LaneCourse::kCoinHeight)
+                    ground.insert(course.distance() + coin.z);
             std::map<int, Row> now;
             for (const LaneCourse::Obstacle& o : course.obstacles()) {
                 // A row of lintels laid straight after a chunk (GHUB-0491)
@@ -16955,6 +17005,8 @@ void laneComesInRhythms()
                     onBeat = onBeat && std::abs(gap - fair - want) < 0.12;
                 } else if (Rhythm::chunks()[size_t(before->pattern)].tier == Rhythm::Tier::Hard) {
                     rests = rests && gap >= fair + LaneCourse::restAt(before->near) - 0.02;
+                    const auto coin = ground.upper_bound(before->far);
+                    coinsAfterHard = coinsAfterHard && coin != ground.end() && *coin < r.near;
                 }
             }
             before = &r;
@@ -16965,6 +17017,7 @@ void laneComesInRhythms()
     check(same, "lane runner rhythm: a chunk of one shape repeats its row, lane for lane");
     check(onBeat, "lane runner rhythm: each gap in a chunk keeps its beat");
     check(rests, "lane runner rhythm: a hard chunk is followed by a rest");
+    check(coinsAfterHard, "lane runner rhythm: every hard rest has ground coins");
     check(earlyHard == 0, "lane runner rhythm: the run opens on easy chunks only");
 }
 

@@ -85,7 +85,7 @@ constexpr int kTableSize = 5;
 // The table saved under `key`, best first, at most kTableSize long.
 QList<int> highScores(const QString& key);
 // Enters a finished run's score in the table under `key`. Returns where it
-// landed, or -1 when it did not make the table. `store` false (a --shot run)
+// landed, or -1 if it missed the table or the write failed. `store` false (a --shot run)
 // fills `table` and the rank but writes nothing.
 int recordScore(const QString& key, int score, bool store, QList<int>* table);
 
@@ -124,6 +124,9 @@ void paintPopups(QPainter& p, const std::vector<Popup>& popups, QFont base);
 // so it reads over any scenery. `flags` are Qt alignment and wrap flags.
 void shadowedText(QPainter& p, const QRectF& r, int flags, const QString& text, const QColor& colour,
                   int shadowAlpha = 200);
+
+// Space for a runner message below the score strip.
+QRectF bannerRect(const QRectF& canvas, double top, double scale, const QFont& font, const QString& text);
 
 // ---- panels ----
 

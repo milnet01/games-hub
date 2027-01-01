@@ -488,10 +488,9 @@ void LaneCourse::step(double dt)
             m_perks.coinMissed();
         }
     }
-    // A gem is taken by touching it; whether it is found waits for its root
-    // to be judged.
+    // Only a jump takes a gem. Clearing its root decides whether it is kept.
     for (Obstacle& o : m_obstacles) {
-        if (o.gem < 0 || o.gemTaken || o.judged || !reached(o.lane, o.z - kGemBefore, kGemHeight))
+        if (!m_airborne || o.gem < 0 || o.gemTaken || o.judged || !reached(o.lane, o.z - kGemBefore, kGemHeight))
             continue;
         o.gemTaken = true;
         record(EventKind::GemTaken, kGemHeight, o.gem);
@@ -788,7 +787,9 @@ void LaneCourse::spawnAhead()
         // Rhythm first, obstacles second (GHUB-0423): the chunk sets the
         // beats, and each beat gets a row. A new kind is first met alone
         // (GHUB-0487): a row of one, a rest before it and after it.
-        if (m_beat >= Rhythm::chunks()[size_t(m_pattern)].count) {
+        const auto& previous = Rhythm::chunks()[size_t(m_pattern)];
+        const bool hardRest = m_beat >= previous.count && previous.tier == Rhythm::Tier::Hard;
+        if (m_beat >= previous.count) {
             const double at = m_distance + m_nextZ;
             m_intro = introDue(at);
             m_season = Biomes::at(at).main();
@@ -884,14 +885,17 @@ void LaneCourse::spawnAhead()
         // at the way through. Laid in the second before the row, which the
         // spacing keeps clear of the row before.
         const int count = int(std::count(std::begin(taken), std::end(taken), true));
-        if (count < kLanes && m_rng() % 2 == 0) {
-            int open = int(m_rng() % kLanes);
-            while (taken[open])
+        // Keep the same obstacle rolls. A hard rest always pays, even
+        // before a full row, where the coins lead down the middle.
+        const bool rolled = count < kLanes && m_rng() % 2 == 0;
+        if (rolled || hardRest) {
+            int open = rolled ? int(m_rng() % kLanes) : kLanes / 2;
+            while (count < kLanes && taken[open])
                 open = (open + 1) % kLanes;
             const double from = z - v * 1.0;
             const int coins = int((v * 1.0 - 1.5) / kCoinPitch) + 1;
             // Now and then a pick-up stands in for the coin nearest the row.
-            const bool pickup = layPickup(open, from + (coins - 1) * kCoinPitch);
+            const bool pickup = rolled && layPickup(open, from + (coins - 1) * kCoinPitch);
             for (int i = 0; i < coins - (pickup ? 1 : 0); ++i)
                 m_coins.push_back({ open, from + i * kCoinPitch, kCoinHeight, false });
         }

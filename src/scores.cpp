@@ -100,7 +100,7 @@ bool Scores::recordLow(const QString& key, int value)
     return store(key, value);
 }
 
-bool Scores::store(const QString& key, int value)
+bool Scores::store(const QString& key, const QVariant& value)
 {
     // setValue() returns nothing; a full disk or a read-only folder shows only
     // in status() after the flush. A best that was not kept is no best.

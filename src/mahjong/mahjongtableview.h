@@ -73,6 +73,7 @@ protected:
     // Protected so a test can read the table and press its buttons without a
     // copy of the geometry (the reason ReversiView gives).
     const mahjong::Game& game() const { return m_game; }
+    bool apply(const mahjong::Move& move, bool loud = true);
     QStringList buttonLabels() const;
     QRectF buttonRect(int index) const;
     // Your plate: seat wind, dealer and score. No button may cover it.
@@ -124,7 +125,6 @@ private:
     void advance();
     void playComputers();
     void playHuman(const mahjong::Move& move);
-    bool apply(const mahjong::Move& move, bool loud = true);
     void playComputer(int seat);
     void abandonThinking();
     void refresh();

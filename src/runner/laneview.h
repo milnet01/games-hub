@@ -11,6 +11,7 @@
 #include <QFutureWatcher>
 #include <QImage>
 #include <QPointF>
+#include <QTimer>
 
 #include <array>
 #include <random>
@@ -49,6 +50,8 @@ public:
     void runUnattendedForTest(double seconds);
     // One frame of the clock's own tick, for a check.
     void tickForTest(double seconds) { tick(seconds); }
+    // Whether a season recolouring job has been submitted.
+    bool dressingStartedForTest() const { return m_dressing.future().isValid(); }
 
     const LaneCourse& course() const { return m_course; }
 
@@ -118,6 +121,7 @@ private:
     static double clearness(double ahead);
 
     void buildLayers();
+    void dressLayers();
     void paintGround(QPainter& p) const;
     void paintPit(QPainter& p, const LaneCourse::Obstacle& o) const;
     void paintWorld(QPainter& p) const;
@@ -232,6 +236,7 @@ private:
     std::vector<QRect> m_margins;
     std::array<std::vector<QImage>, Biomes::kLooks> m_backdrop;
     QSize m_backdropFor;
+    QRectF m_backdropCanvas;
     std::array<QImage, Biomes::kLooks> m_sceneSky;
     std::array<QImage, Biomes::kLooks> m_sceneOverlay;
     // A soft dot, for what drifts in the air.
@@ -254,6 +259,7 @@ private:
     // Lets go of everything above; the next paint makes it again.
     void releaseArt();
     unsigned m_dressingGeneration = 0;
+    QTimer m_dressDelay;
     QFutureWatcher<Seasons> m_dressing;
     bool m_seasonsReady = false;
 };

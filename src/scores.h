@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QVariant>
 
 // Best scores that survive restarts, kept in the platform's normal settings
 // location (QSettings). Two kinds of record, because "best" means the highest
@@ -41,9 +42,9 @@ public:
     // button belongs in a method named for that.
     void clear();
 
-private:
-    friend class SolitaireRecord;
-    bool store(const QString& key, int value);
+    // Saves a score table or statistic, reporting refusals through takeWriteFailed().
+    bool store(const QString& key, const QVariant& value);
 
+private:
     bool m_writeFailed = false;
 };

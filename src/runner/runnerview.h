@@ -59,7 +59,7 @@ public:
     // position, so it stays put while the pit scrolls (GHUB-0320).
     static long long pitSceneryKey(double obstacleX, double distance);
     // Enters a finished run's score in the table. Returns where it landed,
-    // or -1 when it did not make the table.
+    // or -1 if it missed the table or the write failed.
     // `store` false (a --shot run) fills `table` and the rank but writes nothing.
     // `relaxed` picks the Relaxed pace's table.
     static int recordScore(int score, bool store = true, QList<int>* table = nullptr, bool relaxed = false);

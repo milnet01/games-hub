@@ -201,6 +201,7 @@ public:
 class MahjongTableProbe : public MahjongTableView
 {
 public:
+    using MahjongTableView::apply;
     using MahjongTableView::buttonLabels;
     using MahjongTableView::buttonRect;
     using MahjongTableView::handTileRect;
@@ -1201,6 +1202,15 @@ void runnerViewsCoverEveryPixel()
                     ++n;
         return n;
     };
+    {
+        LaneView lanes;
+        for (int width : { 800, 900, 1000 }) {
+            lanes.resize(width, 600);
+            QPixmap canvas(lanes.size());
+            lanes.render(&canvas);
+        }
+        check(!lanes.dressingStartedForTest(), "lanes: a resize burst defers season work until it settles");
+    }
     for (const QSize size : { QSize(1000, 740), QSize(1001, 743), QSize(1388, 1236), QSize(2561, 1439) }) {
         RunnerView sideOn;
         sideOn.resize(size);
@@ -1220,6 +1230,11 @@ void runnerViewsCoverEveryPixel()
               "ruin runner: side-on paints every pixel, and says so");
         check(lanes.testAttribute(Qt::WA_OpaquePaintEvent) && b == 0,
               "ruin runner: lanes paints every pixel, and says so");
+        if (size.width() > 2000) {
+            Legibility::instance().setEnabled(true);
+            check(uncovered(lanes) == 0, "lanes: Large play repaints capped scene margins without resizing");
+            Legibility::instance().setEnabled(false);
+        }
     }
 }
 
@@ -1928,6 +1943,9 @@ void solitaireRecordKeepsStatistics()
         const auto win = refused.won();
         check(blocked && !win.bestTime && Scores::instance().takeWriteFailed(),
               "refused statistics raise the settings warning and suppress best time");
+        const int rank = RunnerView::recordScore(42);
+        check(blocked && Scores::instance().takeWriteFailed() && rank == -1,
+              "runner: a refused score raises the warning and earns no rank");
         QDir().rmdir(QSettings().fileName()); // the stand-in for a refused file
         QCoreApplication::setApplicationName(app);
     }
@@ -5160,6 +5178,47 @@ void mahjongTableRiichi()
             check(yours == Action::Riichi, "mahjong riichi: and pressing it declares riichi");
         }
         view.deactivate();
+    }
+
+    {
+        MahjongTableProbe view;
+        using mahjong::Face;
+        const Face east = mahjong::kWindFirst;
+        // Thirteen orphans missing East, with a pair of white dragons.
+        const std::vector<Face> waiting { 1, 9, 10, 18, 19, 27, 29, 30, 31, 32, 33, 34, 34 };
+        const auto arrange = [&](bool kong) {
+            auto& game = const_cast<mahjong::Game&>(view.game());
+            game = mahjong::Game(RuleSetId::JapaneseRiichi, mahjong::Length::FullGame, 1);
+            game.startHand(1);
+            std::array<std::vector<Face>, 4> hands;
+            hands[0] = hands[3] = waiting;
+            hands[0].push_back(6);
+            hands[1] = { east, east, east, 2, 4, 6, 8, 11, 13, 15, 17, 20, 22 };
+            hands[2] = { 1, 4, 7, 11, 14, 17, 21, 24, 27, 29, 30, 31, 32 };
+            std::vector<Face> wall(16, 5);
+            wall.front() = east;
+            *const_cast<mahjong::Hand*>(game.hand()) = mahjong::Hand::arranged(
+                mahjong::ruleSet(game.ruleSetId()), hands, wall, 0, 1, 1);
+            view.apply({ 0, Action::Discard, 6 });
+            if (game.hand()->phase() == Phase::Claims)
+                view.apply({ 1, Action::Pass });
+            view.apply({ 1, kong ? Action::ConcealedKong : Action::Discard, east });
+        };
+        arrange(false);
+        view.apply({ 3, Action::Win, east });
+        view.apply({ 0, Action::Win, east });
+        check(view.tableSentence().contains(QStringLiteral("Left")) && view.tableSentence().contains(QStringLiteral("You"))
+                  && Sound::instance().lastRequested() == Sound::kWin,
+              "riichi: a second winner is named and hears the win");
+        check(view.scoreSheetHtml().contains(QStringLiteral("Left won, yakuman"))
+                  && view.scoreSheetHtml().contains(QStringLiteral("You won, yakuman")),
+              "riichi: the sheet gives both winners and values");
+        arrange(true);
+        check(view.tableSentence().contains(QStringLiteral("concealed kong")) && view.tableSentence().contains(QStringLiteral("You may win")),
+              "riichi: a concealed kong offers the win by name");
+        view.apply({ 0, Action::Pass });
+        check(view.tableSentence().contains(QStringLiteral("concealed kong")) && !view.tableSentence().contains(QStringLiteral("You may win")),
+              "riichi: a concealed kong stays named after passing");
     }
 
     // INV-19: a win's lines name each item, with its han, and the fu.
@@ -9317,7 +9376,17 @@ void runnerGoalsAreKept(const char* name)
               (std::string(name) + ": the score strip shows Base x2 after three goals").c_str());
         run.deactivate();
     }
-    QSettings().setValue(key, 2 * RunGoals::kMetPerLevel);
+    QSettings().setValue(key, 0);
+    {
+        View waiting;
+        QSettings().setValue(key, 2 * RunGoals::kMetPerLevel);
+        waiting.activate();
+        bool refreshed = true;
+        for (const auto& goal : waiting.goals().goals())
+            refreshed = refreshed && goal.target == RunGoals::target(goal.kind, 2);
+        check(refreshed, (std::string(name) + ": Ready follows the shared goal level").c_str());
+        waiting.deactivate();
+    }
     pinDealSeed(7);
     View game;
     unpinDealSeed();
@@ -9353,13 +9422,66 @@ void runnerGoalsAreKept(const char* name)
           (std::string(name) + ": the summary says Caught by the guardian").c_str());
     QPixmap shot(game.size());
     game.render(&shot);
+    for (QAction* action : game.gameActions())
+        if (action->shortcut() == QKeySequence(Qt::Key_P))
+            action->trigger();
+    pressKey(&game, Qt::Key_Space);
+    check(!game.course().over(), (std::string(name) + ": Pause cannot block restart on the summary").c_str());
     game.deactivate();
     QSettings().remove(key);
     QSettings().remove(QStringLiteral("runner/best_scores"));
 }
 
+void runnerMessagesFit()
+{
+    QFont font;
+    font.setBold(true);
+    font.setPixelSize(18);
+    QPixmap popup(240, 80);
+    popup.fill(Qt::transparent);
+    QPainter painter(&popup);
+    RunnerChrome::paintPopups(painter, { { { 120, 52 }, QStringLiteral("Close! +10"), 0, Qt::white } }, font);
+    painter.end();
+    const QImage image = popup.toImage();
+    bool left = false;
+    bool right = false;
+    for (int y = 0; y < image.height(); ++y)
+        for (int x = 0; x < 90; ++x) {
+            left = left || qAlpha(image.pixel(x, y));
+            right = right || qAlpha(image.pixel(239 - x, y));
+        }
+    if (letterWidthPerEm(font) < kStubLetterWidth)
+        check(left && right, "runners: both ends of the near miss extend beyond 60 pixels");
+
+    font.setPixelSize(33);
+    const QString text = RunnerChrome::gemFound(QStringLiteral("The winter season"), 1, false);
+    const QRectF box = RunnerChrome::bannerRect({ 0, 0, 640, 360 }, 70, 1, font, text);
+    check(QFontMetricsF(font).boundingRect(box, Qt::TextWordWrap, text).height() <= box.height(),
+          "runners: the wrapped Large play gem banner fits");
+
+    RunnerChrome::ScoreStrip strip;
+    strip.strip = { 10, 10, 620, 32 };
+    strip.score = QStringLiteral("Score 1234");
+    strip.best = QStringLiteral("Relaxed best 1234");
+    strip.under = QStringLiteral("100 m");
+    strip.base = 1;
+    font.setPixelSize(22);
+    strip.big = font;
+    font.setPixelSize(14);
+    strip.small = font;
+    QPixmap score(640, 100);
+    score.fill(Qt::transparent);
+    QPainter board(&score);
+    RunnerChrome::paintScoreStrip(board, strip);
+    board.end();
+    const int edge = int(strip.strip.center().x() - QFontMetricsF(strip.big).horizontalAdvance(strip.score) / 2 - 12);
+    check(qAlpha(score.toImage().pixel(edge - 36, 30)) > 0,
+          "runners: a wide best moves the multiplier left of the score");
+}
+
 void runnersShowTheirGoals()
 {
+    runnerMessagesFit();
     runnerGoalsAreKept<RunnerView>("runner goals");
     runnerGoalsAreKept<LaneView>("lane runner goals");
 }

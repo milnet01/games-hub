@@ -402,7 +402,10 @@ void RunnerCourse::step(double dt)
                 m_feetY = kGroundY;
                 m_rise = -kJumpSpeed * 0.7;
                 if (pit != nullptr) {
-                    takeHit(pit->spent, EventKind::Fell);
+                    if (m_hurtLeft > 0.0)
+                        pit->spent = true;
+                    else
+                        takeHit(pit->spent, EventKind::Fell);
                     if (over())
                         return;
                 }
@@ -800,7 +803,8 @@ void RunnerCourse::spawnAhead()
         // Now and then a pick-up stands in the middle of it instead; under a
         // ledge, a rider passes over it, so it is the ground's prize against
         // the ledge's coins.
-        if (rowTo - rowFrom > 3.0 * kCoinPitch && m_rng() % 2 == 0 && !layPickup((rowFrom + rowTo) / 2.0))
+        const bool rolled = rowTo - rowFrom > 3.0 * kCoinPitch && m_rng() % 2 == 0;
+        if ((last && chunk.tier == Rhythm::Tier::Hard) || (rolled && !layPickup((rowFrom + rowTo) / 2.0)))
             addCoinRow(rowFrom, rowTo);
         if (ledge && !route) {
             m_ledges.push_back(*ledge);

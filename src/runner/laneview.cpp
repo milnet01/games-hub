@@ -112,6 +112,8 @@ LaneView::LaneView(QWidget* parent)
     setAttribute(Qt::WA_OpaquePaintEvent);
 
     m_pacer = new FramePacer(this, [this](double dt) { tick(dt); });
+    m_dressDelay.setSingleShot(true);
+    connect(&m_dressDelay, &QTimer::timeout, this, &LaneView::dressLayers);
     connect(&m_dressing, &QFutureWatcherBase::finished, this, qOverload<>(&QWidget::update));
 
     m_table = RunnerView::highScores();
@@ -244,6 +246,7 @@ void LaneView::newGame()
     m_lookShown = Biomes::at(m_course.distance()).main();
     m_banner.clear();
     releaseKeys();
+    m_pause->setEnabled(true);
     m_pause->setChecked(false);
     runClock();
     setFocus();
@@ -283,6 +286,12 @@ void LaneView::activate()
     // two Ruin Runners share a table).
     followStoredPace();
     m_gems = RunnerView::gemsFound();
+    if (m_course.phase() == Course::Phase::Ready) {
+        const int met = RunnerView::goalsMet();
+        if (RunGoals::levelFor(met) != RunGoals::levelFor(m_goalsMetBefore))
+            m_goals.pick(RunGoals::levelFor(met), m_goalRng);
+        m_goalsMetBefore = met;
+    }
     if (!m_course.over() && !m_heldForShot)
         m_table = RunnerView::highScores(m_course.relaxed());
     setFocus();
@@ -310,6 +319,8 @@ void LaneView::releaseArt()
     m_sceneOverlay = {};
     m_mote = QImage();
     m_seasonsReady = false;
+    m_dressDelay.stop();
+    m_dressing.cancel();
     m_dressing.setFuture(QFuture<Seasons>());
     RunnerView::giveBackFreedMemory();
 }
@@ -327,6 +338,7 @@ void LaneView::gameOver()
     if (m_recorded)
         return;
     m_recorded = true;
+    m_pause->setEnabled(false);
     m_bestBefore = m_table.isEmpty() ? 0 : m_table.first();
     // A --shot run stores nothing (GHUB-0287).
     m_rank = RunnerView::recordScore(m_course.score(), !m_heldForShot, &m_table, m_course.relaxed());
@@ -705,6 +717,7 @@ void LaneView::buildLayers()
     {
         const QRectF canvas = canvasRect();
         const double s = scale();
+        m_backdropCanvas = canvas;
         m_margins.clear();
         m_backdrop[0].clear();
         for (const QRect& strip : QRegion(rect()).subtracted(QRegion(sceneCovered()))) {
@@ -763,10 +776,21 @@ void LaneView::buildLayers()
     p.drawRect(f);
     p.end();
 
-    // The same in each season's colours (GHUB-0260), in the background.
+    m_mote = RunnerArt::softDot(std::max(4, int(std::lround(8.0 * s))), QColor(255, 255, 255, 230));
+
+    // Wait for resizing to settle before handing copies to a worker.
     m_seasonsReady = false;
+    m_dressing.cancel();
+    ++m_dressingGeneration;
+    constexpr int settleMs = 100;
+    m_dressDelay.start(settleMs);
+}
+
+void LaneView::dressLayers()
+{
+    const double s = m_scenePixels;
     m_dressing.setFuture(QtConcurrent::run([backdrop = m_backdrop[0], sky = m_sceneSky[0], overlay = m_sceneOverlay[0], s,
-                                            generation = ++m_dressingGeneration] {
+                                            generation = m_dressingGeneration] {
         Seasons out;
         out.generation = generation;
         for (int i = 1; i < Biomes::kLooks; ++i) {
@@ -782,7 +806,6 @@ void LaneView::buildLayers()
         }
         return out;
     }));
-    m_mote = RunnerArt::softDot(std::max(4, int(std::lround(8.0 * s))), QColor(255, 255, 255, 230));
 }
 
 // ---- painting ----
@@ -798,14 +821,19 @@ void LaneView::paintEvent(QPaintEvent*)
     m_scenePixels = std::min(s * dpr, kSceneScaleCap);
     const QSize scenePx(int(std::ceil(kCanvasW * m_scenePixels)), int(std::ceil(kCanvasH * m_scenePixels)));
     const QSize want(int(width() * dpr), int(height() * dpr));
-    if (m_backdropFor != want || m_scene.size() != scenePx) {
+    if (m_backdropFor != want || m_scene.size() != scenePx || m_backdropCanvas != f) {
         m_scene = QImage(scenePx, QImage::Format_RGB32);
         buildLayers();
     }
     // A held shot waits for the seasons, so it is the same every time.
-    if (!m_seasonsReady && m_heldForShot)
+    if (!m_seasonsReady && m_heldForShot) {
+        if (m_dressDelay.isActive()) {
+            m_dressDelay.stop();
+            dressLayers();
+        }
         m_dressing.waitForFinished();
-    if (!m_seasonsReady && m_dressing.isFinished()) {
+    }
+    if (!m_seasonsReady && !m_dressDelay.isActive() && m_dressing.isFinished()) {
         const Seasons dressed = m_dressing.result();
         if (dressed.generation == m_dressingGeneration) {
             for (int i = 1; i < Biomes::kLooks; ++i) {
@@ -1999,7 +2027,7 @@ void LaneView::paintOverlay(QPainter& p) const
         const double fade = std::clamp(std::min(m_bannerAge * 5.0, (1.8 - m_bannerAge) * 2.5), 0.0, 1.0);
         p.save();
         p.setOpacity(fade);
-        line(QRectF(f.left(), f.top() + 64 * s, f.width(), 40 * s), m_banner, 26, kGold);
+        line(RunnerChrome::bannerRect(f, 64, s, canvasFont(26, true), m_banner), m_banner, 26, kGold);
         p.restore();
     }
 

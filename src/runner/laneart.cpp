@@ -1025,7 +1025,9 @@ Set dress(const Set& jungle, Biomes::Look look)
             // The whole sprite, so a field added later comes along; then the
             // season's own haze and no hazed copies yet (they are made on
             // first use, from the recoloured sizes).
+            QMutexLocker locked(&hazeLock);
             Sprite sprite = from;
+            locked.unlock();
             sprite.hazed = {};
             sprite.haze = Biomes::haze(look, kHaze);
             for (QImage& size : sprite.sizes)
@@ -1060,10 +1062,16 @@ const Set& art(Biomes::Look look)
 {
     if (look == Biomes::Look::Jungle)
         return jungleSet();
-    const QMutexLocker locked(&seasonLock);
-    std::unique_ptr<const Set>& slot = seasonSets[size_t(look)];
+    QMutexLocker locked(&seasonLock);
+    auto& slot = seasonSets[size_t(look)];
+    if (slot)
+        return *slot;
+    // releaseHaze takes both locks. Never hold seasonLock while dressing.
+    locked.unlock();
+    auto dressed = std::make_unique<const Set>(dress(jungleSet(), look));
+    locked.relock();
     if (!slot)
-        slot = std::make_unique<const Set>(dress(jungleSet(), look));
+        slot = std::move(dressed);
     return *slot;
 }
 

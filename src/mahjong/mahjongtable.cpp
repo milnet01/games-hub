@@ -710,6 +710,7 @@ void Hand::openRob(int who, Face tile, bool concealedKong)
         if (w->second.qualifying >= m_rules->minimumToWin() && mayWinOn(o))
             m_options[at] = { { std::uint8_t(o), Action::Win, tile, 0 }, { std::uint8_t(o), Action::Pass, 0, 0 } };
     }
+    m_concealedKong = concealedKong;
     m_phase = Phase::Robbing;
     if (waitingOn().empty())
         settleRob();

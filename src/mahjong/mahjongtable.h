@@ -52,7 +52,7 @@ struct Move {
 enum class Phase : std::uint8_t {
     Turn,    // toMove() draws were made; it discards, wins or makes a kong
     Claims,  // a discard is on offer; waitingOn() have still to answer
-    Robbing, // a tile added to a pung may be won on; waitingOn() answer
+    Robbing, // a kong may be won on; waitingOn() answer
     Over,
 };
 
@@ -130,6 +130,8 @@ public:
     // otherwise.
     Face offered() const { return m_offered; }
     int offeredBy() const { return m_offeredBy; }
+    // The kong now open to a rob was declared from a concealed hand.
+    bool robbingConcealedKong() const { return m_phase == Phase::Robbing && m_concealedKong; }
     // The last tile discarded and who discarded it, kept after the claims are
     // settled so the table can say what happened.
     Face lastDiscard() const { return m_lastDiscard; }
@@ -255,6 +257,7 @@ private:
     int m_turn = 0;
     Face m_offered = 0;
     int m_offeredBy = -1;
+    bool m_concealedKong = false;
     Face m_lastDiscard = 0;
     int m_lastDiscarder = -1;
     int m_lastClaimer = -1;

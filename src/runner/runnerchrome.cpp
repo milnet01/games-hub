@@ -1,6 +1,7 @@
 #include "runner/runnerchrome.h"
 
 #include "effects.h"
+#include "scores.h"
 #include "sound.h"
 
 #include <QCoreApplication>
@@ -80,6 +81,7 @@ int recordScore(const QString& key, int score, bool store, QList<int>* result)
         if (at >= kTableSize) {
             at = -1;
         } else {
+            const QList<int> previous = table;
             table.insert(at, score);
             while (table.size() > kTableSize)
                 table.removeLast();
@@ -87,7 +89,10 @@ int recordScore(const QString& key, int score, bool store, QList<int>* result)
                 QVariantList stored;
                 for (int v : table)
                     stored.append(v);
-                QSettings().setValue(key, stored);
+                if (!Scores::instance().store(key, stored)) {
+                    table = previous;
+                    at = -1;
+                }
             }
         }
     }
@@ -130,9 +135,9 @@ void paintPopups(QPainter& p, const std::vector<Popup>& popups, QFont base)
         c.setAlphaF(float(std::clamp(1.1 - u.age, 0.0, 1.0)));
         const QRectF box(u.at.x() - 30, u.at.y() - 22, 60, 20);
         p.setPen(QColor(0, 0, 0, int(c.alpha() * 0.8)));
-        p.drawText(box.translated(1, 1), Qt::AlignCenter, u.text);
+        p.drawText(box.translated(1, 1), Qt::AlignCenter | Qt::TextDontClip, u.text);
         p.setPen(c);
-        p.drawText(box, Qt::AlignCenter, u.text);
+        p.drawText(box, Qt::AlignCenter | Qt::TextDontClip, u.text);
     }
 }
 
@@ -143,6 +148,14 @@ void shadowedText(QPainter& p, const QRectF& r, int flags, const QString& text, 
     p.drawText(r.translated(1.5, 1.5), flags, text);
     p.setPen(colour);
     p.drawText(r, flags, text);
+}
+
+QRectF bannerRect(const QRectF& canvas, double top, double scale, const QFont& font, const QString& text)
+{
+    QRectF box(canvas.left(), canvas.top() + top * scale, canvas.width(), 40 * scale);
+    const double height = QFontMetricsF(font).boundingRect(box, Qt::TextWordWrap, text).height();
+    box.setHeight(std::max(box.height(), std::ceil(height)));
+    return box;
 }
 
 PanelStyle runnerPanel()
@@ -226,7 +239,7 @@ void paintPowers(QPainter& p, const ScoreStrip& h)
 // Right of the score plaque, the multiplier and its base. Under them the
 // coins in the current row, as a bar of
 // RunPerks::kChainCoins steps that fills towards the next rise.
-void paintMultiplier(QPainter& p, const ScoreStrip& h, double scoreW)
+void paintMultiplier(QPainter& p, const ScoreStrip& h, double scoreW, double bestLeft)
 {
     const double s = h.s;
     const QFont& f = h.big;
@@ -235,8 +248,11 @@ void paintMultiplier(QPainter& p, const ScoreStrip& h, double scoreW)
     const QString base = QCoreApplication::translate("RunnerChrome", "Base x%1").arg(h.base);
     const double w = std::max({ QFontMetricsF(f).horizontalAdvance(text) + 16 * s,
                                 QFontMetricsF(h.small).horizontalAdvance(base) + 12 * s, 72.0 * s });
-    const QRectF plate(h.strip.center().x() + scoreW / 2.0 + 8.0 * s, h.strip.top() - 2.0 * s, w,
-                       scorePlaqueHeight(h.strip, s, true));
+    const double offset = scoreW / 2.0 + 8.0 * s;
+    double x = h.strip.center().x() + offset;
+    if (x + w >= bestLeft)
+        x = h.strip.center().x() - offset - w;
+    const QRectF plate(x, h.strip.top() - 2.0 * s, w, scorePlaqueHeight(h.strip, s, true));
     p.setPen(QPen(kPickupRim, 2.0 * std::max(1.0, s * 0.6)));
     p.setBrush(QColor(0x14, 0x0e, 0x08, 190));
     p.drawRoundedRect(plate, 8 * s, 8 * s);
@@ -305,12 +321,13 @@ void paintScoreStrip(QPainter& p, const ScoreStrip& h)
     const bool withUnder = !h.under.isEmpty();
     plaque(QRectF(strip.center().x() - scoreW / 2.0, strip.top() - 2 * s, scoreW,
                   scorePlaqueHeight(strip, s, withUnder)));
-    plaque(QRectF(strip.right() - bestW + 4 * s, strip.top() - 2 * s, bestW, strip.height() + 4 * s));
+    const double bestLeft = strip.right() - bestW + 4 * s;
+    plaque(QRectF(bestLeft, strip.top() - 2 * s, bestW, strip.height() + 4 * s));
     shadowedText(p, strip, Qt::AlignHCenter | Qt::AlignVCenter, h.score, kInk);
     shadowedText(p, strip, Qt::AlignRight | Qt::AlignVCenter, h.best, kGold);
     paintPowers(p, h);
     if (withUnder && h.base > 0)
-        paintMultiplier(p, h, scoreW);
+        paintMultiplier(p, h, scoreW, bestLeft);
     if (!withUnder)
         return;
     p.setFont(h.small);
