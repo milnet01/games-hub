@@ -2,7 +2,7 @@
 
 #include "dealseed.h"
 
-#include <array>
+#include <cmath>
 #include <random>
 #include <vector>
 
@@ -11,19 +11,17 @@ class CanopyField
 {
 public:
     static constexpr int kLives = 3;
-    static constexpr int kFastestWave = 7;
     static constexpr int kDensestWave = 17;
     static constexpr int kPoints = 100;
     static constexpr int kBonus = 50;
     static constexpr int kRiders = 2;
     static constexpr int kEscape = 25; // seconds
     static constexpr double kEdge = 14.0;
-    static constexpr double kTopSpeed = 30.0;
+    static constexpr double kSpeed = 24.0;
     static constexpr double kSight = 72.0;
 
     struct Input {
         int steer = 0;
-        int throttle = 0;
         bool fire = false;
     };
     struct Position {
@@ -52,12 +50,12 @@ public:
     int caught() const { return m_shot; }
     int wave() const { return m_wave; }
     bool isNight() const { return m_wave % 2 == 0; }
-    double sight() const { return isNight() ? 42.0 : kSight; }
+    double darkness() const; // 0 in daylight, 1 at full night
+    double sight() const { return std::lerp(kSight, 42.0, darkness()); }
     bool over() const { return m_lives == 0; }
     double x() const { return m_x; }
     double distance() const { return m_distance; }
     double safety() const { return m_safety; }
-    double speed() const;
     double density() const; // trees per metre of forward travel
     const Rider& nearest() const; // closest free fugitive, even beyond sight
     const auto& trees() const { return m_trees; }
@@ -68,17 +66,14 @@ public:
 
 private:
     double randomUnit();
-    double nextWaypoint(double from);
-    double centre(double z) const;
+    double centre(double z, double weave = 0) const;
     void extendForest();
     void launchRiders();
     void step(double dt, Input input);
 
     std::mt19937 m_rng { dealSeed() };
-    static constexpr double kSegment = 30;
     static constexpr double kSprintLead = kSight + 16;
-    std::array<double, int(kSprintLead / kSegment) + 3> m_waypoints {};
-    double m_progress = 0;
+    std::vector<Position> m_waypoints { { 0, 0 } };
     double m_nextTree = 4;
     std::vector<Tree> m_trees;
     std::vector<Rider> m_riders;
@@ -92,7 +87,7 @@ private:
     double m_distance = 0.0;
     double m_x = 0.0;
     double m_velocity = 0.0;
-    double m_throttle = 0.0;
+    double m_startDarkness = 0.0;
     double m_safety = 0.0;
     double m_reload = 0.0;
     double m_carry = 0.0;

@@ -281,6 +281,46 @@ const Set& art(bool night)
     return moonlit;
 }
 
+const Set& lighting(double darkness, Set& twilight)
+{
+    if (darkness == 0 || darkness == 1)
+        return art(darkness == 1);
+    // Stagger the trees so their haze caches do not all need rebuilding on one frame.
+    constexpr int levels = 32;
+    const int kinds = int(twilight.trees.size());
+    const int step = qRound(darkness * levels * kinds);
+    if (twilight.lightStep == step)
+        return twilight;
+    const Set& day = art(false);
+    const Set& night = art(true);
+    const auto blend = [](const LaneArt::Sprite& a, const LaneArt::Sprite& b, double amount) {
+        LaneArt::Sprite sprite;
+        sprite.widthMetres = a.widthMetres;
+        sprite.heightMetres = a.heightMetres;
+        sprite.hazes = a.hazes;
+        sprite.haze = QColor(qRound(std::lerp(a.haze.red(), b.haze.red(), amount)),
+                             qRound(std::lerp(a.haze.green(), b.haze.green(), amount)),
+                             qRound(std::lerp(a.haze.blue(), b.haze.blue(), amount)));
+        for (size_t i = 0; i < sprite.sizes.size(); ++i) {
+            sprite.sizes[i] = a.sizes[i].copy();
+            QPainter p(&sprite.sizes[i]);
+            // Interpolate the alpha too, so leaves and shadows keep their edges.
+            p.setCompositionMode(QPainter::CompositionMode_Source);
+            p.setOpacity(amount);
+            p.drawImage(0, 0, b.sizes[i]);
+        }
+        return sprite;
+    };
+    for (int i = 0; i < kinds; ++i) {
+        const int level = (step + i) / kinds;
+        if (twilight.lightStep < 0 || level != (twilight.lightStep + i) / kinds)
+            twilight.trees[i] = blend(day.trees[i], night.trees[i], double(level) / levels);
+    }
+    twilight.rider = blend(day.rider, night.rider, double(step) / (levels * kinds));
+    twilight.lightStep = step;
+    return twilight;
+}
+
 QImage sky(QSize size, bool night)
 {
     QImage out(size, QImage::Format_RGB32);

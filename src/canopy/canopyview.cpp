@@ -1,6 +1,5 @@
 #include "canopyview.h"
 
-#include "canopyart.h"
 #include "effects.h"
 #include "legibility.h"
 #include "runner/bands.h"
@@ -111,14 +110,14 @@ QString CanopyView::rulesText() const
               "The number below shows how far away they are in metres. The green diamond marks the other fugitive. "
               "Follow the arrow when they race out of sight. They slow down again."
               "<h3>Day and night</h3>Waves alternate between day and night. At night you see less far ahead. "
-              "Your bike gets faster up to wave %4. The forest gets thicker up to wave %5. "
+              "The light changes gradually. The forest gets thicker up to wave %4. "
               "Hitting a trunk costs one of three lives. A shield protects you for a moment after a crash."
-              "<h3>Keys</h3>Press an arrow or Space to start. Steer with Left and Right. "
-              "Release a little early as the bike drifts. Up speeds up. Down slows you without stopping. "
+              "<h3>Keys</h3>Press Left, Right or Space to start. Your bike rides at a steady speed. "
+              "Steer with Left and Right. Release a little early as the bike drifts. "
               "Hold Space to fire straight ahead after each reload. Trees stop your shots. "
               "Aim a little ahead of a moving fugitive. P or Escape pauses and resumes the chase. "
               "Press Space after the last crash to play again.")
-        .arg(Field::kPoints).arg(Field::kBonus).arg(Field::kEscape).arg(Field::kFastestWave).arg(Field::kDensestWave);
+        .arg(Field::kPoints).arg(Field::kBonus).arg(Field::kEscape).arg(Field::kDensestWave);
 }
 
 void CanopyView::activate()
@@ -137,6 +136,7 @@ void CanopyView::deactivate()
     m_keys.clear();
     m_fire = false;
     m_scene = m_day = m_night = m_cockpit = {};
+    m_twilight = {};
 }
 
 bool CanopyView::advanceForShot(int turns)
@@ -188,8 +188,7 @@ void CanopyView::keyPressEvent(QKeyEvent* event)
         m_pause->trigger();
         return;
     }
-    if (m_pause->isChecked() || (key != Qt::Key_Space && key != Qt::Key_Left && key != Qt::Key_Right
-                                && key != Qt::Key_Up && key != Qt::Key_Down)) {
+    if (m_pause->isChecked() || (key != Qt::Key_Space && key != Qt::Key_Left && key != Qt::Key_Right)) {
         GameView::keyPressEvent(event);
         return;
     }
@@ -222,7 +221,6 @@ void CanopyView::tick(double seconds)
 {
     const int lives = m_field.lives(), wave = m_field.wave(), points = m_field.score();
     const Field::Input input { m_keys.contains(Qt::Key_Right) - m_keys.contains(Qt::Key_Left),
-                               m_keys.contains(Qt::Key_Up) - m_keys.contains(Qt::Key_Down),
                                m_fire || m_keys.contains(Qt::Key_Space) };
     m_field.advance(seconds, input);
     m_fire = false;
@@ -260,11 +258,12 @@ QPointF CanopyView::project(double across, double up, double ahead) const
 void CanopyView::paintScene()
 {
     const double w = m_scene.width(), h = m_scene.height();
-    const bool night = m_field.isNight();
-    QImage& background = night ? m_night : m_day;
-    if (background.isNull())
-        background = sky(m_scene.size(), night);
-    const auto& sprites = art(night);
+    const double darkness = m_field.darkness();
+    if (darkness < 1 && m_day.isNull())
+        m_day = sky(m_scene.size(), false);
+    if (darkness > 0 && m_night.isNull())
+        m_night = sky(m_scene.size(), true);
+    const auto& sprites = lighting(darkness, m_twilight);
     const double sight = m_field.sight();
     const double distance = m_field.distance();
     const double unit = h / 600;
@@ -291,8 +290,8 @@ void CanopyView::paintScene()
     };
     for (const auto& tree : m_field.trees()) {
         const double angle = std::abs(tree.x - m_field.x()) / (tree.z + kBack);
-        const double beam = night ? std::clamp((0.58 - angle) * 3, 0.0, 1.0)
-                                      * std::clamp((22 - tree.z) / 12, 0.0, 1.0) : 0;
+        const double beam = darkness * std::clamp((0.58 - angle) * 3, 0.0, 1.0)
+                                     * std::clamp((22 - tree.z) / 12, 0.0, 1.0);
         const size_t kind = size_t(tree.kind);
         place(tree.x, tree.z, sprites.trees[kind], tree.radius / kTrunkRadius, beam, &art(false).litBases[kind]);
     }
@@ -305,7 +304,7 @@ void CanopyView::paintScene()
     std::sort(world.begin(), world.end(), [](const Item& a, const Item& b) { return a.z > b.z; });
 
     std::array<std::vector<QLineF>, 3> litter;
-    const double blur = effects::motion(m_field.speed() / Field::kTopSpeed);
+    const double blur = effects::motion(0.8);
     for (int i = int(distance); i < distance + 23; ++i) {
         for (unsigned j = 0; j < 95; ++j) {
             const unsigned seed = unsigned(i) * 95 + j;
@@ -320,13 +319,19 @@ void CanopyView::paintScene()
     }
     const double shake = effects::shake(5 * m_flash * unit);
     Bands::paint(m_scene, [&](QPainter& p) {
-        p.drawImage(0, 0, background);
+        if (darkness < 1)
+            p.drawImage(0, 0, m_day);
+        if (darkness > 0) {
+            p.setOpacity(darkness);
+            p.drawImage(0, 0, m_night);
+            p.setOpacity(1);
+        }
         p.translate(shake * std::sin(distance * 6), shake * std::cos(distance * 5));
         p.setPen(QPen(QColor(18, 36, 25, 116), 3 * unit));
         p.drawLines(litter[0].data(), int(litter[0].size()));
-        p.setPen(QPen(QColor(239, 182, 74, night ? 75 : 145), 2.5 * unit));
+        p.setPen(QPen(QColor(239, 182, 74, qRound(std::lerp(145, 75, darkness))), 2.5 * unit));
         p.drawLines(litter[1].data(), int(litter[1].size()));
-        p.setPen(QPen(QColor(211, 232, 114, night ? 60 : 120), 1.6 * unit));
+        p.setPen(QPen(QColor(211, 232, 114, qRound(std::lerp(120, 60, darkness))), 1.6 * unit));
         p.drawLines(litter[2].data(), int(litter[2].size()));
         const QRectF band = p.transform().inverted().mapRect(QRectF(p.window()));
         for (const Item& item : world) {
@@ -458,7 +463,7 @@ void CanopyView::paintHud(QPainter& p, const QRectF& area) const
         const QRectF reading(w / 2 - 60 * s, h - 36 * s, 120 * s, 36 * s);
         line(reading.translated(-112 * s, 0), tr("Caught %1/%2").arg(m_field.caught()).arg(Field::kRiders), 16, Qt::white);
         line(reading, tr("%1 m").arg(qRound(metres)), 24, kGold);
-        line(reading.translated(112 * s, 0), tr("%1 km/h").arg(qRound(3.6 * m_field.speed())), 17, Qt::white);
+        line(reading.translated(112 * s, 0), tr("%1 km/h").arg(qRound(3.6 * Field::kSpeed)), 17, Qt::white);
         paintFinder(p, m_field, { w / 2, h - 76 * s }, s);
         if (m_field.safety() > 0 || (m_bonusTime > 0 && m_bonus > 0)) {
             const QString hint = m_field.safety() > 0 ? tr("Shield") : tr("Wave bonus  +%1").arg(m_bonus);
@@ -490,7 +495,7 @@ void CanopyView::paintHud(QPainter& p, const QRectF& area) const
     } else {
         message(tr("Canopy Chase"), 24, kMint);
         message(tr("Catch the fugitives. Dodge the trees."), 17, Qt::white);
-        message(tr("Left / Right steer   •   Up / Down speed"), 16, Qt::white);
+        message(tr("Left / Right steer"), 16, Qt::white);
         message(tr("Press Space to start and fire"), 17, kGold);
     }
 }

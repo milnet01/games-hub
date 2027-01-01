@@ -15,9 +15,12 @@ struct Set {
     std::array<LaneArt::Sprite, 3> trees;
     std::array<QImage, 3> litBases;
     LaneArt::Sprite rider;
+    int lightStep = -1;
 };
 
 const Set& art(bool night);
+// Reuse the blended pictures and their haze for every tree of the same kind.
+const Set& lighting(double darkness, Set& twilight);
 QImage sky(QSize size, bool night);
 QImage cockpit(QSize size);
 void paintRider(QPainter& p);

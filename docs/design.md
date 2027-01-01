@@ -1587,19 +1587,17 @@ table: the panel shows its rank, the settings are untouched (GHUB-0287).
 
 ### Canopy Chase
 
-`CanopyField` tracks the patrol bike, trees, fugitives and bolts in metres. Steering
-builds sideways speed. The bike coasts a little when you let go. Braking
-slows it but never stops it. A trunk costs a life. A short shield keeps
-the same crash from costing another.
+`CanopyField` tracks the patrol bike, trees, fugitives and bolts in metres.
+The bike travels at 24 metres per second in every wave. Left and Right
+build sideways speed. The bike coasts a little when you let go. A trunk
+costs a life. A short shield keeps the same crash from costing another.
 
-The forest grows around a hidden clearing. Its centre winds smoothly
-between random points. Even at top speed the sharpest turn is slower
-than the bike can steer. The clearing leaves room to coast. The pilot
-aims for a fugitive within that margin and allows for where the bike will
-stop drifting. The forest keeps getting thicker for several waves after
-the bike reaches top speed.
+Each bend puts a trunk in the line from the previous gap. The next gap
+lies to its left or right. The forest thickens and the gaps come closer
+together until the densest wave. Even then the pilot has time to steer
+and coast through each gap. Between bends it can aim at a fugitive.
 
-The fugitives set off together. They weave inside the clearing, sprint
+The fugitives set off together. They weave between the gaps, sprint
 out of sight and slow down again. The dashboard arrow tracks the nearest
 free fugitive. The dial shows their distance in metres. A diamond marks
 the other bike. Both bearings work beyond the visible forest.
@@ -1609,9 +1607,12 @@ when a bolt reaches them. Anyone still free at the deadline escapes.
 Each catch scores on contact and earns a bonus at the end of the wave.
 
 Odd waves run by day. Even waves run at night with shorter sight.
+The light and sight distance change together over eight seconds. A wave
+that ends early reverses the fade from the current light level.
 `CanopyView` paints the forest from the bike, far to near. `CanopyArt`
-caches the sky, distant trees, ground lighting and bike parts. The score,
-lives and wave are drawn at window resolution.
+blends the cached day and night pictures once for each kind of tree
+and shares them across the forest. The score, lives and wave are drawn
+at window resolution.
 
 `FramePacer` drives the fixed steps. P or Escape pauses play. Each turn
 for `--shot` runs the pilot for a second with the live clock held.

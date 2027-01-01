@@ -1,5 +1,6 @@
 #pragma once
 
+#include "canopyart.h"
 #include "canopyfield.h"
 #include "gameview.h"
 
@@ -22,6 +23,7 @@ public:
     void deactivate() override;
     // One turn is one second flown by the pilot, with the live clock held.
     bool advanceForShot(int turns) override;
+    CanopyField& fieldForTest() { return m_field; }
 
 protected:
     QSize sizeHint() const override { return { 900, 560 }; }
@@ -54,6 +56,7 @@ private:
     QList<int> m_table;
     int m_rank = -1;
     QImage m_scene, m_day, m_night, m_cockpit;
+    CanopyArt::Set m_twilight;
     struct Burst {
         CanopyField::Position at;
         double age;

@@ -718,6 +718,59 @@ struct BenchTwisty : TwistyView {
 QByteArray mahjongSaveWhere(const std::function<bool(const mahjong::Hand&)>& stop,
                             mahjong::RuleSetId rules);
 
+// Leave both riders free so the wave changes at the escape deadline.
+void rideWithoutFiring(CanopyView& view, int frames)
+{
+    auto& field = view.fieldForTest();
+    for (int i = 0; i < frames; ++i) {
+        auto input = field.pilot();
+        input.fire = false;
+        field.advance(1.0 / 60, input);
+    }
+}
+
+void canopyLightChangesGradually()
+{
+    pinDealSeed(3);
+    CanopyView view;
+    unpinDealSeed();
+    view.resize(640, 400);
+    QPixmap canvas(view.size());
+    view.render(&canvas);
+    const QImage ready = canvas.toImage();
+    pressKey(&view, Qt::Key_Up);
+    pressKey(&view, Qt::Key_Down);
+    view.render(&canvas);
+    check(ready == canvas.toImage(), "canopy: Up and Down leave the start screen alone");
+
+    view.advanceForShot(0);
+    rideWithoutFiring(view, 60 * CanopyField::kEscape - 1);
+    QImage previous;
+    double largest = 0;
+    for (int frame = 0; frame <= 8 * 60 + 1; ++frame) {
+        if (frame)
+            rideWithoutFiring(view, 1);
+        view.render(&canvas);
+        const QImage image = canvas.toImage().convertToFormat(QImage::Format_RGB32);
+        if (!previous.isNull()) {
+            double sum = 0;
+            for (int y = 0; y < image.height(); ++y) {
+                const auto* a = reinterpret_cast<const QRgb*>(previous.constScanLine(y));
+                const auto* b = reinterpret_cast<const QRgb*>(image.constScanLine(y));
+                for (int x = 0; x < image.width(); ++x)
+                    sum += std::abs(qRed(a[x]) - qRed(b[x])) + std::abs(qGreen(a[x]) - qGreen(b[x]))
+                        + std::abs(qBlue(a[x]) - qBlue(b[x]));
+            }
+            largest = std::max(largest, sum / (3 * image.width() * image.height()));
+        }
+        previous = image;
+    }
+    std::printf("      canopy: largest mean frame colour change %.2f / 255\n", largest);
+    // Moving trunks alone can take the mean near 19. The old sky cut took it past 44.
+    check(view.fieldForTest().wave() == 2 && largest < 25,
+          "canopy: rendered frames fade smoothly from day to night");
+}
+
 // ---- frameCost4K (GHUB-0345) ----
 //
 // The owner plays at 3840x2160, where a frame costs by the pixel. Every game
@@ -928,13 +981,18 @@ void frameCost4K()
         row("hold the line, mid-wave", v);
     }
     {
+        pinDealSeed(3);
         CanopyView v;
+        unpinDealSeed();
         v.resize(1390, 1130);
         v.show();
-        v.advanceForShot(40);
+        v.advanceForShot(0);
+        rideWithoutFiring(v, 60 * (CanopyField::kEscape - 1));
         pump(30);
         std::printf("        canopy chase, owner 1390x1130 %6.2f\n", msPerFrame(&v, frames));
         row("canopy chase, 4K", v);
+        rideWithoutFiring(v, 60 * 5);
+        row("canopy chase, 4K mid-fade", v);
     }
     {
         BenchTwisty v;
@@ -17473,6 +17531,7 @@ int main(int argc, char* argv[])
     bestScoreFollowsTheTable();
     holdLineBannerStaysOffThePause();
     holdLineHitsLandWithWeight();
+    canopyLightChangesGradually();
     chessSlideRepaintsOnlyWhatMoves();
     runnersLetGoOfTheirArt();
     pitScenerySitsStill();

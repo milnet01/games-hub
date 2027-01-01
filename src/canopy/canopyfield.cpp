@@ -19,7 +19,11 @@ constexpr double kSprintDuration = 4.2;
 constexpr double kSprintSpeed = 32; // metres per second gained on the patrol
 constexpr double kMinRiderSpeed = 2.0;
 constexpr double kRiderRadius = 0.78;
-constexpr double kTurn = 6.75;
+constexpr double kTurn = 2.0;
+constexpr double kGap = 1.35;
+constexpr double kGapTrunk = 0.34;
+constexpr double kMinSpacing = 13.5;
+constexpr double kApproach = 10.5;
 constexpr double kHalfWidth = 2.8;
 constexpr double kPursuit = 0.65;
 constexpr double kWeave = 1.75;
@@ -27,20 +31,19 @@ constexpr double kWeave = 1.75;
 
 CanopyField::CanopyField()
 {
-    for (size_t i = 1; i < m_waypoints.size(); ++i)
-        m_waypoints[i] = nextWaypoint(m_waypoints[i - 1]);
     extendForest();
     launchRiders();
-}
-
-double CanopyField::speed() const
-{
-    return kTopSpeed - 1.5 * std::max(0, kFastestWave - m_wave) - 5.0 * (1.0 - m_throttle);
 }
 
 double CanopyField::density() const
 {
     return 1.4 + 0.25 * (std::min(m_wave, kDensestWave) - 1);
+}
+
+double CanopyField::darkness() const
+{
+    constexpr double fadeSeconds = 8;
+    return std::lerp(m_startDarkness, isNight() ? 1.0 : 0.0, std::min(1.0, m_waveSteps * kStep / fadeSeconds));
 }
 
 const CanopyField::Rider& CanopyField::nearest() const
@@ -54,35 +57,43 @@ double CanopyField::randomUnit()
     return double(m_rng()) / std::mt19937::max();
 }
 
-double CanopyField::nextWaypoint(double from)
+double CanopyField::centre(double z, double weave) const
 {
-    const double limit = kEdge - kHalfWidth;
-    const double turn = (2 * randomUnit() - 1) * kTurn;
-    return std::abs(from + turn) > limit ? from - turn : from + turn;
-}
-
-double CanopyField::centre(double z) const
-{
-    const double segment = (m_progress + z) / kSegment;
-    const size_t i = size_t(segment);
-    const double t = segment - double(i);
-    return std::lerp(m_waypoints[i], m_waypoints[i + 1], t * t * (3 - 2 * t));
+    const auto next = std::find_if(m_waypoints.begin() + 1, m_waypoints.end(),
+                                   [z](const Position& point) { return point.z >= z; });
+    const auto& from = *(next - 1);
+    const double t = (z - from.z) / (next->z - from.z);
+    // Bring the fugitives through the gap before letting them weave out again.
+    const double room = std::min(z - from.z, next->z - z);
+    return std::lerp(from.x, next->x, t * t * (3 - 2 * t)) + weave * std::clamp((room - 1) / 4, 0.0, 1.0);
 }
 
 void CanopyField::extendForest()
 {
     // The cubic's steepest slope is 1.5. Even two steps between pilot
     // decisions leave room for pursuit, steering lag and the width of the bike.
-    constexpr double slope = 1.5 * kTurn / kSegment;
-    constexpr double drift = slope * kTopSpeed;
+    constexpr double slope = 1.5 * kTurn / kMinSpacing;
+    constexpr double drift = slope * kSpeed;
     static_assert(drift < kSteer);
     static_assert(kPursuit + 2 * kStep * (kSteer + drift) + kResponse * drift + kBikeRadius < kHalfWidth);
     static_assert(kWeave + kRiderRadius < kHalfWidth);
 
-    if (m_progress >= kSegment) {
-        m_progress -= kSegment;
-        std::rotate(m_waypoints.begin(), m_waypoints.begin() + 1, m_waypoints.end());
-        m_waypoints.back() = nextWaypoint(m_waypoints[m_waypoints.size() - 2]);
+    static_assert(kTurn + kBikeRadius < kHalfWidth);
+    static_assert(kGap > kGapTrunk + kRiderRadius);
+    if (m_waypoints.size() > 1 && m_waypoints[1].z <= 0)
+        m_waypoints.erase(m_waypoints.begin());
+    while (m_waypoints.back().z < kSprintLead) {
+        const auto from = m_waypoints.back();
+        const double progress = double(std::min(m_wave, kDensestWave) - 1) / (kDensestWave - 1);
+        const double z = from.z + std::lerp(26.0, kMinSpacing, progress);
+        const int side = m_rng() % 2 ? 1 : -1;
+        double turn = side * std::lerp(kGap, kTurn, randomUnit());
+        if (std::abs(from.x + turn) > kEdge - kHalfWidth)
+            turn = -turn;
+        const double x = from.x + turn;
+        m_waypoints.push_back({ x, z });
+        // A straight run from the last gap runs into this trunk.
+        m_trees.push_back({ { x - std::copysign(kGap, turn), z }, kGapTrunk, Kind(m_rng() % 3) });
     }
     while (m_nextTree < kSight) {
         const double radius = 0.32 + 0.30 * randomUnit();
@@ -101,11 +112,16 @@ CanopyField::Input CanopyField::pilot() const
 {
     const double path = centre(0);
     const Rider& rider = nearest();
-    const double target = rider.z < sight() ? std::clamp(rider.x, path - kPursuit, path + kPursuit) : path;
+    double target = rider.z < sight() ? std::clamp(rider.x, path - kPursuit, path + kPursuit) : path;
+    // Allow time to steer across and coast to a stop before the trunk.
+    if (m_waypoints[1].z < kApproach)
+        target = m_waypoints[1].x;
+    else if (m_waypoints[0].z > -1)
+        target = m_waypoints[0].x;
     // This stopping position moves by exactly steer * kSteer * dt per step.
     const double stop = m_x + (kResponse - kStep) * m_velocity;
     const double dx = target - stop;
-    return { std::abs(dx) < kSteer * kStep ? 0 : (dx > 0 ? 1 : -1), 1, true };
+    return { std::abs(dx) < kSteer * kStep ? 0 : (dx > 0 ? 1 : -1), true };
 }
 
 void CanopyField::launchRiders()
@@ -114,7 +130,7 @@ void CanopyField::launchRiders()
         const double phase = 2 * std::numbers::pi * randomUnit();
         const double z = i == 0 ? 14 : 26;
         const double sprintStart = i == 0 ? 3.3 : 1.5;
-        m_riders.push_back({ { centre(z) + kWeave * std::sin(phase), z }, 0, phase, sprintStart, z });
+        m_riders.push_back({ { centre(z, kWeave * std::sin(phase)), z }, 0, phase, sprintStart, z });
     }
 }
 
@@ -128,14 +144,14 @@ void CanopyField::advance(double seconds, Input input)
 
 void CanopyField::step(double dt, Input input)
 {
-    m_throttle = std::clamp(m_throttle + input.throttle * dt * 2, -1.0, 1.0);
     m_velocity += (input.steer * kSteer - m_velocity) * dt / kResponse;
     m_x = std::clamp(m_x + m_velocity * dt, -kEdge, kEdge);
     if (std::abs(m_x) == kEdge)
         m_velocity = 0;
-    const double travel = speed() * dt;
+    const double travel = kSpeed * dt;
     m_distance += travel;
-    m_progress += travel;
+    for (auto& point : m_waypoints)
+        point.z -= travel;
     m_nextTree -= travel;
     m_safety = std::max(0.0, m_safety - dt);
     for (Tree& tree : m_trees) {
@@ -165,7 +181,7 @@ void CanopyField::step(double dt, Input input)
         const double lead = &rider == &m_riders.front() ? 11.0 : 19.0;
         const double change = sprint ? std::min(kSprintSpeed, kSprintLead - rider.z) : lead - rider.z;
         rider.z += std::max(kMinRiderSpeed * dt - travel, change * dt);
-        rider.x = centre(rider.z) + kWeave * std::sin(rider.phase + rider.age * 1.45);
+        rider.x = centre(rider.z, kWeave * std::sin(rider.phase + rider.age * 1.45));
     }
     for (Position& bolt : m_bolts)
         bolt.z += kBoltSpeed * dt;
@@ -198,6 +214,8 @@ void CanopyField::step(double dt, Input input)
     std::erase_if(m_riders, [](const Rider& rider) { return rider.age >= kEscape; });
     if (m_riders.empty()) {
         m_score += kBonus * m_shot;
+        // A quick pair of catches can turn the light back mid-fade.
+        m_startDarkness = darkness();
         ++m_wave;
         m_waveSteps = m_shot = 0;
         launchRiders();
