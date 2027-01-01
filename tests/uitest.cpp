@@ -1616,6 +1616,14 @@ void winnableDealsOnlyIsKept(const QString& name)
 {
     const QString key = name + QStringLiteral("/winnable_only");
     QSettings().remove(key);
+    // Pinned: unseeded, about one deal in 240 gets no proof within kDealTries
+    // searches, which failed CI on a deal the option rightly left unproved.
+    // Unpinned on the way out, so later checks keep random deals.
+    pinDealSeed(1);
+    struct Unpin
+    {
+        ~Unpin() { unpinDealSeed(); }
+    } unpin;
     const auto option = [&name](View& view) -> QAction* {
         for (QAction* a : view.gameActions())
             if (a->objectName() == name + QStringLiteral("-winnable-only"))
