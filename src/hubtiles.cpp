@@ -8,6 +8,7 @@
 #include "canasta/canastaview.h"
 #include "hearts/heartsview.h"
 #include "holdline/holdlineview.h"
+#include "canopy/canopyart.h"
 #include "klondike/klondikeview.h"
 #include "minesweeper/minesweeperview.h"
 #include "noughts/noughtsview.h"
@@ -546,6 +547,30 @@ void holdLineTile(QPainter& p, const QRectF& r)
     hull.lineTo(at(0.66, 0.87));
     hull.closeSubpath();
     p.drawPath(hull);
+}
+
+void canopyTile(QPainter& p, const QRectF& r)
+{
+    p.save();
+    QPainterPath path;
+    path.addRoundedRect(r, 8, 8);
+    p.setClipPath(path, Qt::IntersectClip);
+    QLinearGradient sky(r.topLeft(), r.bottomLeft());
+    sky.setColorAt(0, QColor(27, 14, 85));
+    sky.setColorAt(0.46, CanopyArt::kHaze);
+    sky.setColorAt(1, QColor(9, 13, 40));
+    p.fillRect(r, sky);
+    p.translate(r.center().x(), r.bottom());
+    const double scale = std::min(r.width(), r.height()) / 245;
+    p.scale(scale, scale);
+    for (int side : { -1, 1 }) {
+        p.setPen(QPen(CanopyArt::kMint, 6));
+        p.drawLine(113 * side, 0, 34 * side, -120);
+        for (int i = 0; i < 4; ++i)
+            p.drawLine((104 + 25 * i) * side, -113, (122 + 31 * i) * side, -187 + 20 * i);
+    }
+    CanopyArt::paintRider(p);
+    p.restore();
 }
 
 void runnerTile(QPainter& p, const QRectF& r)

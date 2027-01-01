@@ -1,6 +1,6 @@
 #pragma once
 
-// What the arcade views (Ruin Runner, Ruin Runner Lanes and Hold the Line)
+// What the arcade views (Ruin Runner, Ruin Runner Lanes, Canopy Chase and Hold the Line)
 // draw and keep in common: the stored score table, hearts, particles, score
 // popups, shadowed text, the panel, the runners' score strip and the game-over
 // rows. Each game passes in what differs (its settings key, its colours, its

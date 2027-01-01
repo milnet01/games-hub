@@ -233,6 +233,7 @@ set(GAME_CORE_SOURCES
     src/mahjong/mahjongtable.cpp
     src/mahjong/mahjongplayer.cpp
     src/holdline/holdlinefield.cpp
+    src/canopy/canopyfield.cpp
     src/runner/runnercourse.cpp
     src/runner/lanecourse.cpp
     src/runner/runperks.cpp
@@ -289,6 +290,8 @@ set(GAME_VIEW_SOURCES
     src/mahjong/mahjongtableview.cpp
     src/mahjong/mahjongtablewords.cpp
     src/holdline/holdlineview.cpp
+    src/canopy/canopyview.cpp
+    src/canopy/canopyart.cpp
     src/runner/runnerview.cpp
     src/runner/runnerart.cpp
     src/runner/runnerchrome.cpp

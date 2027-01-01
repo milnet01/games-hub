@@ -10,6 +10,34 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ## [Unreleased]
 
+### Added
+
+- **Canopy Chase: a new arcade game** (GHUB-0485)
+  Fly a hover-bike through a glowing alien jungle and shoot the gold riders
+  before they escape. Left and Right steer, Up and Down change speed, Space
+  fires. Red plants stand in rows with one gap, and a light on the dash shows
+  which side is open. Each wave is faster with the plants closer together. A
+  crash costs one of three lives and gives a short shield. The five best
+  scores are kept. It keeps 60 frames a second in a large window by drawing
+  the scene at a capped size and stretching it.
+
+- **Ruin Runners: new dangers arrive one at a time** (GHUB-0487)
+  Further into a run, a boulder rolls at you faster than the ground comes, and
+  side-on a crumbling floor gives way if you stand on it. In Lanes a block
+  slides into its lane as you come. Each is met first on its own, with a rest
+  before and after.
+
+- **Ruin Runners: ledges to jump onto** (GHUB-0491)
+  Some rests hold a ledge with a line of coins: side-on a shelf at one of two
+  heights, in Lanes a raised block in one lane. Late in a run, ditches widen so
+  a jump needs timing, and a duck can follow straight after a jump.
+
+### Changed
+
+- **Ruin Runners keep getting harder for the whole run** (GHUB-0486)
+  The pace and the obstacles no longer level off. Difficulty rises in waves,
+  each ending in an easier stretch to catch your breath.
+
 ## [1.4.0] - 2026-12-23
 
 **Theme:** Getting it to other people

@@ -16,6 +16,7 @@
 #include "canasta/canastaview.h"
 #include "hearts/heartsview.h"
 #include "holdline/holdlineview.h"
+#include "canopy/canopyview.h"
 #include "klondike/klondikeview.h"
 #include "minesweeper/minesweeperview.h"
 #include "noughts/noughtsview.h"
@@ -392,6 +393,9 @@ void HubWindow::buildEntries()
         { QStringLiteral("Hold the Line"), // untranslated: the game's id
           tr("Hold the Line"), tr("Stop the wave"), holdLineTile,
           [] { return new HoldLineView; }, Category::Arcade },
+        { QStringLiteral("Canopy Chase"), // untranslated: the game's id
+          tr("Canopy Chase"), tr("Hunt the riders"), canopyTile,
+          [] { return new CanopyView; }, Category::Arcade },
         { QStringLiteral("Ruin Runner"), // untranslated: the game's id
           tr("Ruin Runner"), tr("Jump and duck"), runnerTile,
           [] { return new RunnerView; }, Category::Arcade },

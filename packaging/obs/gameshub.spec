@@ -47,8 +47,8 @@ Requires:       hicolor-icon-theme
 Games Hub is a collection of classic games in one small window: Chess,
 Reversi, Draughts, Noughts and Crosses, Sea Battle, Minesweeper, Solitaire,
 Spider, FreeCell, Pyramid, Sudoku, Twisty Cube, Mahjong Solitaire, Hearts,
-Canasta, Mahjong, Snake, 2048, Pinball, Hold the Line, Ruin Runner and Ruin
-Runner Lanes. Cards and pieces are drawn large, and the board and card games
+Canasta, Mahjong, Snake, 2048, Pinball, Hold the Line, Canopy Chase, Ruin Runner
+and Ruin Runner Lanes. Cards and pieces are drawn large, and the board and card games
 play against the computer at several strengths. It never reaches the network.
 
 %prep

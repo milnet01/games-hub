@@ -26,6 +26,7 @@ void snakeTile(QPainter& p, const QRectF& r);
 void twenty48Tile(QPainter& p, const QRectF& r);
 void pinballTile(QPainter& p, const QRectF& r);
 void holdLineTile(QPainter& p, const QRectF& r);
+void canopyTile(QPainter& p, const QRectF& r);
 void runnerTile(QPainter& p, const QRectF& r);
 void laneTile(QPainter& p, const QRectF& r);
 

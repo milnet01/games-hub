@@ -29,6 +29,7 @@
 #include "freecell/freecellview.h"
 #include "hearts/heartsview.h"
 #include "holdline/holdlineview.h"
+#include "canopy/canopyview.h"
 #include "runner/biomes.h"
 #include "runner/laneart.h"
 #include "runner/laneview.h"
@@ -911,6 +912,15 @@ void frameCost4K()
         v.show();
         v.advanceForShot(40);
         row("hold the line, mid-wave", v);
+    }
+    {
+        CanopyView v;
+        v.resize(1390, 1130);
+        v.show();
+        v.advanceForShot(40);
+        pump(30);
+        std::printf("        canopy chase, owner 1390x1130 %6.2f\n", msPerFrame(&v, frames));
+        row("canopy chase, 4K", v);
     }
     {
         BenchTwisty v;
@@ -2816,7 +2826,7 @@ void idsAndKeysSurviveATranslation()
             QStringLiteral("Hearts"),   QStringLiteral("Canasta"),     QStringLiteral("Mahjong"),
             QStringLiteral("Snake"),
             QStringLiteral("2048"),     QStringLiteral("Pinball"),     QStringLiteral("Hold the Line"),
-            QStringLiteral("Ruin Runner"), QStringLiteral("Ruin Runner Lanes"),
+            QStringLiteral("Canopy Chase"), QStringLiteral("Ruin Runner"), QStringLiteral("Ruin Runner Lanes"),
         };
         check(hub.gameNames() == ids,
               qPrintable(QStringLiteral("translation: the game ids stay fixed -- got \"%1\"")
@@ -3011,12 +3021,12 @@ void fuzzSavedGames(int rounds)
                     qPrintable(inconsistent.join(QStringLiteral(", "))));
 
     check(gamesFuzzed > 0, "at least one game offers a save to fuzz");
-    // Which games offer no save is known: these five by design (tests.md). Any
+    // Which games offer no save is known: the list in tests.md. Any
     // other game that nudgeIntoPlay cannot start is a hole in the fuzz, which one
     // game fuzzed used to hide (GHUB-0342, tests-22).
     {
         QStringList expected { QStringLiteral("Snake"), QStringLiteral("Pinball"),
-                               QStringLiteral("Hold the Line"), QStringLiteral("Ruin Runner"),
+                               QStringLiteral("Hold the Line"), QStringLiteral("Canopy Chase"), QStringLiteral("Ruin Runner"),
                                QStringLiteral("Ruin Runner Lanes") };
         QStringList got = unplayable;
         expected.sort();
@@ -9385,10 +9395,11 @@ void turnLightFollowsTheTurn()
     SudokuView sudoku;
     SnakeView snake;
     HoldLineView holdLine;
+    CanopyView canopy;
     RunnerView runner;
     check(klondike.turnLight().seat == -1 && sudoku.turnLight().seat == -1
               && snake.turnLight().seat == -1 && holdLine.turnLight().seat == -1
-              && runner.turnLight().seat == -1,
+              && canopy.turnLight().seat == -1 && runner.turnLight().seat == -1,
           "a game with no turns lights nobody");
 
     // P pauses in every game that pauses (GHUB-0226, owner 2026-11-11), so

@@ -16,6 +16,7 @@
 #include "minesweeper/minefield.h"
 #include "minesweeper/minesolver.h"
 #include "holdline/holdlinefield.h"
+#include "canopy/canopyfield.h"
 #include "noughts/noughtsboard.h"
 #include "mahjong/mahjongboard.h"
 #include "mahjong/mahjongofficial.h"
@@ -14482,6 +14483,71 @@ void runnerLedgesAreOneWay()
           "ruin runner: both ledge heights are within a jump's reach, and above every obstacle");
 }
 
+// Canopy Chase (GHUB-0485)
+void canopyPilotIsNeverHit()
+{
+    section("Canopy Chase");
+    for (unsigned seed = 1; seed <= 6; ++seed) {
+        const SeedPin pin(seed);
+        CanopyField field;
+        const double firstGap = field.rows()[1].z - field.rows().front().z;
+        int hits = 0;
+        int bonus = 0;
+        bool harder = true;
+        bool paid = true;
+        for (int frame = 0; frame < 300 * 60 && !field.over(); ++frame) {
+            const int wave = field.wave();
+            const double speed = field.speed();
+            const double spacing = field.spacing();
+            field.advance(1.0 / 60, field.pilot());
+            hits += int(field.takeHits().size());
+            if (wave != field.wave()) {
+                bonus = hits * CanopyField::kBonus;
+                if (wave < CanopyField::kFastestWave)
+                    harder = harder && field.speed() > speed && field.spacing() < spacing;
+            }
+            paid = paid && field.score() == hits * CanopyField::kPoints + bonus;
+        }
+        std::printf("      seed %u: wave %d, %d lives, %d hits, %d points\n",
+                    seed, field.wave(), field.lives(), hits, field.score());
+        check(field.lives() == 3 && field.wave() > CanopyField::kFastestWave,
+              "canopy: five minutes at full throttle past the fastest wave without a crash");
+        check(harder && field.speed() == CanopyField::kTopSpeed
+                  && field.rows()[1].z - field.rows().front().z < firstGap,
+              "canopy: each wave speeds up and packs the plants closer until the cap");
+        check(paid && bonus > 0, "canopy: each hit scores once and earns a bonus at wave end");
+    }
+}
+
+void canopyCrashesAndEscapes()
+{
+    const SeedPin pin(3);
+    CanopyField field;
+    for (int frame = 0; frame < 60 * 90 && !field.over(); ++frame)
+        field.advance(1.0 / 60, { 0, 1, false });
+    check(field.over() && field.lives() == 0, "canopy: three crashes end the chase");
+    CanopyField coast;
+    for (int frame = 0; frame < 60 * 30 && coast.wave() == 1; ++frame) {
+        auto input = coast.pilot();
+        input.fire = false;
+        coast.advance(1.0 / 60, input);
+    }
+    check(coast.wave() == 2 && coast.score() == 0, "canopy: letting every rider escape pays nothing and ends the wave");
+    CanopyField slow;
+    slow.advance(1.0, { 0, -1, false });
+    check(slow.speed() > 0 && slow.speed() < CanopyField().speed(), "canopy: braking slows the bike without stopping it");
+    CanopyField chase;
+    chase.advance(1.0 / 60, { 0, 0, true });
+    check(!chase.bolts().empty() && chase.score() == 0, "canopy: a bolt has to reach a rider before it scores");
+    for (int frame = 0; frame < 60 * 5 && chase.lives() == 3; ++frame)
+        chase.advance(1.0 / 60, { 0, 1, false });
+    check(chase.lives() == 2 && chase.safety() > 0, "canopy: the first crash costs one life and gives brief safety");
+    chase.advance(1.0, { 0, 1, false });
+    const int blocked = chase.rows().front().gap == 0 ? 1 : 0;
+    chase.advance(1.0, { blocked, 1, false });
+    check(chase.lives() == 2 && chase.safety() > 0, "canopy: safety lasts through the next plant");
+}
+
 // Every course is fair: a player who follows the rules exactly is never hit,
 // through the whole rise in pace, on any seed, and meets every kind of
 // obstacle on the way.
@@ -17757,6 +17823,8 @@ int main()
     holdLinePickupsHelp();
     holdLineEndsWhenUndefended();
     holdLineClearsAWave();
+    canopyPilotIsNeverHit();
+    canopyCrashesAndEscapes();
 
     runnerStartsReady();
     runnerJumpsAndDucks();

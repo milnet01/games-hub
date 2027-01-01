@@ -95,6 +95,7 @@ A few things worth knowing before you download:
 | **2048** | Slide the tiles, merge the numbers. |
 | **Pinball** | One table, three balls, two flippers. |
 | **Hold the Line** | Shoot down a marching wave of attackers from a cannon behind wearing shelters, before they land. |
+| **Canopy Chase** | Fly a hover-bike through a glowing alien jungle and shoot the riders before they escape. |
 | **Ruin Runner** | Run through jungle ruins, jumping and ducking, for as long as you can. |
 | **Ruin Runner Lanes** | The same run seen from behind: change lane, jump and slide along three lanes into the ruins. |
 
@@ -107,7 +108,8 @@ won at each Reversi level, fastest Minesweeper and Sudoku clears, the fastest
 solve of each Twisty Cube shape without the guide, top Klondike
 score, fewest Spider and FreeCell moves, most Pyramid pairs cleared, lowest
 winning Hearts total, highest winning Canasta score, the Snake, 2048 and
-Pinball high scores, and the five best scores of Hold the Line and of Ruin Runner, a table both Ruin Runners share.
+Pinball high scores, and the five best scores for each of Hold the Line,
+Canopy Chase and Ruin Runner. Both Ruin Runners share a table.
 
 **The window remembers itself.** It opens at the size and place you left it,
 and opening a game does not move or resize it. A game that needs more room,
@@ -136,10 +138,10 @@ There is nothing to press and no save button — it just happens. Starting a
 fresh game is what New Game is for. Finish a game and nothing is kept, so you
 never come back to a board you have already won.
 
-Snake, Pinball, Hold the Line and both Ruin Runners do not do this yet.
+Snake, Pinball, Hold the Line, Canopy Chase and both Ruin Runners do not do this yet.
 
 **Minesweeper, Sudoku and Twisty Cube can be paused**, which stops the clock and
-covers the board, so walking away costs you nothing. `P` pauses all three, and Hold the Line and both Ruin Runners
+covers the board, so walking away costs you nothing. `P` pauses all three, and Hold the Line, Canopy Chase and both Ruin Runners
 too. Snake has its own pause on the space bar. Sudoku's pencil mode is `N`, for
 Notes.
 
@@ -334,6 +336,13 @@ plunger rather than costing you a ball.
 Nothing moves until you do. You have one shot in the air at a time and three
 cannons. `P` pauses. When the game ends, your five best scores are shown on
 the field, and `Space` or a click starts the next.
+
+**Canopy Chase.** Steer with `Left` and `Right`. `Up` speeds up and `Down` slows
+down. Hold `Space` to shoot the gold riders before they escape. The triangle
+on the dash marks your bike. Line it up with the opening to dodge the red
+plants. A crash costs one of three lives and gives a brief shield. Each
+wave pays a bonus for every rider hit. `P` or `Esc` pauses and resumes the
+chase. After the last crash, press `Space` for a new game.
 
 **Ruin Runner.** `Space`, `Up` or `W` jumps; hold `Down` or `S` to duck. A
 left click jumps and holding the right mouse button ducks. Nothing moves until

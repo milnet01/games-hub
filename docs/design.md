@@ -1581,6 +1581,38 @@ each bomb).
 clears every effect before it returns. A run it ends is not stored in the
 table: the panel shows its rank, the settings are untouched (GHUB-0287).
 
+### Canopy Chase
+
+Core: `canopyfield.*`. View: `canopyview.*`, with its painted art in
+`canopyart.*`. All in `src/canopy/`.
+
+`CanopyField` measures positions across the course and ahead of the bike,
+in metres. The bike follows the bends, so steering changes its distance
+from the centre and a bolt keeps the offset it was fired at. Riders weave
+ahead in pairs. A hit scores when the bolt reaches the rider. After ten
+seconds a rider escapes. Once the last rider is gone the wave pays a
+bonus per hit and the next wave begins.
+
+**Every row leaves a way through.** Up to the fastest wave the bike gets
+faster and the rows come closer together. Even at full throttle the shortest
+gap takes longer to fly than the whole width takes to cross. `pilot()`
+chases a rider until it needs to steer for the opening. The self-test flies
+it for five minutes on several seeds and fails on a single crash.
+
+**The dash shows the next opening**, even when a rider hides a plant.
+Red plants have dark edges and pale stripes. Riders are gold. Both have
+smaller hit boxes than their drawings. `CanopyView::project()` puts the
+river, jungle, riders and bolts on the same bend. Scenery and targets
+are painted far to near, using `LaneArt`'s sizes and haze steps. As in
+Ruin Runner Lanes, `Bands::paint` fills a capped picture and the words
+and score strip go over it at window resolution.
+
+`FramePacer` supplies wall time up to a tenth of a second. The field takes
+fixed slices. A turn for `--shot` is one second under the pilot with the
+clock stopped. P or Escape pauses the chase. There is no save. Three
+crashes end the run, with a short shield after each life lost. The five
+best scores live under `canopy/best_scores`.
+
 ### Ruin Runner
 
 Core: `runnercourse.*`. View: `runnerview.*`. Both in `src/runner/`.
@@ -1672,7 +1704,7 @@ The play is clipped to the course, and the scenery beyond its edges is
 dimmed, so a wide window shows nothing early.
 
 **Ruin Runner Lanes, the view from behind, shares this game's score and
-table** (`RunnerView::recordScore`). What the two runners and Hold the Line
+table** (`RunnerView::recordScore`). What the two runners, Canopy Chase and Hold the Line
 draw or keep alike (the stored table, dust, shadowed text, game-over rows,
 palette, hash mixer) is in `runnerchrome.h`. The two runners draw the same
 score strip and message box from there; Hold the Line draws the message box in
