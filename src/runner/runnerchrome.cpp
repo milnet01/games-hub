@@ -40,6 +40,22 @@ QPainterPath heartPath(QPointF centre, double size)
     return h;
 }
 
+void paintHeart(QPainter& p, QPointF centre, double size)
+{
+    p.save();
+    const QPainterPath heart = heartPath(centre, size);
+    QRadialGradient gloss(centre - QPointF(size * 0.17, size * 0.2), size * 0.6);
+    gloss.setColorAt(0, QColor(0xff, 0xa0, 0x90));
+    gloss.setColorAt(0.5, QColor(0xff, 0x18, 0x38));
+    gloss.setColorAt(1, QColor(0xb0, 0x08, 0x28));
+    p.setBrush(gloss);
+    p.setPen(QPen(kOutline, size * 0.23, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(heart);
+    p.setPen(QPen(Qt::white, size * 0.1, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(heart);
+    p.restore();
+}
+
 QList<int> highScores(const QString& key)
 {
     QList<int> table;
@@ -175,7 +191,7 @@ void paintPowers(QPainter& p, const ScoreStrip& h)
 {
     const double s = h.s;
     const double r = 15.0 * s * (h.legible ? 1.2 : 1.0);
-    const double y = h.strip.bottom() + 10.0 * s + r * 1.3;
+    const double y = h.strip.bottom() + 10.0 * s + r * 1.3 + (h.guardianStep ? h.strip.height() : 0.0);
     double x = h.strip.left() + r * 1.3;
     p.setFont(h.big);
     const QFontMetricsF fm(p.font());
@@ -268,6 +284,18 @@ void paintScoreStrip(QPainter& p, const ScoreStrip& h)
         else
             p.setBrush(QColor(0, 0, 0, 90));
         p.drawPath(heartPath(c, size));
+    }
+
+    if (h.guardianStep) {
+        const QString warning = h.guardianStep == 1 ? QCoreApplication::translate("RunnerChrome", "Guardian near")
+                                                    : QCoreApplication::translate("RunnerChrome", "Guardian close!");
+        QFont font = h.small;
+        font.setBold(true);
+        p.setFont(font);
+        const QRectF plate(strip.left() - 4 * s, strip.bottom() + 4 * s,
+                           QFontMetricsF(font).horizontalAdvance(warning) + 16 * s, strip.height() - 2 * s);
+        plaque(plate);
+        shadowedText(p, plate, Qt::AlignCenter, warning, h.guardianStep == 1 ? kInk : kGuardianEye);
     }
 
     p.setFont(h.big);
@@ -414,7 +442,7 @@ QString powerStarted(RunPerks::Power power)
 {
     switch (power) {
     case RunPerks::Power::Shield:
-        return QCoreApplication::translate("RunnerChrome", "Shield! The next knock is free.");
+        return QCoreApplication::translate("RunnerChrome", "Shield! The next knock costs no heart.");
     case RunPerks::Power::Magnet:
         return QCoreApplication::translate("RunnerChrome", "Magnet! Coins come to you.");
     case RunPerks::Power::Double:
@@ -651,8 +679,9 @@ void paintRunSummary(QPainter& p, const RunSummary& m)
     const double rowH = std::min((m.legible ? 26.0 : 22.0) * s, (panel.height() - 16 * s) / 10.6);
     double y = panel.top() + 8 * s;
     line(QRectF(panel.left(), y, panel.width(), rowH * 1.3),
-         QCoreApplication::translate("RunnerChrome", "Out of hearts. The run is over."), 18, QColor(0xff, 0x9a, 0x70),
-         true);
+         m.caught ? QCoreApplication::translate("RunnerChrome", "Caught by the guardian")
+                  : QCoreApplication::translate("RunnerChrome", "Out of hearts. The run is over."),
+         18, QColor(0xff, 0x9a, 0x70), true);
     y += rowH * 1.35;
     line(QRectF(panel.left(), y, panel.width(), rowH * 1.1), scoreVersusBest(m.score, m.rank, m.bestBefore), 17,
          m.rank == 0 ? kGold : kInk, true);

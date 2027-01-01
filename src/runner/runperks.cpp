@@ -1,5 +1,7 @@
 #include "runperks.h"
 
+#include "fixedstep.h"
+
 #include <algorithm>
 
 void RunPerks::reset()
@@ -8,6 +10,18 @@ void RunPerks::reset()
     m_base = 1;
     m_bonus = 0;
     m_chain = 0;
+    m_guardianStep = 0;
+    m_calm = 0.0;
+    m_nextHeartMetres = 0.0;
+}
+
+bool RunPerks::layHeart(double metres, bool highRoute, std::mt19937& rng)
+{
+    // Once due, always take a high route, but only one single shelf in three.
+    if (metres < m_nextHeartMetres || (!highRoute && rng() % 3 != 0))
+        return false;
+    m_nextHeartMetres = metres + kHeartGapMetres;
+    return true;
 }
 
 void RunPerks::grant(Power power)
@@ -17,6 +31,10 @@ void RunPerks::grant(Power power)
 
 unsigned RunPerks::advance(double dt)
 {
+    if (m_guardianStep > 0 && !caught())
+        advanceFixed(m_calm, dt, kGuardianCalmSeconds, [this](double) {
+            m_guardianStep = std::max(0, m_guardianStep - 1);
+        });
     unsigned ended = 0;
     for (std::size_t i = 0; i < m_left.size(); ++i) {
         if (m_left[i] <= 0.0)
@@ -30,6 +48,8 @@ unsigned RunPerks::advance(double dt)
 
 bool RunPerks::absorbKnock()
 {
+    ++m_guardianStep;
+    m_calm = 0.0;
     if (!active(Power::Shield)) {
         m_bonus = 0;
         m_chain = 0;

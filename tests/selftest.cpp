@@ -14670,11 +14670,11 @@ void runnerHitsCostHearts()
             in.jump = false;
         runnerFrame(pits, in);
         if (!fell && runnerSaw(pits.takeEvents(), RunnerCourse::EventKind::Fell))
-            fell = pits.hearts() == RunnerCourse::kHearts - 1;
+            fell = pits.hearts() == RunnerCourse::kHearts - 1 && pits.perks().guardianStep() == 1;
         if (fell && !pits.airborne() && pits.feetY() == RunnerCourse::kGroundY)
             climbedOut = pits.phase() == RunnerCourse::Phase::Running;
     }
-    check(fell, "ruin runner: a pit not jumped costs a heart");
+    check(fell, "ruin runner: a pit costs a heart and brings the guardian closer");
     check(climbedOut, "ruin runner: and the runner climbs out and runs on");
 }
 
@@ -15615,11 +15615,11 @@ void laneHitsCostHearts()
                 in.jump = false;
         laneFrame(pits, in);
         if (!fell && laneSaw(pits.takeEvents(), LaneCourse::EventKind::Fell))
-            fell = pits.hearts() == LaneCourse::kHearts - 1;
+            fell = pits.hearts() == LaneCourse::kHearts - 1 && pits.perks().guardianStep() == 1;
         if (fell && !pits.airborne())
             ranOn = pits.phase() == LaneCourse::Phase::Running && pits.height() == 0.0;
     }
-    check(fell, "lane runner: a pit not jumped costs a heart");
+    check(fell, "lane runner: a pit costs a heart and brings the guardian closer");
     check(ranOn, "lane runner: and the runner scrambles out and runs on");
 }
 
@@ -16795,6 +16795,85 @@ bool runnerCountsForGoals(Course& course, Frame frame)
            && t.multiplier == top && t.coins == course.coinsTaken() && t.metres == course.metres();
 }
 
+template <typename C>
+void runnerStumblesAndHeals(const char* name)
+{
+    const SeedPin pin(2);
+    const auto expect = [name](bool ok, const char* what) {
+        check(ok, (std::string(name) + ": " + what).c_str());
+    };
+    C course;
+    course.start();
+    typename C::Obstacle obstacle;
+    typename C::Pickup shield;
+    typename C::Ledge shelf;
+    if constexpr (std::is_same_v<C, RunnerCourse>) {
+        obstacle.kind = C::Kind::Root;
+        obstacle.x = C::kRunnerX + 60;
+        obstacle.width = C::kRootWidth;
+        shield = runnerPickupAtFeet(RunPerks::Power::Shield);
+        shelf.x = C::kRunnerX + C::kStartSpeed * C::secondsOnto(C::kLedgeHigh) - C::kLedgeLanding;
+        shelf.width = 120;
+        shelf.top = C::kGroundY - C::kLedgeHigh;
+    } else {
+        obstacle.kind = C::Kind::Block;
+        obstacle.lane = 1;
+        obstacle.z = 3;
+        obstacle.depth = C::kBlockDepth;
+        shield = lanePickupAtFeet(RunPerks::Power::Shield);
+        shelf.lane = 1;
+        shelf.z = C::kStartSpeed * C::secondsOnto(C::kLedgeHigh) - C::kLedgeLanding;
+        shelf.depth = 5;
+        shelf.top = C::kLedgeHigh;
+    }
+    shelf.heart = true;
+    const auto ride = [&](C run) {
+        run.layForTest({});
+        run.setLedgesForTest({ shelf });
+        run.jump();
+        run.advance(1.1);
+        return run;
+    };
+    const C full = ride(course);
+    expect(full.hearts() == C::kHearts && full.coinsTaken() == RunPerks::kHeartCoins
+               && full.score() == full.metres() + RunPerks::kHeartCoins * RunnerCourse::kCoinPoints,
+           "a heart at full health pays coins");
+    shelf.highRoute = true;
+    const C shortcut = ride(course);
+    expect(shortcut.onLedge() && shortcut.coinsTaken() == 0 && shortcut.ledges().front().heart,
+           "jumping straight to the last ledge misses the route heart");
+    shelf.highRoute = false;
+    course.layForTest({ obstacle });
+    course.advance(0.6);
+    expect(course.perks().guardianStep() == 1 && course.hearts() == 2, "one hit brings the guardian into view");
+    const C healed = ride(course);
+    expect(healed.hearts() == C::kHearts && healed.coinsTaken() == 0 && healed.perks().guardianStep() == 1,
+           "a heart restores health without shaking off the guardian");
+    course.advance(C::kHurtSeconds);
+    course.layForTest({ obstacle });
+    course.advance(0.6);
+    expect(course.perks().guardianStep() == 2 && !course.over(), "two hits bring the guardian close");
+    RunPerks calm;
+    calm.absorbKnock();
+    calm.advance(2.0);
+    calm.absorbKnock();
+    constexpr int ticks = 120;
+    for (int i = 1; i < RunPerks::kGuardianCalmSeconds * ticks; ++i)
+        calm.advance(1.0 / ticks);
+    const bool stillClose = calm.guardianStep() == 2;
+    calm.advance(1.0 / ticks);
+    const bool droppedBack = calm.guardianStep() == 1;
+    calm.advance(RunPerks::kGuardianCalmSeconds);
+    expect(stillClose && droppedBack && calm.guardianStep() == 0, "each quiet interval buys one step back");
+    course.advance(C::kHurtSeconds);
+    course.layForTest({ obstacle }, {}, { shield });
+    course.advance(0.6);
+    expect(course.over() && course.perks().caught() && course.hearts() == 1 && course.hits() == 2,
+           "a shield knock on the third stumble ends the run with a heart left");
+    course.newGame();
+    expect(!course.perks().caught() && !course.perks().guardianStep(), "a new run leaves the guardian behind");
+}
+
 template <typename Course, typename Frame>
 bool highRoutesAreFair(Frame frame)
 {
@@ -16813,11 +16892,16 @@ bool highRoutesAreFair(Frame frame)
     };
     constexpr double units = side ? RunnerCourse::kUnitsPerMetre : 1.0;
     int routes = 0;
+    int routeHearts = 0;
+    int singleHearts = 0;
+    bool everySeed = true;
     for (unsigned seed = 1; seed <= 8; ++seed) {
         const SeedPin pin(seed);
         Course course;
         course.start();
         double last = 0.0;
+        double lastHeart = 0.0;
+        bool waitingForHeart = false;
         double end = 0.0;
         int before = 0;
         int ridden = 0;
@@ -16829,11 +16913,36 @@ bool highRoutesAreFair(Frame frame)
                 std::printf("      seed %u at %d m: %s\n", seed, course.metres(), reason);
                 return false;
             };
-            if (course.hits() || std::any_of(events.begin(), events.end(), [](const auto& e) {
-                    return e.kind == Course::EventKind::ShieldBroke;
-                }))
+            if (course.over() || course.perks().caught() || course.perks().guardianStep() || course.hits()
+                || std::any_of(events.begin(), events.end(), [](const auto& e) {
+                       return e.kind == Course::EventKind::ShieldBroke;
+                   }))
                 return fail("pilot knocked");
             const auto& shelves = course.ledges();
+            for (const auto& e : events) {
+                if (e.kind != Course::EventKind::HeartTaken)
+                    continue;
+                if (!waitingForHeart || !course.onLedge() || e.value != RunPerks::kHeartCoins)
+                    return fail("heart taken off its ledge, twice or without its coins");
+                waitingForHeart = false;
+            }
+            for (const auto& l : shelves) {
+                if (!l.heart)
+                    continue;
+                const double ahead = nearEdge(l) + (farEdge(l) - nearEdge(l)) * RunPerks::kHeartPosition;
+                if (ahead < 0)
+                    return fail("pilot missed a heart");
+                const double at = (course.distance() + ahead) / units;
+                if (std::abs(at - lastHeart) < 0.001)
+                    continue;
+                constexpr double top = side ? RunnerCourse::kGroundY - RunnerCourse::kLedgeHigh : LaneCourse::kLedgeHigh;
+                if (waitingForHeart || at <= Course::kHardestMetres || Course::hardness(at) <= 1 || l.top != top || l.root
+                    || (lastHeart > 0 && at - lastHeart < 1500))
+                    return fail("heart too early, too frequent or off the last upper ledge");
+                lastHeart = at;
+                waitingForHeart = true;
+                ++(l.highRoute ? routeHearts : singleHearts);
+            }
             for (size_t i = 2; i < shelves.size(); ++i) {
                 const auto& first = shelves[i - 2];
                 const auto& middle = shelves[i - 1];
@@ -16893,8 +17002,13 @@ bool highRoutesAreFair(Frame frame)
                 }
             }
         }
+        everySeed = everySeed && lastHeart > 0 && (!waitingForHeart || lastHeart > course.distance() / units);
     }
-    std::printf("      %d high routes in eight ten-minute runs\n", routes);
+    std::printf("      %d high routes in eight ten-minute runs, %d route hearts and %d other hearts\n",
+                routes, routeHearts, singleHearts);
+    check(everySeed && routeHearts > 0 && singleHearts > 0,
+          side ? "ruin runner: pilot takes rare hearts on both lines"
+               : "lane runner: pilot takes rare hearts on both lines");
     return routes >= 8 * 3;
 }
 
@@ -18244,6 +18358,8 @@ int main()
     laneNearMissesAreHonest();
     runnersRelaxedPace();
     runnersKeepGoals();
+    runnerStumblesAndHeals<RunnerCourse>("ruin runner");
+    runnerStumblesAndHeals<LaneCourse>("lane runner");
     check(highRoutesAreFair<RunnerCourse>(runnerFrame), "ruin runner: pilot rides all three shelves over clear ground outside breathers");
     check(highRoutesAreFair<LaneCourse>(laneFrame), "lane runner: pilot rides all three daises over clear ground outside breathers");
     rhythmLadder();

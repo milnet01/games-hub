@@ -34,6 +34,14 @@ Started 2026-08-11, so it does not reach back to the first fourteen games —
 
 ### Changed
 
+- **Ruin Runners: a stone guardian chases you, and rare hearts heal** (GHUB-0490)
+  Every stumble, even one a shield takes, brings the guardian a step closer,
+  and a third stumble close together catches you, whatever hearts are left.
+  It falls back after twelve quiet seconds. "Guardian near" and "Guardian
+  close!" show under the hearts. Far apart, late in a run, a heart waits on a
+  high ledge or at the end of a high route: it gives back a lost heart, or
+  pays coins when your hearts are full.
+
 - **Ruin Runners: goals raise your multiplier, and a high route appears** (GHUB-0489)
   Meet all three of a run's goals and the score multiplier's base rises by one
   for the rest of the run, and three fresh goals appear. A knock puts the

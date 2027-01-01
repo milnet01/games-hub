@@ -8936,10 +8936,16 @@ void runnersKeepGemSets()
         return std::min(d, 360.0 - d);
     };
     const double gemHue = RunnerChrome::kGem.hsvHueF() * 360.0;
+    const double eyeHue = RunnerChrome::kGuardianEye.hsvHueF() * 360.0;
+    double nearestEye = apart(eyeHue, gemHue);
     double nearestThing = 360.0;
     for (const QColor& c : { RunnerChrome::kRoot, RunnerChrome::kStone, RunnerChrome::kWall, RunnerChrome::kGold,
-                             RunnerChrome::kPickupRim, RunnerChrome::kShieldBlue })
+                             RunnerChrome::kPickupRim, RunnerChrome::kShieldBlue }) {
         nearestThing = std::min(nearestThing, apart(gemHue, c.hsvHueF() * 360.0));
+        nearestEye = std::min(nearestEye, apart(eyeHue, c.hsvHueF() * 360.0));
+    }
+    std::printf("      guardian: %.0f degrees of hue from the nearest obstacle, coin, gem or pick-up\n", nearestEye);
+    check(nearestEye >= 30.0, "guardian: its eyes have a colour of their own");
     std::printf("      gems: %.0f degrees of hue from the nearest obstacle, coin or pick-up colour\n", nearestThing);
     check(nearestThing >= 30.0, "gems: their teal is far from every obstacle, coin and pick-up colour");
 
@@ -9038,7 +9044,9 @@ void runnerGoalsAreKept(const char* name)
         run.deactivate();
     }
     QSettings().setValue(key, 2 * RunGoals::kMetPerLevel);
+    pinDealSeed(7);
     View game;
+    unpinDealSeed();
     game.resize(1000, 740);
     game.show();
     game.activate();
@@ -9062,6 +9070,13 @@ void runnerGoalsAreKept(const char* name)
     const QRectF summary = game.summaryRect();
     check(summary.top() >= game.scorePlaqueRect().bottom() && QRectF(game.rect()).contains(summary),
           (std::string(name) + ": the run's summary sits below the score plate, in the window").c_str());
+    QPicture picture;
+    game.render(&picture, {}, QRegion(summary.toAlignedRect()));
+    QByteArray reason;
+    QDataStream stream(&reason, QIODevice::WriteOnly);
+    stream << QStringLiteral("Caught by the guardian");
+    check(QByteArray::fromRawData(picture.data(), int(picture.size())).contains(reason),
+          (std::string(name) + ": the summary says Caught by the guardian").c_str());
     QPixmap shot(game.size());
     game.render(&shot);
     game.deactivate();

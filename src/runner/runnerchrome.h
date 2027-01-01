@@ -42,6 +42,7 @@ inline constexpr QColor kStone { 0xa6, 0xb4, 0xbe };
 inline constexpr QColor kWall { 0x8e, 0x7c, 0xa6 };
 inline constexpr QColor kPanelEdge { 0xff, 0xc8, 0x5a };
 inline constexpr QColor kInk { 0xfb, 0xf4, 0xe6 };
+inline constexpr QColor kGuardianEye { 0x25, 0xff, 0x63 };
 
 // The last step of every hash in the runners' art: spreads the bits of `h`.
 // Callers differ only in how they build `h` from their inputs and in the
@@ -74,6 +75,8 @@ inline double randomFraction(std::mt19937& rng)
 void outlinedLine(QPainter& p, QPointF a, QPointF b, double width, const QColor& colour, double outline);
 
 QPainterPath heartPath(QPointF centre, double size);
+// The ledge prize, with a bright rim over a dark outline.
+void paintHeart(QPainter& p, QPointF centre, double size);
 
 // ---- the saved score table ----
 
@@ -179,6 +182,7 @@ struct ScoreStrip {
     bool legible = false;
     int hearts = 0;
     int maxHearts = 0;
+    int guardianStep = 0; // zero hides the warning
     QString score;
     QString best;
     QString under; // empty: no second line, and the score's plaque stays one line tall
@@ -260,6 +264,7 @@ struct RunSummary {
     // The best score before this run: 0 when there was none.
     int bestBefore = 0;
     bool relaxed = false;
+    bool caught = false; // otherwise the runner ran out of hearts
     QList<int> table;
     std::array<RunGoals::Goal, RunGoals::kGoals> goals {};
     // The view's font, `units` tall in its own units.

@@ -54,6 +54,7 @@ void LaneCourse::newGame()
     m_airborne = false;
     m_onLedge = false;
     m_ledges.clear();
+    m_routeLandings = 0;
     m_nextRouteMetres = kHardestMetres;
     m_slide = false;
     m_jumpQueued = 0.0;
@@ -376,9 +377,11 @@ void LaneCourse::step(double dt)
             m_rise = 0.0;
             m_airborne = false;
             m_onLedge = true;
+            m_routeLandings = shelf->highRoute ? m_routeLandings + 1 : 0;
             record(EventKind::Landed, m_height);
         } else if (m_height <= 0.0) {
             m_height = 0.0;
+            m_routeLandings = 0;
             m_rise = 0.0;
             m_airborne = false;
             // So is a landing just past a pit's far edge.
@@ -455,6 +458,20 @@ void LaneCourse::step(double dt)
     const auto reached = [&](double lane, double z, double height) {
         return std::abs(lane - m_lane) <= 0.5 && std::abs(z) <= 0.6 && height >= m_height - 0.3 && height <= top + 0.3;
     };
+    if (m_onLedge) {
+        for (Ledge& l : m_ledges) {
+            if (!l.heart || (l.highRoute && m_routeLandings != 3)
+                || !overLedge(l) || std::abs(l.heartZ()) > kRunnerDepth / 2)
+                continue;
+            l.heart = false;
+            const int coins = m_hearts == kHearts ? RunPerks::kHeartCoins : 0;
+            if (coins == 0)
+                ++m_hearts;
+            for (int i = 0; i < coins; ++i)
+                payCoin(m_height + kStandHeight / 2.0);
+            record(EventKind::HeartTaken, m_height + kStandHeight / 2.0, coins);
+        }
+    }
     const bool magnet = m_perks.active(RunPerks::Power::Magnet);
     for (Coin& c : m_coins) {
         if (c.taken)
@@ -464,7 +481,8 @@ void LaneCourse::step(double dt)
         if (c.pull > 0.0 || (magnet && c.z > -kRunnerDepth / 2.0 && c.z < kMagnetReach))
             c.pull = std::min(1.0, c.pull + dt / RunPerks::kPullSeconds);
         if (c.pull >= 1.0 || reached(c.lane, c.z, c.height)) {
-            takeCoin(c);
+            c.taken = true;
+            payCoin(c.pull >= 1.0 ? m_height + kStandHeight / 2.0 : c.height);
         } else if (!c.missed && c.pull == 0.0 && c.z < -0.6) {
             c.missed = true;
             m_perks.coinMissed();
@@ -488,15 +506,13 @@ void LaneCourse::step(double dt)
     }
 }
 
-void LaneCourse::takeCoin(Coin& c)
+void LaneCourse::payCoin(double height)
 {
-    c.taken = true;
     ++m_coinsTaken;
     bool rose = false;
     const int points = m_perks.coin(RunnerCourse::kCoinPoints, rose);
     m_points += points;
-    // A coin a magnet drew in is taken where the runner is.
-    record(EventKind::Coin, c.pull >= 1.0 ? m_height + kStandHeight / 2.0 : c.height, points);
+    record(EventKind::Coin, height, points);
     if (rose) {
         m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
         record(EventKind::Multiplier, m_height + kStandHeight / 2.0, m_perks.multiplier());
@@ -649,13 +665,13 @@ void LaneCourse::knock(bool& spent, EventKind kind)
     spent = true;
     if (m_perks.absorbKnock()) {
         record(EventKind::ShieldBroke, m_height + kStandHeight / 2.0, int(RunPerks::Power::Shield));
-        return;
+    } else {
+        ++m_hits;
+        --m_hearts;
+        m_hurtLeft = kHurtSeconds;
+        record(kind, m_height + kStandHeight / 2.0);
     }
-    ++m_hits;
-    m_hearts = std::max(0, m_hearts - 1);
-    m_hurtLeft = kHurtSeconds;
-    record(kind, m_height + kStandHeight / 2.0);
-    if (m_hearts == 0) {
+    if (m_hearts == 0 || m_perks.caught()) {
         m_phase = Phase::Over;
         m_slide = false;
         m_jumpQueued = 0.0;
@@ -933,6 +949,10 @@ void LaneCourse::spawnAhead()
                     for (double c = l->z + kLedgeLanding; c < l->far() - 0.5; c += kCoinPitch)
                         m_coins.push_back({ l->lane, c, l->top + kCoinHeight, false });
                 }
+                Ledge& lastLedge = m_ledges.back();
+                const double at = m_distance + lastLedge.heartZ();
+                lastLedge.heart = lastLedge.top == kLedgeHigh && hardness(at) > 1.0
+                                  && m_perks.layHeart(at, lastLedge.highRoute, m_heartRng);
             }
             m_intro.reset();
         }

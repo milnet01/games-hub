@@ -1721,7 +1721,7 @@ palette, hash mixer) is in `runnerchrome.h`. The two runners draw the same
 score strip and message box from there; Hold the Line draws the message box in
 its own neon colours (`PanelStyle`). Each view keeps its own layout, popups,
 key handling and status line, because they differ.
-Three hearts end a run; a hit leaves a moment of safety. A pit that has cost
+Running out of hearts ends a run. A hit leaves a moment of safety. A pit that has cost
 a heart is bridged, and the runner climbs out onto it. There is no save. The
 five best scores are a list under `runner/best_scores`, whose leaf starts
 `best_` so `Scores::clear()` forgets it too. Runs at the Relaxed pace
@@ -1730,6 +1730,18 @@ own list under `runner/best_relaxed`; the choice is `runner/relaxed_pace`,
 shared by both runners. A run keeps the pace it began with, so a choice made
 mid-run waits for the next, and no score lands in the other pace's list. `runUnattendedForTest()` lets
 the UI test reach the end of a run, since the pilot never would.
+
+**The stone guardian follows both runners.** Each knock, even a fall or a
+shield breaking, brings it one step nearer. The third step ends the run
+even with hearts left. Each `RunPerks::kGuardianCalmSeconds` without a knock
+puts it one step farther back. Its figure and the warning under the hearts
+show the same state. It never enters the course.
+
+**A rare heart restores one lost heart** or pays coins at full health.
+Past the ladder's top, hearts draw from their own sequence at least
+`RunPerks::kHeartGapMetres` apart. They sit on a single upper ledge or the
+last ledge of a high route, where all three landings must be made without
+touching ground. The self-test checks that `pilot()` collects them all.
 
 **Pick-ups are laid where taking one is already safe** (`runperks.*`,
 GHUB-0419). A shield, a magnet or a double lies in place of a row of ground

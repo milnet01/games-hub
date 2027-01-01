@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cstddef>
+#include <random>
 
 // The pick-ups both runners lay on the course (GHUB-0419), what each one does
 // and how long it lasts, and the score multiplier (GHUB-0420). The rules
@@ -10,6 +11,19 @@
 class RunPerks
 {
 public:
+    // Every knock, even a shield's, brings the guardian a step closer.
+    // Each uninterrupted quiet interval buys back one step.
+    static constexpr double kGuardianCalmSeconds = 12.0;
+    static constexpr int kGuardianCatch = 3;
+    int guardianStep() const { return caught() ? kGuardianCatch - 1 : m_guardianStep; }
+    bool caught() const { return m_guardianStep == kGuardianCatch; }
+
+    static constexpr double kHeartPosition = 0.75; // fraction along the ledge
+    static constexpr double kHeartGapMetres = 1500.0;
+    static constexpr int kHeartCoins = 3; // at full health
+    // Called for the last ledge of a high route or a single upper ledge.
+    bool layHeart(double metres, bool highRoute, std::mt19937& rng);
+
     // Shield: the next knock costs no heart. Magnet: coins near the runner
     // fly to it. Double: every coin pays twice; the metres count once.
     enum class Power { Shield, Magnet, Double };
@@ -71,4 +85,7 @@ private:
     int m_base = 1;
     int m_bonus = 0;
     int m_chain = 0;
+    int m_guardianStep = 0;
+    double m_calm = 0.0;
+    double m_nextHeartMetres = 0.0;
 };

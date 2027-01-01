@@ -1101,6 +1101,90 @@ void paintVine(QPainter& p, QPointF anchor, QPointF tip, double width, double ou
                       width * 0.06, width * 0.06);
 }
 
+void paintGuardian(QPainter& p, QPointF crown, double stride, bool sideOn)
+{
+    p.save();
+    const double swing = std::sin(stride);
+    const double lift = 3 * std::abs(swing);
+    p.translate(crown - QPointF(0, lift));
+    const QColor granite(0x85, 0x8b, 0x90);
+    const QColor shade(0x49, 0x4e, 0x56);
+    const QColor light(0xd3, 0xd5, 0xd2);
+    const QPen edge(kOutline, 2.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    const auto block = [&](QRectF r, const QColor& stone) {
+        QLinearGradient face(r.topLeft(), r.bottomRight());
+        face.setColorAt(0, stone.lighter(140));
+        face.setColorAt(0.65, stone);
+        face.setColorAt(0.66, stone.darker(120));
+        face.setColorAt(1, stone.darker(145));
+        p.setPen(edge);
+        p.setBrush(face);
+        p.drawRoundedRect(r, 3, 3);
+        p.setPen(QPen(light, 1.5));
+        p.drawLine(r.topLeft() + QPointF(3, 2), r.topRight() + QPointF(-3, 2));
+    };
+    for (int side : { -1, 1 }) {
+        const double reach = side * swing;
+        const QColor stone = side == 1 ? granite : shade;
+        if (sideOn) {
+            const QPointF knee(5 + 13 * reach, 73 - 5 * reach);
+            const QPointF foot(23 * reach - 4, 90 + lift - 15 * std::max(0.0, -reach));
+            outlinedLine(p, { 0, 58 }, knee, 12, stone, 2);
+            outlinedLine(p, knee, foot, 10, stone, 2);
+            block({ foot.x() - 6, foot.y() - 5, 19, 10 }, stone);
+        }
+        const QPointF fist(side * 30 - (sideOn ? 12 * reach : 0), 55 + 10 * reach);
+        outlinedLine(p, { side * 16.0, 41 }, fist, 14, granite, 2);
+        block({ fist.x() - 9, fist.y() - 8, 18, 18 }, granite);
+        p.setPen(QPen(shade, 2));
+        for (int x : { -3, 3 })
+            p.drawLine(fist + QPointF(x, 2), fist + QPointF(x, 8));
+    }
+    block({ -15, 48, 30, 17 }, shade);
+    block({ -22, 33, 44, 20 }, granite);
+    p.setPen(QPen(shade, 3));
+    p.drawPolyline(QPolygonF { { -18, 40 }, { -10, 40 }, { -10, 45 }, { 0, 50 },
+                               { 10, 45 }, { 10, 40 }, { 18, 40 } });
+    if (sideOn)
+        p.translate(6, 0);
+    else
+        p.scale(1.25, 1.1);
+    // A cut stone mask, with the eyes recessed beneath the brow.
+    block({ -19, 5, 38, 32 }, granite);
+    block({ -13, -4, 26, 9 }, shade);
+    block({ -22, 1, 44, 10 }, granite);
+    p.setPen(QPen(shade, 2));
+    for (int x : { -16, -10, 10, 16 })
+        p.drawLine(x, 3, x, 8);
+    p.setPen(edge);
+    p.setBrush(light);
+    p.drawPolygon(QPolygonF { { 0, 0 }, { 6, 6 }, { 0, 12 }, { -6, 6 } });
+    p.setBrush(kOutline);
+    p.drawRoundedRect(QRectF(-17, 13, 34, 12), 2, 2);
+    p.drawPolyline(QPolygonF { { -11, 35 }, { -9, 31 }, { 9, 31 }, { 11, 35 } });
+    for (int side : { -1, 1 }) {
+        p.save();
+        p.scale(side, 1);
+        p.setBrush(granite);
+        p.drawPolygon(QPolygonF { { 0, 11 }, { 20, 9 }, { 16, 14 }, { 2, 17 } });
+        p.setPen(QPen(shade, 1.6));
+        p.drawPolyline(QPolygonF { { 18, 25 }, { 12, 27 }, { 15, 30 }, { 12, 33 } });
+        QRadialGradient glow(9, 19, 13);
+        glow.setColorAt(0, kGuardianEye);
+        glow.setColorAt(1, Qt::transparent);
+        p.setPen(Qt::NoPen);
+        p.setBrush(glow);
+        p.drawEllipse(QPointF(9, 19), 13, 13);
+        p.setBrush(kGuardianEye);
+        p.drawPolygon(QPolygonF { { 3, 18 }, { 15, 15 }, { 13, 22 }, { 4, 22 } });
+        p.fillRect(QRectF(7, 18, 4, 3), Qt::white);
+        p.restore();
+    }
+    p.setBrush(light);
+    p.drawPolygon(QPolygonF { { 0, 17 }, { 5, 28 }, { -5, 28 } });
+    p.restore();
+}
+
 void drawStrip(QPainter& p, const Strip& strip, const Viewport& frame, double scroll, int sceneWidth)
 {
     if (strip.image.isNull())

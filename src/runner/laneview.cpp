@@ -502,6 +502,12 @@ void LaneView::readEvents()
             Sound::instance().play(Sound::kLose);
             gameOver();
             break;
+        case Course::EventKind::HeartTaken:
+            if (e.value == 0)
+                Sound::instance().play(Sound::kPop);
+            m_banner = e.value == 0 ? tr("Heart restored!") : tr("Full hearts! +%1 coins").arg(e.value);
+            m_bannerAge = 0.0;
+            break;
         case Course::EventKind::PickedUp:
             Sound::instance().play(Sound::kPop);
             burst(at, kPickupRim, 16, 120.0, 30.0);
@@ -866,6 +872,13 @@ void LaneView::paintEvent(QPaintEvent*)
         q.translate(shake);
         q.scale(m_scenePixels, m_scenePixels);
         q.setClipRect(QRectF(0, 0, kCanvasW, kCanvasH));
+        const int step = m_course.perks().guardianStep();
+        if (step) {
+            // Between the lane signs, just behind the runner's left shoulder.
+            const double x = project(laneX(m_course.lane() - 0.5), 0, -0.6).x();
+            RunnerArt::paintGuardian(q, { x, kCanvasH - (step == 1 ? 35 : 75) },
+                                     m_course.distance() / kStrideMetres, false);
+        }
         paintEffects(q);
         paintAir(q);
         paintStreaks(q);
@@ -1139,7 +1152,7 @@ void LaneView::paintWorld(QPainter& p) const
 {
     // Everything that stands on the course, far to near, so the near hides
     // the far: scenery, obstacles, coins and the runner, in one order.
-    enum class Thing { Scenery, Obstacle, Ledge, Coin, Pickup, Gem, Runner };
+    enum class Thing { Scenery, Obstacle, Ledge, Coin, Pickup, Gem, Heart, Runner };
     struct Item {
         double z = 0.0;
         Thing thing = Thing::Scenery;
@@ -1203,9 +1216,12 @@ void LaneView::paintWorld(QPainter& p) const
     // A ledge is long: sorted by its far end, so all that stands on it or
     // before it is drawn after it.
     const auto& ledges = m_course.ledges();
-    for (size_t i = 0; i < ledges.size(); ++i)
+    for (size_t i = 0; i < ledges.size(); ++i) {
         if (ledges[i].far() > kNearest)
             items.push_back({ ledges[i].far(), Thing::Ledge, i });
+        if (ledges[i].heart && ledges[i].heartZ() > kCoinGone)
+            items.push_back({ ledges[i].heartZ(), Thing::Heart, i });
+    }
     const auto& coins = m_course.coins();
     // A coin missed is gone once behind the runner, rather than swelling
     // past the camera.
@@ -1241,6 +1257,12 @@ void LaneView::paintWorld(QPainter& p) const
         case Thing::Coin: paintCoin(p, coins[item.index]); break;
         case Thing::Pickup: paintPickup(p, pickups[item.index]); break;
         case Thing::Gem: paintGem(p, obstacles[item.index]); break;
+        case Thing::Heart: {
+            const auto& l = ledges[item.index];
+            const QPointF centre = project(laneX(l.lane), l.top + 1.65, item.z);
+            RunnerChrome::paintHeart(p, centre, 0.95 * sizeAt(item.z));
+            break;
+        }
         case Thing::Runner:
             paintRunner(p);
             paintShield(p);
@@ -1869,6 +1891,7 @@ void LaneView::paintHud(QPainter& p) const
              .legible = Legibility::instance().enabled(),
              .hearts = m_course.hearts(),
              .maxHearts = Course::kHearts,
+             .guardianStep = m_course.over() ? 0 : m_course.perks().guardianStep(),
              .score = tr("Score %1").arg(m_course.score()),
              .best = (m_course.relaxed() ? tr("Relaxed best %1") : tr("Best %1")).arg(best),
              .under = ready ? QString() : tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()),
@@ -1989,6 +2012,7 @@ void LaneView::paintOverlay(QPainter& p) const
                              .rank = m_rank,
                              .bestBefore = m_bestBefore,
                              .relaxed = m_course.relaxed(),
+                             .caught = m_course.perks().caught(),
                              .table = m_table,
                              .goals = m_goals.goals(),
                              .font = [this](double units, bool bold) { return canvasFont(units, bold); } });
@@ -2193,7 +2217,12 @@ QString LaneView::rulesText() const
         "<li>Every jump is the same height. A jump pressed just before landing "
         "happens as soon as you land.</li>"
         "<li>You have %1 hearts. Each hit or fall costs one, and the runner "
-        "flickers for a moment, when nothing can hurt it. The third hit ends the run.</li>"
+        "flickers for a moment, when nothing can hurt it. Lose the last heart and the run ends.</li>"
+        "<li>The stone guardian steps closer with each hit or fall, even if a shield takes it. "
+        "A third stumble catches you, even with hearts left. Each %7 seconds without a stumble "
+        "puts it one step farther back.</li>"
+        "<li>A rare heart on an upper ledge restores one heart, or pays %8 coins if full. "
+        "On a high route, stay up all the way to the last ledge to take it.</li>"
         "</ul>"
 
         "<h3>Scoring</h3>"
@@ -2239,5 +2268,7 @@ QString LaneView::rulesText() const
         .arg(RunnerChrome::kTableSize)
         .arg(RunPerks::kNearMissPoints)
         .arg(RunPerks::kChainCoins)
-        .arg(RunPerks::kMaxMultiplier);
+        .arg(RunPerks::kMaxMultiplier)
+        .arg(RunPerks::kGuardianCalmSeconds)
+        .arg(RunPerks::kHeartCoins);
 }

@@ -499,6 +499,12 @@ void RunnerView::readEvents()
             Sound::instance().play(Sound::kLose);
             gameOver();
             break;
+        case Course::EventKind::HeartTaken:
+            if (e.value == 0)
+                Sound::instance().play(Sound::kPop);
+            m_banner = e.value == 0 ? tr("Heart restored!") : tr("Full hearts! +%1 coins").arg(e.value);
+            m_bannerAge = 0.0;
+            break;
         case Course::EventKind::PickedUp:
             Sound::instance().play(Sound::kPop);
             burst(e.at, kPickupRim, 16, 110.0, 30.0);
@@ -755,6 +761,10 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
             q.drawLine(QPointF(x + 6, y + 8), QPointF(x + 16, y + 2));
         }
     }
+    const int step = m_course.perks().guardianStep();
+    if (step)
+        RunnerArt::paintGuardian(q, { step == 1 ? 0.0 : 68.0, Course::kGroundY - 95 },
+                                 m_course.distance() / kStrideUnits, true);
     paintPits(q);
     paintCrumbles(q);
     q.setTransform(pixels);
@@ -791,6 +801,9 @@ void RunnerView::paintScene(QPainter& q, QPoint shake) const
             RunnerArt::drawPiece(q, art.roots[size_t(l.look)], frame, { l.right() - Course::kRootWidth, l.top });
     q.setTransform(units);
     paintCoins(q);
+    for (const Course::Ledge& l : m_course.ledges())
+        if (l.heart)
+            RunnerChrome::paintHeart(q, { l.heartX(), l.top - 52 }, 34);
     paintPickups(q);
     paintGems(q);
     paintRunner(q);
@@ -1435,6 +1448,7 @@ void RunnerView::paintHud(QPainter& p) const
                                        .legible = Legibility::instance().enabled(),
                                        .hearts = m_course.hearts(),
                                        .maxHearts = Course::kHearts,
+                                       .guardianStep = m_course.over() ? 0 : m_course.perks().guardianStep(),
                                        .score = tr("Score %1").arg(m_course.score()),
                                        .best = (m_course.relaxed() ? tr("Relaxed best %1") : tr("Best %1")).arg(best),
                                        .under = tr("%1 m   %2 coins").arg(m_course.metres()).arg(m_course.coinsTaken()),
@@ -1554,6 +1568,7 @@ void RunnerView::paintOverlay(QPainter& p) const
                              .rank = m_rank,
                              .bestBefore = m_bestBefore,
                              .relaxed = m_course.relaxed(),
+                             .caught = m_course.perks().caught(),
                              .table = m_table,
                              .goals = m_goals.goals(),
                              .font = [this](double units, bool bold) { return courseFont(units, bold); } });
@@ -1722,7 +1737,12 @@ QString RunnerView::rulesText() const
         "Each lasts a few seconds, shown under the hearts as a ring that empties and the "
         "seconds left. The token there pulses as it is about to end.</li>"
         "<li>You have %1 hearts. Each hit or fall costs one, and the runner "
-        "flickers for a moment, when nothing can hurt it. The third hit ends the run.</li>"
+        "flickers for a moment, when nothing can hurt it. Lose the last heart and the run ends.</li>"
+        "<li>The stone guardian steps closer with each hit or fall, even if a shield takes it. "
+        "A third stumble catches you, even with hearts left. Each %7 seconds without a stumble "
+        "puts it one step farther back.</li>"
+        "<li>A rare heart on an upper ledge restores one heart, or pays %8 coins if full. "
+        "On a high route, stay up all the way to the last ledge to take it.</li>"
         "</ul>"
 
         "<h3>Scoring</h3>"
@@ -1766,5 +1786,7 @@ QString RunnerView::rulesText() const
         .arg(RunnerChrome::kTableSize)
         .arg(RunPerks::kNearMissPoints)
         .arg(RunPerks::kChainCoins)
-        .arg(RunPerks::kMaxMultiplier);
+        .arg(RunPerks::kMaxMultiplier)
+        .arg(RunPerks::kGuardianCalmSeconds)
+        .arg(RunPerks::kHeartCoins);
 }

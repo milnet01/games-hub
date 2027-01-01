@@ -15,7 +15,8 @@
 // Ruin Runner: a runner dashes left to right through jungle ruins, jumping
 // roots, carved stones, pits and rolling boulders, hopping over crumbling
 // floors, and ducking under fallen lintels. The pace
-// rises the longer the run lasts. Three hearts; the third hit ends the run.
+// rises the longer the run lasts. The run ends when the runner loses its
+// last heart or the guardian catches it.
 //
 // The rules only, in fixed course units (kWidth x kHeight, y down), so the
 // window's size never changes the game. The runner stays at kRunnerX and the
@@ -186,8 +187,9 @@ public:
     // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
     enum class EventKind {
         Started, Jumped, Landed, Coin, Hit, Fell, Milestone, GameOver, PickedUp, PowerEnded, ShieldBroke,
-        NearMiss, Multiplier, GemTaken, GemFound, GemLost
+        NearMiss, Multiplier, GemTaken, GemFound, GemLost, HeartTaken
     };
+    // HeartTaken carries the coins paid instead of healing, zero if healed.
     // GemTaken, GemFound and GemLost carry the gem's shape in value.
     struct Event {
         EventKind kind = EventKind::Started;
@@ -234,6 +236,8 @@ public:
         bool highRoute = false;
         bool root = false;
         bool rootSpent = false;
+        bool heart = false;
+        double heartX() const { return x + width * RunPerks::kHeartPosition; }
         double rootCentre() const { return right() - kRootWidth / 2.0; }
         double right() const { return x + width; }
     };
@@ -413,7 +417,7 @@ private:
     void addCoinArc(const Obstacle& o, double speed);
     // Whether a pick-up is due at course x `x`; if so, lays it there.
     bool layPickup(double x);
-    void takeCoin(Coin& c);
+    void payCoin(QPointF at);
     // Marks what the runner came close to, and pays for each obstacle gone
     // by close and untouched.
     void judgeNearMisses(const QRectF& box);
@@ -442,7 +446,9 @@ private:
     unsigned m_ledgeSeed = dealSeed();
     std::mt19937 m_ledgeRng { m_ledgeSeed + 11U };
     std::mt19937 m_routeRng { m_ledgeSeed + 13U };
+    std::mt19937 m_heartRng { m_ledgeSeed + 17U };
     double m_nextRouteMetres = kHardestMetres;
+    int m_routeLandings = 0; // consecutive landings without returning to the ground
     bool m_onLedge = false;
     std::vector<Ledge> m_ledges;
 

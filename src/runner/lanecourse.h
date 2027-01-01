@@ -213,8 +213,9 @@ public:
     // value. A knock a shield takes is ShieldBroke, not Hit or Fell.
     enum class EventKind {
         Started, Jumped, Landed, Switched, Coin, Hit, Fell, Milestone, GameOver, PickedUp, PowerEnded, ShieldBroke,
-        NearMiss, Multiplier, GemTaken, GemFound, GemLost
+        NearMiss, Multiplier, GemTaken, GemFound, GemLost, HeartTaken
     };
+    // HeartTaken carries the coins paid instead of healing, zero if healed.
     // GemTaken, GemFound and GemLost carry the gem's shape in value.
     struct Event {
         EventKind kind = EventKind::Started;
@@ -282,6 +283,8 @@ public:
         bool highRoute = false;
         bool root = false;
         bool rootSpent = false;
+        bool heart = false;
+        double heartZ() const { return z + depth * RunPerks::kHeartPosition; }
         double rootCentre() const { return far() - kRootDepth / 2.0; }
         double far() const { return z + depth; }
     };
@@ -464,7 +467,7 @@ private:
     void takeHit(Obstacle& o, EventKind kind);
     // A knock from anything that can be spent: an obstacle or a ledge's face.
     void knock(bool& spent, EventKind kind);
-    void takeCoin(Coin& c);
+    void payCoin(double height);
     // Whether a pick-up is due `z` ahead; if so, lays it there in `lane`.
     bool layPickup(int lane, double z);
     void record(EventKind kind, double height, int value = 0);
@@ -485,7 +488,9 @@ private:
     unsigned m_ledgeSeed = dealSeed();
     std::mt19937 m_ledgeRng { m_ledgeSeed + 11U };
     std::mt19937 m_routeRng { m_ledgeSeed + 13U };
+    std::mt19937 m_heartRng { m_ledgeSeed + 17U };
     double m_nextRouteMetres = kHardestMetres;
+    int m_routeLandings = 0; // consecutive landings without returning to the ground
     bool m_onLedge = false;
     std::vector<Ledge> m_ledges;
 

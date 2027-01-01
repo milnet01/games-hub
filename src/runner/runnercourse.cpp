@@ -59,6 +59,7 @@ void RunnerCourse::newGame()
     m_airborne = false;
     m_onLedge = false;
     m_ledges.clear();
+    m_routeLandings = 0;
     m_nextRouteMetres = kHardestMetres;
     m_duck = m_duckHeld = false;
     m_iceLeft = 0.0;
@@ -371,6 +372,7 @@ void RunnerCourse::step(double dt)
             m_rise = 0.0;
             m_airborne = false;
             m_onLedge = true;
+            m_routeLandings = shelf->highRoute ? m_routeLandings + 1 : 0;
             record(EventKind::Landed, QPointF(kRunnerX, m_feetY));
         } else if (m_feetY >= kGroundY) {
             // Below the ground with nothing under the runner's middle: in a
@@ -378,6 +380,7 @@ void RunnerCourse::step(double dt)
             const bool inPit = before > kGroundY + 0.01 || overOpenGap();
             if (!inPit) {
                 m_feetY = kGroundY;
+                m_routeLandings = 0;
                 m_rise = 0.0;
                 m_airborne = false;
                 // So is a landing just past a pit's far edge.
@@ -452,6 +455,20 @@ void RunnerCourse::step(double dt)
 
     judgeNearMisses(box);
 
+    if (m_onLedge) {
+        for (Ledge& l : m_ledges) {
+            if (!l.heart || (l.highRoute && m_routeLandings != 3)
+                || std::abs(l.heartX() - kRunnerX) > kRunnerHalfWidth)
+                continue;
+            l.heart = false;
+            const int coins = m_hearts == kHearts ? RunPerks::kHeartCoins : 0;
+            if (coins == 0)
+                ++m_hearts;
+            for (int i = 0; i < coins; ++i)
+                payCoin(middle());
+            record(EventKind::HeartTaken, middle(), coins);
+        }
+    }
     const QRectF reach = box.adjusted(-kCoinRadius, -kCoinRadius, kCoinRadius, kCoinRadius);
     const bool magnet = m_perks.active(RunPerks::Power::Magnet);
     for (Coin& c : m_coins) {
@@ -463,7 +480,8 @@ void RunnerCourse::step(double dt)
         if (c.pull > 0.0 || (magnet && ahead > -kRunnerHalfWidth && ahead < kMagnetReach))
             c.pull = std::min(1.0, c.pull + dt / RunPerks::kPullSeconds);
         if (c.pull >= 1.0 || reach.contains(c.at)) {
-            takeCoin(c);
+            c.taken = true;
+            payCoin(c.pull >= 1.0 ? middle() : c.at);
         } else if (!c.missed && c.pull == 0.0 && c.at.x() < kRunnerX - kRunnerHalfWidth - kCoinRadius) {
             c.missed = true;
             m_perks.coinMissed();
@@ -491,15 +509,13 @@ void RunnerCourse::step(double dt)
     }
 }
 
-void RunnerCourse::takeCoin(Coin& c)
+void RunnerCourse::payCoin(QPointF at)
 {
-    c.taken = true;
     ++m_coinsTaken;
     bool rose = false;
     const int points = m_perks.coin(kCoinPoints, rose);
     m_points += points;
-    // A coin a magnet drew in is taken where the runner is.
-    record(EventKind::Coin, c.pull >= 1.0 ? middle() : c.at, points);
+    record(EventKind::Coin, at, points);
     if (rose) {
         m_topMultiplier = std::max(m_topMultiplier, m_perks.multiplier());
         record(EventKind::Multiplier, middle(), m_perks.multiplier());
@@ -591,17 +607,17 @@ void RunnerCourse::takeHit(bool& spent, EventKind kind)
     spent = true;
     if (m_perks.absorbKnock()) {
         record(EventKind::ShieldBroke, middle(), int(RunPerks::Power::Shield));
-        return;
+    } else {
+        ++m_hits;
+        --m_hearts;
+        m_hurtLeft = kHurtSeconds;
+        record(kind, middle());
     }
-    ++m_hits;
-    m_hearts = std::max(0, m_hearts - 1);
-    m_hurtLeft = kHurtSeconds;
-    record(kind, QPointF(kRunnerX, m_feetY - kStandHeight / 2.0));
-    if (m_hearts == 0) {
+    if (m_hearts == 0 || m_perks.caught()) {
         m_phase = Phase::Over;
         m_duck = false;
         m_jumpQueued = 0.0;
-        record(EventKind::GameOver, QPointF(kRunnerX, m_feetY - kStandHeight / 2.0));
+        record(EventKind::GameOver, middle());
     }
 }
 
@@ -789,6 +805,12 @@ void RunnerCourse::spawnAhead()
         if (ledge && !route) {
             m_ledges.push_back(*ledge);
             addCoinRow(ledge->x + kLedgeLanding, ledge->right() - 10.0, ledge->top - 20.0);
+        }
+        if (ledge) {
+            Ledge& lastLedge = m_ledges.back();
+            const double at = (m_distance + lastLedge.heartX() - kRunnerX) / kUnitsPerMetre;
+            lastLedge.heart = lastLedge.top == kGroundY - kLedgeHigh && hardness(at) > 1.0
+                              && m_perks.layHeart(at, lastLedge.highRoute, m_heartRng);
         }
         m_nextX = next;
         if (last)
